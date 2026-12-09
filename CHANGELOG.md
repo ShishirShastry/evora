@@ -11,6 +11,31 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
+Evora 0.3.0 brings Figma's newest effects and fills: glass, noise, texture, progressive blur, pattern fills and shader fills, drawn on the GPU. The canvas is also much faster to pan and edit, because it now redraws only what changed.
+
+**Downloads** (below, under Assets): **Windows** 10 and 11, 64-bit: `Evora-Setup-0.3.0.exe` (installer) or `Evora-0.3.0-portable.exe` (no install). **macOS**: `Evora-0.3.0-arm64.dmg` (Apple silicon) or `Evora-0.3.0-x64.dmg` (Intel). **Linux**: `Evora-0.3.0-x86_64.AppImage` or `evora_0.3.0_amd64.deb`. Self-hosting: `evora-server-0.3.0.tar.gz` or `ghcr.io/shishirshastry/evora:0.3.0`. AI agents: `evora-mcp.mjs`. Installed Windows copies and Linux AppImages offer this update by themselves; Macs tell you it is out.
+
+**These builds are not code-signed.** Windows shows "Windows protected your PC": choose *More info*, then *Run anyway*. macOS says it cannot verify Evora the first time: choose *Done*, then System Settings, Privacy & Security, *Open Anyway*.
+
+**Files saved by 0.3.0 can't be opened by older versions** (the document format is now version 28). Older files open as before.
+
+### Added
+
+- **Glass.** Turn any layer into a pane of glass: what is behind it is frosted, bent at the edges, split into colours a little at the rim and lit from the angle you choose (Frost, Depth, Bend, Split, Light, Shine).
+- **Progressive blur.** A layer or background blur can run from one radius to another across the layer, in any direction.
+- **Noise and texture.** Noise lays grain over a layer in one colour, two, or many. Texture roughens a layer's edges and content, inside it or spilling out.
+- **Pattern fills.** Fill a shape, a stroke or text with another layer repeated in a grid or in brick rows or columns, with a tile size and gaps. Change the source and every pattern follows.
+- **Shader fills.** Five built-in shaders (mesh gradient, grain gradient, waves, clouds, plasma) with your own colours, or your own GLSL, with errors shown as you type. They can play in prototypes.
+- Figma files bring these effects and pattern fills with them. Inspect shows them and writes the nearest CSS. PNG and JPG keep everything; SVG and PDF get pattern and shader fills as pictures.
+
+### Changed
+
+- **A faster canvas.** The canvas is kept as tiles and redraws only where something changed: panning and small edits are about ten and a hundred times faster in our tests. While you zoom, the canvas is shown scaled and drawn sharp when you stop.
+- **Blurs and shadows on the GPU.** Layer and background blurs, the shadows of groups and blended layers, glass and progressive blur use a GPU blur that costs about the same however wide it is.
+- **Document format 28.** Older files are upgraded when opened.
+
 ## [0.2.1] - 2026-11-26
 
 Evora 0.2.1 tells Mac users when a new version is out, tries every installer on its own system before release, and moves to Electron 45.5.0 with Chromium's latest security fixes. It is also the first release with the MCP server for AI agents in its notes (the file came to 0.2.0 later).
