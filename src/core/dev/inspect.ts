@@ -1,5 +1,5 @@
 import { instanceOf, isInstance, propsOf, setOf } from '../components/instances';
-import { isFrame, isLayer, type Document, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
+import { isFrame, isLayer, type BlurEffect, type Document, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
 import type { Rect } from '../math/geometry';
 import { getWorldBounds } from '../scene/tree';
 import { resolveVariable } from '../tokens/tokens';
@@ -35,6 +35,8 @@ function paintRow(doc: Document, node: LayerNode, key: 'fills' | 'strokes', inde
   const label = node[key].length > 1 ? `${key === 'fills' ? 'Fill' : 'Stroke'} ${index + 1}` : key === 'fills' ? 'Fill' : 'Stroke';
   if (paint.type === 'SOLID') return { label, value: cssColor(paint.color, paint.opacity), color: paint.color, token };
   if (paint.type === 'IMAGE') return { label, value: `Image: ${doc.assets[paint.imageHash]?.name ?? 'missing'} (${paint.scaleMode.toLowerCase()})`, token };
+  if (paint.type === 'PATTERN') return { label, value: `Pattern of ${doc.nodes[paint.sourceNodeId]?.name ?? 'a missing layer'} (${paint.tileType.toLowerCase().replace(/_/g, ' ')}, ${Math.round(paint.scalingFactor * 100)}%)`, token };
+  if (paint.type === 'SHADER') return { label, value: `Shader: ${paint.preset.toLowerCase().replace(/_/g, ' ')}${paint.animated ? ', animated' : ''}`, token };
   const kind = { GRADIENT_LINEAR: 'Linear', GRADIENT_RADIAL: 'Radial', GRADIENT_ANGULAR: 'Angular', GRADIENT_DIAMOND: 'Diamond' }[paint.type];
   return { label, value: `${kind} gradient: ${paint.stops.map((stop) => `${cssColor(stop.color, stop.opacity)} ${Math.round(stop.position * 100)}%`).join(', ')}`, token };
 }
@@ -174,7 +176,14 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
         if (effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW') {
           return { label: effect.type === 'DROP_SHADOW' ? 'Drop shadow' : 'Inner shadow', value: `${px(effect.offsetX)} ${px(effect.offsetY)} ${px(effect.blur)} ${px(effect.spread)} ${cssColor(effect.color, effect.opacity)}`, color: effect.color, token: doc.styles[node.styleRefs.effects ?? '']?.name };
         }
-        return { label: effect.type === 'LAYER_BLUR' ? 'Layer blur' : 'Background blur', value: px((effect as { radius: number }).radius), token: doc.styles[node.styleRefs.effects ?? '']?.name };
+        const token = doc.styles[node.styleRefs.effects ?? '']?.name;
+        if (effect.type === 'NOISE') return { label: 'Noise', value: `${effect.noiseType.toLowerCase()}, size ${px(effect.noiseSize)}, density ${Math.round(effect.density * 100)}%`, color: effect.color, token };
+        if (effect.type === 'TEXTURE') return { label: 'Texture', value: `size ${px(effect.noiseSize)}, radius ${px(effect.radius)}${effect.clipToShape ? ', clipped' : ''}`, token };
+        if (effect.type === 'GLASS') return { label: 'Glass', value: `frost ${px(effect.radius)}, refraction ${Math.round(effect.refraction * 100)}%, depth ${px(effect.depth)}, light ${Math.round(effect.lightAngle)}°`, token };
+        const blur = effect as BlurEffect;
+        const name = blur.type === 'LAYER_BLUR' ? 'Layer blur' : 'Background blur';
+        if (blur.blurType === 'PROGRESSIVE') return { label: `${name} (progressive)`, value: `${px(blur.startRadius)} → ${px(blur.radius)}`, token };
+        return { label: name, value: px(blur.radius), token };
       }),
   );
 

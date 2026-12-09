@@ -1,5 +1,10 @@
 import {
   bytesToBase64,
+  createLayer,
+  isProceduralPaint,
+  solidPaint,
+  type ImagePaint,
+  type Paint,
   EXPORT_MIME_TYPES,
   exportScale,
   getChildIds,
@@ -160,6 +165,67 @@ async function assetsFor(doc: Document, ids: readonly NodeId[], env: ExportEnvir
   return { svg, pdf };
 }
 
+/**
+ * Pattern and shader fills, which SVG and PDF cannot draw, as pictures: each
+ * is drawn by the renderer over its layer's box and becomes an image fill of
+ * a picture made for it. A stroke with one becomes a solid colour. Returns the
+ * document to write, with the pictures as assets the writers are given.
+ */
+async function bakeProceduralPaints(
+  doc: Document,
+  ids: readonly NodeId[],
+  scale: number,
+  env: ExportEnvironment,
+  warnings: Set<string>,
+): Promise<{ doc: Document; svg: Record<string, SvgImage>; pdf: Record<string, PdfImage> }> {
+  const svg: Record<string, SvgImage> = {};
+  const pdf: Record<string, PdfImage> = {};
+  let nodes = doc.nodes;
+  let assets = doc.assets;
+  let count = 0;
+  const density = Math.min(4, Math.max(1, scale * 2));
+  for (const id of ids) {
+    const node = doc.nodes[id];
+    if (!isLayer(node)) continue;
+    const hasFill = node.fills.some((paint) => isProceduralPaint(paint) && paint.visible);
+    const hasStroke = node.strokes.some((paint) => isProceduralPaint(paint) && paint.visible);
+    if (!hasFill && !hasStroke) continue;
+    const pageId = exportArea(doc, id)?.pageId;
+    const fills: Paint[] = [];
+    for (const paint of node.fills) {
+      if (!isProceduralPaint(paint) || !paint.visible || !pageId || node.width <= 0 || node.height <= 0) {
+        fills.push(paint);
+        continue;
+      }
+      // The paint alone, over the layer's box, on a page of its own.
+      const box = createLayer('RECTANGLE', pageId, 'zz', { width: node.width, height: node.height, fills: [{ ...paint, opacity: 1 }] as Paint[] });
+      const alone: Document = { ...doc, nodes: { ...doc.nodes, [box.id]: box } };
+      let canvas: ExportCanvas;
+      try {
+        canvas = draw(alone, { pageId, bounds: { x: 0, y: 0, width: node.width, height: node.height }, roots: [box.id] }, density, null, env);
+      } catch (error) {
+        if (!(error instanceof ExportError)) throw error;
+        warnings.add('A pattern or shader fill too big to make a picture of was left out.');
+        continue;
+      }
+      const hash = (++count).toString(16).padStart(64, 'b');
+      const bytes = await env.encode(canvas, 'image/png', 1);
+      svg[hash] = { mimeType: 'image/png', base64: bytesToBase64(bytes), width: canvas.width, height: canvas.height };
+      pdf[hash] = pixelsOf(canvas);
+      assets = { ...assets, [hash]: { mimeType: 'image/png', width: canvas.width, height: canvas.height, name: paint.type === 'PATTERN' ? 'Pattern' : 'Shader' } };
+      const picture: ImagePaint = { type: 'IMAGE', imageHash: hash, scaleMode: 'FILL', crop: { x: 0, y: 0, width: 1, height: 1 }, tileScale: 1, exposure: 0, contrast: 0, saturation: 0, flipX: false, flipY: false, opacity: paint.opacity, visible: true };
+      fills.push(picture);
+    }
+    const strokes = node.strokes.map((paint): Paint => {
+      if (!isProceduralPaint(paint) || !paint.visible) return paint;
+      warnings.add('A pattern or shader stroke is written as a solid colour.');
+      return { ...solidPaint(paint.type === 'SHADER' ? (paint.colors[0] ?? WHITE) : { r: 0.5, g: 0.5, b: 0.5 }, paint.opacity), visible: true };
+    });
+    nodes = { ...nodes, [id]: { ...node, fills, strokes } as LayerNode };
+  }
+  return { doc: count > 0 || nodes !== doc.nodes ? { ...doc, nodes, assets } : doc, svg, pdf };
+}
+
 /** The layers that are drawn when a layer or a page is exported: it and everything in it. */
 function drawnIds(doc: Document, nodeId: NodeId): NodeId[] {
   return [nodeId, ...getDescendantIds(doc, nodeId)];
@@ -187,8 +253,12 @@ export async function exportOne(doc: Document, target: ExportTarget, env: Export
     return { file: { name: target.fileName, mimeType, bytes, width: canvas.width, height: canvas.height }, warnings: [] };
   }
 
-  const scene = (roots: readonly NodeId[] | null, at: { x: number; y: number }) => buildVectorScene(doc, roots ?? { pageId: area.pageId }, { measurer: env.measurer, origin: at });
-  const assets = await assetsFor(doc, drawnIds(doc, target.nodeId), env, warnings);
+  // Pattern and shader fills become pictures in the vectors written; anything drawn as a picture is drawn from the design itself.
+  const baked = await bakeProceduralPaints(doc, drawnIds(doc, target.nodeId), scale, env, warnings);
+  const scene = (roots: readonly NodeId[] | null, at: { x: number; y: number }) => buildVectorScene(baked.doc, roots ?? { pageId: area.pageId }, { measurer: env.measurer, origin: at });
+  const assets = await assetsFor(baked.doc, drawnIds(doc, target.nodeId), env, warnings);
+  Object.assign(assets.svg, baked.svg);
+  Object.assign(assets.pdf, baked.pdf);
 
   if (setting.format === 'SVG') {
     const out = exportSvg(scene(area.roots, origin), { width: area.bounds.width, height: area.bounds.height, scale, background: setting.background ? area.background : null, ids: setting.svgIds, images: assets.svg });
@@ -282,11 +352,14 @@ export function effectPicturesFor(doc: Document, ids: readonly NodeId[], scale: 
     const shown = node.effects.filter((effect) => effect.visible);
     const drops = shown.filter((effect) => effect.type === 'DROP_SHADOW');
     const inners = node.type === 'TEXT' || node.type === 'GROUP' || node.type === 'LINE' ? [] : shown.filter((effect) => effect.type === 'INNER_SHADOW');
-    const blurred = shown.some((effect) => effect.type === 'LAYER_BLUR' && effect.radius > 0);
+    // Noise, texture and a progressive blur change every pixel of the layer: like a blur, the whole layer is a picture.
+    const blurred = shown.some(
+      (effect) => (effect.type === 'LAYER_BLUR' && Math.max(effect.radius, effect.blurType === 'PROGRESSIVE' ? effect.startRadius : 0) > 0) || effect.type === 'NOISE' || effect.type === 'TEXTURE',
+    );
     if (drops.length === 0 && inners.length === 0 && !blurred) continue;
     try {
       if (blurred) {
-        out[id] = { whole: layerPicture(doc, node, { effects: shown.filter((effect) => effect.type !== 'BACKGROUND_BLUR') }, scale, env) };
+        out[id] = { whole: layerPicture(doc, node, { effects: shown.filter((effect) => effect.type !== 'BACKGROUND_BLUR' && effect.type !== 'GLASS') }, scale, env) };
         // What is in it is in the picture.
         for (const inside of getDescendantIds(doc, id)) inPicture.add(inside);
         continue;

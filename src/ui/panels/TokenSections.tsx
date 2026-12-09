@@ -81,7 +81,8 @@ function paintBackground(paints: readonly Paint[]): string {
     .filter((paint) => paint.visible)
     .map((paint) => {
       if (paint.type === 'SOLID') return `linear-gradient(${rgba(paint.color, paint.opacity)}, ${rgba(paint.color, paint.opacity)})`;
-      if (paint.type === 'IMAGE') return 'linear-gradient(135deg, var(--ev-dim), var(--ev-faint))';
+      if (paint.type === 'IMAGE' || paint.type === 'PATTERN') return 'linear-gradient(135deg, var(--ev-dim), var(--ev-faint))';
+      if (paint.type === 'SHADER') return `linear-gradient(135deg, ${paint.colors.map((color) => rgba(color, paint.opacity)).join(', ')})`;
       return `linear-gradient(90deg, ${paint.stops.map((stop) => `${rgba(stop.color, stop.opacity * paint.opacity)} ${Math.round(stop.position * 100)}%`).join(', ')})`;
     })
     // The last paint is the one on top, and CSS draws its first background on top.

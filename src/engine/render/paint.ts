@@ -1,4 +1,4 @@
-import type { ArrowShape, CornerRadii, GradientPaint, ImagePaint, LayerNode, LineNode, Paint, PathStep, RGB, SolidPaint, VectorNetwork, VectorNode } from '../../core';
+import type { ArrowShape, CornerRadii, GradientPaint, ImagePaint, LayerNode, LineNode, Paint, PathStep, PatternPaint, RGB, ShaderPaint, SolidPaint, VectorNetwork, VectorNode } from '../../core';
 import {
   arrowShape,
   arrowTrim,
@@ -17,6 +17,19 @@ import {
 import type { ImageSource } from '../images/imageCache';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+/**
+ * Makes the pictures that pattern and shader fills are drawn with: a canvas
+ * pattern laid out in the layer's own space (a `width` × `height` box at the
+ * origin), for the context's current transform. Null where there is nothing
+ * to draw it with; the fill is then shown as a placeholder.
+ */
+export interface PaintPictures {
+  pattern(ctx: Ctx, paint: PatternPaint | ShaderPaint, width: number, height: number): CanvasPattern | null;
+}
+
+/** Shown where a pattern or shader fill cannot be drawn. */
+const PROCEDURAL_PLACEHOLDER = 'rgba(128, 138, 138, 0.35)';
 
 /** The subset of the 2D canvas API used to build paths; lets tests pass a recording stub. */
 export type PathContext = Pick<
@@ -333,9 +346,10 @@ export function gradientInPixels(ctx: Ctx, paint: GradientPaint, width: number, 
  * opacity is applied separately. Images are fills for shapes only; as a style
  * for strokes or text an image paint draws nothing.
  */
-export function paintStyle(ctx: Ctx, paint: Paint, width: number, height: number): string | CanvasGradient {
+export function paintStyle(ctx: Ctx, paint: Paint, width: number, height: number, pictures?: PaintPictures): string | CanvasGradient | CanvasPattern {
   if (paint.type === 'SOLID') return rgbToCss(paint.color);
   if (paint.type === 'IMAGE') return 'rgba(0, 0, 0, 0)';
+  if (paint.type === 'PATTERN' || paint.type === 'SHADER') return pictures?.pattern(ctx, paint, width, height) ?? PROCEDURAL_PLACEHOLDER;
   return gradientInPixels(ctx, paint, width, height);
 }
 
@@ -405,11 +419,14 @@ export function clipPath(ctx: Ctx, rule: CanvasFillRule): void {
  * layer's unit square, so they stretch with the box: a radial gradient in a
  * wide rectangle is an ellipse, as designers expect.
  */
-export function fillWithPaint(ctx: Ctx, paint: Paint, width: number, height: number, images?: ImageSource, rule: CanvasFillRule = 'nonzero'): void {
+export function fillWithPaint(ctx: Ctx, paint: Paint, width: number, height: number, images?: ImageSource, rule: CanvasFillRule = 'nonzero', pictures?: PaintPictures): void {
   const previousAlpha = ctx.globalAlpha;
   ctx.globalAlpha = previousAlpha * paint.opacity;
   if (paint.type === 'SOLID') {
     ctx.fillStyle = rgbToCss(paint.color);
+    fillPath(ctx, rule);
+  } else if (paint.type === 'PATTERN' || paint.type === 'SHADER') {
+    ctx.fillStyle = pictures?.pattern(ctx, paint, width, height) ?? PROCEDURAL_PLACEHOLDER;
     fillPath(ctx, rule);
   } else if (paint.type === 'IMAGE') {
     ctx.save();

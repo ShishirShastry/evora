@@ -29,7 +29,7 @@ import {
   type Rect,
 } from '../../core';
 import { ImageCache } from '../../engine/images/imageCache';
-import { renderScene } from '../../engine/render/scene';
+import { hasAnimatedFills, renderScene } from '../../engine/render/scene';
 import { bundledFonts, fontsUsedBy, loadFonts } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
 import { openFile } from '../../persistence/files';
@@ -382,6 +382,7 @@ function Viewer({
     if (!ctx) return;
     let frame = 0;
     let painted: { stage: Document; scale: number; dpr: number } | null = null;
+    const started = performance.now();
     const unsubscribe = images.onChange(() => {
       painted = null;
     });
@@ -406,7 +407,9 @@ function Viewer({
       const now = player.size;
       const dpr = window.devicePixelRatio || 1;
       const zoom = scaleRef.current;
-      if (painted && painted.stage === stage && painted.scale === zoom && painted.dpr === dpr) return;
+      // Shader fills that play need every frame; anything else only when it has changed.
+      const playing = hasAnimatedFills(stage);
+      if (!playing && painted && painted.stage === stage && painted.scale === zoom && painted.dpr === dpr) return;
       const width = Math.max(1, Math.round(now.width * zoom));
       const height = Math.max(1, Math.round(now.height * zoom));
       if (element.width !== Math.round(width * dpr) || element.height !== Math.round(height * dpr)) {
@@ -421,6 +424,7 @@ function Viewer({
         viewport: { x: 0, y: 0, zoom },
         measurer,
         images,
+        time: playing ? (performance.now() - started) / 1000 : undefined,
         createCanvas: (w, h) => {
           const scratch = document.createElement('canvas');
           scratch.width = w;

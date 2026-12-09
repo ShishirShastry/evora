@@ -53,6 +53,11 @@ import {
   LAYER_TYPES,
   STROKE_CAPS,
   STROKE_JOINS,
+  NOISE_TYPES,
+  PATTERN_ALIGNMENTS,
+  PATTERN_TILE_TYPES,
+  SHADER_CODE_LIMIT,
+  SHADER_PRESETS,
   TEXT_ALIGNS,
   TEXT_AUTO_RESIZES,
   TEXT_CASES,
@@ -200,6 +205,34 @@ function paints(value: unknown): Paint[] {
         opacity,
         visible,
       });
+    } else if (item.type === 'PATTERN' && typeof item.sourceNodeId === 'string' && item.sourceNodeId) {
+      const spacing = isObject(item.spacing) ? item.spacing : {};
+      out.push({
+        type: 'PATTERN',
+        sourceNodeId: item.sourceNodeId,
+        tileType: oneOf(item.tileType, PATTERN_TILE_TYPES, 'RECTANGULAR'),
+        scalingFactor: finite(item.scalingFactor, 1, 0.01, 100),
+        spacing: { x: finite(spacing.x, 0, -10000, 10000), y: finite(spacing.y, 0, -10000, 10000) },
+        horizontalAlignment: oneOf(item.horizontalAlignment, PATTERN_ALIGNMENTS, 'START'),
+        opacity,
+        visible,
+      });
+    } else if (item.type === 'SHADER') {
+      const colors = Array.isArray(item.colors) ? item.colors.slice(0, 4).map((color) => rgb(color, BLACK_RGB)) : [];
+      while (colors.length < 2) colors.push(colors.length === 0 ? { r: 0.15, g: 0.47, b: 0.65 } : { r: 0.29, g: 0.77, b: 0.71 });
+      out.push({
+        type: 'SHADER',
+        preset: oneOf(item.preset, SHADER_PRESETS, 'MESH_GRADIENT'),
+        colors,
+        scale: finite(item.scale, 1, 0.05, 20),
+        seed: Math.round(finite(item.seed, 0, 0, 1e6)),
+        time: finite(item.time, 0, 0, 1e5),
+        animated: item.animated === true,
+        speed: finite(item.speed, 1, 0, 20),
+        code: typeof item.code === 'string' ? item.code.slice(0, SHADER_CODE_LIMIT) : '',
+        opacity,
+        visible,
+      });
     }
     // Paints of a kind this version does not know are dropped.
   }
@@ -243,7 +276,49 @@ function effects(value: unknown): Effect[] {
         visible,
       });
     } else if (item.type === 'LAYER_BLUR' || item.type === 'BACKGROUND_BLUR') {
-      out.push({ type: item.type, radius: finite(item.radius, 0, 0, 1000), visible });
+      out.push({
+        type: item.type,
+        radius: finite(item.radius, 0, 0, 1000),
+        blurType: item.blurType === 'PROGRESSIVE' ? 'PROGRESSIVE' : 'NORMAL',
+        startRadius: finite(item.startRadius, 0, 0, 1000),
+        startOffset: unitPoint(item.startOffset, { x: 0.5, y: 0 }),
+        endOffset: unitPoint(item.endOffset, { x: 0.5, y: 1 }),
+        visible,
+      });
+    } else if (item.type === 'NOISE') {
+      out.push({
+        type: 'NOISE',
+        noiseType: oneOf(item.noiseType, NOISE_TYPES, 'MONOTONE'),
+        color: rgb(item.color, BLACK_RGB),
+        opacity: finite(item.opacity, 0.25, 0, 1),
+        secondaryColor: rgb(item.secondaryColor, { r: 1, g: 1, b: 1 }),
+        secondaryOpacity: finite(item.secondaryOpacity, 0.25, 0, 1),
+        noiseSize: finite(item.noiseSize, 1, 0.1, 1000),
+        density: finite(item.density, 0.5, 0, 1),
+        blendMode: oneOf(item.blendMode, BLEND_MODES, 'NORMAL'),
+        visible,
+      });
+    } else if (item.type === 'TEXTURE') {
+      out.push({
+        type: 'TEXTURE',
+        noiseSize: finite(item.noiseSize, 2, 0.1, 1000),
+        radius: finite(item.radius, 4, 0, 1000),
+        clipToShape: item.clipToShape !== false,
+        visible,
+      });
+    } else if (item.type === 'GLASS') {
+      // A layer is one pane of glass: a second is dropped.
+      if (out.some((effect) => effect.type === 'GLASS')) continue;
+      out.push({
+        type: 'GLASS',
+        lightIntensity: finite(item.lightIntensity, 0.5, 0, 1),
+        lightAngle: finite(item.lightAngle, -45, -360, 360),
+        refraction: finite(item.refraction, 0.5, 0, 1),
+        depth: finite(item.depth, 20, 1, 1000),
+        dispersion: finite(item.dispersion, 0.2, 0, 1),
+        radius: finite(item.radius, 4, 0, 1000),
+        visible,
+      });
     }
   }
   return out;

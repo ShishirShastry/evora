@@ -1,5 +1,5 @@
 import { instanceOf, isInstance, propsOf, setOf } from '../components/instances';
-import { isFrame, isLayer, type CodeConnect, type Document, type FrameNode, type GradientPaint, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
+import { isFrame, isGradient, isLayer, type CodeConnect, type Document, type FrameNode, type GradientPaint, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
 import { getChildIds } from '../scene/tree';
 
 /**
@@ -48,6 +48,12 @@ function paintCss(paint: Paint, node: LayerNode, doc: Document): string {
     const size = paint.scaleMode === 'FIT' ? 'contain' : paint.scaleMode === 'TILE' ? 'auto' : 'cover';
     return `url("${name}") center / ${size} ${paint.scaleMode === 'TILE' ? 'repeat' : 'no-repeat'}`;
   }
+  if (paint.type === 'PATTERN') {
+    const source = doc.nodes[paint.sourceNodeId];
+    return `url("${source?.name ?? 'pattern'}.png") 0 0 / auto repeat`;
+  }
+  // A shader has no CSS: export it as an image, or draw it with WebGL. The nearest CSS is a blend of its colours.
+  if (paint.type === 'SHADER') return `linear-gradient(135deg, ${paint.colors.map((color) => cssColor(color, paint.opacity)).join(', ')})`;
   return gradientCss(paint, node.width, node.height);
 }
 
@@ -153,7 +159,7 @@ export function cssFor(doc: Document, id: NodeId): string {
   const strokes = visiblePaints(node.strokes);
   const stroke = strokes[strokes.length - 1];
   if (stroke && node.strokeWeight > 0 && node.type !== 'TEXT') {
-    const colour = stroke.type === 'SOLID' ? bound(doc, node, `strokes.${node.strokes.indexOf(stroke)}`, cssColor(stroke.color, stroke.opacity)) : stroke.type === 'IMAGE' ? 'currentColor' : cssColor((stroke.stops[0] as GradientPaint['stops'][number]).color);
+    const colour = stroke.type === 'SOLID' ? bound(doc, node, `strokes.${node.strokes.indexOf(stroke)}`, cssColor(stroke.color, stroke.opacity)) : isGradient(stroke) ? cssColor((stroke.stops[0] as GradientPaint['stops'][number]).color) : stroke.type === 'SHADER' ? cssColor(stroke.colors[0] ?? { r: 0, g: 0, b: 0 }) : 'currentColor';
     const style = node.dashPattern.length > 0 ? 'dashed' : 'solid';
     const weight = bound(doc, node, 'strokeWeight', px(node.strokeWeight));
     if (node.type === 'LINE') add('border-top', `${weight} ${style} ${colour}`);
@@ -169,8 +175,24 @@ export function cssFor(doc: Document, id: NodeId): string {
       // A shadow of text has no spread and cannot be inside the letters.
       if (node.type === 'TEXT') shadows.push(`${px(effect.offsetX)} ${px(effect.offsetY)} ${px(effect.blur)} ${cssColor(effect.color, effect.opacity)}`);
       else shadows.push(`${effect.type === 'INNER_SHADOW' ? 'inset ' : ''}${px(effect.offsetX)} ${px(effect.offsetY)} ${px(effect.blur)} ${px(effect.spread)} ${cssColor(effect.color, effect.opacity)}`);
-    } else if (effect.type === 'LAYER_BLUR') filters.push(`blur(${px(effect.radius)})`);
-    else if (effect.type === 'BACKGROUND_BLUR') add('backdrop-filter', `blur(${px(effect.radius)})`);
+    } else if (effect.type === 'LAYER_BLUR') {
+      // CSS has no progressive blur: the nearest is the stronger end, with a note.
+      if (effect.blurType === 'PROGRESSIVE') add('/* progressive blur */ filter', `blur(${px(Math.max(effect.radius, effect.startRadius))})`);
+      else filters.push(`blur(${px(effect.radius)})`);
+    } else if (effect.type === 'BACKGROUND_BLUR') {
+      if (effect.blurType === 'PROGRESSIVE') {
+        // A blur behind that fades out along a mask is how the web draws a progressive background blur.
+        const angle = Math.round((Math.atan2(effect.endOffset.y - effect.startOffset.y, effect.endOffset.x - effect.startOffset.x) * 180) / Math.PI + 90);
+        add('backdrop-filter', `blur(${px(Math.max(effect.radius, effect.startRadius))})`);
+        add('mask-image', `linear-gradient(${angle}deg, ${effect.startRadius > effect.radius ? '#000, transparent' : 'transparent, #000'})`);
+      } else add('backdrop-filter', `blur(${px(effect.radius)})`);
+    } else if (effect.type === 'GLASS') {
+      // The web has no refraction; frost and a highlight on the edge come closest.
+      add('backdrop-filter', `blur(${px(effect.radius)}) saturate(1.4)`);
+      shadows.push(`inset 0 1px 0 rgba(255, 255, 255, ${Math.round(effect.lightIntensity * 60) / 100})`);
+    } else if (effect.type === 'NOISE' || effect.type === 'TEXTURE') {
+      add(`/* ${effect.type === 'NOISE' ? 'noise' : 'texture'} */ background-image`, 'url("noise.png")');
+    }
   }
   if (shadows.length > 0) add(node.type === 'TEXT' ? 'text-shadow' : 'box-shadow', shadows.join(', '));
   if (filters.length > 0) add('filter', filters.join(' '));
@@ -188,7 +210,7 @@ export function swiftFor(doc: Document, id: NodeId): string {
   if (!isLayer(node)) return '';
   const lines: string[] = [];
   const fill = visiblePaints(node.fills)[0];
-  const colour = fill?.type === 'SOLID' ? swiftColor(fill.color, fill.opacity) : fill && fill.type !== 'IMAGE' ? `LinearGradient(colors: [${fill.stops.map((stop) => swiftColor(stop.color, stop.opacity)).join(', ')}], startPoint: UnitPoint(x: ${round(fill.from.x)}, y: ${round(fill.from.y)}), endPoint: UnitPoint(x: ${round(fill.to.x)}, y: ${round(fill.to.y)}))` : null;
+  const colour = fill?.type === 'SOLID' ? swiftColor(fill.color, fill.opacity) : fill && isGradient(fill) ? `LinearGradient(colors: [${fill.stops.map((stop) => swiftColor(stop.color, stop.opacity)).join(', ')}], startPoint: UnitPoint(x: ${round(fill.from.x)}, y: ${round(fill.from.y)}), endPoint: UnitPoint(x: ${round(fill.to.x)}, y: ${round(fill.to.y)}))` : null;
   const radius = (node.type === 'FRAME' || node.type === 'RECTANGLE') && !node.cornerRadii ? node.cornerRadius : 0;
   const shape = node.type === 'ELLIPSE' ? 'Ellipse()' : radius > 0 ? `RoundedRectangle(cornerRadius: ${round(radius)})` : 'Rectangle()';
   if (node.type === 'TEXT') {
@@ -240,7 +262,7 @@ export function composeFor(doc: Document, id: NodeId): string {
   const node = doc.nodes[id];
   if (!isLayer(node)) return '';
   const fill = visiblePaints(node.fills)[0];
-  const brush = fill?.type === 'SOLID' ? composeColor(fill.color, fill.opacity) : fill && fill.type !== 'IMAGE' ? `Brush.linearGradient(listOf(${fill.stops.map((stop) => composeColor(stop.color, stop.opacity)).join(', ')}))` : null;
+  const brush = fill?.type === 'SOLID' ? composeColor(fill.color, fill.opacity) : fill && isGradient(fill) ? `Brush.linearGradient(listOf(${fill.stops.map((stop) => composeColor(stop.color, stop.opacity)).join(', ')}))` : null;
   const radius = (node.type === 'FRAME' || node.type === 'RECTANGLE') && !node.cornerRadii ? node.cornerRadius : 0;
   const shape = node.type === 'ELLIPSE' ? 'CircleShape' : radius > 0 ? `RoundedCornerShape(${dp(radius)})` : 'RectangleShape';
   if (node.type === 'TEXT') {

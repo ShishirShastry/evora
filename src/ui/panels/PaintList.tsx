@@ -7,6 +7,8 @@ import {
   isGradient,
   paintColor,
   patchNodes,
+  patternPaint,
+  shaderPaint,
   solidPaint,
   WHITE,
   type GradientPaint,
@@ -25,6 +27,7 @@ import { NumberField } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { applyLive, Row, sameList, Section, SelectField } from './panelParts';
+import { patternSources, PatternFields, ShaderFields } from './ProceduralPaintFields';
 
 type PaintType = Paint['type'];
 
@@ -35,7 +38,12 @@ const COLOUR_TYPES: readonly (readonly [PaintType, string])[] = [
   ['GRADIENT_ANGULAR', 'Angular'],
   ['GRADIENT_DIAMOND', 'Diamond'],
 ];
-const TYPES_WITH_IMAGE: readonly (readonly [PaintType, string])[] = [...COLOUR_TYPES, ['IMAGE', 'Image']];
+const PROCEDURAL_TYPES: readonly (readonly [PaintType, string])[] = [
+  ['PATTERN', 'Pattern'],
+  ['SHADER', 'Shader'],
+];
+const TYPES_WITHOUT_IMAGE: readonly (readonly [PaintType, string])[] = [...COLOUR_TYPES, ...PROCEDURAL_TYPES];
+const TYPES_WITH_IMAGE: readonly (readonly [PaintType, string])[] = [...COLOUR_TYPES, ['IMAGE', 'Image'], ...PROCEDURAL_TYPES];
 
 const SCALE_MODES: readonly (readonly [ImageScaleMode, string])[] = [
   ['FILL', 'Fill'],
@@ -48,8 +56,14 @@ const SCALE_MODES: readonly (readonly [ImageScaleMode, string])[] = [
  * Converts a paint to a solid colour or a gradient, keeping as much of it as
  * makes sense. (Converting to an image needs a file and is done by the panel.)
  */
-export function convertPaint(paint: Paint, type: Exclude<PaintType, 'IMAGE'>): Paint {
+export function convertPaint(paint: Paint, type: Exclude<PaintType, 'IMAGE' | 'PATTERN'>): Paint {
   if (paint.type === type) return paint;
+  if (type === 'SHADER') {
+    // A shader takes a gradient's colours; from anything else it starts with its own, since one colour makes a dull shader.
+    const fresh = shaderPaint();
+    const colours = isGradient(paint) ? paint.stops.slice(0, 4).map((stop) => ({ ...stop.color })) : fresh.colors;
+    return { ...fresh, colors: colours, opacity: paint.opacity, visible: paint.visible };
+  }
   if (type === 'SOLID') return { ...solidPaint(paintColor(paint), paint.opacity), visible: paint.visible };
   if (isGradient(paint)) {
     // Between gradient kinds the stops carry over; the handles are reset to that kind's natural default.
@@ -141,6 +155,7 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
   const context = useEditorContext();
   const { store } = context;
   const assets = useEditor((s) => s.doc.assets);
+  const pageId = useEditor((s) => s.pageId);
   const paintEdit = useEditor((s) => s.paintEdit);
   const ids = layers.map((layer) => layer.id);
   const mixed = !sameList(layers, paintKey);
@@ -199,10 +214,15 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
               <SelectField<PaintType>
                 label={`${name} type`}
                 value={paint.type}
-                options={allowImage || paint.type === 'IMAGE' ? TYPES_WITH_IMAGE : COLOUR_TYPES}
+                options={allowImage || paint.type === 'IMAGE' ? TYPES_WITH_IMAGE : TYPES_WITHOUT_IMAGE}
                 onChange={(type) => {
                   if (type === 'IMAGE') void chooseImage(index, paint);
-                  else replace(index, convertPaint(paint, type), `Change ${noun} type`);
+                  else if (type === 'PATTERN') {
+                    // The pattern starts with the first layer on the page it can repeat; the panel then offers the others.
+                    const sources = patternSources(store.getState().doc, pageId, ids);
+                    const source = sources[0]?.id ?? (ids[0] as NodeId);
+                    replace(index, { ...patternPaint(source), opacity: paint.opacity, visible: paint.visible }, `Change ${noun} type`);
+                  } else replace(index, convertPaint(paint, type), `Change ${noun} type`);
                 }}
               />
               <div className="w-16 flex-none">
@@ -247,6 +267,10 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
                 />
               </Row>
             )}
+
+            {paint.type === 'PATTERN' && <PatternFields name={name} paint={paint} filled={ids} onChange={(next, label, phase) => replace(index, next, label, phase)} />}
+
+            {paint.type === 'SHADER' && <ShaderFields name={name} paint={paint} onChange={(next, label, phase) => replace(index, next, label, phase)} />}
 
             {paint.type === 'IMAGE' && (
               <>

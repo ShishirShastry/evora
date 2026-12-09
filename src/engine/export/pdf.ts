@@ -532,8 +532,11 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
 
   const group = (item: VectorGroup, ctm: Matrix): string => {
     const pictures = item.layerId !== null ? options.effectPictures?.[item.layerId] : undefined;
-    if (!pictures && item.effects.some((effect) => effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW' || effect.type === 'LAYER_BLUR')) {
+    if (!pictures && item.effects.some((effect) => effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW' || effect.type === 'LAYER_BLUR' || effect.type === 'NOISE' || effect.type === 'TEXTURE')) {
       warnings.add('Shadows and blurs are not written to a vector PDF. Choose “As a picture” for the PDF’s content to keep them.');
+    }
+    if (item.effects.some((effect) => effect.type === 'GLASS')) {
+      warnings.add('Glass is not written to a vector PDF: it bends what is behind the layer. Choose “As a picture” for the PDF’s content to keep it.');
     }
     if (item.effects.some((effect) => effect.type === 'BACKGROUND_BLUR')) {
       warnings.add('A background blur is not written to a vector PDF: it blurs what is behind the layer, which a PDF cannot do. Choose “As a picture” for the PDF’s content to keep it.');

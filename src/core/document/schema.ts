@@ -1,5 +1,6 @@
 /**
- * Evora document schema, version 27 (adds, on a page that holds a library, when the version it holds was published; version 26 added widgets: a frame can be a widget, whose layers a widget plugin draws from its state; version 25 added space between the paragraphs of text, and prototype triggers for the pointer leaving a layer and being let go over it; version 24: a stroke weight for each side and links in prototypes; version 23: export settings and handoff; version 22: prototyping; version 21: libraries; version 20: styles and variables; version 19: adds component sets, variants and component properties; version 18
+ * Evora document schema, version 28 (adds pattern and shader fills, progressive blur, and the noise,
+ * texture and glass effects; version 27 added, on a page that holds a library, when the version it holds was published; version 26 added widgets: a frame can be a widget, whose layers a widget plugin draws from its state; version 25 added space between the paragraphs of text, and prototype triggers for the pointer leaving a layer and being let go over it; version 24: a stroke weight for each side and links in prototypes; version 23: export settings and handoff; version 22: prototyping; version 21: libraries; version 20: styles and variables; version 19: adds component sets, variants and component properties; version 18
  * added components and instances; version 17: columns of an Auto Layout frame can wrap as rows can; version 16
  * added stretching children across an Auto Layout frame; version 15 added Auto Layout itself: frames that lay out their children, and how each layer is sized and placed in one; version 14 added mirrored text and image fills, and guides on frames;
  * version 13 added justified text, lists and styles on parts of a text layer;
@@ -11,7 +12,7 @@
  * The prose description of this file is DOCUMENT_SCHEMA.md; keep the two in step.
  */
 
-export const CURRENT_SCHEMA_VERSION = 27;
+export const CURRENT_SCHEMA_VERSION = 28;
 export const FILE_FORMAT = 'evora';
 export const FILE_EXTENSION = '.evora';
 /**
@@ -107,10 +108,73 @@ export interface ImagePaint {
   visible: boolean;
 }
 
-export type Paint = SolidPaint | GradientPaint | ImagePaint;
+export type PatternTileType = 'RECTANGULAR' | 'HORIZONTAL_HEXAGONAL' | 'VERTICAL_HEXAGONAL';
+export const PATTERN_TILE_TYPES: readonly PatternTileType[] = ['RECTANGULAR', 'HORIZONTAL_HEXAGONAL', 'VERTICAL_HEXAGONAL'];
+export type PatternAlignment = 'START' | 'CENTER' | 'END';
+export const PATTERN_ALIGNMENTS: readonly PatternAlignment[] = ['START', 'CENTER', 'END'];
+
+/**
+ * A fill that repeats another layer of the file as a pattern (version 28).
+ * The tiles show the source layer as it looks, so a change to it changes
+ * every pattern made from it. Names follow Figma's pattern paint.
+ */
+export interface PatternPaint {
+  type: 'PATTERN';
+  /** The layer that is repeated. A pattern whose source is gone paints nothing. */
+  sourceNodeId: NodeId;
+  /** Tiles in a grid, or in rows (horizontal) or columns (vertical) each shifted by half a tile. */
+  tileType: PatternTileType;
+  /** The size of a tile relative to the source layer's own size. */
+  scalingFactor: number;
+  /** Room between tiles, in the layer's units. */
+  spacing: { x: number; y: number };
+  /** Where the first tile sits across the layer. */
+  horizontalAlignment: PatternAlignment;
+  opacity: number;
+  visible: boolean;
+}
+
+export type ShaderPreset = 'MESH_GRADIENT' | 'GRAIN_GRADIENT' | 'WAVES' | 'NOISE' | 'PLASMA' | 'CUSTOM';
+export const SHADER_PRESETS: readonly ShaderPreset[] = ['MESH_GRADIENT', 'GRAIN_GRADIENT', 'WAVES', 'NOISE', 'PLASMA', 'CUSTOM'];
+/** The most characters of GLSL a custom shader may have. */
+export const SHADER_CODE_LIMIT = 20000;
+
+/**
+ * A fill drawn by a fragment shader on the GPU (version 28): one of the
+ * built-in shaders, or GLSL of the file's own (`CUSTOM`). It can stand still
+ * at `time` or play in prototypes. Where WebGL is not available it is drawn as
+ * a blend of its colours.
+ */
+export interface ShaderPaint {
+  type: 'SHADER';
+  preset: ShaderPreset;
+  /** Two to four colours the shader is given. */
+  colors: RGB[];
+  /** Larger values make the pattern's features larger. */
+  scale: number;
+  /** Picks a different but repeatable variation. */
+  seed: number;
+  /** The moment shown when it stands still, in seconds. */
+  time: number;
+  /** Whether it plays in prototypes and presentations. */
+  animated: boolean;
+  /** How fast it plays: 1 is real time. */
+  speed: number;
+  /** For CUSTOM: GLSL ES 1.00 that sets `gl_FragColor` in `main()`. The uniforms it can use are declared for it. */
+  code: string;
+  opacity: number;
+  visible: boolean;
+}
+
+export type Paint = SolidPaint | GradientPaint | ImagePaint | PatternPaint | ShaderPaint;
 
 export function isGradient(paint: Paint): paint is GradientPaint {
-  return paint.type !== 'SOLID' && paint.type !== 'IMAGE';
+  return (GRADIENT_TYPES as readonly string[]).includes(paint.type);
+}
+
+/** Pattern and shader paints: fills drawn as a picture made for the layer. */
+export function isProceduralPaint(paint: Paint): paint is PatternPaint | ShaderPaint {
+  return paint.type === 'PATTERN' || paint.type === 'SHADER';
 }
 
 export function isImagePaint(paint: Paint): paint is ImagePaint {
@@ -183,16 +247,89 @@ export interface ShadowEffect {
   visible: boolean;
 }
 
-/** Blurs the layer itself (layer blur) or whatever is behind it, inside its outline (background blur). */
+/**
+ * Blurs the layer itself (layer blur) or whatever is behind it, inside its
+ * outline (background blur). A progressive blur (version 28) runs from
+ * `startRadius` at `startOffset` to `radius` at `endOffset`, both points in the
+ * layer's box, and stays at each end's radius beyond it.
+ */
 export interface BlurEffect {
   type: 'LAYER_BLUR' | 'BACKGROUND_BLUR';
+  /** For a progressive blur, the radius at its end. */
+  radius: number;
+  blurType: 'NORMAL' | 'PROGRESSIVE';
+  startRadius: number;
+  startOffset: UnitPoint;
+  endOffset: UnitPoint;
+  visible: boolean;
+}
+
+export type NoiseType = 'MONOTONE' | 'DUOTONE' | 'MULTITONE';
+export const NOISE_TYPES: readonly NoiseType[] = ['MONOTONE', 'DUOTONE', 'MULTITONE'];
+
+/**
+ * Grain laid over what the layer paints, and only there (version 28). Each
+ * grain is a square `noiseSize` units across in the layer's own space; a share
+ * `density` of them are inked. Monotone inks them in `color`; duotone inks the
+ * rest in `secondaryColor` too; multitone gives each its own colour.
+ */
+export interface NoiseEffect {
+  type: 'NOISE';
+  noiseType: NoiseType;
+  color: RGB;
+  /** How strongly the grain in `color` shows. */
+  opacity: number;
+  secondaryColor: RGB;
+  secondaryOpacity: number;
+  noiseSize: number;
+  /** 0 to 1. */
+  density: number;
+  blendMode: BlendMode;
+  visible: boolean;
+}
+
+/**
+ * Roughens what the layer paints by moving each grain of it up to `radius`
+ * units in a random direction, as if seen through textured glass (version 28).
+ * With `clipToShape` the result stays inside what the layer painted.
+ */
+export interface TextureEffect {
+  type: 'TEXTURE';
+  noiseSize: number;
+  radius: number;
+  clipToShape: boolean;
+  visible: boolean;
+}
+
+/**
+ * Makes the layer a pane of glass (version 28): what is behind it is frosted
+ * (`radius`) and bent near its edges as by a lens `depth` units deep, with its
+ * colours split a little (`dispersion`) and a highlight from a light at
+ * `lightAngle` degrees. The layer's own fills tint the glass. One per layer.
+ */
+export interface GlassEffect {
+  type: 'GLASS';
+  /** 0 to 1. */
+  lightIntensity: number;
+  lightAngle: number;
+  /** 0 to 1: how strongly the edge bends what is behind. */
+  refraction: number;
+  /** At least 1: how far in from the edge the glass is curved. */
+  depth: number;
+  /** 0 to 1. */
+  dispersion: number;
+  /** Frost: how much what is behind is blurred. */
   radius: number;
   visible: boolean;
 }
 
-export type Effect = ShadowEffect | BlurEffect;
+export type Effect = ShadowEffect | BlurEffect | NoiseEffect | TextureEffect | GlassEffect;
 export type EffectType = Effect['type'];
-export const EFFECT_TYPES: readonly EffectType[] = ['DROP_SHADOW', 'INNER_SHADOW', 'LAYER_BLUR', 'BACKGROUND_BLUR'];
+export const EFFECT_TYPES: readonly EffectType[] = ['DROP_SHADOW', 'INNER_SHADOW', 'LAYER_BLUR', 'BACKGROUND_BLUR', 'NOISE', 'TEXTURE', 'GLASS'];
+
+export function isBlur(effect: Effect): effect is BlurEffect {
+  return effect.type === 'LAYER_BLUR' || effect.type === 'BACKGROUND_BLUR';
+}
 
 export function isShadow(effect: Effect): effect is ShadowEffect {
   return effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW';

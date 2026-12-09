@@ -377,6 +377,29 @@ export const MIGRATIONS: Readonly<Record<number, (file: Raw) => Raw>> = {
   // Version 27 added when a library's version was published to the reference on the page that holds it
   // (`library.publishedAt`, optional). Older pages do not know it, and it stays absent: nothing to change.
   26: (file) => ({ ...file, schemaVersion: 27 }),
+  // Version 28 added progressive blur, the noise, texture and glass effects, and pattern and shader fills.
+  // Every older blur is an even one, over the whole layer, on layers and in effect styles alike.
+  27: (file) => {
+    const body = isObject(file.document) ? file.document : {};
+    const even = (effects: unknown): unknown =>
+      Array.isArray(effects)
+        ? effects.map((effect) =>
+            isObject(effect) && (effect.type === 'LAYER_BLUR' || effect.type === 'BACKGROUND_BLUR')
+              ? { blurType: 'NORMAL', startRadius: 0, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 }, ...effect }
+              : effect,
+          )
+        : effects;
+    const upgrade = (table: unknown): unknown => {
+      if (!isObject(table)) return table;
+      const out: Raw = {};
+      for (const id in table) {
+        const item = table[id];
+        out[id] = isObject(item) && 'effects' in item ? { ...item, effects: even(item.effects) } : item;
+      }
+      return out;
+    };
+    return { ...file, schemaVersion: 28, document: { ...body, nodes: upgrade(body.nodes), styles: upgrade(body.styles) } };
+  },
 };
 
 /**

@@ -97,7 +97,8 @@ function mirroredLook(node: LayerNode, axis: FlipAxis): LayerPatch {
   const mirrorPaints = (paints: readonly Paint[]): Paint[] | null => {
     let changed = false;
     const next = paints.map((paint) => {
-      if (paint.type === 'SOLID') return paint;
+      // A pattern and a shader are not mirrored: their tiles and pictures stay the way round they are.
+      if (paint.type === 'SOLID' || paint.type === 'PATTERN' || paint.type === 'SHADER') return paint;
       changed = true;
       if (paint.type === 'IMAGE') return across ? { ...paint, flipX: !paint.flipX } : { ...paint, flipY: !paint.flipY };
       const flip = (p: { x: number; y: number }): { x: number; y: number } => (across ? { x: clean(1 - p.x), y: p.y } : { x: p.x, y: clean(1 - p.y) });

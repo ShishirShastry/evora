@@ -293,13 +293,21 @@ Limits: no text on a path. A list applies to the whole text layer. Typing with a
 
 ### Fills, strokes and effects
 
-**Fill** and **Stroke** can each hold several paints. A paint can be a solid colour, a linear, radial, angular or diamond gradient, or an image.
+**Fill** and **Stroke** can each hold several paints. A paint can be a solid colour, a linear, radial, angular or diamond gradient, an image, a pattern or a shader.
+
+- A **pattern** repeats another layer of the page: choose it in the list, then the arrangement (a grid, or brick rows or columns), the tile size and the gaps. Change the source layer and the pattern follows. The source can be hidden.
+- A **shader** is drawn on the GPU: a mesh gradient, a grain gradient, waves, clouds or plasma, with two to four colours, a scale, a seed and a moment in time. **Play in prototypes** makes it move when presented. **Custom GLSL** runs your own fragment shader; if it does not compile, the error is shown under it.
 
 - Click a colour swatch to open the colour picker. It has a saturation square, a hue strip, HEX, RGB and HSL fields, and (in Chrome and Edge) a dropper.
 - A gradient has a button that shows its handles on the canvas. Drag them to turn or stretch it. Colour stops are edited in the panel.
 - Strokes have a weight, a position (inside, centre or outside), ends, corners and dashes.
 
-**Effects** (the **+** of the Effects section): drop shadow, inner shadow, layer blur and background blur. They stack, and each can be hidden.
+**Effects** (the **+** of the Effects section): drop shadow, inner shadow, layer blur, background blur, noise, texture and glass. They stack, and each can be hidden.
+
+- A layer or background blur can be **Even** or **Progressive**: a progressive blur runs from one radius to another in the direction you give it (0° is left to right, 90° top to bottom).
+- **Noise** lays grain over the layer, in one colour, two, or many; set the grain's size and density.
+- **Texture** roughens the layer's edges and content, as if seen through textured glass. **Keep inside the layer** stops it spilling out.
+- **Glass** turns the layer into a pane of glass: what is behind is frosted, bent near the edges (Depth and Bend), split into colours a little at the rim (Split), and lit from the angle you give. Lower the layer's fill opacity to see through it. A layer can have one pane of glass.
 
 The **Layer** section has opacity, sixteen blend modes and **Mask the layers above** (also **Object ▸ Use as mask**, **Ctrl+Alt+M**).
 
@@ -507,7 +515,7 @@ At the end of the **Design** tab, the **Export** section exports the selected la
 
 **File ▸ Export…** (**Ctrl+Shift+E**) lists everything in the file that has export settings, to export together. More than one file is saved as one ZIP archive.
 
-Limits: a picture is at most 16,384 pixels on a side. PDF text uses Helvetica, Times or Courier in place of your font unless you export text as pictures. SVG and PDF have no background blur. **Copy as PNG** copies the first selected layer.
+Limits: a picture is at most 16,384 pixels on a side. PDF text uses Helvetica, Times or Courier in place of your font unless you export text as pictures. SVG and PDF have no background blur or glass; SVG has no noise or texture, and writes a progressive blur as an even one (choose a PNG, or a PDF “As a picture”, to keep them). Pattern and shader fills are written to SVG and PDF as pictures. **Copy as PNG** copies the first selected layer.
 
 ---
 

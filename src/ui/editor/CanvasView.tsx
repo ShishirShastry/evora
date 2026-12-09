@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { InteractionController, type PointerInput } from '../../engine/input/controller';
 import { renderOverlay } from '../../engine/render/overlay';
 import { renderScene } from '../../engine/render/scene';
+import { TileCache } from '../../engine/render/tiles';
+import { setGpuBlurEnabled } from '../../engine/render/gpu';
 import { screenToWorld } from '../../engine/viewport';
 import { onFontsLoaded } from '../../engine/text/fonts';
 import { getBrowserMeasurer } from '../../engine/text/measure';
@@ -53,6 +55,29 @@ export function CanvasView() {
     let dpr = window.devicePixelRatio || 1;
     let lastScene: { nodes: unknown; pageId: string; viewport: unknown; width: number; height: number; dpr: number; editing: string | null } | null = null;
     const measurer = getBrowserMeasurer() ?? undefined;
+    const createCanvas = (w: number, h: number): HTMLCanvasElement => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      return canvas;
+    };
+    // The page is kept as tiles, drawn again only where something changed. Off with localStorage "evora.tiles" = "off".
+    const setting = (key: string): string | null => {
+      try {
+        return window.localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    };
+    const tiled = setting('evora.tiles') !== 'off';
+    // Blurs and shadows on the GPU; off with localStorage "evora.gpuBlur" = "off", to compare.
+    setGpuBlurEnabled(setting('evora.gpuBlur') !== 'off');
+    const tiles = new TileCache(createCanvas);
+    // A zoom gesture: zooms that follow each other within this long show the tiles scaled until it settles.
+    const ZOOM_SETTLE_MS = 160;
+    let lastZoom = store.getState().viewport.zoom;
+    let lastZoomAt = -Infinity;
+    let settle = 0;
     // Pages that already have a viewport; a page seen for the first time is zoomed to fit.
     const visited = new Set(Object.keys(store.getState().viewports));
 
@@ -88,21 +113,29 @@ export function CanvasView() {
         lastScene.dpr !== sceneKey.dpr ||
         lastScene.editing !== sceneKey.editing;
       if (sceneChanged) {
-        renderScene(sceneCtx, state.doc, state.pageId, {
-          size,
-          dpr,
-          viewport: state.viewport,
-          measurer,
-          images: context.images,
-          // The text being edited is shown by the in-place editor instead.
-          hiddenIds: state.editingTextId ? new Set([state.editingTextId]) : undefined,
-          createCanvas: (w, h) => {
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            return canvas;
-          },
-        });
+        // The text being edited is shown by the in-place editor instead.
+        const hiddenIds = state.editingTextId ? new Set([state.editingTextId]) : undefined;
+        if (tiled) {
+          const now = performance.now();
+          let zooming = false;
+          if (state.viewport.zoom !== lastZoom) {
+            zooming = now - lastZoomAt < ZOOM_SETTLE_MS;
+            lastZoom = state.viewport.zoom;
+            lastZoomAt = now;
+          }
+          const stats = tiles.draw(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: context.images, hiddenIds, zooming });
+          window.clearTimeout(settle);
+          if (stats.preview) {
+            // Drawn sharp once the zoom has stopped changing.
+            settle = window.setTimeout(() => {
+              lastZoomAt = -Infinity;
+              lastScene = null;
+              schedule();
+            }, ZOOM_SETTLE_MS);
+          }
+        } else {
+          renderScene(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: context.images, hiddenIds, createCanvas });
+        }
         lastScene = sceneKey;
       }
       const result = renderOverlay(overlayCtx, {
@@ -149,6 +182,7 @@ export function CanvasView() {
       store.getState().setCanvasSize({ width, height });
       if (first) showPage(store.getState().pageId);
       lastScene = null;
+      tiles.invalidateAll();
       schedule();
     };
 
@@ -161,11 +195,13 @@ export function CanvasView() {
     // Repaint when an image finishes decoding.
     const stopWatchingImages = context.images.onChange(() => {
       lastScene = null;
+      tiles.invalidateAll();
       schedule();
     });
     // Repaint when a font face finishes loading: text drawn before then was drawn in a fallback font.
     const stopWatchingFonts = onFontsLoaded(() => {
       lastScene = null;
+      tiles.invalidateAll();
       schedule();
     });
 
@@ -264,6 +300,8 @@ export function CanvasView() {
       overlay.removeEventListener('drop', onDrop);
       unsubscribe();
       if (frame !== 0) cancelAnimationFrame(frame);
+      window.clearTimeout(settle);
+      tiles.invalidateAll();
       overlay.removeEventListener('pointerdown', onPointerDown);
       overlay.removeEventListener('pointermove', onPointerMove);
       overlay.removeEventListener('pointerup', onPointerUp);

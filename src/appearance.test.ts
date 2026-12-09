@@ -3,6 +3,7 @@ import {
   addLayer,
   createDocument,
   CURRENT_SCHEMA_VERSION,
+  blurEffect,
   dropShadow,
   getPages,
   gradientAngle,
@@ -127,7 +128,7 @@ describe('stroke options, corner radii, effects and blend modes', () => {
       dashPattern: [8, 4],
       blendMode: 'MULTIPLY',
       cornerRadii: [1, 2, 3, 4],
-      effects: [dropShadow(), { type: 'LAYER_BLUR', radius: 6, visible: true }],
+      effects: [dropShadow(), { ...blurEffect('LAYER_BLUR', 6), visible: true }],
     });
     expect(validateDocument(rect.doc)).toEqual([]);
   });
@@ -159,7 +160,7 @@ describe('stroke options, corner radii, effects and blend modes', () => {
       cornerRadii: null,
       effects: [
         { type: 'DROP_SHADOW', color: { r: 1, g: 0, b: 0.5 }, opacity: 1, offsetX: 0, offsetY: 2, blur: 0, spread: 1, visible: true },
-        { type: 'BACKGROUND_BLUR', radius: 0, visible: true },
+        { ...blurEffect('BACKGROUND_BLUR', 0), visible: true },
       ],
     });
   });
@@ -167,9 +168,9 @@ describe('stroke options, corner radii, effects and blend modes', () => {
   it('converts between effect kinds, carrying the blur across', () => {
     const shadow = { ...dropShadow(), blur: 12, offsetX: 3 };
     expect(convertEffect(shadow, 'INNER_SHADOW')).toEqual({ ...shadow, type: 'INNER_SHADOW' });
-    expect(convertEffect(shadow, 'LAYER_BLUR')).toEqual({ type: 'LAYER_BLUR', radius: 12, visible: true });
-    const blur = { type: 'BACKGROUND_BLUR' as const, radius: 9, visible: false };
-    expect(convertEffect(blur, 'LAYER_BLUR')).toEqual({ type: 'LAYER_BLUR', radius: 9, visible: false });
+    expect(convertEffect(shadow, 'LAYER_BLUR')).toEqual({ ...blurEffect('LAYER_BLUR', 12), visible: true });
+    const blur = { ...blurEffect('BACKGROUND_BLUR', 9), visible: false };
+    expect(convertEffect(blur, 'LAYER_BLUR')).toEqual({ ...blurEffect('LAYER_BLUR', 9), visible: false });
     expect(convertEffect(blur, 'DROP_SHADOW')).toMatchObject({ type: 'DROP_SHADOW', blur: 9, visible: false });
     expect(convertEffect(shadow, 'DROP_SHADOW')).toBe(shadow);
   });
@@ -195,7 +196,7 @@ describe('stroke options, corner radii, effects and blend modes', () => {
     expect(getRenderBounds(rect.doc, rect.id)).toEqual({ x: 0, y: 0, width: 100, height: 100 });
     const shadowed = patchNode(rect.doc, rect.id, { effects: [{ ...dropShadow(), offsetX: 10, offsetY: 0, blur: 20, spread: 5 }] });
     expect(getRenderBounds(shadowed, rect.id)).toEqual({ x: -35, y: -35, width: 170, height: 170 });
-    const blurred = patchNode(rect.doc, rect.id, { effects: [{ type: 'LAYER_BLUR', radius: 10, visible: true }] });
+    const blurred = patchNode(rect.doc, rect.id, { effects: [{ ...blurEffect('LAYER_BLUR', 10), visible: true }] });
     expect(getRenderBounds(blurred, rect.id)).toEqual({ x: -30, y: -30, width: 160, height: 160 });
     const hidden = patchNode(rect.doc, rect.id, { effects: [{ ...dropShadow(), visible: false }] });
     expect(getRenderBounds(hidden, rect.id)).toEqual({ x: 0, y: 0, width: 100, height: 100 });
@@ -254,7 +255,7 @@ describe('how the renderer composites', () => {
     const base = addLayer(doc, 'RECTANGLE', pageId, { x: 10, y: 10 });
     const cases: [string, Document][] = [
       ['blend mode', patchNode(base.doc, base.id, { blendMode: 'MULTIPLY' })],
-      ['layer blur', patchNode(base.doc, base.id, { effects: [{ type: 'LAYER_BLUR', radius: 4, visible: true }] })],
+      ['layer blur', patchNode(base.doc, base.id, { effects: [{ ...blurEffect('LAYER_BLUR', 4), visible: true }] })],
       ['two paints at half opacity', patchNode(base.doc, base.id, { opacity: 0.5, strokes: [solidPaint(RED)], strokeWeight: 2 })],
     ];
     for (const [name, document] of cases) {
@@ -280,7 +281,7 @@ describe('how the renderer composites', () => {
       strokeCap: 'ROUND',
       strokeJoin: 'BEVEL',
       dashPattern: [6, 2],
-      effects: [{ type: 'BACKGROUND_BLUR', radius: 5, visible: true }],
+      effects: [{ ...blurEffect('BACKGROUND_BLUR', 5), visible: true }],
     });
     const h = harness();
     renderScene(h.ctx, rect.doc, pageId, { ...view, viewport: { x: 0, y: 0, zoom: 2 } });

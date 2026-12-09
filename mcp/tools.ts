@@ -102,7 +102,7 @@ function describePaints(paints: readonly Paint[]): string | undefined {
   const first = paints[0];
   if (!first) return undefined;
   if (first.type === 'SOLID') return hexOf(first.color) + (first.opacity < 1 ? ` at ${Math.round(first.opacity * 100)}%` : '');
-  return first.type === 'IMAGE' ? 'image' : 'gradient';
+  return first.type === 'IMAGE' ? 'image' : first.type === 'PATTERN' ? 'pattern' : first.type === 'SHADER' ? `shader (${first.preset.toLowerCase().replace(/_/g, ' ')})` : 'gradient';
 }
 
 // ------------------------------------------------------------- layer specs

@@ -1,6 +1,6 @@
 # Evora — Document Schema
 
-Current schema version: **27**. Version 1 was Phase 1. Phase 2 so far: version 2 added the `GROUP` layer type, version 3 `TEXT`, version 4 gradient paints, stroke caps / joins / dashes, per-corner radii, effects and blend modes, version 5 image paints with the document's asset table, version 6 constraints and layout grids, and version 7 ruler guides on pages. Phase 3: version 8 adds the `VECTOR` layer type, and version 9 arcs on ellipses and arrowheads on lines and vectors. Version 10 adds masks (a Phase 2 item finished later), version 11 boolean groups, version 12 adjustments on image paints version 13 justified text, lists and styles on parts of a text layer, and version 14 mirrored text and image fills and guides on frames (Phase 2 items finished later). Phase 4: version 15 adds Auto Layout (frames that lay out their children, and how each layer is sized and placed in one), version 16 the alignment that stretches children across a layout, and version 17 columns that wrap as rows do. Phase 5: version 18 adds components and instances, version 19 component sets, variants and component properties, version 20 styles and variables with modes, and version 21 libraries. Phase 6: version 22 adds prototyping (interactions, flows, scrolling and overlays). Phase 7: version 23 adds export settings and what developers are handed (status, notes, links, code mapping), version 24 a stroke weight for each side of a box, links in prototypes and Auto Layout rows aligned on the baseline of their text (all needed to open Figma files faithfully), and version 25 space between the paragraphs of a text and the prototype triggers "mouse leave" and "mouse up". Phase 9: version 26 adds widgets (a frame drawn and kept up to date by a widget plugin). After 0.1.0: version 27 adds, to the reference on a page that holds a library, when that version was published (team libraries). This file is the contract between the editor, the native file format, the storage layer and, later, the collaboration server. Any change to it requires a version bump and a migration (spec §32).
+Current schema version: **28**. Version 1 was Phase 1. Phase 2 so far: version 2 added the `GROUP` layer type, version 3 `TEXT`, version 4 gradient paints, stroke caps / joins / dashes, per-corner radii, effects and blend modes, version 5 image paints with the document's asset table, version 6 constraints and layout grids, and version 7 ruler guides on pages. Phase 3: version 8 adds the `VECTOR` layer type, and version 9 arcs on ellipses and arrowheads on lines and vectors. Version 10 adds masks (a Phase 2 item finished later), version 11 boolean groups, version 12 adjustments on image paints version 13 justified text, lists and styles on parts of a text layer, and version 14 mirrored text and image fills and guides on frames (Phase 2 items finished later). Phase 4: version 15 adds Auto Layout (frames that lay out their children, and how each layer is sized and placed in one), version 16 the alignment that stretches children across a layout, and version 17 columns that wrap as rows do. Phase 5: version 18 adds components and instances, version 19 component sets, variants and component properties, version 20 styles and variables with modes, and version 21 libraries. Phase 6: version 22 adds prototyping (interactions, flows, scrolling and overlays). Phase 7: version 23 adds export settings and what developers are handed (status, notes, links, code mapping), version 24 a stroke weight for each side of a box, links in prototypes and Auto Layout rows aligned on the baseline of their text (all needed to open Figma files faithfully), and version 25 space between the paragraphs of a text and the prototype triggers "mouse leave" and "mouse up". Phase 9: version 26 adds widgets (a frame drawn and kept up to date by a widget plugin). After 0.1.0: version 27 adds, to the reference on a page that holds a library, when that version was published (team libraries). Version 28 adds pattern and shader paints, progressive blur, and the noise, texture and glass effects, named as Figma's own API names them where Figma has them. This file is the contract between the editor, the native file format, the storage layer and, later, the collaboration server. Any change to it requires a version bump and a migration (spec §32).
 
 The TypeScript source of truth is `src/core/document/schema.ts`. If this document and the code disagree, that is a bug: fix both in the same commit.
 
@@ -423,8 +423,37 @@ interface ImagePaint {
   visible: boolean;
 }
 
-type Paint = SolidPaint | GradientPaint | ImagePaint;
+// Version 28
+interface PatternPaint {
+  type: 'PATTERN';
+  sourceNodeId: NodeId;      // the layer repeated, as it looks (shown even where it is hidden); a missing one paints nothing
+  tileType: 'RECTANGULAR' | 'HORIZONTAL_HEXAGONAL' | 'VERTICAL_HEXAGONAL';   // a grid, or every other row (column) shifted by half a tile
+  scalingFactor: number;     // 0.01..100: a tile's size relative to the source's render bounds
+  spacing: { x: number; y: number };   // room between tiles, in the filled layer's units
+  horizontalAlignment: 'START' | 'CENTER' | 'END';   // where the first tile sits across the layer
+  opacity: number;
+  visible: boolean;
+}
+
+// Version 28
+interface ShaderPaint {
+  type: 'SHADER';
+  preset: 'MESH_GRADIENT' | 'GRAIN_GRADIENT' | 'WAVES' | 'NOISE' | 'PLASMA' | 'CUSTOM';
+  colors: RGB[];             // 2..4, passed to the shader as u_c0..u_c3
+  scale: number;             // 0.05..20
+  seed: number;              // whole number 0..1e6
+  time: number;              // seconds: the moment shown when it stands still
+  animated: boolean;         // plays in prototypes and presentations
+  speed: number;             // 0..20, 1 = real time
+  code: string;              // CUSTOM: GLSL ES 1.00 setting gl_FragColor in main(); at most 20,000 characters
+  opacity: number;
+  visible: boolean;
+}
+
+type Paint = SolidPaint | GradientPaint | ImagePaint | PatternPaint | ShaderPaint;
 ```
+
+A pattern paint fills, strokes or colours text with a tile made by drawing its source layer, so changing the source changes every pattern made from it; a pattern whose source shows the pattern again, however deep, stops there. A shader paint is drawn by a fragment shader on the GPU over the layer's box (`src/engine/render/shaders.ts` declares what a custom shader can use: `uv()`, `pixel()`, `u_size`, `u_time`, `u_scale`, `u_seed`, `u_c0`..`u_c3`, `u_count`, `ramp(t)`, `hash(p)`, `noise(p)`). Where WebGL is not available, or custom code does not compile, it is drawn as a diagonal gradient of its colours. GLSL ES 1.00 only allows loops with a fixed bound, so a shader from a shared file cannot loop for ever. SVG and PDF exports write both as pictures; a stroke with one is written as a solid colour.
 
 An image paint fills a shape: FILL covers the box keeping the image's proportions, FIT shows the whole image inside it, CROP stretches the chosen part over it, TILE repeats it. Image paints are not drawn on strokes or on text. The three adjustments change how the image is drawn, never the stored image: the renderer applies them as the canvas filter `brightness(1 + exposure) contrast(1 + contrast) saturate(1 + saturation)`, and applies none when all three are 0.
 
@@ -448,11 +477,50 @@ interface ShadowEffect {
 
 interface BlurEffect {
   type: 'LAYER_BLUR' | 'BACKGROUND_BLUR';
-  radius: number;            // ≥ 0, as a CSS blur() radius
+  radius: number;            // ≥ 0, as a CSS blur() radius; for a progressive blur, the radius at its end
+  blurType: 'NORMAL' | 'PROGRESSIVE';   // version 28
+  startRadius: number;       // version 28: a progressive blur's radius at its start
+  startOffset: { x: number; y: number };   // version 28: where it starts and ends, in the layer's box ((0,0) top-left, (1,1) bottom-right);
+  endOffset: { x: number; y: number };     // beyond either end the blur stays at that end's radius
   visible: boolean;
 }
 
-type Effect = ShadowEffect | BlurEffect;
+// Version 28
+interface NoiseEffect {
+  type: 'NOISE';
+  noiseType: 'MONOTONE' | 'DUOTONE' | 'MULTITONE';
+  color: RGB;                // the inked grains (multitone: each grain its own hue)
+  opacity: number;
+  secondaryColor: RGB;       // duotone: the other grains
+  secondaryOpacity: number;
+  noiseSize: number;         // 0.1..1000: a grain's side, in the layer's own units
+  density: number;           // 0..1: the share of grains inked
+  blendMode: BlendMode;
+  visible: boolean;
+}
+
+// Version 28
+interface TextureEffect {
+  type: 'TEXTURE';
+  noiseSize: number;         // a grain's side, in the layer's own units
+  radius: number;            // how far each grain of what the layer paints is moved
+  clipToShape: boolean;      // keep the result inside what the layer painted
+  visible: boolean;
+}
+
+// Version 28: at most one per layer
+interface GlassEffect {
+  type: 'GLASS';
+  lightIntensity: number;    // 0..1
+  lightAngle: number;        // degrees, the direction the light comes from on the screen; -45 is the top left
+  refraction: number;        // 0..1: how strongly the edge bends what is behind
+  depth: number;             // ≥ 1: how far in from the outline the glass is curved
+  dispersion: number;        // 0..1: how far its colours split at the edge
+  radius: number;            // frost: the blur of what is behind
+  visible: boolean;
+}
+
+type Effect = ShadowEffect | BlurEffect | NoiseEffect | TextureEffect | GlassEffect;
 
 type BlendMode = 'NORMAL' | 'DARKEN' | 'MULTIPLY' | 'COLOR_BURN' | 'LIGHTEN' | 'SCREEN' | 'COLOR_DODGE'
   | 'OVERLAY' | 'SOFT_LIGHT' | 'HARD_LIGHT' | 'DIFFERENCE' | 'EXCLUSION' | 'HUE' | 'SATURATION' | 'COLOR' | 'LUMINOSITY';
@@ -829,6 +897,7 @@ const MIGRATIONS: Record<number, (file) => file> = {
 | 24 | 25 | `paragraphSpacing` on text layers (optional in text styles); the `MOUSE_LEAVE` and `MOUSE_UP` triggers; keys with modifiers | `src/gaps-proto.test.ts` ("opens a version 24 file, whose text has no space between paragraphs") |
 | 25 | 26 | `widget` on frames | `src/plugins/widgets.test.ts` ("opens a version 25 file, whose frames are not widgets, and keeps it through saving and opening") |
 | 26 | 27 | `publishedAt` (optional) on a library page's `library`; nothing to add to older pages | `src/libraries.test.ts` ("opens a version 26 file, whose library pages do not know when their version was published") |
+| 27 | 28 | `blurType: 'NORMAL'`, `startRadius`, `startOffset` and `endOffset` on every blur, on layers and in effect styles; no older file has the new paints or effects | `src/effects.test.ts` ("migrates version 27 blurs on layers and in effect styles") |
 
 - `migrateFile(raw)` reads `schemaVersion`, applies `migrations[v]` repeatedly until the current version, then hands the result to validation.
 - A file whose `schemaVersion` is **greater** than the current version is refused with a message telling the user to update the application. It is never opened in a degraded mode, because saving it would destroy data the older build does not understand.

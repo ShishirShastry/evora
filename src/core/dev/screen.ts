@@ -210,6 +210,8 @@ function swiftShape(node: LayerNode): string {
 
 function swiftPaint(paint: Exclude<Paint, ImagePaint>): string {
   if (paint.type === 'SOLID') return swiftColor(paint.color, paint.opacity);
+  if (paint.type === 'PATTERN') return 'Color.gray';
+  if (paint.type === 'SHADER') return `LinearGradient(colors: [${paint.colors.map((color) => swiftColor(color, paint.opacity)).join(', ')}], startPoint: .topLeading, endPoint: .bottomTrailing)`;
   return `LinearGradient(colors: [${paint.stops.map((stop) => swiftColor(stop.color, stop.opacity * paint.opacity)).join(', ')}], startPoint: UnitPoint(x: ${round(paint.from.x)}, y: ${round(paint.from.y)}), endPoint: UnitPoint(x: ${round(paint.to.x)}, y: ${round(paint.to.y)}))`;
 }
 
@@ -332,6 +334,8 @@ function composeShape(node: LayerNode): string {
 
 function composePaint(paint: Exclude<Paint, ImagePaint>): string {
   if (paint.type === 'SOLID') return composeColor(paint.color, paint.opacity);
+  if (paint.type === 'PATTERN') return 'Color.Gray';
+  if (paint.type === 'SHADER') return `Brush.linearGradient(listOf(${paint.colors.map((color) => composeColor(color, paint.opacity)).join(', ')}))`;
   return `Brush.linearGradient(listOf(${paint.stops.map((stop) => composeColor(stop.color, stop.opacity * paint.opacity)).join(', ')}))`;
 }
 

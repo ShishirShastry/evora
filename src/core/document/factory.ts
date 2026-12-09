@@ -19,6 +19,12 @@ import type {
   RGB,
   ShadowEffect,
   SolidPaint,
+  BlurEffect,
+  NoiseEffect,
+  TextureEffect,
+  GlassEffect,
+  PatternPaint,
+  ShaderPaint,
 } from './schema';
 
 export const DEFAULT_PAGE_BACKGROUND: RGB = { r: 0.118, g: 0.118, b: 0.118 };
@@ -99,8 +105,48 @@ export function gradientPaint(type: GradientType, start: RGB, end: RGB, angle = 
 /** One colour that stands for a paint, for swatches and text carets: the solid colour or the first stop. */
 export function paintColor(paint: Paint): RGB {
   if (paint.type === 'SOLID') return paint.color;
-  if (paint.type === 'IMAGE') return DEFAULT_SHAPE_FILL;
+  if (paint.type === 'IMAGE' || paint.type === 'PATTERN') return DEFAULT_SHAPE_FILL;
+  if (paint.type === 'SHADER') return paint.colors[0] ?? BLACK;
   return paint.stops[0]?.color ?? BLACK;
+}
+
+/** A fill that repeats a layer of the file, in a grid, each tile the layer's own size. */
+export function patternPaint(sourceNodeId: NodeId): PatternPaint {
+  return {
+    type: 'PATTERN',
+    sourceNodeId,
+    tileType: 'RECTANGULAR',
+    scalingFactor: 1,
+    spacing: { x: 0, y: 0 },
+    horizontalAlignment: 'START',
+    opacity: 1,
+    visible: true,
+  };
+}
+
+/** The colours a new shader fill starts with: a deep blue, Evora's blue, a teal and a light pink. */
+export const DEFAULT_SHADER_COLORS: readonly RGB[] = [
+  { r: 0.05, g: 0.09, b: 0.23 },
+  { r: 0.05, g: 0.6, b: 1 },
+  { r: 0.29, g: 0.85, b: 0.75 },
+  { r: 0.98, g: 0.78, b: 0.9 },
+];
+
+/** A shader fill: the mesh gradient, standing still. */
+export function shaderPaint(preset: ShaderPaint['preset'] = 'MESH_GRADIENT'): ShaderPaint {
+  return {
+    type: 'SHADER',
+    preset,
+    colors: DEFAULT_SHADER_COLORS.map((color) => ({ ...color })),
+    scale: 1,
+    seed: 0,
+    time: 0,
+    animated: false,
+    speed: 1,
+    code: '',
+    opacity: 1,
+    visible: true,
+  };
 }
 
 /** An image fill that covers the layer and shows the whole image when cropping is switched on. */
@@ -139,6 +185,42 @@ export function layoutGrid(pattern: LayoutGridPattern = 'GRID'): LayoutGrid {
 
 export function dropShadow(): ShadowEffect {
   return { type: 'DROP_SHADOW', color: { ...BLACK }, opacity: 0.25, offsetX: 0, offsetY: 4, blur: 8, spread: 0, visible: true };
+}
+
+/** An even blur of the layer or of what is behind it. */
+export function blurEffect(type: BlurEffect['type'], radius = 4): BlurEffect {
+  return { type, radius, blurType: 'NORMAL', startRadius: 0, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 }, visible: true };
+}
+
+/** A blur that grows from none at the top of the layer to `radius` at its bottom. */
+export function progressiveBlur(type: BlurEffect['type'], radius = 16): BlurEffect {
+  return { ...blurEffect(type, radius), blurType: 'PROGRESSIVE' };
+}
+
+/** Fine black grain over a quarter of what the layer paints. */
+export function noiseEffect(): NoiseEffect {
+  return {
+    type: 'NOISE',
+    noiseType: 'MONOTONE',
+    color: { ...BLACK },
+    opacity: 0.25,
+    secondaryColor: { r: 1, g: 1, b: 1 },
+    secondaryOpacity: 0.25,
+    noiseSize: 1,
+    density: 0.5,
+    blendMode: 'NORMAL',
+    visible: true,
+  };
+}
+
+/** Edges roughened by a few units, kept inside the layer. */
+export function textureEffect(): TextureEffect {
+  return { type: 'TEXTURE', noiseSize: 2, radius: 4, clipToShape: true, visible: true };
+}
+
+/** A pane of glass with a soft frost, a clear bend at the edge and a light from the top left. */
+export function glassEffect(): GlassEffect {
+  return { type: 'GLASS', lightIntensity: 0.5, lightAngle: -45, refraction: 0.6, depth: 20, dispersion: 0.25, radius: 4, visible: true };
 }
 
 export function createPage(name: string, order: string): PageNode {

@@ -346,6 +346,9 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
       return `${name}spread`;
     };
     if (effects.some((effect) => effect.type === 'BACKGROUND_BLUR')) warnings.add('A background blur is not written to SVG: SVG cannot blur what is behind a shape.');
+    if (effects.some((effect) => effect.type === 'GLASS')) warnings.add('Glass is not written to SVG: SVG cannot bend what is behind a shape. Export as PNG to keep it.');
+    if (effects.some((effect) => effect.type === 'NOISE' || effect.type === 'TEXTURE')) warnings.add('Noise and texture effects are not written to SVG. Export as PNG to keep them.');
+    if (effects.some((effect) => effect.type === 'LAYER_BLUR' && effect.blurType === 'PROGRESSIVE')) warnings.add('A progressive blur is written to SVG as an even blur at its stronger end.');
     const inner: string[] = [];
     for (const effect of effects) {
       if (effect.type !== 'INNER_SHADOW') continue;
@@ -368,7 +371,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
       parts.push(`<feMerge result="painted">${['SourceGraphic', ...inner].map((name) => `<feMergeNode in="${name}"/>`).join('')}</feMerge>`);
       content = 'painted';
     }
-    const blur = effects.reduce((sum, effect) => (effect.type === 'LAYER_BLUR' ? sum + effect.radius : sum), 0);
+    const blur = effects.reduce((sum, effect) => (effect.type === 'LAYER_BLUR' ? sum + (effect.blurType === 'PROGRESSIVE' ? Math.max(effect.radius, effect.startRadius) : effect.radius) : sum), 0);
     if (blur > 0) {
       parts.push(`<feGaussianBlur in="${content}" stdDeviation="${num(blur)}" result="blurred"/>`);
       content = 'blurred';

@@ -6,6 +6,8 @@ import { createLayer, createPage } from '../document/factory';
 import {
   isLayer,
   isPage,
+  isBlur,
+  isGradient,
   isShadow,
   formatKeyCombo,
   type AssetInfo,
@@ -452,6 +454,21 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         const hash = await imageFor({ ...paint, image: paint.imageThumbnail });
         if (hash) out.push({ type: 'IMAGE', imageHash: hash, scaleMode: 'FILL', crop: { x: 0, y: 0, width: 1, height: 1 }, tileScale: 1, exposure: 0, contrast: 0, saturation: 0, flipX: false, flipY: false, opacity, visible });
         miss('Video fills (shown as their first frame)');
+      } else if (type === 'PATTERN' && (paint.sourceNodeId || paint.sourceNodeID)) {
+        // Names as Figma's own pattern paint has them; the source is a layer of the file.
+        const source = paint.sourceNodeId ?? paint.sourceNodeID;
+        const spacing = obj(paint.spacing);
+        const tile = str(paint.tileType, 'RECTANGULAR');
+        out.push({
+          type: 'PATTERN',
+          sourceNodeId: typeof source === 'string' ? idOf(source) : idOf(guidKey(source)),
+          tileType: tile === 'HORIZONTAL_HEXAGONAL' || tile === 'VERTICAL_HEXAGONAL' ? tile : 'RECTANGULAR',
+          scalingFactor: num(paint.scalingFactor, 1),
+          spacing: { x: num(spacing.x), y: num(spacing.y) },
+          horizontalAlignment: str(paint.horizontalAlignment) === 'CENTER' ? 'CENTER' : str(paint.horizontalAlignment) === 'END' ? 'END' : 'START',
+          opacity,
+          visible,
+        });
       } else miss(`Paints of the kind “${type}”`);
     }
     return out;
@@ -526,7 +543,57 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         const c = colour(effect.color);
         return [{ type, color: c.color, opacity: c.a, offsetX: num(obj(effect.offset).x), offsetY: num(obj(effect.offset).y), blur: num(effect.radius), spread: num(effect.spread), visible }];
       }
-      if (type === 'FOREGROUND_BLUR' || type === 'BACKGROUND_BLUR') return [{ type: type === 'FOREGROUND_BLUR' ? 'LAYER_BLUR' : 'BACKGROUND_BLUR', radius: num(effect.radius), visible }];
+      if (type === 'FOREGROUND_BLUR' || type === 'BACKGROUND_BLUR' || type === 'LAYER_BLUR') {
+        // A progressive blur is read with the names Figma's own effects have; an older file has none of them.
+        const progressive = str(effect.blurType) === 'PROGRESSIVE' || str(effect.blurOpType) === 'PROGRESSIVE';
+        const point = (value: KiwiValue | undefined, fallback: { x: number; y: number }): { x: number; y: number } =>
+          value ? { x: num(obj(value).x, fallback.x), y: num(obj(value).y, fallback.y) } : fallback;
+        return [
+          {
+            type: type === 'BACKGROUND_BLUR' ? 'BACKGROUND_BLUR' : 'LAYER_BLUR',
+            radius: num(effect.radius),
+            blurType: progressive ? 'PROGRESSIVE' : 'NORMAL',
+            startRadius: num(effect.startRadius),
+            startOffset: point(effect.startOffset, { x: 0.5, y: 0 }),
+            endOffset: point(effect.endOffset, { x: 0.5, y: 1 }),
+            visible,
+          },
+        ];
+      }
+      if (type === 'NOISE') {
+        const c = colour(effect.color);
+        const second = colour(effect.secondaryColor ?? { r: 1, g: 1, b: 1, a: 0.25 });
+        const kind = str(effect.noiseType, 'MONOTONE');
+        return [
+          {
+            type: 'NOISE',
+            noiseType: kind === 'DUOTONE' || kind === 'MULTITONE' ? kind : 'MONOTONE',
+            color: c.color,
+            opacity: kind === 'MULTITONE' ? num(effect.opacity, c.a) : c.a,
+            secondaryColor: second.color,
+            secondaryOpacity: second.a,
+            noiseSize: num(effect.noiseSize, 1),
+            density: num(effect.density, 0.5),
+            blendMode: 'NORMAL',
+            visible,
+          },
+        ];
+      }
+      if (type === 'TEXTURE') return [{ type: 'TEXTURE', noiseSize: num(effect.noiseSize, 2), radius: num(effect.radius, 4), clipToShape: effect.clipToShape !== false, visible }];
+      if (type === 'GLASS') {
+        return [
+          {
+            type: 'GLASS',
+            lightIntensity: num(effect.lightIntensity, 0.5),
+            lightAngle: num(effect.lightAngle, -45),
+            refraction: num(effect.refraction, 0.5),
+            depth: Math.max(1, num(effect.depth, 20)),
+            dispersion: num(effect.dispersion, 0.2),
+            radius: num(effect.radius, 4),
+            visible,
+          },
+        ];
+      }
       miss(`Effects of the kind “${type}”`);
       return [];
     });
@@ -1108,7 +1175,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     }
     if (flipped && type !== 'TEXT') {
       // Pictures and gradients are turned over. What a frame or a group holds is turned over by the transform passed to it, below.
-      const turn = (paint: Paint): Paint => (paint.type === 'IMAGE' ? { ...paint, flipY: !paint.flipY } : paint.type === 'SOLID' ? paint : { ...paint, from: { x: paint.from.x, y: 1 - paint.from.y }, to: { x: paint.to.x, y: 1 - paint.to.y } });
+      const turn = (paint: Paint): Paint => (paint.type === 'IMAGE' ? { ...paint, flipY: !paint.flipY } : isGradient(paint) ? { ...paint, from: { x: paint.from.x, y: 1 - paint.from.y }, to: { x: paint.to.x, y: 1 - paint.to.y } } : paint);
       props.fills = (props.fills ?? []).map(turn);
       props.strokes = (props.strokes ?? []).map(turn);
       // The stroke's top side is now at the bottom.
@@ -1383,7 +1450,15 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       if (node.strokeWeight > 0) out.strokeWeight = by(node.strokeWeight);
       if (node.strokeSides) out.strokeSides = { top: by(node.strokeSides.top), right: by(node.strokeSides.right), bottom: by(node.strokeSides.bottom), left: by(node.strokeSides.left) };
       if (node.dashPattern.length > 0) out.dashPattern = node.dashPattern.map(by);
-      if (node.effects.length > 0) out.effects = node.effects.map((effect) => (isShadow(effect) ? { ...effect, offsetX: by(effect.offsetX), offsetY: by(effect.offsetY), blur: by(effect.blur), spread: by(effect.spread) } : { ...effect, radius: by(effect.radius) }));
+      if (node.effects.length > 0) {
+        out.effects = node.effects.map((effect) => {
+          if (isShadow(effect)) return { ...effect, offsetX: by(effect.offsetX), offsetY: by(effect.offsetY), blur: by(effect.blur), spread: by(effect.spread) };
+          if (isBlur(effect)) return { ...effect, radius: by(effect.radius), startRadius: by(effect.startRadius) };
+          if (effect.type === 'NOISE') return { ...effect, noiseSize: by(effect.noiseSize) };
+          if (effect.type === 'TEXTURE') return { ...effect, noiseSize: by(effect.noiseSize), radius: by(effect.radius) };
+          return { ...effect, radius: by(effect.radius), depth: Math.max(1, by(effect.depth)) };
+        });
+      }
       if ((node.type === 'FRAME' || node.type === 'RECTANGLE') && node.cornerRadius > 0) out.cornerRadius = by(node.cornerRadius);
       if ((node.type === 'FRAME' || node.type === 'RECTANGLE') && node.cornerRadii) out.cornerRadii = node.cornerRadii.map(by);
       if (node.type === 'TEXT') {
@@ -1482,14 +1557,26 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       if (paint.scaleMode === 'CROP') miss('Image crops (written as “Fill”)');
       return { type: 'IMAGE', image: { hash: key, name: doc.assets[paint.imageHash]?.name ?? 'Image' }, imageScaleMode: paint.scaleMode === 'FIT' ? 'FIT' : paint.scaleMode === 'TILE' ? 'TILE' : 'FILL', scale: paint.tileScale, ...base };
     }
+    if (paint.type === 'PATTERN' || paint.type === 'SHADER') {
+      miss(paint.type === 'PATTERN' ? 'Pattern fills' : 'Shader fills');
+      return null;
+    }
     const m = gradientTransform(paint);
     return { type: paint.type, stops: paint.stops.map((stop) => ({ color: color(stop.color, stop.opacity), position: stop.position })), transform: { m00: m[0], m01: m[2], m02: m[4], m10: m[1], m11: m[3], m12: m[5] }, ...base };
   };
   const paintsOut = (paints: readonly Paint[]): KiwiObject[] => paints.map(paintOut).filter((paint): paint is KiwiObject => paint !== null);
-  const effectOut = (effect: Effect): KiwiObject =>
-    effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW'
-      ? { type: effect.type, color: color(effect.color, effect.opacity), offset: { x: effect.offsetX, y: effect.offsetY }, radius: effect.blur, spread: effect.spread, visible: effect.visible, blendMode: 'NORMAL' }
-      : { type: effect.type === 'LAYER_BLUR' ? 'FOREGROUND_BLUR' : 'BACKGROUND_BLUR', radius: (effect as { radius: number }).radius, visible: effect.visible };
+  const effectOut = (effect: Effect): KiwiObject | null => {
+    if (effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW') {
+      return { type: effect.type, color: color(effect.color, effect.opacity), offset: { x: effect.offsetX, y: effect.offsetY }, radius: effect.blur, spread: effect.spread, visible: effect.visible, blendMode: 'NORMAL' };
+    }
+    if (isBlur(effect)) {
+      // The format this writes has no progressive blur: it becomes an even blur at its stronger end.
+      if (effect.blurType === 'PROGRESSIVE') miss('Progressive blur (written as an even blur)');
+      return { type: effect.type === 'LAYER_BLUR' ? 'FOREGROUND_BLUR' : 'BACKGROUND_BLUR', radius: effect.blurType === 'PROGRESSIVE' ? Math.max(effect.radius, effect.startRadius) : effect.radius, visible: effect.visible };
+    }
+    miss(effect.type === 'NOISE' ? 'Noise effects' : effect.type === 'TEXTURE' ? 'Texture effects' : 'Glass effects');
+    return null;
+  };
 
   const layerOut = (id: NodeId, parent: KiwiObject, position: string): void => {
     const node = doc.nodes[id];
@@ -1520,7 +1607,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       strokeCap: node.strokeCap,
       strokeJoin: node.strokeJoin,
       dashPattern: node.dashPattern,
-      effects: node.effects.map(effectOut),
+      effects: node.effects.map(effectOut).filter((effect): effect is KiwiObject => effect !== null),
       mask: node.isMask,
     };
     const typeNames: Record<LayerType, string> = { FRAME: 'FRAME', GROUP: 'GROUP', RECTANGLE: 'ROUNDED_RECTANGLE', ELLIPSE: 'ELLIPSE', LINE: 'LINE', POLYGON: 'REGULAR_POLYGON', STAR: 'STAR', TEXT: 'TEXT', VECTOR: 'VECTOR', BOOLEAN_OPERATION: 'BOOLEAN_OPERATION' };
