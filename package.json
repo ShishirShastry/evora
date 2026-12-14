@@ -33,7 +33,7 @@
     "mcp:build": "vite build -c mcp/vite.config.ts"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.0",
+    "@fontsource/inter": "^5.3.1",
     "electron-updater": "^6.8.11",
     "fractional-indexing": "^4.0.0",
     "react": "^19.3.1",
