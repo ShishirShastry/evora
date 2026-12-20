@@ -94,10 +94,12 @@ for (const item of items) {
     const big = parts[5] === 'true';
     const arrow = arrows[code] ?? code;
     commands.push({ id, label, group: 'Edit', shortcut: big ? `Shift+${arrow}` : arrow });
+  } else if (item.startsWith('simulationCommand(')) {
+    // The colour-vision simulations have no shortcuts.
   } else if (item.startsWith('{')) {
     const field = (name) => {
       const m = new RegExp(`\\b${name}:\\s*(['"])(.*?)\\1`).exec(item);
-      return m ? m[2] : undefined;
+      return m ? m[2].replace(/\\\\/g, '\\') : undefined;
     };
     commands.push({ id: field('id'), label: field('label'), group: field('group'), shortcut: field('shortcut') });
   } else {

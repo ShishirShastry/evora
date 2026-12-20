@@ -121,6 +121,13 @@ export interface RenderOptions {
   roots?: readonly NodeId[];
   /** Seconds since playing began, for shader fills that play. Without it they stand still. */
   time?: number;
+  /**
+   * Outline mode: every visible layer is drawn as a one-pixel line along its
+   * outline (text as its box with its glyphs outlined), with no fills,
+   * strokes, effects, masks or clipping, so what is hidden under or inside
+   * other layers can be seen and picked out.
+   */
+  outline?: boolean;
 }
 
 const CAPS: Record<StrokeCap, CanvasLineCap> = { NONE: 'butt', ROUND: 'round', SQUARE: 'square' };
@@ -1435,7 +1442,39 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     stroke(target, node);
   };
 
+  /** Outline mode: a hairline along each layer's outline, then its children, with nothing filled. */
+  const drawOutline = (target: Ctx, id: NodeId): void => {
+    const node = doc.nodes[id];
+    if (!isLayer(node) || !node.visible || options.hiddenIds?.has(id)) return;
+    if (!rectsIntersect(getRenderBounds(doc, id), visible)) {
+      stats.culled++;
+      return;
+    }
+    stats.drawn++;
+    setLayerTransform(target, id);
+    target.globalAlpha = 1;
+    target.setLineDash([]);
+    target.lineWidth = 1 / pixelsPerUnit(id);
+    target.strokeStyle = node.isMask ? '#d23cff' : '#7a7a85';
+    if (node.type === 'TEXT') {
+      target.strokeRect(0, 0, node.width, node.height);
+      target.strokeStyle = '#4a4a52';
+      textRuns(target, node, () => true, (run, baseline) => target.strokeText(run.text, run.x, baseline));
+    } else if (node.type === 'LINE') {
+      traceStrokePath(target, node);
+      target.stroke();
+    } else if (node.type !== 'GROUP') {
+      traceLayerPath(target, node);
+      target.stroke();
+    }
+    for (const child of getChildIds(doc, id)) drawOutline(target, child);
+  };
+
   const drawLayer = (target: Ctx, id: NodeId): void => {
+    if (options.outline) {
+      drawOutline(target, id);
+      return;
+    }
     const node = doc.nodes[id];
     if (!isLayer(node) || !node.visible || node.opacity <= 0) return;
     if (options.hiddenIds?.has(id)) return;
@@ -1550,7 +1589,14 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     blurred?.release();
   };
 
-  if (options.roots) for (const id of options.roots) drawLayer(ctx, id);
+  if (options.outline) {
+    // On a plain ground, whatever the page's colour, so every line shows.
+    if (options.background !== false) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, pixelWidth, pixelHeight);
+    }
+    for (const id of options.roots ?? getChildIds(doc, pageId)) drawOutline(ctx, id);
+  } else if (options.roots) for (const id of options.roots) drawLayer(ctx, id);
   else drawChildren(ctx, pageId);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   return stats;

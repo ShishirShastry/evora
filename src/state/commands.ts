@@ -65,6 +65,7 @@ import {
   removeAllAutoLayout,
   suggestAutoLayout,
   reorderNodes,
+  reparentNodes,
   shiftInFlow,
   ungroupNodes,
   unionRects,
@@ -85,6 +86,9 @@ import { getSelectionFrame } from '../engine/input/selectionFrame';
 import { fitRect, nextZoomStep, visibleRect, zoomAt } from '../engine/viewport';
 import type { EditorState, EditorStore, ToolId } from './editorStore';
 import { canPushSelection, canSelectInstances, pushSelectionToMain, selectAllInstances } from './componentActions';
+import { selectAllFrames, selectInverse, selectMatching, matchingLayers } from './selectCommands';
+import { enhancedContrast, setViewModes, viewModes } from './viewModes';
+import type { VisionSimulation } from '../core';
 
 /**
  * Editor commands: everything a menu item, a toolbar button or a keyboard
@@ -202,6 +206,32 @@ export function pasteReplacing(store: EditorStore, data: ClipboardData | null = 
     const out = pasteToReplace(doc, data.payload, state.selection);
     created = out.ids;
     return out.doc;
+/**
+ * Paste to replace: what was copied takes the place of each selected layer,
+ * centred where that layer was, in the same parent and at the same depth.
+ */
+export function pasteToReplace(store: EditorStore, data: ClipboardData | null = clipboard): void {
+  const state = store.getState();
+  if (!data || state.selection.length === 0) return;
+  state.addAssets(data.assets);
+  const targets = [...state.selection];
+  let created: NodeId[] = [];
+  store.getState().apply('Paste to replace', (doc) => {
+    let next = doc;
+    const all: NodeId[] = [];
+    for (const target of targets) {
+      const node = next.nodes[target];
+      if (!isLayer(node)) continue;
+      const center = rectCenter(getWorldBounds(next, target));
+      const out = pasteNodes(next, data.payload, { pageId: state.pageId, center });
+      next = out.doc;
+      const siblings = getChildIds(next, node.parentId);
+      next = reparentNodes(next, out.ids, node.parentId, siblings.indexOf(target));
+      next = deleteNodes(next, [target]);
+      all.push(...out.ids);
+    }
+    created = all;
+    return next;
   });
   store.getState().setSelection(created);
 }
@@ -239,7 +269,6 @@ export function pasteSelectionProperties(store: EditorStore, only?: readonly str
 }
 
 export const hasCopiedProperties = (): boolean => copiedProperties !== null;
-
 function roundPoint(p: { x: number; y: number }): { x: number; y: number } {
   return { x: Math.round(p.x), y: Math.round(p.y) };
 }
@@ -912,6 +941,10 @@ export interface AppActions {
   commentTool?(): void;
   /** Opens the searchable component picker: to insert an instance (Shift+I) or to swap the selected instances. */
   openComponentPicker?(mode: 'insert' | 'swap'): void;
+  /** Opens the searchable Actions menu: every command, plugin, component and page. */
+  openActions?(): void;
+  /** Replaces the selection with a picture of it (an image-filled rectangle). */
+  rasterize?(): void;
 }
 
 export interface CommandEnv {
@@ -980,6 +1013,25 @@ function nudgeCommand(id: string, label: string, code: string, dx: number, dy: n
     keys: [{ code, shift: big }],
     enabled: hasSelection,
     run: ({ store }) => nudgeSelection(store, dx, dy),
+  };
+}
+
+const SIMULATION_LABELS: Record<VisionSimulation, string> = {
+  NONE: 'Normal vision',
+  PROTANOPIA: 'Simulate protanopia (no red)',
+  DEUTERANOPIA: 'Simulate deuteranopia (no green)',
+  TRITANOPIA: 'Simulate tritanopia (no blue)',
+  ACHROMATOPSIA: 'Simulate achromatopsia (no colour)',
+};
+
+/** Shows the canvas as someone with a colour-vision deficiency sees it; the design itself does not change. */
+function simulationCommand(kind: VisionSimulation): Command {
+  return {
+    id: `view.simulate.${kind.toLowerCase()}`,
+    label: SIMULATION_LABELS[kind],
+    group: 'View',
+    checked: () => viewModes.getState().simulation === kind,
+    run: () => setViewModes({ simulation: kind }),
   };
 }
 
@@ -1132,6 +1184,38 @@ export const COMMANDS: readonly Command[] = [
     shortcut: 'Ctrl+A',
     keys: [{ code: 'KeyA', ctrl: true }],
     run: ({ store }) => selectAll(store),
+  },
+  {
+    id: 'edit.selectInverse',
+    label: 'Select inverse',
+    group: 'Edit',
+    shortcut: 'Ctrl+Shift+A',
+    keys: [{ code: 'KeyA', ctrl: true, shift: true }],
+    run: ({ store }) => selectInverse(store),
+  },
+  {
+    id: 'edit.selectMatching',
+    label: 'Select matching layers',
+    group: 'Edit',
+    shortcut: 'Ctrl+Alt+A',
+    keys: [{ code: 'KeyA', ctrl: true, alt: true }],
+    enabled: hasSelection,
+    run: ({ store }) => selectMatching(store, 'ALL'),
+  },
+  { id: 'edit.selectSameFill', label: 'Select all with same fill', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'FILL').length > 0, run: ({ store }) => selectMatching(store, 'FILL') },
+  { id: 'edit.selectSameStroke', label: 'Select all with same stroke', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'STROKE').length > 0, run: ({ store }) => selectMatching(store, 'STROKE') },
+  { id: 'edit.selectSameEffect', label: 'Select all with same effect', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'EFFECT').length > 0, run: ({ store }) => selectMatching(store, 'EFFECT') },
+  { id: 'edit.selectSameFont', label: 'Select all with same font', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'FONT').length > 0, run: ({ store }) => selectMatching(store, 'FONT') },
+  { id: 'edit.selectSameInstance', label: 'Select all with same instance', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'INSTANCE').length > 0, run: ({ store }) => selectMatching(store, 'INSTANCE') },
+  { id: 'edit.selectAllFrames', label: 'Select all frames', group: 'Edit', run: ({ store }) => selectAllFrames(store) },
+  {
+    id: 'edit.pasteToReplace',
+    label: 'Paste to replace',
+    group: 'Edit',
+    shortcut: 'Ctrl+Shift+R',
+    keys: [{ code: 'KeyR', ctrl: true, shift: true }],
+    enabled: (state) => hasClipboard() && state.selection.length > 0,
+    run: ({ store }) => pasteToReplace(store),
   },
   {
     id: 'edit.deselect',
@@ -1291,6 +1375,43 @@ export const COMMANDS: readonly Command[] = [
     checked: (state) => state.theme === 'light',
     run: ({ store }) => store.getState().setTheme(store.getState().theme === 'light' ? 'dark' : 'light'),
   },
+  {
+    id: 'view.followSystemTheme',
+    label: 'Follow system theme',
+    group: 'View',
+    checked: () => viewModes.getState().followSystemTheme,
+    run: () => setViewModes({ followSystemTheme: !viewModes.getState().followSystemTheme }),
+  },
+  {
+    id: 'view.enhancedContrast',
+    label: 'Enhanced contrast',
+    group: 'View',
+    checked: () => enhancedContrast(),
+    run: () => setViewModes({ contrast: enhancedContrast() ? 'STANDARD' : 'MORE' }),
+  },
+  {
+    id: 'view.hideUI',
+    label: 'Show / hide UI',
+    group: 'View',
+    shortcut: 'Ctrl+\\',
+    keys: [{ code: 'Backslash', ctrl: true }],
+    checked: () => viewModes.getState().hideUI,
+    run: () => setViewModes({ hideUI: !viewModes.getState().hideUI }),
+  },
+  {
+    id: 'view.outline',
+    label: 'Outline mode',
+    group: 'View',
+    shortcut: 'Ctrl+Shift+Y',
+    keys: [{ code: 'KeyY', ctrl: true, shift: true }],
+    checked: () => viewModes.getState().outline,
+    run: () => setViewModes({ outline: !viewModes.getState().outline }),
+  },
+  simulationCommand('NONE'),
+  simulationCommand('PROTANOPIA'),
+  simulationCommand('DEUTERANOPIA'),
+  simulationCommand('TRITANOPIA'),
+  simulationCommand('ACHROMATOPSIA'),
 
   {
     id: 'object.front',
@@ -1584,6 +1705,13 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store }) => setPointType(store, 'CORNER'),
   },
   {
+    id: 'object.rasterize',
+    label: 'Rasterize selection',
+    group: 'Object',
+    enabled: hasSelection,
+    run: ({ app }) => app.rasterize?.(),
+  },
+  {
     id: 'object.rename',
     label: 'Rename',
     group: 'Object',
@@ -1649,6 +1777,12 @@ export const COMMANDS: readonly Command[] = [
     run: () => {
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FIND_EVENT));
     },
+    id: 'help.actions',
+    label: 'Actions…',
+    group: 'Help',
+    shortcut: 'Ctrl+K',
+    keys: [{ code: 'KeyK', ctrl: true }],
+    run: ({ app }) => app.openActions?.(),
   },
   {
     id: 'help.shortcuts',

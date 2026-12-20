@@ -59,6 +59,8 @@ export interface TileFrame {
   hiddenIds?: ReadonlySet<NodeId>;
   /** True while a zoom gesture is under way: tiles of another zoom may be shown scaled for now. */
   zooming?: boolean;
+  /** Outline mode: layers as hairlines (see `RenderOptions.outline`). The caller invalidates the tiles when it changes. */
+  outline?: boolean;
 }
 
 export interface TileStats {
@@ -370,6 +372,7 @@ export class TileCache {
             images: frame.images,
             hiddenIds: frame.hiddenIds,
             createCanvas: this.createCanvas,
+            outline: frame.outline,
           });
           tile = { canvas, pad, used: now };
           this.tiles.set(key, tile);

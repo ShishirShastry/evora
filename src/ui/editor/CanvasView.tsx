@@ -18,6 +18,9 @@ import { canvasMenu, layerMenu } from './menus';
 import { TextEditor } from './TextEditor';
 import { toast } from '../plugins/state';
 import { FindBar } from './FindBar';
+import { useStore } from 'zustand';
+import { visionFilterValues, VISION_SIMULATIONS } from '../../core';
+import { enhancedContrast, viewModes } from '../../state/viewModes';
 
 const DOUBLE_CLICK_MS = 400;
 const DOUBLE_CLICK_DISTANCE = 6;
@@ -52,6 +55,7 @@ export function CanvasView() {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const editingTextId = useEditor((s) => s.editingTextId);
   const [memory, setMemory] = useState<MemoryLevel>(currentLevel);
+  const simulation = useStore(viewModes, (modes) => modes.simulation);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -64,7 +68,7 @@ export function CanvasView() {
 
     let frame = 0;
     let dpr = window.devicePixelRatio || 1;
-    let lastScene: { nodes: unknown; pageId: string; viewport: unknown; width: number; height: number; dpr: number; editing: string | null } | null = null;
+    let lastScene: { nodes: unknown; pageId: string; viewport: unknown; width: number; height: number; dpr: number; editing: string | null; outline: boolean } | null = null;
     const measurer = getBrowserMeasurer() ?? undefined;
     const createCanvas = (w: number, h: number): HTMLCanvasElement => {
       const canvas = document.createElement('canvas');
@@ -130,6 +134,7 @@ export function CanvasView() {
         height: size.height,
         dpr,
         editing: state.editingTextId,
+        outline: viewModes.getState().outline,
       };
       const sceneChanged =
         !lastScene ||
@@ -139,7 +144,8 @@ export function CanvasView() {
         lastScene.width !== sceneKey.width ||
         lastScene.height !== sceneKey.height ||
         lastScene.dpr !== sceneKey.dpr ||
-        lastScene.editing !== sceneKey.editing;
+        lastScene.editing !== sceneKey.editing ||
+        lastScene.outline !== sceneKey.outline;
       if (sceneChanged) {
         // The text being edited is drawn by the canvas as always, so it does not move when editing starts
         // or ends: the in-place editor over it only shows the caret and the selection.
@@ -152,7 +158,8 @@ export function CanvasView() {
             lastZoom = state.viewport.zoom;
             lastZoomAt = now;
           }
-          const stats = tiles.draw(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: context.images, hiddenIds, zooming });
+          if (lastScene && lastScene.outline !== sceneKey.outline) tiles.invalidateAll();
+          const stats = tiles.draw(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: context.images, hiddenIds, zooming, outline: sceneKey.outline });
           window.clearTimeout(settle);
           if (stats.preview) {
             // Drawn sharp once the zoom has stopped changing.
@@ -163,7 +170,7 @@ export function CanvasView() {
             }, ZOOM_SETTLE_MS);
           }
         } else {
-          renderScene(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: context.images, hiddenIds, createCanvas });
+          renderScene(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: context.images, hiddenIds, createCanvas, outline: sceneKey.outline });
         }
         lastScene = sceneKey;
       }
@@ -183,6 +190,7 @@ export function CanvasView() {
         showLayoutGrids: state.showLayoutGrids,
         showRulers: state.showRulers,
         theme: state.theme,
+        contrast: enhancedContrast(),
         // A vector whose points are being edited shows those instead of the box handles.
         showHandles: !controller.isTransforming && state.editingTextId === null && state.vectorEdit === null,
         vector: controller.vectorOverlay(),
@@ -239,6 +247,7 @@ export function CanvasView() {
     observer.observe(host);
     resize();
 
+    const stopModes = viewModes.subscribe(() => schedule());
     const unsubscribe = store.subscribe((state, previous) => {
       if (state.pageId !== previous.pageId && state.canvasSize.width > 0) showPage(state.pageId);
       if (state.tool !== previous.tool && !controller.isBusy) overlay.style.cursor = controller.idleCursor();
@@ -345,6 +354,7 @@ export function CanvasView() {
       overlay.removeEventListener('dragover', onDragOver);
       overlay.removeEventListener('drop', onDrop);
       unsubscribe();
+      stopModes();
       if (frame !== 0) cancelAnimationFrame(frame);
       window.clearTimeout(settle);
       tiles.invalidateAll();
@@ -362,7 +372,28 @@ export function CanvasView() {
 
   return (
     <div ref={hostRef} className="relative h-full min-w-0 flex-1 overflow-hidden bg-bg">
-      <canvas ref={sceneRef} className="absolute left-0 top-0 block" aria-hidden="true" />
+      <canvas
+        ref={sceneRef}
+        className="absolute left-0 top-0 block"
+        aria-hidden="true"
+        data-simulation={simulation === 'NONE' ? undefined : simulation.toLowerCase()}
+        style={simulation === 'NONE' ? undefined : { filter: `url(#ev-vision-${simulation.toLowerCase()})` }}
+      />
+      {/* Colour-vision simulation (View menu): a colour matrix in linear RGB over the design, never over the editor's own overlays. */}
+      <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
+        <defs>
+          {VISION_SIMULATIONS.filter((kind) => kind !== 'NONE').map((kind) => (
+            <filter key={kind} id={`ev-vision-${kind.toLowerCase()}`} colorInterpolationFilters="linearRGB">
+              <feColorMatrix type="matrix" values={visionFilterValues(kind as Exclude<typeof kind, 'NONE'>)} />
+            </filter>
+          ))}
+        </defs>
+      </svg>
+      {simulation !== 'NONE' && (
+        <div role="status" className="pointer-events-none absolute left-2 top-2 rounded bg-[var(--ev-elevated)] px-2 py-1 text-[11px] text-dim shadow">
+          Simulating {simulation.toLowerCase()}
+        </div>
+      )}
       <canvas
         ref={overlayRef}
         className="absolute left-0 top-0 block touch-none outline-none"

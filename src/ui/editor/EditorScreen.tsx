@@ -49,6 +49,12 @@ import { useDesktopEditor } from '../desktop/useDesktopEditor';
 import { copyPrototypeLink, createPresentGate, planPrototypeLink, presentFrom, presentHash, SHARE_FIRST_REASON, unsentWarning } from '../prototype/links';
 import { linkOrigin } from '../../collab/endpoint';
 import { FileHeader, ToolDock, ViewControls } from './TopBar';
+import { ActionsPalette } from './ActionsPalette';
+import { useAppearance } from './useAppearance';
+import { useStore } from 'zustand';
+import { viewModes } from '../../state/viewModes';
+import { replaceWithImage } from '../../state/rasterize';
+import { getRenderBounds } from '../../engine/render/scene';
 
 interface EditorScreenProps {
   storage: DocumentStorage;
@@ -295,6 +301,9 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
   const controller = useRef<InteractionController | null>(null);
   const saver = useRef<Autosaver | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const hideUI = useStore(viewModes, (modes) => modes.hideUI);
+  useAppearance(store);
   const [librariesOpen, setLibrariesOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<'insert' | 'swap' | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
@@ -440,6 +449,34 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       },
       cancelInteraction: () => controller.current?.cancel() ?? false,
       openShortcuts: () => setShortcutsOpen(true),
+      openActions: () => setActionsOpen(true),
+      rasterize: () => {
+        const { doc, selection } = store.getState();
+        const environment = exportEnvironment(storage, images);
+        const ids = selection.filter((id) => isLayer(doc.nodes[id]));
+        void Promise.all(
+          ids.map(async (id) => {
+            const { file } = await exportOne(doc, { nodeId: id, fileName: 'raster.png', setting: newExportSetting({ constraint: { type: 'SCALE', value: 2 } }) }, environment);
+            const picture = new File([file.bytes as unknown as BlobPart], `${doc.nodes[id]?.name ?? 'Layer'}.png`, { type: 'image/png' });
+            const { imported } = await importImageFiles(storage, images, [picture]);
+            return { id, image: imported[0], bounds: getRenderBounds(doc, id) };
+          }),
+        ).then((pictures) => {
+          const made: string[] = [];
+          for (const { image } of pictures) if (image) store.getState().addAssets({ [image.hash]: image.info });
+          store.getState().apply('Rasterize', (current) => {
+            let next = current;
+            for (const { id, image, bounds } of pictures) {
+              if (!image) continue;
+              const out = replaceWithImage(next, id, image.hash, bounds);
+              next = out.doc;
+              if (out.id) made.push(out.id);
+            }
+            return next;
+          });
+          store.getState().setSelection(made);
+        }, () => setNotice({ title: 'The selection could not be rasterized.', lines: [] }));
+      },
       openLibraries: () => setLibrariesOpen(true),
       openComponentPicker: (mode) => setPickerMode(mode),
       openExport: () => setExportOpen(true),
@@ -747,7 +784,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       <LibraryUpdatesContext.Provider value={libraryUpdates}>
       {/* Figma's arrangement: the panels float beside the canvas, each a card of its own on the window's dark ground. */}
       <div className="flex h-full gap-1.5 bg-bg p-1.5">
-        <nav aria-label="Pages and layers" className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" style={{ width: panels.left }}>
+        <nav aria-label="Pages and layers" hidden={hideUI} className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" style={{ width: panels.left, display: hideUI ? 'none' : undefined }}>
           <FileHeader />
           <PagesPanel />
           <ComponentsPanel />
@@ -782,10 +819,10 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
           <LibraryUpdatesNotice updates={libraryUpdates} className="ev-panel" />
           <div className="ev-panel relative flex min-h-0 flex-1 overflow-hidden">
             <CanvasView />
-            <ToolDock />
+            {!hideUI && <ToolDock />}
           </div>
         </div>
-        <div className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" style={{ width: panels.right }}>
+        <div className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" hidden={hideUI} style={{ width: panels.right, display: hideUI ? 'none' : undefined }}>
           <PanelResizer
             label="Resize the design panel"
             side="right"
@@ -803,6 +840,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       {/* Phase 9: version history and plugins put their panels and dialogs here. */}
       <VersionsMount />
       <PluginsMount />
+      {actionsOpen && <ActionsPalette onClose={() => setActionsOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {librariesOpen && <LibrariesDialog onClose={() => setLibrariesOpen(false)} />}
       {pickerMode && <ComponentPicker mode={pickerMode} onClose={() => setPickerMode(null)} />}

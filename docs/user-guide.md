@@ -816,6 +816,9 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Edit | Duplicate | `Ctrl+D` | Main menu ▸ Edit |
 | Edit | Delete | `Delete` | Main menu ▸ Edit |
 | Edit | Select all | `Ctrl+A` | Main menu ▸ Edit |
+| Edit | Select inverse | `Ctrl+Shift+A` | Main menu ▸ Edit |
+| Edit | Select matching layers | `Ctrl+Alt+A` | Main menu ▸ Edit |
+| Edit | Paste to replace | `Ctrl+Shift+R` | Main menu ▸ Edit |
 | Edit | Deselect / cancel | `Esc` | Main menu ▸ Edit |
 | Edit | Nudge left | `←` | Shortcut only |
 | Edit | Nudge right | `→` | Shortcut only |
@@ -871,10 +874,13 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | View | Developer mode (Inspect) | `Shift+D` | Main menu ▸ View |
 | View | Rulers and guides | `Shift+R` | Main menu ▸ View |
 | View | Show layout grids | `Shift+G` | Main menu ▸ View |
+| View | Show / hide UI | `Ctrl+\` | Main menu ▸ View |
+| View | Outline mode | `Ctrl+Shift+Y` | Main menu ▸ View |
 | File | Save now | `Ctrl+S` | Main menu ▸ File |
 | File | Save a copy to disk… | `Ctrl+Shift+S` | Main menu ▸ File |
 | File | Place image… | `Ctrl+Shift+K` | Main menu ▸ File |
 | File | Export… | `Ctrl+Shift+E` | Main menu ▸ File |
+| Help | Actions… | `Ctrl+K` | Main menu ▸ Help |
 | Help | Keyboard shortcuts | `Ctrl+/` | Main menu ▸ Help |
 <!-- shortcuts:end -->
 
