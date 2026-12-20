@@ -43,6 +43,7 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { canEdit, parseKey, type Register, type StoredRegister, type UserRef } from '../src/collab/protocol.ts';
 import type { ApiExtension, ApiKit, Ctx } from './api.ts';
+import { mergeRefusal, recordMerge, reviewStatusOf, type ReviewStatus } from './reviews.ts';
 import { TRASH_WORKSPACE, newId, now, type BranchFields, type DocRow, type FileBranch, type Identity, type Store } from './store.ts';
 
 // ------------------------------------------------------------------ settings
@@ -96,6 +97,8 @@ export interface BranchInfo {
   mergedBy: UserRef | null;
   /** Main's sequence number now: more than baseSeq when main has changes the branch has not taken in. */
   mainSeq?: number;
+  /** Where its review stands (server/reviews.ts). */
+  review?: ReviewStatus;
 }
 
 /** A register changed on both sides since the base, to different values. `undefined` is written as null. */
@@ -352,6 +355,7 @@ function branchDto(store: Store, row: BranchRow): BranchInfo {
     mergedAt: row.merged_at,
     mergedBy: row.merged_by ? store.ref(row.merged_by) : null,
     mainSeq: main ? Number(main.seq) : undefined,
+    review: reviewStatusOf(store, row.doc_id),
   };
 }
 
@@ -794,12 +798,17 @@ export const extension: ApiExtension = (kit) => {
       const mainValues = valuesOf(store, main.id);
       const branchValues = valuesOf(store, doc.id);
       const mainRole = store.roleOn(main, ctx.who);
+      // Held back by its review (in review, changes requested): only the owner of main may merge, by overriding it.
+      const heldBack = mergeRefusal(store, doc.id, mainRole, false);
       return {
         mainId: main.id,
         mainSeq: Number(main.seq),
         baseSeq: Number(row.base_seq),
         status: row.status,
-        canMerge: canEdit(mainRole) && row.status === 'open',
+        canMerge: canEdit(mainRole) && row.status === 'open' && (heldBack === null || mainRole === 'owner'),
+        review: reviewStatusOf(store, doc.id),
+        reviewHold: heldBack,
+        canOverride: heldBack !== null && mainRole === 'owner' && row.status === 'open',
         changes: changesSince(base, branchValues),
         conflicts: asConflictList(conflictsBetween(base, mainValues, branchValues)),
       };
@@ -829,7 +838,13 @@ export const extension: ApiExtension = (kit) => {
       if (!canEdit(mainRole)) throw new HttpError(403, 'Only editors of the main file can merge into it');
       if (row.status !== 'open') throw new HttpError(409, 'This branch has already been merged');
       const user = requireUser(ctx);
-      const resolutions = resolutionsOf(await ctx.json(), HttpError);
+      const body = await ctx.json();
+      const resolutions = resolutionsOf(body, HttpError);
+      // A branch in review merges once approved, or when the owner of main overrides the review.
+      const override = body.override === true;
+      const refused = mergeRefusal(store, doc.id, mainRole, override);
+      if (refused) throw new HttpError(409, refused);
+      const overridden = override && mergeRefusal(store, doc.id, mainRole, false) !== null;
       // Images the branch added, which main will now show.
       copyAssets(store, doc.id, main.id);
       const merged = store.tx(() => {
@@ -841,6 +856,7 @@ export const extension: ApiExtension = (kit) => {
         const result = setValues(kit, main.id, values);
         const after = recordVersion(store, main, 'named', `Merged ${doc.name}`, `${values.size} ${values.size === 1 ? 'change' : 'changes'} from the branch “${doc.name}”.`, author);
         store.run(`UPDATE branches SET status = 'merged', merged_at = ?, merged_by = ? WHERE doc_id = ?`, now(), user.id, doc.id);
+        recordMerge(store, doc.id, main.id, user.id, overridden);
         return { mainSeq: result.seq, applied: values.size, before, after, branch: branchDto(store, branchRow(doc.id) as BranchRow) };
       });
       // Whoever has the branch open is a viewer of it from now on (the app shows it read-only).

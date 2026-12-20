@@ -2,6 +2,7 @@ import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import type { Document } from '../../core';
 import type { BranchInfo } from '../../collab/versions';
+import type { ReviewInfo } from '../../collab/reviews';
 import type { VersionEntry } from './source';
 
 /**
@@ -20,7 +21,8 @@ export const CURRENT = 'current';
 /** A side of a comparison of one layer: the layer as it was when it was marked ready for development. */
 export const HANDOFF = 'handoff';
 
-export type BranchDialog = 'create' | 'list' | 'update' | 'merge' | null;
+/** `request-review` and `review`: branch review (ReviewMount). */
+export type BranchDialog = 'create' | 'list' | 'update' | 'merge' | 'request-review' | 'review' | null;
 
 export interface VersionsContext {
   /** The open file is shared (on the collaboration server). */
@@ -32,6 +34,8 @@ export interface VersionsContext {
   signedIn: boolean;
   /** Set when the open file is a branch. */
   branch: BranchInfo | null;
+  /** The open branch's review, once read (ReviewMount). */
+  review?: ReviewInfo | null;
 }
 
 export interface VersionsUiState {

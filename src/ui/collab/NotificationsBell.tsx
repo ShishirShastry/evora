@@ -22,6 +22,16 @@ export function notificationTitle(notification: Notification): string {
       return `${who} invited you to a workspace`;
     case 'shared':
       return `${who} shared a file with you`;
+    case 'review_request':
+      return `${who} asked you to review a branch`;
+    case 'review_approved':
+      return `${who} approved your branch`;
+    case 'review_changes':
+      return `${who} requested changes to your branch`;
+    case 'review_merged':
+      return `${who} merged your branch`;
+    default:
+      return `${who} sent you a notification`;
   }
 }
 

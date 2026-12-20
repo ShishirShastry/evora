@@ -21,6 +21,8 @@ export function menuItems(_env: CommandEnv, state: EditorState): MenuItem[] {
       items.push(
         { label: 'Update from main…', disabled: !canEdit || branch.status !== 'open', onSelect: () => versionsActions.openBranchDialog('update') },
         { label: 'Merge into main…', disabled: branch.status !== 'open', onSelect: () => versionsActions.openBranchDialog('merge') },
+        { label: 'Request review…', disabled: !canEdit || branch.status !== 'open' || !context.signedIn, onSelect: () => versionsActions.openBranchDialog('request-review') },
+        { label: 'Review branch…', disabled: branch.status !== 'open', onSelect: () => versionsActions.openBranchDialog('review') },
         { label: 'Show branches of main…', onSelect: () => versionsActions.openBranchDialog('list') },
       );
     } else {

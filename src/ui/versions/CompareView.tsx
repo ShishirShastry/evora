@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getDescendantIds, getPageIdOf, getPages, handoffBaseline, type Document, type NodeId } from '../../core';
 import { errorMessage } from '../../collab/api';
 import { diffCounts, diffList, versionLabel, versionTime, type LayerDiff } from '../../collab/versions';
@@ -71,6 +71,12 @@ interface CompareViewProps {
   /** The two sides; with `scope`, only that layer and what is in it are compared (Inspect's "Compare changes"). */
   initial: { a: string | null; b: string; scope?: NodeId };
   onClose: () => void;
+  /** A heading other than "Compare versions" (a branch review). */
+  title?: string;
+  /** Only the differences this keeps are listed and outlined (a branch review: the branch's own changes). */
+  diffFilter?: (diff: LayerDiff) => boolean;
+  /** More in the side panel, above the changes (a branch review's decisions). */
+  aside?: ReactNode;
 }
 
 /** The differences that are about a layer or what is in it, on either side. */
@@ -79,7 +85,7 @@ export function scopedDiffs(diffs: readonly LayerDiff[], before: Document, after
   return diffs.filter((diff) => inside.has(diff.id));
 }
 
-export function CompareView({ source, current, images, initial, onClose }: CompareViewProps) {
+export function CompareView({ source, current, images, initial, onClose, title, diffFilter, aside }: CompareViewProps) {
   const [versions, setVersions] = useState<VersionEntry[] | null>(null);
   const [a, setA] = useState<string | null>(initial.a);
   const [b, setB] = useState<string>(initial.b);
@@ -134,8 +140,9 @@ export function CompareView({ source, current, images, initial, onClose }: Compa
   const diffs = useMemo(() => {
     if (!before || !after) return [];
     const all = diffList(before, after);
-    return scope ? scopedDiffs(all, before, after, scope) : all;
-  }, [before, after, scope]);
+    const scoped = scope ? scopedDiffs(all, before, after, scope) : all;
+    return diffFilter ? scoped.filter(diffFilter) : scoped;
+  }, [before, after, scope, diffFilter]);
 
   // Compared for one layer: the canvases are zoomed to it once they have a size.
   const zoomed = useRef(false);
@@ -210,9 +217,9 @@ export function CompareView({ source, current, images, initial, onClose }: Compa
     );
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={scope ? `Compare changes to ${current.nodes[scope]?.name ?? 'layer'}` : 'Compare versions'} className="fixed inset-0 z-50 flex flex-col gap-1.5 bg-bg p-1.5" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
+    <div role="dialog" aria-modal="true" aria-label={title ?? (scope ? `Compare changes to ${current.nodes[scope]?.name ?? 'layer'}` : 'Compare versions')} className="fixed inset-0 z-50 flex flex-col gap-1.5 bg-bg p-1.5" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
       <header className="ev-panel flex flex-none flex-wrap items-center gap-2.5 px-3 py-2">
-        <h2 className="ev-section-title mr-1 text-[12.5px]">{scope ? `Compare changes: ${current.nodes[scope]?.name ?? 'layer'}` : 'Compare versions'}</h2>
+        <h2 className="ev-section-title mr-1 text-[12.5px]">{title ?? (scope ? `Compare changes: ${current.nodes[scope]?.name ?? 'layer'}` : 'Compare versions')}</h2>
         <label className="flex items-center gap-1.5">
           <span className="text-dim">From</span>
           <select aria-label="Older side" className="ev-field h-7 max-w-64 px-2 max-sm:max-w-56" value={a ?? ''} onChange={(event) => setA(event.target.value)}>
@@ -294,6 +301,7 @@ export function CompareView({ source, current, images, initial, onClose }: Compa
           </section>
         )}
         <aside aria-label="Changes" className="ev-panel flex w-72 flex-none flex-col overflow-hidden max-md:h-[34%] max-md:w-auto">
+          {aside}
           <h3 className="ev-section-title flex-none border-b border-line px-3 py-2.5">Changes</h3>
           <div className="min-h-0 flex-1 overflow-y-auto pb-2">
             {before && after ? <DiffListView diffs={diffs} focused={focused} onFocus={focus} empty="These two are the same." /> : <p className="m-0 px-3 py-2 text-dim">Reading…</p>}

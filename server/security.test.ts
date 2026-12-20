@@ -25,6 +25,7 @@ import { Hub, MAX_MESSAGES_PER_WINDOW, cleanPresence } from './hub.ts';
 import { MB, tooDeep } from './http.ts';
 import { allowedOrigin } from './google.ts';
 import * as versions from './versions.ts';
+import * as reviews from './reviews.ts';
 import * as plugins from './plugins.ts';
 import * as community from './community.ts';
 import * as libraries from './libraries.ts';
@@ -43,9 +44,9 @@ function routeTable(): string[] {
   const store = new Store(dir);
   const hub = new Hub(store, { heartbeatMs: 60_000 });
   try {
-    for (const part of [versions, plugins, community, developer, webhooks]) part.setup(store);
+    for (const part of [versions, reviews, plugins, community, developer, webhooks]) part.setup(store);
     const api = createApi(store, hub, {
-      extensions: [versions.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension],
+      extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension],
       version: 'test',
       maxJsonBytes: MB,
       maxUploadBytes: MB,
@@ -142,6 +143,12 @@ const ACCESS: Record<string, Persona[] | 'public'> = {
   'POST /api/documents/:id/merge': [A, O, G, V],
   'POST /api/documents/:id/archive': [A, O, G, V],
   'POST /api/documents/:id/unarchive': [A, O, G, V],
+  // reviews.ts (the viewer can open the branch but is not asked to review it, nor an editor)
+  'GET /api/documents/:id/review': [A, O, G],
+  'POST /api/documents/:id/review': [A, O, G, V],
+  'DELETE /api/documents/:id/review': [A, O, G, V],
+  'POST /api/documents/:id/review/decision': [A, O, G, V],
+  'GET /api/documents/:id/review/candidates': [A, O, G],
   // plugins.ts
   'GET /api/plugins/directory': 'public',
   'POST /api/plugins/directory': [A, O, G, V],
@@ -320,7 +327,7 @@ async function build(): Promise<World> {
 function requestFor(route: string, w: World): { method: string; path: string; body?: unknown; headers?: Record<string, string> } {
   const [method, pattern] = route.split(' ') as [string, string];
   // Parameters by the route they are in: the doc of a branch route is the branch.
-  const branchRoute = /update-from-main|\/merge$|\/(un)?archive$/.test(pattern);
+  const branchRoute = /update-from-main|\/merge$|\/(un)?archive$|\/review(\/|$)/.test(pattern);
   const params: Record<string, string> = {
     key: w.doc,
     nodeId: 'page1',
@@ -370,6 +377,8 @@ function requestFor(route: string, w: World): { method: string; path: string; bo
     'POST /api/documents/:id/branches': { name: 'Planted' },
     'POST /api/documents/:id/update-from-main': { resolutions: {} },
     'POST /api/documents/:id/merge': { resolutions: {} },
+    'POST /api/documents/:id/review': { reviewers: [w.viewer.id], note: 'Planted' },
+    'POST /api/documents/:id/review/decision': { decision: 'approve' },
     'POST /api/comments/:id/reactions': { emoji: 'tada' },
     'POST /api/plugins/directory': {
       bundle: makeBundle({ id: 'com.example.secure', name: 'Taken over', version: '9.0.0', author: 'Someone else', kind: 'plugin', api: 1, permissions: [] }, 'evora.closePlugin();', null),

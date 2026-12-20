@@ -193,6 +193,16 @@ After a merge, the branch is kept, archived and view-only. It shows "This branch
 
 In file lists, branches do not appear as files of their own. A file with open branches shows "*N* branches" under it.
 
+#### Branch review
+
+A branch's banner shows where its review stands: **Draft**, **In review**, **Approved** or **Changes requested**.
+
+- **Request review** (on the banner, or **Request review…** in the menu) asks people who can open the branch to review it, with an optional note. They get a notification.
+- **Review** opens the review: main and the branch side by side or overlaid, the list of the branch's changes (click one to go to it), and the review beside them: the note, each reviewer's decision and comment, and the history. If you were asked, write a comment and choose **Approve** or **Request changes** (a comment is needed to request changes). The author is notified.
+- **Ask again…** after making changes sets every reviewer back to waiting; **Withdraw request** puts the branch back to Draft.
+- A branch that is **In review** or has **Changes requested** cannot be merged until it is approved. The owner of the main file can tick **Merge without approval** in **Merge into main…**; that is recorded in the review's history. A branch nobody was asked to review merges as before.
+- Offline, a request or a decision is kept on this device and sent when the server can be reached again.
+
 ---
 
 ## Drawing and editing

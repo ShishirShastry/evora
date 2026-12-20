@@ -317,7 +317,8 @@ export function mentionsIn(body: string): string[] {
 
 export interface Notification {
   id: string;
-  kind: 'mention' | 'reply' | 'invite' | 'shared';
+  /** `review_*`: branch review (server/reviews.ts); `docId` is the branch. */
+  kind: 'mention' | 'reply' | 'invite' | 'shared' | 'review_request' | 'review_approved' | 'review_changes' | 'review_merged';
   docId: string | null;
   threadId: string | null;
   workspaceId: string | null;

@@ -4,6 +4,7 @@ import { ApiError } from './api';
 import { API_BASE, parseKey, type DocInfo, type Register, type Role, type UserRef } from './protocol';
 import { documentFromRegisters } from './registers';
 import type { VersionKind } from '../persistence/versions';
+import type { ReviewStatus } from './reviews';
 
 /**
  * Version history and branching, for the app: a typed client for the
@@ -26,7 +27,7 @@ import type { VersionKind } from '../persistence/versions';
  * - GET    /documents/:id/update-from-main             -> UpdatePreview
  * - POST   /documents/:id/update-from-main {resolutions} -> {seq, applied, baseSeq}     (owner, editor of the branch)
  * - GET    /documents/:id/merge                        -> MergePreview
- * - POST   /documents/:id/merge {resolutions}          -> MergeResult                   (owner, editor of main)
+ * - POST   /documents/:id/merge {resolutions, override?} -> MergeResult                 (owner, editor of main; a branch in review: approved, or the owner overriding)
  */
 
 // ------------------------------------------------------------------ what the server sends
@@ -60,6 +61,8 @@ export interface BranchInfo {
   mainSeq?: number;
   /** In a list of a file's branches: the role of the person asking. */
   role?: Role | null;
+  /** Where its review stands (newer servers; see `reviews.ts`). */
+  review?: ReviewStatus;
 }
 
 /** Open, merged into main, or archived without merging; merged and archived branches are read-only. */
@@ -96,6 +99,12 @@ export interface MergePreview extends UpdatePreview {
   mainId: string;
   status: BranchStatus;
   canMerge: boolean;
+  /** Its review (newer servers). */
+  review?: ReviewStatus;
+  /** Why the review holds the merge back (in review, changes requested), or null. */
+  reviewHold?: string | null;
+  /** The person owns main and may merge anyway, past the review. */
+  canOverride?: boolean;
 }
 
 export interface MergeResult {
@@ -182,7 +191,9 @@ export function createVersionsApi(options: VersionsApiOptions = {}) {
     updateFromMain: (branchId: string, resolutions: Record<string, Resolution>) =>
       json<{ seq: number; applied: number; baseSeq: number }>('POST', `/documents/${enc(branchId)}/update-from-main`, { resolutions }),
     mergePreview: (branchId: string) => json<MergePreview>('GET', `/documents/${enc(branchId)}/merge`),
-    merge: (branchId: string, resolutions: Record<string, Resolution>) => json<MergeResult>('POST', `/documents/${enc(branchId)}/merge`, { resolutions }),
+    /** `override`: the owner of main merges a branch whose review is not approved. */
+    merge: (branchId: string, resolutions: Record<string, Resolution>, override = false) =>
+      json<MergeResult>('POST', `/documents/${enc(branchId)}/merge`, override ? { resolutions, override: true } : { resolutions }),
     /** The whole of a shared document as registers (the existing snapshot route). */
     registers: (docId: string) => json<{ seq: number; registers: Register[] }>('GET', `/documents/${enc(docId)}/registers`),
   };

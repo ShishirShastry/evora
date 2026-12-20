@@ -813,7 +813,42 @@ backup.
 | `GET /api/documents/:id/update-from-main` | Can open the branch | — | `{mainSeq, baseSeq, changes: Change[], conflicts: Conflict[]}` |
 | `POST /api/documents/:id/update-from-main` | Editor of the branch | `{resolutions?}` | `{seq, applied, baseSeq}` |
 | `GET /api/documents/:id/merge` | Can open the branch | — | `{mainId, mainSeq, baseSeq, status, canMerge, changes, conflicts}` |
-| `POST /api/documents/:id/merge` | Account; editor of the main file | `{resolutions?}` | `{mainSeq, applied, before, after, branch: BranchInfo}` |
+| `POST /api/documents/:id/merge` | Account; editor of the main file | `{resolutions?, override?}` | `{mainSeq, applied, before, after, branch: BranchInfo}` |
+| `GET /api/documents/:id/review` | Can open the branch | — | `ReviewInfo` |
+| `POST /api/documents/:id/review` | Account; editor of the branch | `{reviewers: userId[], note?, actionId?}` | `ReviewInfo` |
+| `DELETE /api/documents/:id/review` | Account; who asked, or an editor of the main file | — | `ReviewInfo` |
+| `POST /api/documents/:id/review/decision` | Account; a reviewer asked | `{decision: "approve" \| "changes", comment?, actionId?}` | `ReviewInfo` |
+| `GET /api/documents/:id/review/candidates` | Account; can open the branch | — | `UserRef[]` |
+
+**Branch review** (`server/reviews.ts`). The `:id` is the branch's. A branch's
+review is `draft` (nobody asked), `in_review`, `approved` (a reviewer approved
+and none asks for changes) or `changes_requested`; `BranchInfo.review` and the
+merge preview's `review` carry it. Reviewers are people with an account who can
+open the branch (1 to 20; `400` for anyone else, without saying who exists);
+asking again sets every reviewer back to waiting. `note` up to 2000 characters,
+`comment` up to 5000 and required to request changes. `actionId` (8 to 64
+letters, digits, `-`, `_`) makes the same request or decision sent twice happen
+once (the app's offline queue). A branch `in_review` or `changes_requested` is
+not merged: `POST …/merge` answers `409` unless the main file's **owner** sends
+`override: true` (recorded in the review's history); the merge preview gives
+`reviewHold` (the reason, or null) and `canOverride`. A draft or approved branch
+merges as before. Reviewers are notified (`review_request`); who asked and who
+made the branch are notified of each decision (`review_approved`,
+`review_changes`) and of a merge by someone else (`review_merged`).
+
+```ts
+interface ReviewInfo {
+  branchId: string;
+  status: 'draft' | 'in_review' | 'approved' | 'changes_requested';
+  note: string;
+  requestedBy: UserRef | null;
+  requestedAt: string | null;
+  reviewers: { user: UserRef; state: 'pending' | 'approved' | 'changes_requested'; comment: string; decidedAt: string | null; changedSince: boolean }[];
+  events: { id: string; action: 'requested' | 'approved' | 'changes_requested' | 'withdrawn' | 'merged'; by: UserRef; text: string; createdAt: string }[];
+  you: { reviewer: boolean; canRequest: boolean; canWithdraw: boolean; canOverride: boolean };
+  mergeBlocked: boolean;
+}
+```
 
 **Versions**
 
@@ -1143,6 +1178,7 @@ of a workspace (Figma's "team"), as Figma's webhooks do (server/webhooks.ts).
 | `FILE_VERSION_UPDATE` | A named version was saved (also when a library is published, or before a restore or a merge) |
 | `FILE_COMMENT` | A comment or a reply was posted |
 | `LIBRARY_PUBLISH` | The file was published as a library (a new library version) |
+| `BRANCH_REVIEW` | A branch of the file was put up for review, approved, given changes to make, withdrawn from review, or merged after a review (sent to the main file's webhooks, its workspace's, and the branch's own) |
 | `PING` | Once, when the webhook is made, to check the endpoint |
 
 | Method and path | Scope | Body / answer |
@@ -1180,7 +1216,12 @@ An event is sent only while the webhook's maker can still open the file.
 
 `FILE_VERSION_UPDATE` carries `version_id`, `label`, `description`,
 `triggered_by` and `created_at`; `LIBRARY_PUBLISH` carries `library_version`
-and `description`; `FILE_UPDATE` only the common fields. With the request come
+and `description`; `BRANCH_REVIEW` carries `branch_key`, `branch_name`,
+`review_action` (`REQUESTED`, `APPROVED`, `CHANGES_REQUESTED`, `WITHDRAWN`,
+`MERGED`), `review_status` (`DRAFT`, `IN_REVIEW`, `APPROVED`,
+`CHANGES_REQUESTED`), `comment` (the note or the reviewer's comment),
+`reviewers: [{id, handle}]`, `triggered_by` and `created_at`, with `file_key`
+and `file_name` those of the main file; `FILE_UPDATE` only the common fields. With the request come
 `X-Evora-Event`, `X-Evora-Delivery` (the delivery's ID), `X-Evora-Webhook` and
 **`X-Evora-Signature: t=<unix seconds>,v1=<hex>`**, where `v1` is the
 HMAC-SHA256 of `"<t>.<the body>"` keyed with the webhook's secret. Check it, and

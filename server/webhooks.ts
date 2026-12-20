@@ -11,6 +11,9 @@
  * - FILE_VERSION_UPDATE  a named version was saved (also when a library is published, or a version restored)
  * - FILE_COMMENT         a comment or a reply was posted
  * - LIBRARY_PUBLISH      a file was published as a library (a new library version)
+ * - BRANCH_REVIEW        a branch of the file was put up for review, approved, given changes to make,
+ *                        withdrawn from review or merged after a review (server/reviews.ts); sent to the
+ *                        main file's webhooks (and its workspace's) and to the branch's own
  * - PING                 sent once when a webhook is made, to check the endpoint
  *
  * ## Routes
@@ -58,7 +61,7 @@ import { newId, now, type DocRow, type Store, type StoreEvent } from './store.ts
 
 // ------------------------------------------------------------------ settings
 
-export const WEBHOOK_EVENTS = ['FILE_UPDATE', 'FILE_VERSION_UPDATE', 'FILE_COMMENT', 'LIBRARY_PUBLISH'] as const;
+export const WEBHOOK_EVENTS = ['FILE_UPDATE', 'FILE_VERSION_UPDATE', 'FILE_COMMENT', 'LIBRARY_PUBLISH', 'BRANCH_REVIEW'] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 /** How webhooks are sent. Changed by the tests. */
@@ -380,6 +383,30 @@ export class WebhookDispatcher {
         triggered_by: { id: author.id, handle: author.name, guest: !!author.guest },
         created_at: comment.created_at,
       });
+    } else if (event.type === 'review') {
+      // On the main file (its webhooks and its workspace's), and on the branch's own: each webhook once.
+      const main = this.store.docById(event.mainId);
+      if (!main) return;
+      const actor = this.store.ref(event.actorId);
+      const fields = {
+        file_key: main.id,
+        file_name: main.name,
+        branch_key: doc.id,
+        branch_name: doc.name,
+        review_action: event.action.toUpperCase(),
+        review_status: event.status.toUpperCase(),
+        comment: event.text,
+        reviewers: event.reviewers.map((id) => {
+          const ref = this.store.ref(id);
+          return { id: ref.id, handle: ref.name };
+        }),
+        triggered_by: { id: actor.id, handle: actor.name },
+        created_at: now(),
+      };
+      const hooks = new Map<string, WebhookRow>();
+      for (const hook of this.hooksFor(main, 'BRANCH_REVIEW')) hooks.set(hook.id, hook);
+      for (const hook of this.hooksFor(doc, 'BRANCH_REVIEW')) if (hook.doc_id === doc.id) hooks.set(hook.id, hook);
+      for (const hook of hooks.values()) this.queue(hook, 'BRANCH_REVIEW', fields);
     } else if (event.type === 'version') {
       const author = event.authorId ? this.store.ref(event.authorId) : null;
       this.enqueue(doc, 'FILE_VERSION_UPDATE', {

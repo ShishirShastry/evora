@@ -15,6 +15,7 @@ import * as libraries from './libraries.ts';
 import * as webhooks from './webhooks.ts';
 import * as plugins from './plugins.ts';
 import * as versions from './versions.ts';
+import * as reviews from './reviews.ts';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { readFileSync } from 'node:fs';
@@ -102,11 +103,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const store = new Store(options.dataDir);
   const hub = new Hub(store, { heartbeatMs: options.heartbeatMs ?? 15_000 });
   // The parts built on the API: their tables, then their routes.
-  for (const part of [versions, plugins, community, developer, webhooks]) part.setup(store);
+  for (const part of [versions, reviews, plugins, community, developer, webhooks]) part.setup(store);
   // Sends webhooks: hears the store's events and delivers them, trying again when an endpoint fails.
   const dispatcher = new webhooks.WebhookDispatcher(store, options.webhooks);
   const api = createApi(store, hub, {
-    extensions: [versions.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension],
+    extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension],
     version,
     maxJsonBytes: options.maxJsonBytes ?? 2 * MB,
     maxUploadBytes: maxMessageBytes,

@@ -10,6 +10,8 @@ import { CompareView } from './CompareView';
 import { HistoryPanel, VersionInfoDialog, VersionViewer } from './HistoryPanel';
 import { BranchIcon } from './icons';
 import { localSource, sharedSource, type VersionEntry } from './source';
+import { ReviewBannerControls, ReviewMount } from './ReviewMount';
+import type { ReviewsApi } from '../../collab/reviews';
 import { mergedBranchReason, useVersionsUi, versionsActions, versionsUi } from './state';
 
 /**
@@ -19,7 +21,7 @@ import { mergedBranchReason, useVersionsUi, versionsActions, versionsUi } from '
  * file is opened and differs from its latest version, and every ten minutes
  * while it changes. A shared file's automatic versions are made by the server.
  */
-export function VersionsMount({ api = versionsApi, local = localVersions() }: { api?: VersionsApi; local?: LocalVersionStore } = {}) {
+export function VersionsMount({ api = versionsApi, local = localVersions(), reviews }: { api?: VersionsApi; local?: LocalVersionStore; reviews?: ReviewsApi } = {}) {
   const { store, images } = useEditorContext();
   const collab = useOptionalCollab();
   const docId = collab?.docId ?? null;
@@ -208,6 +210,8 @@ export function VersionsMount({ api = versionsApi, local = localVersions() }: { 
         />
       )}
 
+      {branch && <ReviewMount versions={api} reviews={reviews} branch={branch} current={doc} images={images} say={say} />}
+
       {branch && (
         // Over the top of the canvas; on narrower screens, where the top is the file's header, above the tool dock instead.
         <div role="region" aria-label="Branch" className="ev-dock fixed bottom-[72px] left-1/2 z-30 flex max-w-[calc(100vw-12px)] -translate-x-1/2 items-center gap-2 !py-1 pl-2.5 pr-1 min-[1100px]:bottom-auto min-[1100px]:top-3">
@@ -225,6 +229,7 @@ export function VersionsMount({ api = versionsApi, local = localVersions() }: { 
               </span>
             ) : null}
           </span>
+          <ReviewBannerControls branch={branch} readOnly={readOnly} />
           {branch.status === 'open' && !readOnly && (
             <>
               <button type="button" className="ev-button h-7 flex-none" onClick={() => versionsActions.openBranchDialog('update')}>

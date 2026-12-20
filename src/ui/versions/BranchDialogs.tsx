@@ -20,6 +20,7 @@ import { Dialog } from '../components/Dialog';
 import { ConflictIcon } from './icons';
 import { useAccount } from '../collab/hooks';
 import { DiffListView } from './CompareView';
+import { ReviewStatusChip } from './ReviewMount';
 
 /**
  * Branches of a shared file: making one, the list of a file's branches,
@@ -163,6 +164,7 @@ export function BranchListDialog({ api, mainId, onClose, onCreate, open = openSh
                 </span>
               </span>
               {branch.status !== 'open' && <span className="rounded-md bg-field px-1.5 py-0.5 text-[11px] text-dim">{branch.status === 'merged' ? 'Merged' : 'Archived'}</span>}
+              {branch.status === 'open' && branch.review && branch.review !== 'draft' && <ReviewStatusChip status={branch.review} />}
               {mainHasUpdates(branch) && <span className="rounded-md bg-field px-1.5 py-0.5 text-[11px] text-dim" title="Main has changed since this branch last took it in">Main updated</span>}
               <button
                 type="button"
@@ -321,6 +323,8 @@ export function MergeDialog({ api, branch, onClose, onDone, open = openSharedDoc
   const [choices, setChoices] = useState<Record<string, Resolution>>({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  // The owner of main merging a branch whose review is not approved.
+  const [override, setOverride] = useState(false);
   const { main, branchDoc } = useBranchDocuments(api, branch);
   useEffect(() => {
     let live = true;
@@ -343,7 +347,7 @@ export function MergeDialog({ api, branch, onClose, onDone, open = openSharedDoc
 
   const merge = (): void => {
     setBusy(true);
-    api.merge(branch.id, resolutionsFor(groups, choices)).then(
+    api.merge(branch.id, resolutionsFor(groups, choices), override).then(
       (result) => {
         const said = `Merged into “${branch.mainName}”: ${result.applied} ${result.applied === 1 ? 'change' : 'changes'}. To undo the merge, restore “${result.before.name}” in its version history.`;
         setDone(said);
@@ -384,7 +388,7 @@ export function MergeDialog({ api, branch, onClose, onDone, open = openSharedDoc
             <button type="button" className="ev-button" onClick={onClose}>
               Cancel
             </button>
-            <button type="button" className="ev-button ev-button-primary" disabled={busy || !preview?.canMerge || unresolved > 0 || preview.changes.length === 0} onClick={merge}>
+            <button type="button" className="ev-button ev-button-primary" disabled={busy || !preview?.canMerge || unresolved > 0 || preview.changes.length === 0 || (!!preview.reviewHold && !override)} onClick={merge}>
               {busy ? 'Merging…' : 'Merge branch'}
             </button>
           </>
@@ -406,7 +410,18 @@ export function MergeDialog({ api, branch, onClose, onDone, open = openSharedDoc
         {!done && preview && (
           <>
             {preview.status === 'merged' && <p className="m-0">This branch has already been merged. It is kept, archived, to look at.</p>}
-            {preview.status === 'open' && !preview.canMerge && <p className="m-0 text-dim">Only editors of “{branch.mainName}” can merge into it. You can review the changes.</p>}
+            {preview.status === 'open' && preview.reviewHold && (
+              <div role="note" aria-label="Review" className="flex flex-col gap-1.5 rounded-lg bg-field px-2.5 py-2">
+                <p className="m-0">{preview.reviewHold}.</p>
+                {preview.canOverride && (
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={override} onChange={(event) => setOverride(event.target.checked)} />
+                    <span>Merge without approval (you own “{branch.mainName}”)</span>
+                  </label>
+                )}
+              </div>
+            )}
+            {preview.status === 'open' && !preview.canMerge && !preview.reviewHold && <p className="m-0 text-dim">Only editors of “{branch.mainName}” can merge into it. You can review the changes.</p>}
             {preview.changes.length === 0 ? (
               <p className="m-0">This branch has no changes to merge.</p>
             ) : (

@@ -185,7 +185,9 @@ export interface NotificationEvent {
 export type StoreEvent =
   | { type: 'change'; docId: string; keys: string[]; seq: number }
   | { type: 'comment'; docId: string; threadId: string; commentId: string; author: { id: string; guest: boolean } }
-  | { type: 'version'; docId: string; versionId: string; kind: string; name: string; description: string; authorId: string | null };
+  | { type: 'version'; docId: string; versionId: string; kind: string; name: string; description: string; authorId: string | null }
+  /** Branch review (server/reviews.ts): `docId` is the branch. */
+  | { type: 'review'; docId: string; mainId: string; action: string; status: string; actorId: string; text: string; reviewers: string[] };
 
 /** The workspace a file in the trash belongs to: one with no members, so that nobody can open it. */
 export const TRASH_WORKSPACE = 'trash';

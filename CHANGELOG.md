@@ -14,6 +14,7 @@ them together with Phase 10.
 ### Added
 
 - Selection colours in the Design panel: every colour of the selected layers and what is in them (fills, strokes, gradient stops, effects, text parts) with counts; change one everywhere in one undo step, swap or detach styles and variables, give a colour a style or variable, select the layers using a colour, and show all for long lists.
+- Branch review: **Request review** asks chosen people to review a branch with a note; reviewers open a review view (main and the branch side by side or overlaid, with the branch's changes) and **Approve** or **Request changes** with a comment. The branch shows Draft, In review, Approved or Changes requested; reviewers and the author are notified; a branch in review merges once approved, or by the main file's owner overriding it. Review actions made offline are sent when back online. New `BRANCH_REVIEW` webhook event and `/api/documents/:id/review` routes.
 
 ## [1.2.0] - 2026-12-21
 
