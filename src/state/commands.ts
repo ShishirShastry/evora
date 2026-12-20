@@ -80,13 +80,9 @@ import {
   type Rect,
   type ReorderMode,
   hasSelectableChildren,
-  invertSelection,
-  SAME_PROPERTY_LABELS,
-  selectAllWithSame,
   selectChildren,
   selectParents,
   selectSibling,
-  type SameProperty,
 } from '../core';
 import { copyProperties, pasteOverSelection, pasteProperties, pasteToReplace, type CopiedProperties } from '../core/ops/pasteSpecial';
 import { getSelectionFrame } from '../engine/input/selectionFrame';
@@ -1170,7 +1166,6 @@ export const COMMANDS: readonly Command[] = [
   { id: 'edit.copyAsCss', label: 'Copy as CSS', group: 'Edit', enabled: hasSelection, run: ({ app }) => app.copyAs?.('CSS') },
   { id: 'edit.copyProperties', label: 'Copy properties', group: 'Edit', shortcut: 'Ctrl+Alt+C', keys: [{ code: 'KeyC', ctrl: true, alt: true }], enabled: (state) => state.selection.length === 1, run: ({ store }) => void copySelectionProperties(store) },
   { id: 'edit.pasteProperties', label: 'Paste properties', group: 'Edit', shortcut: 'Ctrl+Alt+Shift+V', keys: [{ code: 'KeyV', ctrl: true, alt: true, shift: true }], enabled: (state) => hasSelection(state) && hasCopiedProperties(), run: ({ store }) => pasteSelectionProperties(store) },
-  { id: 'edit.copyLink', label: 'Copy link to selection', group: 'Edit', shortcut: 'Ctrl+L', keys: [{ code: 'KeyL', ctrl: true }], enabled: hasSelection, run: ({ app }) => app.copyLink?.() },
   { id: 'edit.pasteToReplace', label: 'Paste to replace', group: 'Edit', shortcut: 'Ctrl+Shift+R', keys: [{ code: 'KeyR', ctrl: true, shift: true }], enabled: (state) => hasSelection(state) && hasClipboard(), run: ({ store }) => pasteReplacing(store) },
   { id: 'edit.pasteOverSelection', label: 'Paste over selection', group: 'Edit', shortcut: 'Ctrl+Shift+V', keys: [{ code: 'KeyV', ctrl: true, shift: true }], enabled: () => hasClipboard(), run: ({ store }) => pasteOver(store) },
   {

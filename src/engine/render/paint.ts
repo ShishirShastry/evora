@@ -16,7 +16,6 @@ import {
 } from '../../core';
 import type { ImageSource } from '../images/imageCache';
 import { adjustedImage, rotatedImageSize } from '../images/adjust';
-import { boxPoints, cornerSmoothingOf, hasSmoothing, roundedNetworkOf, shapeCornerRadius, traceRoundedPolygon } from '../../core/vector/corners';
 import { boxPoints, cornerSmoothingOf, hasSmoothing, shapeCornerRadius, traceRoundedPolygon } from '../../core/vector/corners';
 import { displayNetworkOf } from '../../core/vector/pathEffects';
 
