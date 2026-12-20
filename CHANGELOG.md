@@ -83,7 +83,7 @@ them together with Phase 10.
 - Spotlight me and Ask to spotlight (with Not now, Rejoin and a follower count), cursor chat (`/`), and hiding others' cursors.
 - Comments: emoji reactions, unread dots and Mark as unread, search, sort and filter, Shift+C to hide pins, Copy link, draggable pins that re-attach to layers, and pin clusters when zoomed out.
 - Links to layers and pages (Ctrl+L, page menu); pages: drag to reorder, dividers, Move to page, and who is on each page.
-- Sections (Object ▸ Wrap in section, Ctrl+Alt+S), read from Figma `.fig` files.
+- Sections (Object ▸ Wrap in section, Shift+S), read from Figma `.fig` files.
 - File thumbnails in the file browser, with Set as thumbnail.
 - Version history: Show older, Duplicate as new file; publishing a library records a version. Branches: archive and restore, Active/Archived/Yours tabs, "main has updates".
 - Clocks from a device whose time is far ahead no longer drag everyone's changes with them (capped at one hour).
@@ -207,7 +207,7 @@ yet been tried on real machines; please report anything that goes wrong.
   container image.
 - **Documentation**: a user guide with every keyboard shortcut, the API
   reference, the self-hosting guide and the desktop app's notes.
-- "Save to version history" moved to Ctrl+Alt+Shift+S (Ctrl+Alt+S is
+- "Save to version history" moved to Shift+Shift+S (Shift+S is
   Subtract).
 - Known limitations are listed in
   [HANDOFF.md](https://github.com/ShishirShastry/evora/blob/main/HANDOFF.md).

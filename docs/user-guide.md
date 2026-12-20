@@ -154,7 +154,7 @@ Open the history with the clock button in the file header, or **Main menu ▸ Ve
 
 **Automatic versions.** For files on this device, Evora saves a version when you open a file that changed since its last version, and every 10 minutes while it changes. For shared files, the server saves a version when changes arrive 10 minutes or 1,000 changes after the last one. Older automatic versions are thinned out: all of the last day are kept, then one a day for 30 days, then one a week.
 
-**Named versions.** Choose **Version history ▸ Save to version history…** (**Ctrl+Alt+Shift+S**) and give the version a title and a description. Named versions are always kept.
+**Named versions.** Choose **Version history ▸ Save to version history…** (**Shift+Shift+S**) and give the version a title and a description. Named versions are always kept.
 
 In the history panel, open a version's menu to:
 
@@ -284,7 +284,7 @@ Select two or more shapes and choose one of these from the Object menu, the cont
 | Operation | Shortcut | Result |
 |---|---|---|
 | Union selection | Ctrl+Alt+U | Everything any shape covers. |
-| Subtract selection | Ctrl+Alt+S | The bottom shape, with the others cut out. |
+| Subtract selection | Shift+S | The bottom shape, with the others cut out. |
 | Intersect selection | Ctrl+Alt+I | Only what all the shapes share. |
 | Exclude selection | Ctrl+Alt+X | What an odd number of shapes cover. |
 
@@ -619,7 +619,7 @@ Limits: a picture is at most 16,384 pixels on a side. PDF text uses Helvetica, T
 - **Reorder pages** by dragging them in the Pages list (or **Move up**/**Move down** in the page menu).
 - **Dividers:** right-click a page ▸ **Add divider below**. A divider is an empty page named only with dashes (`---`), as in Figma.
 - **Move to page:** right-click layers ▸ **Move to page ▸ *page***, or right-click a page ▸ **Move selection to this page**. They keep their place on the canvas.
-- **Sections:** select layers on a page and choose **Object ▸ Wrap in section** (**Ctrl+Alt+S**). A section is a frame that organises the canvas: it never clips, and can hold other sections. **Ungroup** (**Ctrl+Shift+G**) deletes the section only, keeping what is in it. Sections in `.fig` files made by Figma open as sections; Evora writes them to `.fig` as frames.
+- **Sections:** select layers on a page and choose **Object ▸ Wrap in section** (**Shift+S**). A section is a frame that organises the canvas: it never clips, and can hold other sections. **Ungroup** (**Ctrl+Shift+G**) deletes the section only, keeping what is in it. Sections in `.fig` files made by Figma open as sections; Evora writes them to `.fig` as frames.
 - **Thumbnails:** the file browser shows a picture of each file you have opened on this device: its first page, or the frame chosen with **Set as thumbnail** (layer menu or **File** menu; **Use first page as thumbnail** goes back).
 
 ## Working together
@@ -938,7 +938,7 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Object | Outline stroke | `Ctrl+Shift+O` | Main menu ▸ Object |
 | Object | Use as mask | `Ctrl+Alt+M` | Main menu ▸ Object |
 | Object | Union selection | `Ctrl+Alt+U` | Main menu ▸ Object |
-| Object | Subtract selection | `Ctrl+Alt+S` | Main menu ▸ Object |
+| Object | Subtract selection | `Shift+S` | Main menu ▸ Object |
 | Object | Intersect selection | `Ctrl+Alt+I` | Main menu ▸ Object |
 | Object | Exclude selection | `Ctrl+Alt+X` | Main menu ▸ Object |
 | Object | Flip horizontal | `Shift+H` | Main menu ▸ Object |
@@ -998,7 +998,7 @@ These are handled outside the command table, so they are listed by hand.
 | Canvas | Hold Alt | Measure distances from the selection |
 | Editing text | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
 | Editing text | Escape or Ctrl+Enter | Finish editing |
-| Editor | Ctrl+Alt+Shift+S | Save to version history |
+| Editor | Shift+Shift+S | Save to version history |
 | Editor | Ctrl+Alt+P | Run last plugin |
 | Prototype viewer | R | Restart |
 | Desktop app | Ctrl+O | Open… |
