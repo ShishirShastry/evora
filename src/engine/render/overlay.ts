@@ -34,6 +34,7 @@ import { RADIUS_HANDLE_RADIUS_PX, radiusHandles } from '../input/radiusHandles';
 import { drawMaskOutlines } from './maskOutlines';
 import { drawSpacingHandles } from './spacingOverlay';
 import type { SpacingOverlay } from '../input/spacingHandles';
+import { drawGridTracks, gridFrameForSelection } from './gridOverlay';
 import { CONNECTOR_RADIUS_PX, connectionCurve, connectorHandle, type ConnectionCurve } from '../input/connections';
 import { GRADIENT_HANDLE_RADIUS_PX, gradientHandles } from '../input/gradientHandles';
 import { getSelectionFrame } from '../input/selectionFrame';
@@ -529,6 +530,10 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
     }
     ctx.stroke();
   }
+
+  // Grid Auto Layout: the tracks of the grid that is selected or that places the selection.
+  const gridFrame = input.showHandles ? gridFrameForSelection(doc, input.selection) : null;
+  if (gridFrame) drawGridTracks(ctx, doc, gridFrame, toScreen);
 
   if (input.insertion) {
     const a = toScreen(input.insertion.from);

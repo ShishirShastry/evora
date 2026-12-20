@@ -37,7 +37,8 @@ export function figLayoutChildOut(doc: Document, node: LayerNode): Fields {
   if (hasMin) out.minSize = { value: { x: node.minWidth ?? 0, y: node.minHeight ?? 0 } };
   if (hasMax) out.maxSize = { value: { x: node.maxWidth ?? 1e9, y: node.maxHeight ?? 1e9 } };
   const parent = doc.nodes[node.parentId];
-  if (!isFrame(parent) || parent.layoutMode === 'NONE') return out;
+  // A grid's children are written where it puts them (the format has no grid).
+  if (!isFrame(parent) || parent.layoutMode === 'NONE' || parent.layoutMode === 'GRID') return out;
   if (node.layoutPositioning === 'ABSOLUTE') {
     out.stackPositioning = 'ABSOLUTE';
     return out;

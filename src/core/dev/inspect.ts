@@ -131,7 +131,7 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
   if (isFrame(node) && node.layoutMode !== 'NONE') {
     const align = { MIN: 'Start', CENTER: 'Centre', MAX: 'End', SPACE_BETWEEN: 'Space between', SPACE_EVENLY: 'Space evenly', SPACE_AROUND: 'Space around', STRETCH: 'Stretch', BASELINE: 'Text baseline' };
     section('Auto Layout', [
-      { label: 'Direction', value: `${node.layoutMode === 'HORIZONTAL' ? 'Horizontal' : 'Vertical'}${node.layoutWrap === 'WRAP' ? ', wraps' : ''}${node.itemsReversed ? ', reversed' : ''}` },
+      { label: 'Direction', value: `${node.layoutMode === 'GRID' ? `Grid, ${node.gridColumnSizes?.length ?? 2} × ${node.gridRowSizes?.length ?? 2}` : node.layoutMode === 'HORIZONTAL' ? 'Horizontal' : 'Vertical'}${node.layoutWrap === 'WRAP' ? ', wraps' : ''}${node.itemsReversed ? ', reversed' : ''}` },
       { label: 'Spacing', value: node.primaryAxisAlignItems.startsWith('SPACE_') ? 'Auto' : px(node.itemSpacing), token: variableOf('itemSpacing') },
       node.layoutWrap === 'WRAP' && { label: 'Between lines', value: px(node.counterAxisSpacing) },
       { label: 'Padding', value: [node.paddingTop, node.paddingRight, node.paddingBottom, node.paddingLeft].map(px).join(' '), token: variableOf('paddingLeft') ?? variableOf('paddingTop') },

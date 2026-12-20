@@ -1168,6 +1168,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       }
       if (defined.length > 0) props.componentProps = defined;
       const stack = str(change.stackMode, 'NONE');
+      if (stack === 'GRID') miss('Grid Auto Layout (its children are kept where they are)');
       if (stack === 'HORIZONTAL' || stack === 'VERTICAL') {
         props.layoutMode = stack;
         props.layoutWrap = str(change.stackWrap) === 'WRAP' ? 'WRAP' : 'NO_WRAP';
@@ -1739,7 +1740,9 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
         change.symbolData = { symbolID: guid(node.componentId) };
         if (Object.keys(node.overrides).length > 0 || Object.keys(node.propValues).length > 0) miss('Changes made inside instances (overrides)');
       }
-      if (node.layoutMode !== 'NONE') {
+      // Grid Auto Layout is not in this file format's schema: the frame is written with its children where the grid puts them.
+      if (node.layoutMode === 'GRID') miss('Grid Auto Layout (written as a frame with its children where the grid puts them)');
+      if (node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID') {
         Object.assign(change, {
           stackMode: node.layoutMode,
           stackSpacing: node.itemSpacing,

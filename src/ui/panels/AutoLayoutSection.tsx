@@ -28,15 +28,17 @@ import { MIXED, NumberField, type Mixed } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
 import { Row, Section, SelectField, shared } from './panelParts';
+import { GridTracksFields } from './GridLayoutFields';
 
 type Direction = LayoutDirection;
 
 const DIRECTIONS: readonly (readonly [Direction, string])[] = [
   ['HORIZONTAL', 'Horizontal'],
   ['VERTICAL', 'Vertical'],
+  ['GRID', 'Grid'],
 ];
 
-const directionOf = (frame: FrameNode): Direction => (frame.layoutMode === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL');
+const directionOf = (frame: FrameNode): Direction => (frame.layoutMode === 'VERTICAL' || frame.layoutMode === 'GRID' ? frame.layoutMode : 'HORIZONTAL');
 
 /** The names of the alignments along and across a layout, which depend on which way it runs. */
 function alignmentNames(direction: Direction | Mixed): {
@@ -264,6 +266,7 @@ export function AutoLayoutSection({ frames }: { frames: FrameNode[] }) {
   const ids = frames.map((frame) => frame.id);
 
   const direction = shared(frames, (frame) => directionOf(frame as FrameNode));
+  const grid = direction === 'GRID';
   const wraps = frames.every((frame) => frame.layoutWrap === 'WRAP');
   const names = alignmentNames(direction);
   const along = shared(frames, (frame) => (frame as FrameNode).primaryAxisAlignItems);
@@ -299,6 +302,8 @@ export function AutoLayoutSection({ frames }: { frames: FrameNode[] }) {
           }
         />
       </Row>
+      {grid && <GridTracksFields frames={frames} />}
+      {!grid && (<>
       <label className={CHECK_ROW}>
         <input
           type="checkbox"
@@ -333,6 +338,7 @@ export function AutoLayoutSection({ frames }: { frames: FrameNode[] }) {
           />
         </Row>
       )}
+      </>)}
       {foursome ? (
         <div className="grid grid-cols-2 gap-2">
           <NumberField label="Left padding" prefix="L" min={0} max={100000} value={value('paddingLeft')} onCommit={(paddingLeft) => set('Change padding', { paddingLeft })} />
@@ -372,7 +378,8 @@ export function AutoLayoutSection({ frames }: { frames: FrameNode[] }) {
         />
         Padding for each side
       </label>
-      {/* Figma's alignment block: a picture of the layout in a well, the two alignments beside it. */}
+      {/* Figma's alignment block: a picture of the layout in a well, the two alignments beside it. A grid aligns each child in its cell instead. */}
+      {!grid && (<>
       <div className="flex gap-2">
         <LayoutPreview direction={direction} along={along} across={value('counterAxisAlignItems')} />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -417,6 +424,7 @@ export function AutoLayoutSection({ frames }: { frames: FrameNode[] }) {
           />
         </Row>
       )}
+      </>)}
       <label className={CHECK_ROW}>
         <input
           type="checkbox"

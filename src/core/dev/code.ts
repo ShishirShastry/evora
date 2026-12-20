@@ -1,3 +1,4 @@
+import { composeGridHead, gridChildCss, gridFrameCss, swiftGridHead } from './gridCode';
 import { spreads } from '../layout/flow';
 import { instanceOf, isInstance, propsOf, setOf } from '../components/instances';
 import { slotCode } from '../components/slots';
@@ -134,23 +135,29 @@ function cssOf(doc: Document, id: NodeId): string {
   const fills = (axis: 'layoutSizingHorizontal' | 'layoutSizingVertical'): boolean => inLayout && node[axis] === 'FILL';
   const hugs = (axis: 'layoutSizingHorizontal' | 'layoutSizingVertical'): boolean => node[axis] === 'HUG';
   if (node.type !== 'LINE' || node.width > 0) {
-    if (fills('layoutSizingHorizontal')) add(isFrame(parent) && parent.layoutMode === 'HORIZONTAL' ? 'flex' : 'align-self', isFrame(parent) && parent.layoutMode === 'HORIZONTAL' ? '1 0 0' : 'stretch');
+    if (fills('layoutSizingHorizontal') && isFrame(parent) && parent.layoutMode === 'GRID') {
+      // Placed by gridChildCss as a stretch.
+    } else if (fills('layoutSizingHorizontal')) add(isFrame(parent) && parent.layoutMode === 'HORIZONTAL' ? 'flex' : 'align-self', isFrame(parent) && parent.layoutMode === 'HORIZONTAL' ? '1 0 0' : 'stretch');
     else add('width', hugs('layoutSizingHorizontal') ? 'fit-content' : bound(doc, node, 'width', px(node.width)));
   }
   if (node.type !== 'LINE') {
-    if (fills('layoutSizingVertical')) add(isFrame(parent) && parent.layoutMode === 'VERTICAL' ? 'flex' : 'align-self', isFrame(parent) && parent.layoutMode === 'VERTICAL' ? '1 0 0' : 'stretch');
+    if (fills('layoutSizingVertical') && isFrame(parent) && parent.layoutMode === 'GRID') {
+      // Placed by gridChildCss as a stretch.
+    } else if (fills('layoutSizingVertical')) add(isFrame(parent) && parent.layoutMode === 'VERTICAL' ? 'flex' : 'align-self', isFrame(parent) && parent.layoutMode === 'VERTICAL' ? '1 0 0' : 'stretch');
     else add('height', hugs('layoutSizingVertical') ? 'fit-content' : bound(doc, node, 'height', px(node.height)));
   }
   for (const [limit, property] of [['minWidth', 'min-width'], ['maxWidth', 'max-width'], ['minHeight', 'min-height'], ['maxHeight', 'max-height']] as const) {
     const value = node[limit];
     if (value !== null) add(property, px(value));
   }
+  if (inLayout && isFrame(parent) && parent.layoutMode === 'GRID') for (const [property, value] of gridChildCss(doc, node)) add(property, value);
   if (node.rotation !== 0) add('transform', `rotate(${round(node.rotation)}deg)`);
   if (node.opacity < 1) add('opacity', bound(doc, node, 'opacity', String(round(node.opacity))));
   if (!node.visible) add('display', 'none');
 
-  // Auto Layout is flexbox.
-  if (isFrame(node) && node.layoutMode !== 'NONE') {
+  // Auto Layout is flexbox; a grid is CSS grid (its padding below is shared).
+  if (isFrame(node) && node.layoutMode === 'GRID') for (const [property, value] of gridFrameCss(node)) add(property, value);
+  if (isFrame(node) && node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID') {
     add('display', 'flex');
     add('flex-direction', `${node.layoutMode === 'HORIZONTAL' ? 'row' : 'column'}${node.itemsReversed ? '-reverse' : ''}`);
     if (node.layoutWrap === 'WRAP') add('flex-wrap', 'wrap');
@@ -170,6 +177,7 @@ function cssOf(doc: Document, id: NodeId): string {
       add('padding', top === right && right === bottom && bottom === left ? top : top === bottom && left === right ? `${top} ${right}` : `${top} ${right} ${bottom} ${left}`);
     }
   }
+  if (isFrame(node) && node.layoutMode === 'GRID' && (node.paddingTop || node.paddingRight || node.paddingBottom || node.paddingLeft)) add('padding', `${px(node.paddingTop)} ${px(node.paddingRight)} ${px(node.paddingBottom)} ${px(node.paddingLeft)}`);
   if (isFrame(node) && node.clipsContent && getChildIds(doc, id).length > 0) add('overflow', node.overflow === 'NONE' ? 'hidden' : node.overflow === 'HORIZONTAL' ? 'auto hidden' : node.overflow === 'VERTICAL' ? 'hidden auto' : 'auto');
 
   // What it looks like.
@@ -297,7 +305,7 @@ function swiftOf(doc: Document, id: NodeId): string {
     if (node.textDecoration === 'STRIKETHROUGH') lines.push('    .strikethrough()');
   } else if (isFrame(node) && getChildIds(doc, id).length > 0) {
     const children = getChildIds(doc, id).map((childId) => doc.nodes[childId]?.name ?? '');
-    const stack = node.layoutMode === 'HORIZONTAL' ? `HStack(spacing: ${iosNumber(node.itemSpacing)})` : node.layoutMode === 'VERTICAL' ? `VStack(spacing: ${iosNumber(node.itemSpacing)})` : 'ZStack(alignment: .topLeading)';
+    const stack = node.layoutMode === 'GRID' ? swiftGridHead(node) : node.layoutMode === 'HORIZONTAL' ? `HStack(spacing: ${iosNumber(node.itemSpacing)})` : node.layoutMode === 'VERTICAL' ? `VStack(spacing: ${iosNumber(node.itemSpacing)})` : 'ZStack(alignment: .topLeading)';
     lines.push(`${stack} {`);
     for (const child of children) lines.push(`    // ${child}`);
     lines.push('}');
@@ -371,7 +379,7 @@ function composeOf(doc: Document, id: NodeId): string {
     const children = getChildIds(doc, id).map((childId) => `    // ${doc.nodes[childId]?.name ?? ''}`);
     const align = { MIN: 'Start', CENTER: 'Center', MAX: 'End', SPACE_BETWEEN: 'SpaceBetween', SPACE_EVENLY: 'SpaceEvenly', SPACE_AROUND: 'SpaceAround' }[node.primaryAxisAlignItems];
     const spaced = spreads(node.primaryAxisAlignItems) ? `Arrangement.${align}` : node.itemSpacing !== 0 ? `Arrangement.spacedBy(${dp(node.itemSpacing)})` : `Arrangement.${align === 'Start' ? (node.layoutMode === 'VERTICAL' ? 'Top' : 'Start') : align === 'End' ? (node.layoutMode === 'VERTICAL' ? 'Bottom' : 'End') : 'Center'}`;
-    const head = node.layoutMode === 'HORIZONTAL' ? `Row(\n    horizontalArrangement = ${spaced},\n    ${modifier},\n) {` : node.layoutMode === 'VERTICAL' ? `Column(\n    verticalArrangement = ${spaced},\n    ${modifier},\n) {` : `Box(\n    ${modifier},\n) {`;
+    const head = node.layoutMode === 'GRID' ? composeGridHead(node, modifier) : node.layoutMode === 'HORIZONTAL' ? `Row(\n    horizontalArrangement = ${spaced},\n    ${modifier},\n) {` : node.layoutMode === 'VERTICAL' ? `Column(\n    verticalArrangement = ${spaced},\n    ${modifier},\n) {` : `Box(\n    ${modifier},\n) {`;
     return [head, ...children, '}'].join('\n');
   }
   return `Box(\n    ${modifier},\n)`;

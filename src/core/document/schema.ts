@@ -410,9 +410,25 @@ export interface LayoutGrid {
   visible: boolean;
 }
 
-/** Whether a frame places its children itself (Auto Layout), and if so in a row or in a column. */
-export type LayoutMode = 'NONE' | 'HORIZONTAL' | 'VERTICAL';
-export const LAYOUT_MODES: readonly LayoutMode[] = ['NONE', 'HORIZONTAL', 'VERTICAL'];
+/**
+ * Whether a frame places its children itself (Auto Layout), and if so in a row, in a column, or (1.1, no
+ * version bump) in the cells of a grid of rows and columns (see `src/core/layout/grid.ts`).
+ */
+export type LayoutMode = 'NONE' | 'HORIZONTAL' | 'VERTICAL' | 'GRID';
+export const LAYOUT_MODES: readonly LayoutMode[] = ['NONE', 'HORIZONTAL', 'VERTICAL', 'GRID'];
+
+/**
+ * One row or column of a grid layout, as in Figma: a fixed size in pixels, a share of the room left over
+ * (`value` is the share, as CSS `fr`), or as big as what is in it.
+ */
+export interface GridTrackSize {
+  type: 'FIXED' | 'FLEX' | 'HUG';
+  value: number;
+}
+export const GRID_TRACK_TYPES: readonly GridTrackSize['type'][] = ['FIXED', 'FLEX', 'HUG'];
+/** Where a layer sits inside its grid cell along one axis. AUTO is the start. */
+export type GridChildAlign = 'AUTO' | 'MIN' | 'CENTER' | 'MAX';
+export const GRID_CHILD_ALIGNS: readonly GridChildAlign[] = ['AUTO', 'MIN', 'CENTER', 'MAX'];
 
 /**
  * Whether the children of a layout carry on in a new line when they no
@@ -555,6 +571,16 @@ interface LayerBase extends NodeBase {
   maxWidth: number | null;
   minHeight: number | null;
   maxHeight: number | null;
+  /**
+   * In a grid layout (optional, no version bump): the cell the layer starts in (absent: placed in order in
+   * the first free cell), how many columns and rows it covers (absent: 1), and where it sits in its cell.
+   */
+  gridColumnAnchorIndex?: number;
+  gridRowAnchorIndex?: number;
+  gridColumnSpan?: number;
+  gridRowSpan?: number;
+  gridChildHorizontalAlign?: GridChildAlign;
+  gridChildVerticalAlign?: GridChildAlign;
   /**
    * For a layer inside an instance: the layer of the component that it
    * mirrors. Null for every layer a designer made. Such a layer is kept in
@@ -1260,6 +1286,13 @@ export interface FrameNode extends LayerBase {
   /** Optional, absent = false. Canvas stacking: the first item of the flow is drawn on top, not the last. */
   itemReverseZIndex?: boolean;
   /**
+   * Grid layout (layoutMode GRID; optional, no version bump): the columns and the rows. Absent: two flexible
+   * columns and two rows that hug. The gap between columns is `itemSpacing`, between rows `counterAxisSpacing`.
+   * Rows are added as needed (hugging) when the children do not fit the cells.
+   */
+  gridColumnSizes?: GridTrackSize[];
+  gridRowSizes?: GridTrackSize[];
+  /**
    * A widget (schema 26): this frame is drawn by a widget plugin from the
    * widget's state, and its children are the layers the plugin's render made
    * from it. Null for every frame that is not a widget.
@@ -1699,6 +1732,8 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   itemsReversed?: boolean;
   strokesIncludedInLayout?: boolean;
   itemReverseZIndex?: boolean;
+  gridColumnSizes?: GridTrackSize[];
+  gridRowSizes?: GridTrackSize[];
   widget?: WidgetData | null;
   pointCount?: number;
   innerRadius?: number;

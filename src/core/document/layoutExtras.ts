@@ -1,4 +1,35 @@
-import { TEXT_TRUNCATIONS, type LayerNode, type TextTruncation } from './schema';
+import { GRID_CHILD_ALIGNS, GRID_TRACK_TYPES, TEXT_TRUNCATIONS, type GridChildAlign, type GridTrackSize, type LayerNode, type TextTruncation } from './schema';
+
+/** A grid's list of tracks, or undefined when it is missing or damaged (at most 100 tracks are kept). */
+function gridTracks(raw: unknown): GridTrackSize[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const tracks: GridTrackSize[] = [];
+  for (const item of raw.slice(0, 100)) {
+    if (typeof item !== 'object' || item === null) continue;
+    const { type, value } = item as { type?: unknown; value?: unknown };
+    if (!(GRID_TRACK_TYPES as readonly unknown[]).includes(type)) continue;
+    const v = typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100000, value)) : type === 'FIXED' ? 100 : 1;
+    tracks.push({ type: type as GridTrackSize['type'], value: v });
+  }
+  return tracks.length > 0 ? tracks : undefined;
+}
+
+/** Copies the grid placement fields of a layer that are present and sound. */
+function gridChild(layer: LayerNode, raw: Record<string, unknown>): void {
+  const index = (value: unknown, min: number): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value >= min ? Math.min(1000, Math.floor(value)) : undefined);
+  const column = index(raw.gridColumnAnchorIndex, 0);
+  const row = index(raw.gridRowAnchorIndex, 0);
+  const columnSpan = index(raw.gridColumnSpan, 2);
+  const rowSpan = index(raw.gridRowSpan, 2);
+  if (column !== undefined) layer.gridColumnAnchorIndex = column;
+  if (row !== undefined) layer.gridRowAnchorIndex = row;
+  if (columnSpan !== undefined) layer.gridColumnSpan = columnSpan;
+  if (rowSpan !== undefined) layer.gridRowSpan = rowSpan;
+  for (const key of ['gridChildHorizontalAlign', 'gridChildVerticalAlign'] as const) {
+    const value = raw[key];
+    if (typeof value === 'string' && value !== 'AUTO' && (GRID_CHILD_ALIGNS as readonly string[]).includes(value)) layer[key] = value as GridChildAlign;
+  }
+}
 
 /**
  * The optional Auto Layout and text-fitting fields added without a schema
@@ -10,7 +41,12 @@ export function normalizeLayoutExtras(layer: LayerNode, raw: Record<string, unkn
   // Any layer: the aspect-ratio lock beside W and H.
   if (raw.constrainProportions === true) layer.constrainProportions = true;
   else delete layer.constrainProportions;
+  gridChild(layer, raw);
   if (layer.type === 'FRAME') {
+    const columns = gridTracks(raw.gridColumnSizes);
+    const rows = gridTracks(raw.gridRowSizes);
+    if (columns) layer.gridColumnSizes = columns;
+    if (rows) layer.gridRowSizes = rows;
     if (raw.strokesIncludedInLayout === true) layer.strokesIncludedInLayout = true;
     if (raw.itemReverseZIndex === true) layer.itemReverseZIndex = true;
   } else if (layer.type === 'TEXT') {

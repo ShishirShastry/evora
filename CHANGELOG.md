@@ -34,6 +34,7 @@ them together with Phase 10.
 - Shape builder tool (Shift+M): click or drag across regions of overlapping shapes to merge them, Alt to remove them; one undo step each.
 - Lasso: Alt-drag on empty canvas while editing points.
 - Live repeat in a row or around a centre (count, step, angle, centre), with Flatten repeat; a draggable rotation origin (Ctrl+Alt-drag) for rotating.
+- Grid Auto Layout: Layout direction **Grid**, with fixed / `fr` / auto columns and rows, row and column gaps, children placed in order or pinned to a cell, column and row spans, alignment in the cell, fill and hug, adding and removing tracks, track labels on the canvas, and CSS grid in Developer Mode (SwiftUI and Compose as a starting point). Saved in `.fig` as a plain frame.
 
 ## [1.0.1] - 2026-12-20
 

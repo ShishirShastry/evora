@@ -16,6 +16,7 @@ import { getAncestorIds, getChildIds } from '../scene/tree';
 import { layoutText, type TextMeasurer } from '../text/layout';
 import { scaleNetwork } from '../vector/network';
 import { withStrokeInsets } from './strokeInset';
+import { layoutGridFrame } from './grid';
 import { breakLines, clampSize, distribute, extent, lineSizes, placeAcross, placeAlong, spreads, type FlowAlign, type FlowItem } from './flow';
 
 /**
@@ -97,6 +98,7 @@ function textHugs(node: LayerNode, axis: Axis): boolean {
  * itself to its content are left as they are.
  */
 function stretches(frame: FrameNode, child: LayerNode, axis: Axis): boolean {
+  if (frame.layoutMode === 'GRID') return false;
   return frame.counterAxisAlignItems === 'STRETCH' && mainAxis(frame) !== axis && canStretch(child, axis) && !textHugs(child, axis);
 }
 
@@ -123,6 +125,8 @@ export function stretchedAcross(doc: Document, node: LayerNode | undefined): 'ho
  * the lines of a wrapping layout are spread out with automatic gaps.
  */
 export function canHug(frame: FrameNode, axis: Axis): boolean {
+  // A grid always can: its flexible tracks then hug too.
+  if (frame.layoutMode === 'GRID') return true;
   if (mainAxis(frame) === axis) return !spreads(frame.primaryAxisAlignItems);
   if (frame.counterAxisAlignItems === 'STRETCH') return false;
   return !(frame.layoutWrap === 'WRAP' && spreads(frame.counterAxisAlignContent));
@@ -217,7 +221,7 @@ const MAX_RUNS = 4;
  */
 function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Document {
   const root = doc.nodes[rootId];
-  if (!isAutoLayout(root)) return doc;
+  if (!isAutoLayout(root) || root.layoutMode === 'GRID') return doc;
 
   const flows = new Map<NodeId, LayerNode[]>();
   const flowOf = (frame: FrameNode): LayerNode[] => {
@@ -229,7 +233,8 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
     return flow;
   };
   /** A child that this pass lays out itself, rather than taking as a box of a given size. */
-  const nested = (node: LayerNode): node is FrameNode => isAutoLayout(node) && node.rotation === 0;
+  // A grid inside the flow is a box to this pass: it is laid out by its own (see grid.ts).
+  const nested = (node: LayerNode): node is FrameNode => isAutoLayout(node) && node.layoutMode !== 'GRID' && node.rotation === 0;
   const wrapsColumn = (frame: FrameNode): boolean => frame.layoutMode === 'VERTICAL' && frame.layoutWrap === 'WRAP';
 
   const limits = (node: LayerNode, axis: Axis): { min: number; max: number } => {
@@ -666,7 +671,7 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
   const write = (frame: FrameNode): void => {
     for (const child of flowOf(frame)) {
       resize(child.id, widths.get(child.id) as number, heights.get(child.id) as number, positions.get(child.id) ?? null);
-      if (isAutoLayout(child) && child.rotation === 0) write(child);
+      if (nested(child)) write(child);
     }
   };
   resize(rootId, widths.get(rootId) as number, heights.get(rootId) as number, null);
@@ -696,7 +701,18 @@ export function applyAutoLayout(doc: Document, measurer: TextMeasurer): Document
   }
   if (!any) return doc;
 
-  return withStrokeInsets(doc, (padded) => layoutAll(padded, measurer));
+  return withStrokeInsets(doc, (padded) => {
+    let next = layoutAll(padded, measurer);
+    // Grids and the layouts in and round them settle each other: a grid's cells size what is in it, and a row
+    // or column round it may size the grid. A few more passes, while anything still changes.
+    if (!Object.values(next.nodes).some((node) => isFrame(node as LayerNode) && (node as FrameNode).layoutMode === 'GRID')) return next;
+    for (let run = 0; run < 4; run++) {
+      const again = layoutAll(next, measurer);
+      if (again === next) break;
+      next = again;
+    }
+    return next;
+  });
 }
 
 /** `applyAutoLayout` once strokes that take room have been made part of the padding. */
@@ -707,10 +723,12 @@ function layoutAll(doc: Document, measurer: TextMeasurer): Document {
   for (const id in next.nodes) {
     const node = next.nodes[id];
     if (!isAutoLayout(node)) continue;
-    if (isInFlow(next, node) && node.rotation === 0) continue;
+    // Laid out with the row or column it is in; a grid, and anything a grid places, starts its own pass.
+    const parent = next.nodes[node.parentId];
+    if (node.layoutMode !== 'GRID' && isInFlow(next, node) && node.rotation === 0 && !(isFrame(parent as LayerNode) && (parent as FrameNode).layoutMode === 'GRID')) continue;
     roots.push({ id, depth: getAncestorIds(next, id).length });
   }
   roots.sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : 1));
-  for (const { id } of roots) next = layoutTree(next, id, measurer);
+  for (const { id } of roots) next = (next.nodes[id] as FrameNode).layoutMode === 'GRID' ? layoutGridFrame(next, id, measurer) : layoutTree(next, id, measurer);
   return next;
 }

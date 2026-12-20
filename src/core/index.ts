@@ -38,6 +38,8 @@ export * from './text/findReplace';
 export * from './layout/grids';
 export * from './layout/flow';
 export * from './layout/autoLayout';
+export * from './layout/grid';
+export * from './ops/gridLayout';
 export * from './layout/restore';
 export * from './layout/stacking';
 export * from './layout/insertion';

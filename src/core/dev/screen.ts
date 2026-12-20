@@ -199,8 +199,8 @@ type Size = { kind: 'FIXED'; value: number } | { kind: 'FILL'; along: boolean } 
 
 function sizes(doc: Document, node: LayerNode, isRoot: boolean): { width: Size; height: Size } {
   const parent = doc.nodes[node.parentId];
-  const flow = !isRoot && inFlow(doc, node);
   const direction = isFrame(parent) ? parent.layoutMode : 'NONE';
+  const flow = !isRoot && inFlow(doc, node) && direction !== 'GRID';
   const axis = (sizing: LayerNode['layoutSizingHorizontal'], value: number, horizontal: boolean): Size => {
     if (sizing === 'FILL' && flow) return { kind: 'FILL', along: (direction === 'HORIZONTAL') === horizontal };
     if (sizing === 'HUG') return { kind: 'HUG' };
@@ -305,7 +305,8 @@ function swiftView(doc: Document, node: LayerNode, isRoot: boolean): string[] {
 
   const children = shownChildren(doc, node.id);
   const frame = isFrame(node) ? node : null;
-  const laidOut = frame !== null && frame.layoutMode !== 'NONE';
+  // A grid's children are placed by their offsets here (best effort); its CSS is a real grid.
+  const laidOut = frame !== null && frame.layoutMode !== 'NONE' && frame.layoutMode !== 'GRID';
   const flowing = laidOut ? children.filter((child) => inFlow(doc, child)) : [];
   const placed = laidOut ? children.filter((child) => !inFlow(doc, child)) : children;
   const placedView = (child: LayerNode): string[] => [...swiftView(doc, child, false), ...modifiers([`.offset(x: ${pt(child.x)}, y: ${pt(child.y)})`])];
@@ -425,7 +426,8 @@ function composeView(doc: Document, node: LayerNode, isRoot: boolean, offset: bo
 
   const children = shownChildren(doc, node.id);
   const frame = isFrame(node) ? node : null;
-  const laidOut = frame !== null && frame.layoutMode !== 'NONE';
+  // A grid's children are placed by their offsets here (best effort); its CSS is a real grid.
+  const laidOut = frame !== null && frame.layoutMode !== 'NONE' && frame.layoutMode !== 'GRID';
   const flowing = laidOut ? children.filter((child) => inFlow(doc, child)) : [];
   const placed = laidOut ? children.filter((child) => !inFlow(doc, child)) : children;
   const outer = composeModifiers(doc, node, isRoot, offset, true);

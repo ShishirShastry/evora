@@ -1,3 +1,4 @@
+import { setGridLayout } from './gridLayout';
 import { createLayer, nextLayerName } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import {
@@ -209,6 +210,7 @@ function sizeToWrapAt(frame: FrameNode, direction: LayoutDirection): LayerPatch 
  * Whether they wrap is left as it is.
  */
 export function setLayoutDirection(doc: Document, ids: readonly NodeId[], direction: LayoutDirection): Document {
+  if (direction === 'GRID') return setGridLayout(doc, ids.filter((id) => isAutoLayout(doc.nodes[id])));
   const patches: Record<NodeId, LayerPatch> = {};
   for (const id of ids) {
     const frame = doc.nodes[id];

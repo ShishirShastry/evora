@@ -58,6 +58,7 @@ import { BrushSection, BrushToolSection, RepeatSection, TextPathSection } from '
 import { Icon, type IconName } from '../components/Icon';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
 import { AutoLayoutSection, ResizingSection } from './AutoLayoutSection';
+import { allInGrid, GridChildSection } from './GridLayoutFields';
 import { ComponentSection } from './ComponentSections';
 import { LocalTokens, StylesSection, VariablesSection } from './TokenSections';
 import { ExportSection, PageExportSection } from './ExportSection';
@@ -856,6 +857,8 @@ export function DesignPanel() {
       <ResizingSection layers={layers} />
 
       {frames.length === layers.length && <AutoLayoutSection frames={frames} />}
+
+      {allInGrid(doc, layers) && <GridChildSection layers={layers} />}
 
       {insideFrames && !placed && <ConstraintsSection layers={layers} />}
 
