@@ -313,8 +313,6 @@ function swiftView(doc: Document, node: LayerNode, isRoot: boolean): string[] {
   const lines: string[] = [];
   if (laidOut && frame) {
     const between = frame.primaryAxisAlignItems.startsWith('SPACE_');
-    const spacing = between ? 0 : round(frame.itemSpacing);
-    const between = frame.primaryAxisAlignItems === 'SPACE_BETWEEN';
     const spacing = between ? 0 : pt(frame.itemSpacing);
     const stack =
       frame.layoutMode === 'HORIZONTAL'

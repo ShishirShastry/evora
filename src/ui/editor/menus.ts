@@ -131,8 +131,7 @@ const MENU_ORDER: Record<Exclude<CommandGroup, 'Tools'>, string[]> = {
     'edit.selectSameInstance',
     'edit.deselect',
   ],
-  View: ['view.present', 'view.copyPrototypeLink', 'view.prototypeTab', 'view.inspectTab', '-', 'view.zoomIn', 'view.zoomOut', '-', 'view.zoomFit', 'view.zoomSelection', 'view.zoom100', '-', 'view.snapping', 'view.pixelSnap', 'view.rulers', 'view.layoutGrids', 'view.outline', 'view.hideUI', '-', 'view.simulate.none', 'view.simulate.protanopia', 'view.simulate.deuteranopia', 'view.simulate.tritanopia', 'view.simulate.achromatopsia', '-', 'view.lightTheme', 'view.followSystemTheme', 'view.enhancedContrast'],
-  View: ['view.present', 'view.copyPrototypeLink', 'view.prototypeTab', 'view.inspectTab', 'view.annotate', 'view.annotations', '-', 'view.zoomIn', 'view.zoomOut', '-', 'view.zoomFit', 'view.zoomSelection', 'view.zoom100', '-', 'view.snapping', 'view.pixelSnap', 'view.rulers', 'view.layoutGrids', '-', 'view.lightTheme'],
+  View: ['view.present', 'view.copyPrototypeLink', 'view.prototypeTab', 'view.inspectTab', 'view.annotate', 'view.annotations', '-', 'view.zoomIn', 'view.zoomOut', '-', 'view.zoomFit', 'view.zoomSelection', 'view.zoom100', '-', 'view.snapping', 'view.pixelSnap', 'view.rulers', 'view.layoutGrids', 'view.outline', 'view.hideUI', '-', 'view.simulate.none', 'view.simulate.protanopia', 'view.simulate.deuteranopia', 'view.simulate.tritanopia', 'view.simulate.achromatopsia', '-', 'view.lightTheme', 'view.followSystemTheme', 'view.enhancedContrast'],
   Object: [
     'object.group',
     'object.ungroup',

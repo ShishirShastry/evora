@@ -281,7 +281,7 @@ function xmlView(doc: Document, node: LayerNode, isRoot: boolean): string[] {
   const children = isFrame(node) ? shown(doc, node.id) : node.type === 'GROUP' ? shown(doc, node.id) : [];
   if (isFrame(node) && node.layoutMode !== 'NONE') {
     attrs.push(`android:orientation="${node.layoutMode === 'HORIZONTAL' ? 'horizontal' : 'vertical'}"`);
-    const gravity = [{ MIN: 'start', CENTER: 'center', MAX: 'end', SPACE_BETWEEN: 'start' }[node.primaryAxisAlignItems]];
+    const gravity = [{ MIN: 'start', CENTER: 'center', MAX: 'end', SPACE_BETWEEN: 'start', SPACE_AROUND: 'start', SPACE_EVENLY: 'start' }[node.primaryAxisAlignItems]];
     if (node.paddingTop || node.paddingLeft || node.paddingBottom || node.paddingRight) attrs.push(`android:paddingStart="${xmlLength(node.paddingLeft)}"`, `android:paddingTop="${xmlLength(node.paddingTop)}"`, `android:paddingEnd="${xmlLength(node.paddingRight)}"`, `android:paddingBottom="${xmlLength(node.paddingBottom)}"`);
     if (gravity[0] !== 'start' || node.counterAxisAlignItems === 'CENTER') attrs.push(`android:gravity="${node.counterAxisAlignItems === 'CENTER' ? 'center_vertical|' : ''}${gravity[0]}"`.replace('center_vertical|center', 'center'));
     const spaced = node.itemSpacing > 0 && node.primaryAxisAlignItems !== 'SPACE_BETWEEN';
@@ -350,7 +350,7 @@ function flutterWidget(doc: Document, node: LayerNode, isRoot: boolean): string[
   let child: string[] | null = null;
   if (isFrame(node) && node.layoutMode !== 'NONE' && children.length > 0) {
     const kind = node.layoutMode === 'HORIZONTAL' ? 'Row' : 'Column';
-    const main = { MIN: 'start', CENTER: 'center', MAX: 'end', SPACE_BETWEEN: 'spaceBetween' }[node.primaryAxisAlignItems];
+    const main = { MIN: 'start', CENTER: 'center', MAX: 'end', SPACE_BETWEEN: 'spaceBetween', SPACE_AROUND: 'spaceAround', SPACE_EVENLY: 'spaceEvenly' }[node.primaryAxisAlignItems];
     const cross = { MIN: 'start', CENTER: 'center', MAX: 'end', STRETCH: 'stretch', BASELINE: 'baseline' }[node.counterAxisAlignItems];
     const spaced = node.itemSpacing > 0 && node.primaryAxisAlignItems !== 'SPACE_BETWEEN';
     const items = children.flatMap((each, index) => {

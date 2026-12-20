@@ -139,7 +139,7 @@ const byte = (value: number): number => Math.round(Math.min(1, Math.max(0, value
 const hex2 = (value: number): string => byte(value).toString(16).padStart(2, '0').toUpperCase();
 
 /** A colour as OKLCH: lightness 0..1, chroma, hue in degrees. */
-export function rgbToOklch(color: RGB): { l: number; c: number; h: number } {
+export function devOklch(color: RGB): { l: number; c: number; h: number } {
   const linear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   const r = linear(color.r);
   const g = linear(color.g);
@@ -164,7 +164,7 @@ export function formatColor(color: RGB, opacity = 1, format: ColorFormat = activ
     return alpha < 1 ? `hsl(${body} / ${alpha})` : `hsl(${body})`;
   }
   if (format === 'OKLCH') {
-    const o = rgbToOklch(color);
+    const o = devOklch(color);
     const body = `${roundTo(o.l * 100, 1)}% ${roundTo(o.c, 3)} ${roundTo(o.h, 1)}`;
     return alpha < 1 ? `oklch(${body} / ${alpha})` : `oklch(${body})`;
   }

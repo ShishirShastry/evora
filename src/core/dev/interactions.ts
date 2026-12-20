@@ -1,3 +1,4 @@
+import { EASING_CURVES, durationOf, isSpring, springAt, springDuration, springOf } from '../prototype/easing';
 import { isLayer, type Action, type Document, type EasingType, type LayerNode, type NodeId, type Transition, type TriggerType } from '../document/schema';
 
 /**
@@ -15,6 +16,8 @@ const TRIGGER_WORDS: Record<TriggerType, string> = {
   ON_KEY: 'On key',
   MOUSE_LEAVE: 'Mouse leave',
   MOUSE_UP: 'Mouse up',
+  MOUSE_DOWN: 'Mouse down',
+  MOUSE_ENTER_ONCE: 'Mouse enter',
 };
 
 const ACTION_WORDS: Record<Action['type'], string> = {
@@ -29,18 +32,28 @@ const ACTION_WORDS: Record<Action['type'], string> = {
   CONDITIONAL: 'If',
   INPUT: 'Input into',
   OPEN_LINK: 'Open link',
+  SET_VARIABLE_MODE: 'Set variable mode',
 };
 
 /** An easing as CSS writes it. */
-export function cssEasing(easing: EasingType, bezier: readonly [number, number, number, number]): string {
+export function cssEasing(easing: EasingType, bezier: readonly [number, number, number, number], transition?: Pick<Transition, 'easing' | 'spring'>): string {
   if (easing === 'CUSTOM') return `cubic-bezier(${bezier.join(', ')})`;
-  return { LINEAR: 'linear', EASE_IN: 'ease-in', EASE_OUT: 'ease-out', EASE_IN_OUT: 'ease-in-out' }[easing];
+  const named: Partial<Record<EasingType, string>> = { LINEAR: 'linear', EASE_IN: 'ease-in', EASE_OUT: 'ease-out', EASE_IN_OUT: 'ease-in-out' };
+  if (named[easing]) return named[easing]!;
+  if (isSpring(easing)) {
+    // A spring as CSS linear(): sampled at 24 points along its settling time.
+    const spring = springOf({ easing, spring: transition?.spring });
+    const points = Array.from({ length: 25 }, (_, i) => Math.round(springAt(spring, ((i / 24) * springDuration(spring)) / 1000) * 1000) / 1000);
+    return `linear(${points.join(', ')})`;
+  }
+  const curve = EASING_CURVES[easing];
+  return curve ? `cubic-bezier(${curve.join(', ')})` : 'ease';
 }
 
 /** A transition as a CSS `transition` value, or null for an instant one. */
 export function cssTransition(transition: Transition, property = 'all'): string | null {
   if (transition.type === 'INSTANT' || transition.duration <= 0) return null;
-  return `${property} ${Math.round(transition.duration)}ms ${cssEasing(transition.easing, transition.bezier)}${transition.delay > 0 ? ` ${Math.round(transition.delay)}ms` : ''}`;
+  return `${property} ${Math.round(durationOf(transition))}ms ${cssEasing(transition.easing, transition.bezier, transition)}${transition.delay > 0 ? ` ${Math.round(transition.delay)}ms` : ''}`;
 }
 
 export interface InteractionRow {
