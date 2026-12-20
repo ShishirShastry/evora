@@ -91,6 +91,7 @@ import { cropUnderPointer, dragCrop } from './cropDrag';
 import { dragGradientHandle, gradientHandleAt, type GradientHandle } from './gradientHandles';
 import { getSelectionFrame, handleCursor, hitHandle, pointInSelectionFrame, type SelectionFrame } from './selectionFrame';
 import { VectorTool, type VectorOverlay } from './vectorTool';
+import { grabsRotationOrigin, rotationOriginFor, setRotationOrigin } from './rotationOrigin';
 
 /** A pointer event reduced to what the tools need. Coordinates are CSS pixels relative to the canvas. */
 export interface PointerInput {
@@ -187,6 +188,8 @@ type Mode =
   | { kind: 'guide'; axis: Guide['axis']; owner: NodeId | null; index: number | null; base: Document }
   /** The Pen tool or point editing has the pointer; see `VectorTool`. */
   | { kind: 'vector' }
+  /** The rotation origin of the selection is being placed (see `rotationOrigin.ts`). */
+  | { kind: 'origin' }
   /** A cropped image is being dragged about inside its layer. */
   | { kind: 'crop'; edit: PaintEdit; startWorld: Point; base: Document }
   /** One of the two handles of a gradient is being dragged. */
@@ -273,7 +276,11 @@ export class InteractionController {
 
   /** What the overlay draws for the vector being edited or drawn, if any. */
   vectorOverlay(): VectorOverlay | null {
-    return this.vector.overlay();
+    const overlay = this.vector.overlay();
+    const origin = this.state.tool === 'move' ? rotationOriginFor(this.state.selection) : null;
+    if (!origin) return overlay;
+    const base = overlay ?? { id: null, selected: [], hoverVertex: null, penVertex: null, start: null, preview: null };
+    return { ...base, draw: { regions: base.draw?.regions ?? null, subtract: base.draw?.subtract ?? false, lasso: base.draw?.lasso ?? null, origin } };
   }
 
   get isBusy(): boolean {
@@ -457,6 +464,12 @@ export class InteractionController {
       if (tool === 'move' && ruler !== 'corner') this.beginGuide(ruler, null, null);
       return;
     }
+    if (tool === 'move' && grabsRotationOrigin(this.state.selection, this.toWorld(e), 6 / this.state.viewport.zoom, e)) {
+      this.mode = { kind: 'origin' };
+      setRotationOrigin(this.state.selection, this.toWorld(e));
+      this.host.requestRender();
+      return;
+    }
     if (this.vector.wantsPointer) {
       this.vector.pointerDown(e);
       if (this.vector.isBusy) this.mode = { kind: 'vector' };
@@ -518,6 +531,10 @@ export class InteractionController {
         return;
       case 'vector':
         this.vector.pointerMove(e);
+        return;
+      case 'origin':
+        setRotationOrigin(this.state.selection, world);
+        this.host.requestRender();
         return;
       case 'gradient':
         this.state.updateGesture(() => dragGradientHandle(mode.base, mode.edit, mode.handle, world, e.shiftKey));
@@ -600,6 +617,8 @@ export class InteractionController {
         break;
       case 'vector':
         this.vector.pointerUp();
+        break;
+      case 'origin':
         break;
       case 'arc':
         state.commitGesture('Change arc');
@@ -704,7 +723,7 @@ export class InteractionController {
   idleCursor(): string {
     if (this.spaceDown || this.state.tool === 'hand') return 'grab';
     if (this.state.tool === 'text') return 'text';
-    if (this.state.tool === 'pen' || this.state.tool === 'pencil') return 'crosshair';
+    if (this.state.tool === 'pen' || this.state.tool === 'pencil' || this.state.tool === 'brush' || this.state.tool === 'shapeBuilder') return 'crosshair';
     return SHAPE_TOOLS[this.state.tool] ? 'crosshair' : 'default';
   }
 
@@ -876,9 +895,9 @@ export class InteractionController {
       if (handle.kind === 'resize') {
         this.mode = { kind: 'resize', handle: handle.handle, frame, base: state.doc, ids };
       } else if (handle.kind === 'rotate') {
-        const pivot = frame.single
-          ? { x: (frame.corners[0].x + frame.corners[2].x) / 2, y: (frame.corners[0].y + frame.corners[2].y) / 2 }
-          : rectCenter(frame.bounds);
+        const pivot =
+          rotationOriginFor(state.selection) ??
+          (frame.single ? { x: (frame.corners[0].x + frame.corners[2].x) / 2, y: (frame.corners[0].y + frame.corners[2].y) / 2 } : rectCenter(frame.bounds));
         this.mode = {
           kind: 'rotate',
           pivot,

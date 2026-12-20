@@ -107,7 +107,7 @@ export function profileFromPressure(points: readonly Point[], pressures: readonl
 const FLATNESS = 0.05;
 
 /** One run flattened, with how far along it each point is. */
-function flattenRuns(network: VectorNetwork): { points: Point[]; closed: boolean }[] {
+export function flattenRuns(network: VectorNetwork): { points: Point[]; closed: boolean }[] {
   return networkGeometry(network).chains.map((chain) => {
     const points: Point[] = [];
     chain.steps.forEach((step, i) => {

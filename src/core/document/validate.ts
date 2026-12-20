@@ -107,6 +107,7 @@ type Raw = Record<string, unknown>;
 /** Imported late in the file's own order only to keep the schema imports together. */
 import { normalizeRanges } from '../text/ranges';
 import { applyLayerExtras, vertexExtras } from './validateExtras';
+import { applyDrawExtras } from './validateDraw';
 
 export interface RepairResult {
   doc: Document;
@@ -973,6 +974,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
       : null,
   } as LayerNode;
   applyLayerExtras(layer, raw);
+  applyDrawExtras(layer, raw);
 
   if (layer.type === 'FRAME') {
     layer.clipsContent = raw.clipsContent !== false;

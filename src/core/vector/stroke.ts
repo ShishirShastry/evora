@@ -7,6 +7,7 @@ import { fitCurve } from './fitCurve';
 import { NetworkBuilder, networkGeometry, stepCubic } from './network';
 import { shapeNetwork } from './shapes';
 import { variableStrokePolygons, widthProfileOf } from './widthProfile';
+import { brushPolygons, strokeBrushOf } from './brushes';
 
 /**
  * Turning a stroke into a shape: the outline of everything a stroke paints,
@@ -230,7 +231,7 @@ function alignOf(node: LayerNode, network: VectorNetwork): StrokeAlign {
   return networkGeometry(network).closed ? node.strokeAlign : 'CENTER';
 }
 
-function polygonNetwork(polygons: readonly Point[][]): VectorNetwork {
+export function polygonNetwork(polygons: readonly Point[][]): VectorNetwork {
   const path = new NetworkBuilder();
   for (const polygon of polygons) {
     if (polygon.length < 3) continue;
@@ -306,6 +307,14 @@ export function strokeOutline(node: LayerNode): VectorNetwork | null {
   const network = shapeNetwork(node);
   if (!network || network.segments.length === 0 || node.strokeWeight <= 0) return null;
   const profile = widthProfileOf(node);
+  const brush = strokeBrushOf(node);
+  if (brush) {
+    // A brush: the polygons it paints, merged into clean outlines.
+    const raw = polygonNetwork(brushPolygons(network, node.strokeWeight, brush, profile));
+    if (raw.segments.length === 0) return null;
+    const merged = booleanNetworks([{ network: raw, windingRule: 'NONZERO' }], 'UNION');
+    return merged.segments.length === 0 ? raw : merged;
+  }
   if (profile) {
     // A stroke of varying width: its outline, each run on its own, merged.
     const runs = variableStrokePolygons(network, node.strokeWeight, profile, node.strokeCap).map((run) => ({ network: polygonNetwork(run.polygons), windingRule: (run.closed ? 'EVENODD' : 'NONZERO') as 'EVENODD' | 'NONZERO' }));

@@ -54,6 +54,7 @@ import { MIXED, NumberField, type Mixed } from '../components/Fields';
 import { CornerFields } from './CornerFields';
 import { GuidesList } from './GuidesList';
 import { MaskSection, PathEffectsSection } from './ShapeExtrasSections';
+import { BrushSection, BrushToolSection, RepeatSection, TextPathSection } from './DrawSections';
 import { Icon, type IconName } from '../components/Icon';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
 import { AutoLayoutSection, ResizingSection } from './AutoLayoutSection';
@@ -569,6 +570,7 @@ export function DesignPanel() {
   if (layers.length === 0) {
     return (
       <aside aria-label="Design properties" className="h-full overflow-y-auto" data-text-tools>
+        <BrushToolSection />
         <PageProperties />
         <LocalTokens />
         <PageExportSection />
@@ -863,6 +865,9 @@ export function DesignPanel() {
 
       {vectors.length === layers.length && <VectorSection layers={vectors} />}
       {vectors.length === layers.length && <PathEffectsSection layers={vectors} />}
+      {vectors.length === layers.length && <BrushSection layers={vectors} />}
+      {textLayers.length === layers.length && <TextPathSection layers={textLayers} />}
+      <RepeatSection layers={layers} />
       <MaskSection layers={layers} />
 
       {booleans.length === layers.length && (

@@ -40,6 +40,7 @@ import { getSelectionFrame } from '../input/selectionFrame';
 import type { VectorOverlay } from '../input/vectorTool';
 import type { PaintEdit } from '../../state/editorStore';
 import { worldToScreen, type Size, type Viewport } from '../viewport';
+import { drawDrawOverlay } from './drawOverlay';
 import { traceLayerPath } from './paint';
 import { drawFrameGuides, drawGuides, drawRulers, type RulerTheme } from './rulers';
 
@@ -512,6 +513,7 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
   }
 
   if (input.vector) drawVectorEditing(ctx, doc, viewport, input.vector);
+  if (input.vector?.draw) drawDrawOverlay(ctx, viewport, input.vector.draw);
 
   // Smart guides: the lines the selection is currently snapped to.
   if (input.guides && input.guides.length > 0) {

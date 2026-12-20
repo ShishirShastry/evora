@@ -1,3 +1,4 @@
+import { DRAW_COMMANDS } from './drawCommands';
 import {
   addAutoLayout,
   containerAt,
@@ -1908,6 +1909,7 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'Slash', ctrl: true }],
     run: ({ app }) => app.openShortcuts(),
   },
+  ...DRAW_COMMANDS,
 ];
 
 export function getCommand(id: string): Command | undefined {

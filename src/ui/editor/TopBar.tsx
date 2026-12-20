@@ -38,6 +38,8 @@ const TOOL_GROUPS: { tool: ToolId; icon: IconName }[][] = [
   [
     { tool: 'pen', icon: 'pen' },
     { tool: 'pencil', icon: 'pencil' },
+    { tool: 'brush', icon: 'brush' },
+    { tool: 'shapeBuilder', icon: 'shapeBuilder' },
   ],
   [{ tool: 'text', icon: 'text' }],
 ];

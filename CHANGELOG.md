@@ -27,6 +27,13 @@ them together with Phase 10.
 - Animated GIFs play in prototypes (exports keep the first frame; the Export section says so).
 - Prototype video triggers ("After video ends", "Video hits time") and a Video action (play, pause, toggle, mute, unmute, toggle mute, jump to time, jump forward or backward).
 - `.fig` video fills come in with their video when the file holds it.
+### Added (Draw tools, 1.1)
+
+- Brush tool (B): stretch brushes (Ink, Marker, Comet, Ribbon, Dry bristle, Twin line) and scatter brushes (Dots, Stars, Sparkle, Leaves, Confetti) with size, spacing, angle and jitter; pen pressure sets the width. The brush is a stroke setting, so the path stays editable; export and Outline stroke turn it into paths.
+- Text on a path (Object → Draw → Put text on path): offset, side, alignment and baseline shift; the path stays an ordinary, editable vector. Canvas, hit testing, SVG (`textPath`) and PDF.
+- Shape builder tool (Shift+M): click or drag across regions of overlapping shapes to merge them, Alt to remove them; one undo step each.
+- Lasso: Alt-drag on empty canvas while editing points.
+- Live repeat in a row or around a centre (count, step, angle, centre), with Flatten repeat; a draggable rotation origin (Ctrl+Alt-drag) for rotating.
 
 ## [1.0.1] - 2026-12-20
 

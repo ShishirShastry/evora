@@ -20,7 +20,7 @@ import {
 import { DEFAULT_VIEWPORT, type Size, type Viewport } from '../engine/viewport';
 import type { Theme } from '../persistence/prefs';
 
-export type ToolId = 'move' | 'hand' | 'frame' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale';
+export type ToolId = 'move' | 'hand' | 'frame' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder';
 
 /** Point-level editing of one vector layer: which layer, and which of its points are selected. */
 /** A fill or stroke that is being edited on the canvas: which layer's, and which of its paints. */

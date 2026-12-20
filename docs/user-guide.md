@@ -325,6 +325,15 @@ Limits: no text on a path or outlined text; OpenType features and variable font 
 
 A vector's stroke can vary in width: in the stroke section, **Width profile** offers Uniform, Taper end, Taper start, Taper both, Bulge, Brush and Leaf, with a preview. Each run of a branching network follows the profile along its own length. Drawing with a pen tablet and the Pencil records the pressure as the stroke's width (shown as **Custom**); a mouse draws an even line. Profiles are kept in SVG and PDF export and in **Outline stroke**. Dashes and inside/outside alignment do not apply to such strokes.
 
+### Draw: brushes, text on a path, shape builder, repeats
+
+- **Brush (B).** Draws like the Pencil, with the brush chosen in the Design panel (shown while the Brush is in hand: brush and weight). Stretch brushes lay a shape along the line; scatter brushes repeat a stamp along it. A pen's pressure makes the line thicker or thinner. The brush is part of the stroke: select any vector and pick a brush (or None) in its **Brush** section, where scatter brushes also have Size, Gap, Angle and Jitter. The points stay editable. Object → Outline stroke, and SVG and PDF export, turn the brush into filled paths.
+- **Text on a path.** Select a text layer and a vector, then Object → Draw → Put text on path. The text follows the vector's first path; change the vector and the text follows. The **Text on path** section sets where the text starts (Offset %), which side of the path it sits on, Start/Centre/End, and Baseline shift. Take text off path puts it back in its box.
+- **Shape builder (Shift+M).** Select two or more overlapping shapes, then hover: each region is highlighted. Click a region, or drag across several, to merge them into one shape; hold Alt to remove them instead. Each click is one undo step.
+- **Lasso.** While editing points, Alt-drag on empty canvas to draw a lasso; the points inside are selected (Shift adds to the selection).
+- **Repeat.** Object → Draw → Repeat in a row / Repeat around a centre gives the selected layers live copies; the **Repeat** section sets Count, Angle and the step (row) or centre (radial). Flatten repeat turns the copies into layers.
+- **Rotation origin.** With the Move tool, Ctrl+Alt-drag sets the point the selection rotates about; drag the crosshair to move it. Object → Draw → Reset rotation origin goes back to the centre.
+
 ### Fills, strokes and effects
 
 **Fill** and **Stroke** can each hold several paints. A paint can be a solid colour, a linear, radial, angular or diamond gradient, an image, a pattern or a shader.

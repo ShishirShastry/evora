@@ -953,3 +953,9 @@ These are reserved so that later versions extend the schema without restructurin
 | 6 | Done in version 22 (§5.11): `reactions[]` on layers, `flows[]` on pages, scroll behaviour, fixed and sticky children, overlays. |
 | 7 | `exportSettings[]`, annotations, development status. |
 | 8 | Comments are stored outside the document body, keyed by document and node ID. |
+
+## Draw fields (1.1, optional, no version change)
+
+- `VectorNode.strokeBrush` — `{ id, size?, spacing?, angle?, jitter?, rotate?, seed? }`: a built-in stretch or scatter brush painted along the stroke.
+- `TextNode.textPath` — `{ pathId, offset?, side?, align?, baselineShift? }`: the text runs along the vector `pathId`.
+- `repeat` on any layer — `{ kind: 'LINEAR' | 'RADIAL', count, dx?, dy?, angle?, cx?, cy?, rotateCopies? }`: live copies.

@@ -41,6 +41,9 @@ import {
 import type { EditorStore } from '../../state/editorStore';
 import { screenToWorld } from '../viewport';
 import type { PointerInput } from './controller';
+import { ShapeBuilderTool } from './shapeBuilderTool';
+import { brushWeight, currentBrush } from '../../state/drawSettings';
+import { pointInPolygon } from './lasso';
 
 const DRAG_THRESHOLD_PX = 3;
 /** How close, in screen pixels, the pointer must be to a point or a handle to grab it. */
@@ -81,6 +84,8 @@ export interface VectorOverlay {
   start: Point | null;
   /** The segment the next click of the pen would add. */
   preview: { from: Point; control: Point | null; to: Point } | null;
+  /** Draw tools: the shape builder's highlighted regions and the lasso being drawn, in page space. */
+  draw?: { regions: Point[][] | null; subtract: boolean; lasso: Point[] | null; origin?: Point | null };
 }
 
 /** Where the pen's next segment starts: an existing point, or a first point that is not in the document yet. */
@@ -122,6 +127,8 @@ type VectorMode =
   | { kind: 'handle'; id: NodeId; base: Document; ref: HandleRef; mirroring: HandleMirroring }
   | { kind: 'bend'; id: NodeId; base: Document; vertex: number; startScreen: Point; dragging: boolean }
   | { kind: 'marquee'; id: NodeId; startWorld: Point; baseSelection: number[] }
+  /** Alt-drag on empty canvas while editing points: a freehand lasso that selects the points inside it. */
+  | { kind: 'lasso'; id: NodeId; points: Point[]; baseSelection: number[] }
   /** The pencil is down: `points` is the stroke so far, in page space, and `id` the layer it is drawn into. */
   | { kind: 'pencil'; base: Document; id: NodeId; points: Point[]; lastScreen: Point; pressures: number[] };
 
@@ -152,18 +159,22 @@ export class VectorTool {
   private hoverVertex: number | null = null;
   /** The number of undo steps after the pen's last action, to notice an undo. */
   private depth = 0;
+  /** The Shape builder tool, which shares this tool's place in the controller. */
+  readonly builder: ShapeBuilderTool;
 
   constructor(
     private readonly store: EditorStore,
     private readonly host: VectorToolHost,
-  ) {}
+  ) {
+    this.builder = new ShapeBuilderTool(store, () => host.requestRender());
+  }
 
   private get state() {
     return this.store.getState();
   }
 
   get isBusy(): boolean {
-    return this.mode.kind !== 'idle';
+    return this.mode.kind !== 'idle' || this.builder.isBusy;
   }
 
   /** True while a drag is changing the document. */
@@ -181,7 +192,7 @@ export class VectorTool {
   /** Whether pointer input currently belongs to this tool rather than to the ordinary selection tool. */
   get wantsPointer(): boolean {
     const { tool, vectorEdit } = this.state;
-    return tool === 'pen' || tool === 'pencil' || (tool === 'move' && vectorEdit !== null);
+    return tool === 'pen' || tool === 'pencil' || tool === 'brush' || tool === 'shapeBuilder' || (tool === 'move' && vectorEdit !== null);
   }
 
   /** The vector being edited, if there is one. */
@@ -279,8 +290,12 @@ export class VectorTool {
     const state = this.state;
     const edit = state.vectorEdit;
     const pen = state.tool === 'pen';
-    if (!edit && !(pen && this.from)) return null;
+    const lasso = this.mode.kind === 'lasso' ? this.mode.points : null;
+    const regions = state.tool === 'shapeBuilder' ? this.builder.highlight() : null;
+    const draw = lasso || regions ? { regions: regions?.polygons ?? null, subtract: regions?.subtract ?? false, lasso } : undefined;
+    if (!edit && !(pen && this.from)) return draw ? { id: null, selected: [], hoverVertex: null, penVertex: null, start: null, preview: null, draw } : null;
     return {
+      draw,
       id: edit?.id ?? null,
       selected: edit?.vertices ?? [],
       hoverVertex: this.hoverVertex,
@@ -296,14 +311,35 @@ export class VectorTool {
     this.sync();
     this.state.setHovered(null);
     if (this.state.tool === 'pen') this.penDown(e);
-    else if (this.state.tool === 'pencil') this.pencilDown(e);
+    else if (this.state.tool === 'pencil' || this.state.tool === 'brush') this.pencilDown(e);
+    else if (this.state.tool === 'shapeBuilder') this.builder.pointerDown(e);
     else this.editDown(e);
   }
 
   pointerMove(e: PointerInput): void {
     const mode = this.mode;
     const world = this.toWorld(e);
+    if (this.builder.isBusy) {
+      this.builder.pointerMove(e);
+      return;
+    }
     switch (mode.kind) {
+      case 'lasso': {
+        const last = mode.points[mode.points.length - 1];
+        if (last && distance(world, last) < this.tolerance(2)) return;
+        mode.points.push(world);
+        const node = this.editing();
+        if (node && mode.points.length >= 3) {
+          const matrix = getWorldMatrix(this.state.doc, node.id);
+          const inside: number[] = [];
+          node.network.vertices.forEach((vertex, index) => {
+            if (pointInPolygon(mode.points, applyToPoint(matrix, vertex))) inside.push(index);
+          });
+          this.state.setVectorEdit({ id: mode.id, vertices: [...new Set([...mode.baseSelection, ...inside])] });
+        }
+        this.host.requestRender();
+        return;
+      }
       case 'idle':
         this.hover(e);
         return;
@@ -362,9 +398,15 @@ export class VectorTool {
     const mode = this.mode;
     this.mode = { kind: 'idle' };
     const state = this.state;
+    if (this.builder.isBusy) {
+      this.builder.pointerUp();
+      return;
+    }
     switch (mode.kind) {
       case 'idle':
         return;
+      case 'lasso':
+        break;
       case 'pen-start':
         break;
       case 'pen-add':
@@ -406,11 +448,15 @@ export class VectorTool {
         else {
           // A pen's pressure becomes the stroke's width along it (a mouse's does not change, and leaves it even).
           const profile = network.segments.length > 0 ? profileFromPressure(this.strokeLocal(mode), mode.pressures) : null;
+          const brush = state.tool === 'brush';
           state.updateGesture(() => {
-            const drawn = setNetwork(mode.base, mode.id, network);
-            return profile ? patchNode(drawn, mode.id, { strokeWidthProfile: profile }) : drawn;
+            let drawn = setNetwork(mode.base, mode.id, network);
+            if (profile) drawn = patchNode(drawn, mode.id, { strokeWidthProfile: profile });
+            // The Brush tool draws a pencil line with the chosen brush on its stroke; the path stays editable.
+            if (brush) drawn = patchNode(drawn, mode.id, { strokeBrush: { ...currentBrush() }, strokeWeight: brushWeight() });
+            return drawn;
           }, [mode.id]);
-          state.commitGesture('Draw with pencil');
+          state.commitGesture(brush ? 'Draw with brush' : 'Draw with pencil');
         }
         break;
       }
@@ -425,6 +471,7 @@ export class VectorTool {
    */
   cancel(): boolean {
     const mode = this.mode;
+    if (this.builder.cancel()) return true;
     if (mode.kind !== 'idle') {
       this.mode = { kind: 'idle' };
       this.host.setMarquee(null);
@@ -459,6 +506,10 @@ export class VectorTool {
 
   /** Follows the pointer while nothing is pressed: which point is under it, and where the pen's next segment would go. */
   hover(e: PointerInput): void {
+    if (this.state.tool === 'shapeBuilder') {
+      this.builder.hover(e);
+      return;
+    }
     this.sync();
     const state = this.state;
     const world = this.toWorld(e);
@@ -711,6 +762,11 @@ export class VectorTool {
       return;
     }
     if (!e.shiftKey) state.setVectorEdit({ id: node.id, vertices: [] });
+    if (e.altKey) {
+      // Alt-drag draws a lasso instead of a box.
+      this.mode = { kind: 'lasso', id: node.id, points: [world], baseSelection: e.shiftKey ? [...edit.vertices] : [] };
+      return;
+    }
     this.mode = { kind: 'marquee', id: node.id, startWorld: world, baseSelection: e.shiftKey ? [...edit.vertices] : [] };
   }
 

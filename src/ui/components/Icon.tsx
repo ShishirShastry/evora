@@ -51,6 +51,8 @@ export type IconName =
   | 'vector'
   | 'pen'
   | 'pencil'
+  | 'brush'
+  | 'shapeBuilder'
   | 'scale'
   | 'union'
   | 'subtract'
@@ -73,6 +75,14 @@ const s = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLineca
 /** Evora's own icon set: simple 16px line icons drawn for this project. */
 const PATHS: Record<IconName, ReactNode> = {
   move: <path {...s} d="M3.5 2.5l9 4.6-3.7 1.2-1.3 3.7z" />,
+  brush: <path {...s} d="M13.5 2.5L7.2 8.8M7.2 8.8c-1.6-.4-3 .6-3 2.2 0 1.2-.7 2-1.7 2.5 2.3.6 5.2.1 5.4-2.5l-.7-2.2z" />,
+  shapeBuilder: (
+    <>
+      <circle {...s} cx="6" cy="8" r="3.8" />
+      <circle {...s} cx="10" cy="8" r="3.8" />
+      <path {...s} d="M8 5.2v5.6" strokeDasharray="1 1.4" />
+    </>
+  ),
   hand: <path {...s} d="M5.5 8V3.8a1 1 0 0 1 2 0V7m0-3.7a1 1 0 0 1 2 0V7m0-2.6a1 1 0 0 1 2 0V9.5c0 2.5-1.6 4-3.9 4-1.7 0-2.6-.7-3.5-2.1L3 9.6c-.5-.9.6-1.7 1.3-1l1.2 1.2" />,
   frame: <path {...s} d="M5 2v12M11 2v12M2 5h12M2 11h12" />,
   rectangle: <rect {...s} x="2.5" y="3.5" width="11" height="9" rx="1" />,

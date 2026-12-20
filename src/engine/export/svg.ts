@@ -1,3 +1,4 @@
+import { textOnPathSvg } from './textOnPath';
 import { imagePlacement, isGradient, type Effect, type GradientPaint, type ImagePaint, type Matrix, type Paint, type RGB } from '../../core';
 import { angularWedges, diamondQuadrants, drawnAsShapes, pathArea, type Area, type GradientSpace } from './gradients';
 import type { Clip, Segment, VectorFill, VectorGroup, VectorItem, VectorStroke, VectorText } from './vector';
@@ -224,6 +225,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
   };
 
   const text = (item: VectorText): string => {
+    if (item.onPath) return textOnPathSvg(item, item.onPath, { fresh, defs, escape, num, hex, paintValue: (paint) => paintValue(paint, item.node.width, item.node.height, 'pixels') });
     const { node } = item;
     const family = (name: string): string => escape(`${name}, Arial, Helvetica, sans-serif`);
     const spans = (colour: (own: RGB | null) => string | null, extra: string): string => {

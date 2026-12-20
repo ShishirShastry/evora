@@ -132,6 +132,16 @@ Figma's newer effects and fills, with Figma's own property names so `.fig` files
 - **Tests.** `src/effects.test.ts` (validation, migration from 27, grain, CPU texture and glass, bounds, shaders, panel conversions, handoff); `e2e/effects-gpu.spec.ts` (pixels of each on the real canvas).
 - **Limits.** No on-canvas handles for a progressive blur's ends (set by angle in the panel). A shader that plays only plays in prototypes, not on the editing canvas. Shader fills on strokes and text are drawn over the layer's box, so a stroke outside the box is not covered. Timings were measured only with software WebGL (SwiftShader), where a frame with a large progressive blur takes tens of milliseconds; on a real GPU it should be far less, but it has not been measured.
 
+## Draw tools for 1.1 (December 2026, unreleased, no schema bump)
+
+New optional fields, validated in `src/core/document/validateDraw.ts` (one call from `validate.ts`), types in `src/core/document/drawTypes.ts`; see `migrations-draw.md` kept with the patches.
+- **Brushes** (`src/core/vector/brushes.ts`): `VectorNode.strokeBrush { id, size?, spacing?, angle?, jitter?, rotate?, seed? }`. Painted by `traceVariableStroke` (canvas, SVG, PDF) as non-zero filled polygons; `strokeOutline` merges them; render bounds via `brushReach`. Brush tool = Pencil + brush (`vectorTool.ts`, tool id `brush`, key B); tool settings in `src/state/drawSettings.ts`; panel `src/ui/panels/DrawSections.tsx`. `.fig` import/export ignore brushes.
+- **Text on a path** (`src/core/text/textOnPath.ts`, ops `src/core/ops/textPath.ts`): `TextNode.textPath { pathId, offset?, side?, align?, baselineShift? }`. The vector stays a separate, editable layer; `textRuns` in `scene.ts` wraps drawing per glyph (`engine/render/textOnPath.ts`); hit testing in `hitTestDeepest`; SVG `textPath` (`engine/export/textOnPath.ts`); PDF rotated `Tm` per glyph. Limits: first path of the vector only; SVG writes solid paints only; selection box still the text's own box.
+- **Shape builder** (`src/core/ops/shapeBuilder.ts`, tool `src/engine/input/shapeBuilderTool.ts`, routed through `VectorTool`, tool id `shapeBuilder`, Shift+M): regions are every non-empty "inside these, outside the rest" set (2^n booleans; at most 8 shapes, same parent).
+- **Lasso**: `lasso` mode in `vectorTool.ts` (Alt-drag on empty canvas while editing points), `engine/input/lasso.ts`. **Not done:** editing several vector layers' points at once (vectorEdit is still one layer).
+- **Repeat** (`src/core/ops/repeat.ts`): `LayerBase.repeat { kind, count, dx?, dy?, angle?, cx?, cy?, rotateCopies? }`; copies are synthesised by `expandRepeats` (ids `<id>~r<i>`) in `renderScene` and `buildVectorScene`; not hit-testable; `applyRepeat` flattens. Rotation origin: `engine/input/rotationOrigin.ts` (session state, Ctrl+Alt-drag, used by the rotate handles).
+- Commands in `src/state/drawCommands.ts` (spread into `COMMANDS`), Object → Draw submenu. Tests: `src/draw.test.ts`.
+
 ## Canvas and vector editing (December 2026, unreleased)
 
 From the canvas and vectors gap audit. No schema version bump: every new field is optional and checked in `src/core/document/validateExtras.ts` (called once from `validate.ts`); see the migration note kept with the patches (`migrations-vectors.md`).

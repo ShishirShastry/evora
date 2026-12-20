@@ -23,6 +23,9 @@ import {
   type TextNode,
 } from '../../core';
 import { traceVariableStroke } from '../render/variableStroke';
+import { strokeBrushOf } from '../../core/vector/brushes';
+import { expandRepeats } from '../../core/ops/repeat';
+import { textPathLayout, type PathLayout } from '../../core/text/textOnPath';
 import { strokeSideBands, arrowHeads, fillRuleOf, traceArrowHead, traceLayerPath, traceStrokePath, type PathContext } from '../render/paint';
 import { strokeAlignOf } from '../render/scene';
 
@@ -71,6 +74,8 @@ export interface VectorText {
   kind: 'text';
   node: TextNode;
   lines: TextLine[];
+  /** Text on a path: where its glyphs go (absent for ordinary text). */
+  onPath?: PathLayout | null;
 }
 
 export interface VectorGroup {
@@ -239,7 +244,8 @@ function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: R
     items: [],
   };
   if (node.type === 'TEXT') {
-    group.items.push({ kind: 'text', node, lines: layoutText(node, measurer).lines });
+    const lines = layoutText(node, measurer).lines;
+    group.items.push({ kind: 'text', node, lines, onPath: textPathLayout(doc, node, lines) });
     return group;
   }
   const rule = fillRuleOf(node);
@@ -279,7 +285,7 @@ function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: R
       const fill: VectorFill = { kind: 'fill', path: area, rule: 'nonzero', paint, width: node.width, height: node.height };
       group.items.push(inside ? { kind: 'group', layerId: null, name: '', matrix: IDENTITY, opacity: 1, blend: 'NORMAL', effects: [], clip: { path: inside, rule: 'nonzero' }, mask: null, items: [fill] } : fill);
     }
-  } else if (node.strokeWeight > 0 && node.strokes.some(visible) && widthProfileOf(node)) {
+  } else if (node.strokeWeight > 0 && node.strokes.some(visible) && (widthProfileOf(node) || strokeBrushOf(node))) {
     // A stroke of varying width is written as the filled shape it paints.
     const recorder = new PathRecorder();
     const runs: { path: Segment[]; rule: FillRule }[] = [];
@@ -360,6 +366,8 @@ export interface VectorSceneOptions {
  * given (bottom first), or of a whole page when `pageId` is given instead.
  */
 export function buildVectorScene(doc: Document, roots: readonly NodeId[] | { pageId: NodeId }, options: VectorSceneOptions): VectorGroup {
+  // Live repeats are written as the copies they show.
+  doc = expandRepeats(doc);
   const scene: VectorGroup = { kind: 'group', layerId: null, name: '', matrix: translation(-options.origin.x, -options.origin.y), opacity: 1, blend: 'NORMAL', effects: [], clip: null, mask: null, items: [] };
   if (!Array.isArray(roots)) {
     scene.items = childItems(doc, (roots as { pageId: NodeId }).pageId, options.measurer, options.hiddenIds);

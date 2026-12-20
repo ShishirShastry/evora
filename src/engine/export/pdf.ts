@@ -515,11 +515,21 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
             before += char;
             if (code === null || char === ' ') continue;
             const escaped = code === 40 || code === 41 || code === 92 ? `\\${String.fromCharCode(code)}` : String.fromCharCode(code);
+            if (item.onPath) {
+              // Text on a path: the glyph turned onto the path.
+              const advance = measurer ? measurer.width(before, style) - measurer.width(before.slice(0, -char.length), style) : run.width / Math.max(1, [...run.text].length);
+              const place = item.onPath.place(x, advance, line.baseline);
+              if (!place) continue;
+              const cos = Math.cos(place.angle);
+              const sin = Math.sin(place.angle);
+              ops += `${num(cos)} ${num(sin)} ${num(sin)} ${num(-cos)} ${num(place.x)} ${num(place.y)} Tm (${escaped}) Tj\n`;
+              continue;
+            }
             ops += `1 0 0 -1 ${num(x)} ${num(line.baseline)} Tm (${escaped}) Tj\n`;
           }
           ops += 'ET\n';
           const offset = style.textDecoration === 'UNDERLINE' ? style.fontSize * 0.12 : style.textDecoration === 'STRIKETHROUGH' ? -style.fontSize * 0.3 : null;
-          if (offset !== null) ops += `${num(run.x)} ${num(line.baseline + offset)} ${num(run.width)} ${num(Math.max(1, style.fontSize / 16))} re f\n`;
+          if (offset !== null && !item.onPath) ops += `${num(run.x)} ${num(line.baseline + offset)} ${num(run.width)} ${num(Math.max(1, style.fontSize / 16))} re f\n`;
           ops += 'Q\n';
         }
       }

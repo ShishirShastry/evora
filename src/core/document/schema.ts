@@ -11,6 +11,8 @@
  * modes, and version 5 image paints with the document's asset table.
  * The prose description of this file is DOCUMENT_SCHEMA.md; keep the two in step.
  */
+import type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
+export type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 
 export const CURRENT_SCHEMA_VERSION = 28;
 export const FILE_FORMAT = 'evora';
@@ -501,6 +503,8 @@ export interface PageNode extends NodeBase {
 
 interface LayerBase extends NodeBase {
   type: LayerType;
+  /** Optional: live linear or radial copies of the layer (Draw tools). */
+  repeat?: RepeatSettings | null;
   parentId: NodeId;
   visible: boolean;
   locked: boolean;
@@ -1431,6 +1435,8 @@ export interface TextStyleRange extends TextRangeStyle {
  */
 export interface TextNode extends LayerBase, TextDetailStyle {
   type: 'TEXT';
+  /** Optional: the text runs along a vector layer's path (Draw tools). */
+  textPath?: TextPathSettings | null;
   characters: string;
   fontFamily: string;
   fontSize: number;
@@ -1538,6 +1544,8 @@ export interface VectorNode extends LayerBase {
    * of `strokeWeight`: a taper, a bulge, or what a pen's pressure drew.
    */
   strokeWidthProfile?: WidthPoint[] | null;
+  /** Optional: a stretch or scatter brush painted along the path (Draw tools; absent is a plain stroke). */
+  strokeBrush?: StrokeBrush | null;
 }
 
 /** A point of a width profile: how far along the path (0..1), and the width there as a multiple of the stroke weight (0..20). */
@@ -1703,6 +1711,7 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   startArrow?: ArrowType;
   endArrow?: ArrowType;
   strokeWidthProfile?: WidthPoint[] | null;
+  strokeBrush?: StrokeBrush | null;
 } & Partial<Omit<TextNode, keyof LayerBase>>;
 
 export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'exportSettings'>>;

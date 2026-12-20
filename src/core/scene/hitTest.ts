@@ -10,6 +10,7 @@ import {
   type Rect,
 } from '../math/geometry';
 import { applyToPoint, invert } from '../math/matrix';
+import { hitsTextOnPath } from '../text/textOnPath';
 import { distanceToNetwork, pointInNetworkFill } from '../vector/network';
 import { outlineNetwork } from '../vector/shapes';
 import { effectiveRadii, hasArc, hasVisiblePaint, outlinePoints } from './shapes';
@@ -173,7 +174,8 @@ export function hitTestDeepest(doc: Document, pageId: NodeId, point: Point, tole
         if (!hitsShape(node, local, tolerance)) continue;
         return search(id) ?? id;
       }
-      if (hitsShape(node, local, tolerance)) return id;
+      const onPath = node.type === 'TEXT' ? hitsTextOnPath(doc, node, local, tolerance) : null;
+      if (onPath ?? hitsShape(node, local, tolerance)) return id;
     }
     return null;
   };

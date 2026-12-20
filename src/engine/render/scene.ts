@@ -47,6 +47,11 @@ import { renderBudget } from '../perf/budget';
 import { visibleRect, type Size, type Viewport } from '../viewport';
 import { applyLuminance, maskComposite, maskTypeOf } from './maskModes';
 import { pathEffectsReach } from '../../core/vector/pathEffects';
+import { brushReach, strokeBrushOf } from '../../core/vector/brushes';
+import { expandRepeats, repeatBounds } from '../../core/ops/repeat';
+import { applyToPoint as applyMatrix, invert as invertMatrix } from '../../core/math/matrix';
+import { textOnPathWorldPoints, textPathLayout } from '../../core/text/textOnPath';
+import { glyphsOnPath } from './textOnPath';
 import {
   strokeSideBands,
   strokeWidthOf,
@@ -362,9 +367,44 @@ export function getRenderBounds(doc: Document, id: NodeId): Rect {
       // A stroke of varying width reaches as far as its widest point.
       const profile = widthProfileOf(node);
       if (profile) bounds = expandRect(bounds, (strokeWidthOf(node) * Math.max(1, ...profile.map((p) => p.width))) / 2);
+      const brush = strokeBrushOf(node);
+      if (brush) bounds = expandRect(bounds, strokeWidthOf(node) * brushReach(brush, profile));
       // Arrowheads reach beyond the ends of the stroke.
       const reach = arrowHeads(node).reduce((most, head) => Math.max(most, head.reach), 0);
       if (reach > 0) bounds = expandRect(bounds, reach);
+    }
+    if (node.type === 'TEXT') {
+      // Text on a path paints along the path, wherever that is.
+      const along = textOnPathWorldPoints(doc, node);
+      if (along && along.length > 0) {
+        const xs = along.map((p) => p.x);
+        const ys = along.map((p) => p.y);
+        const pad = node.fontSize * 1.5 * Math.max(1, node.characters.split('\n').length) + Math.abs(node.textPath?.baselineShift ?? 0);
+        bounds = expandRect({ x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) }, pad);
+      }
+    }
+    if (node.repeat) {
+      // A live repeat paints its copies too.
+      const parent = getWorldMatrix(doc, node.parentId);
+      const toParent = invertMatrix(parent);
+      const corners = [
+        { x: bounds.x, y: bounds.y },
+        { x: bounds.x + bounds.width, y: bounds.y },
+        { x: bounds.x, y: bounds.y + bounds.height },
+        { x: bounds.x + bounds.width, y: bounds.y + bounds.height },
+      ].map((p) => applyMatrix(toParent, p));
+      const copies = repeatBounds(node, corners);
+      if (copies) {
+        const box = [
+          { x: copies.x, y: copies.y },
+          { x: copies.x + copies.width, y: copies.y },
+          { x: copies.x, y: copies.y + copies.height },
+          { x: copies.x + copies.width, y: copies.y + copies.height },
+        ].map((p) => applyMatrix(parent, p));
+        const xs = box.map((p) => p.x);
+        const ys = box.map((p) => p.y);
+        bounds = unionRects([bounds, { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) }]) ?? bounds;
+      }
     }
     if ((node.type === 'FRAME' && !node.clipsContent) || node.type === 'GROUP') {
       const parts = [bounds];
@@ -394,6 +434,8 @@ export function getRenderBounds(doc: Document, id: NodeId): Rect {
  * and, with an identity viewport on an offscreen canvas, image exports.
  */
 export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: RenderOptions): RenderStats {
+  // Live repeats are painted as the copies they show.
+  doc = expandRepeats(doc);
   const { size, dpr, viewport } = options;
   const stats: RenderStats = { drawn: 0, culled: 0 };
   const page = doc.nodes[pageId];
@@ -495,6 +537,9 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     const layout = layoutText(node, measurer);
     target.textBaseline = 'alphabetic';
     target.textAlign = 'left';
+    // Text on a path: each glyph is drawn on its own, turned to follow the path.
+    const onPath = textPathLayout(doc, node, layout.lines);
+    if (onPath) draw = glyphsOnPath(target, onPath, measurer, draw);
     let style: TextRun['style'] | null = null;
     for (const line of layout.lines) {
       if ('direction' in target) (target as Ctx & { direction: CanvasDirection }).direction = line.direction ?? 'ltr';
