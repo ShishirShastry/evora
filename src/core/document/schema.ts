@@ -236,7 +236,17 @@ export interface AssetInfo {
   /** The file name it was imported from, for display. */
   name: string;
   /** For a font file embedded in the document (optional): the face it provides. Such an asset travels with the file like an image. */
-  font?: { family: string; weight: number; italic: boolean };
+  font?: {
+    family: string;
+    weight: number;
+    italic: boolean;
+    /** A variable font's heaviest weight (optional): the face serves `weight` to `weightMax`. */
+    weightMax?: number;
+    /** The characters the file covers, as a CSS unicode-range (optional; absent = all): Google Fonts come in one file per script. */
+    unicodeRange?: string;
+    /** Where it came from (optional): 'google' for a Google Fonts file, absent for an uploaded one. */
+    source?: 'google';
+  };
   /** For a video asset (optional): how long it plays, in seconds. */
   duration?: number;
 }

@@ -84,7 +84,7 @@ export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, stora
     if (!asset) continue;
     // The bytes are kept for shaping (OpenType features, variable axes) and for embedding in PDF and SVG.
     registerFontBytes(info.font.family, info.font.weight, info.font.italic, new Uint8Array(asset.bytes.slice(0)));
-    const face = new FontFace(info.font.family, asset.bytes, { weight: String(info.font.weight), style: info.font.italic ? 'italic' : 'normal' });
+    const face = new FontFace(info.font.family, asset.bytes, fontFaceDescriptors(info.font));
     document.fonts.add(face);
     embeddedFamilies.add(info.font.family);
     try {
@@ -95,6 +95,12 @@ export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, stora
     }
     for (const listener of listeners) listener();
   }
+}
+
+/** The FontFace descriptors of an embedded file: its weight (a range for a variable font), slant and, for a file of one script, its characters. */
+export function fontFaceDescriptors(font: NonNullable<AssetInfo['font']>): FontFaceDescriptors {
+  const weight = font.weightMax !== undefined && font.weightMax > font.weight ? `${font.weight} ${font.weightMax}` : String(font.weight);
+  return { weight, style: font.italic ? 'italic' : 'normal', ...(font.unicodeRange ? { unicodeRange: font.unicodeRange } : {}) };
 }
 
 /** Reads a font file the user chose into an asset. Null when it is not a font file. */

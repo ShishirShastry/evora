@@ -15,6 +15,7 @@ import { CanvasMediaButtons } from './CanvasMediaButtons';
 import { onFontsLoaded } from '../../engine/text/fonts';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import { registerEmbeddedFonts } from '../../engine/text/localFonts';
+import { useGoogleFontSync } from './useGoogleFontSync';
 import { zoomToFit } from '../../state/commands';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { useEditor, useEditorContext } from './EditorContext';
@@ -57,6 +58,7 @@ export function CanvasView() {
   useEffect(() => {
     void registerEmbeddedFonts({ assets }, context.storage);
   }, [assets, context.storage]);
+  useGoogleFontSync(store, context.storage);
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);

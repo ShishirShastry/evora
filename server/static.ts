@@ -48,20 +48,27 @@ const TYPES: Record<string, string> = {
  *   Plugin frames add their own `connect-src 'none'`, and a plugin frame that
  *   tries to navigate itself to another site (to carry data out) is stopped
  *   by `frame-src`, which allows only this site and local frames.
+ * - Google Fonts (src/engine/text/googleFonts.ts): exactly
+ *   https://fonts.googleapis.com (the CSS API) and https://fonts.gstatic.com
+ *   (the font files), for styles, fonts and fetching; nothing broader.
  * - Never framed by another site (`frame-ancestors 'none'`), no plugins
  *   (`object-src 'none'`), no `<base>` elsewhere, forms only to this site.
  */
 export function appCsp(host: string | undefined, frameAncestors = "'none'"): string {
+/** The two Google Fonts hosts the app may reach. */
+export const GOOGLE_FONTS_ORIGINS = 'https://fonts.googleapis.com https://fonts.gstatic.com';
+
+export function appCsp(host: string | undefined): string {
   const safeHost = host && /^[A-Za-z0-9.\-:[\]]+$/.test(host) ? host : null;
   const sockets = safeHost ? ` ws://${safeHost} wss://${safeHost}` : '';
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
-    "style-src 'self' 'unsafe-inline'",
+    `style-src 'self' 'unsafe-inline' ${GOOGLE_FONTS_ORIGINS}`,
     "img-src 'self' data: blob:",
-    "font-src 'self' data:",
+    `font-src 'self' data: ${GOOGLE_FONTS_ORIGINS}`,
     "media-src 'self' data: blob:",
-    `connect-src 'self'${sockets}`,
+    `connect-src 'self'${sockets} ${GOOGLE_FONTS_ORIGINS}`,
     "worker-src 'self' blob:",
     "frame-src 'self' blob: data:",
     "child-src 'self' blob: data:",

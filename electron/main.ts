@@ -63,6 +63,7 @@ import {
   watchRecent,
   writeRecovery,
 } from './files.js';
+import { fontCacheGet, fontCachePut } from './fontCache.js';
 import { hostStatus, killHost, startHost, stopHost, watchHost } from './hostServer.js';
 import { buildMenu, openProjectPage } from './menu.js';
 import type { SpecialItem } from './menuSpec.js';
@@ -591,6 +592,8 @@ function registerBridge(): void {
     return after;
   });
   handle(CHANNELS.checkServer, (_event, origin: string) => checkServer(String(origin)));
+  handle(CHANNELS.fontCacheGet, (_event, url: unknown) => fontCacheGet(join(app.getPath('userData'), 'google-fonts'), url));
+  handle(CHANNELS.fontCachePut, (_event, url: unknown, bytes: unknown) => fontCachePut(join(app.getPath('userData'), 'google-fonts'), url, bytes));
   handle(CHANNELS.hostStatus, () => hostStatus());
   handle(CHANNELS.startHost, async (_event, port: number) => {
     const status = await startHost(Number(port));

@@ -196,7 +196,21 @@ export async function requestFontData(family: string, weight: number, italic: bo
     }
     return;
   }
-  await loadInstalled(family);
+  if (await loadInstalled(family)) return;
+  for (const source of sources) if (await source(family, weight, italic).catch(() => false)) return;
+}
+
+/** Finds faces elsewhere (Google Fonts): registers them with `registerFontBytes` and resolves to whether it did. */
+export type FontSource = (family: string, weight: number, italic: boolean) => Promise<boolean>;
+const sources: FontSource[] = [];
+
+/** Adds a place `requestFontData` looks for a family it has no face for, after the installed fonts. */
+export function addFontSource(source: FontSource): () => void {
+  sources.push(source);
+  return () => {
+    const index = sources.indexOf(source);
+    if (index >= 0) sources.splice(index, 1);
+  };
 }
 
 /** Loads every face a set of styles needs, then resolves. */

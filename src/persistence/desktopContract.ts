@@ -213,6 +213,10 @@ export interface EvoraDesktop {
    * design changed since the agent read it).
    */
   onMcpRequest(callback: (request: McpRequest) => Promise<unknown>): () => void;
+  /** A Google Fonts file (or CSS answer) kept in the user-data folder for offline use, by its address; null when not kept. Missing before 1.3. */
+  fontCacheGet?(url: string): Promise<Uint8Array | null>;
+  /** Keeps a Google Fonts file; only https://fonts.googleapis.com and https://fonts.gstatic.com addresses are accepted. */
+  fontCachePut?(url: string, bytes: Uint8Array): Promise<void>;
 }
 
 /** A call from the MCP server, for the window's open design. */
@@ -251,6 +255,8 @@ export const CHANNELS = {
   installUpdate: 'evora:install-update',
   openExternal: 'evora:open-external',
   startGoogle: 'evora:start-google',
+  fontCacheGet: 'evora:font-cache-get',
+  fontCachePut: 'evora:font-cache-put',
   // main → app
   googleReturn: 'evora:google-return',
   openFile: 'evora:open-file',
@@ -299,6 +305,9 @@ export function socketUrlFor(origin: string): string {
   return `${origin.replace(/^http/, 'ws')}/ws`;
 }
 
+/** The only Google Fonts hosts the app's pages may reach: the CSS API and the font files. */
+export const GOOGLE_FONTS_ORIGINS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'] as const;
+
 /**
  * The Content-Security-Policy of the app's pages in the desktop app.
  * `server` adds the collaboration server (its HTTP and WebSocket origins).
@@ -310,7 +319,9 @@ export function socketUrlFor(origin: string): string {
  * frame stays sandboxed (`allow-scripts` only: an opaque origin, without the
  * desktop bridge) under its own, stricter policy (no network). The app writes
  * no HTML from strings; eval, object, other origins' scripts, <base> and form
- * submissions stay blocked.
+ * submissions stay blocked. Google Fonts: exactly https://fonts.googleapis.com
+ * and https://fonts.gstatic.com, for styles, fonts and fetching (the files are
+ * fetched and cached by src/engine/text/googleFonts.ts).
  */
 export function desktopCsp(server: string | null, devOrigin: string | null = null): string {
   const connect = ["'self'", 'blob:', 'data:'];
@@ -321,12 +332,13 @@ export function desktopCsp(server: string | null, devOrigin: string | null = nul
     connect.push(devOrigin, devOrigin.replace(/^http/, 'ws'));
     script.push(devOrigin);
   }
+  connect.push(...GOOGLE_FONTS_ORIGINS);
   return [
     "default-src 'self'",
     `script-src ${script.join(' ')}`,
-    "style-src 'self' 'unsafe-inline'",
+    `style-src 'self' 'unsafe-inline' ${GOOGLE_FONTS_ORIGINS.join(' ')}`,
     "img-src 'self' data: blob:",
-    "font-src 'self' data:",
+    `font-src 'self' data: ${GOOGLE_FONTS_ORIGINS.join(' ')}`,
     "media-src 'self' data: blob:",
     `connect-src ${connect.join(' ')}`,
     "worker-src 'self' blob:",

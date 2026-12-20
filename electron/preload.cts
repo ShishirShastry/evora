@@ -34,6 +34,8 @@ const CHANNELS = {
   installUpdate: 'evora:install-update',
   openExternal: 'evora:open-external',
   startGoogle: 'evora:start-google',
+  fontCacheGet: 'evora:font-cache-get',
+  fontCachePut: 'evora:font-cache-put',
   googleReturn: 'evora:google-return',
   openFile: 'evora:open-file',
   menu: 'evora:menu',
@@ -100,6 +102,8 @@ const bridge: EvoraDesktop = {
         () => ipcRenderer.send(CHANNELS.prepareCloseDone, { requestId, ok: action !== 'save' }),
       );
     }),
+  fontCacheGet: (url) => ipcRenderer.invoke(CHANNELS.fontCacheGet, url),
+  fontCachePut: (url, bytes) => ipcRenderer.invoke(CHANNELS.fontCachePut, url, bytes),
   onRecover: (callback) => listen(CHANNELS.recover, callback),
   onHostStatus: (callback) => listen(CHANNELS.hostChanged, callback),
   onUpdateStatus: (callback) => listen(CHANNELS.updateChanged, callback),

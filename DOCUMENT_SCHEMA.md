@@ -66,6 +66,14 @@ interface AssetInfo {
   width: number;                       // natural size in pixels
   height: number;
   name: string;                        // the file it was imported from, for display
+  // Optional (no version change): an embedded font file and the face it provides.
+  font?: {
+    family: string; weight: number; italic: boolean;
+    weightMax?: number;                // a variable font's heaviest weight: serves weight..weightMax
+    unicodeRange?: string;             // CSS unicode-range of the characters the file holds (Google Fonts: one file per script)
+    source?: 'google';                 // fetched from Google Fonts; absent for an uploaded file
+  };
+  duration?: number;                   // a video asset's length in seconds
 }
 ```
 

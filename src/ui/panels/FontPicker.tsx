@@ -2,6 +2,20 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { fontFamiliesUsed, replaceFontFamily, type Document } from '../../core';
 import { availableFonts, isFontAvailable } from '../../engine/text/measure';
 import { canListInstalledFonts, embeddedFontFamilies, importFontFile, installedFonts, loadInstalledFonts, onFontListChange } from '../../engine/text/localFonts';
+import {
+  describeGoogleFamily,
+  GOOGLE_CATEGORIES,
+  googleFamily,
+  googleFontList,
+  googleFontsEnabled,
+  googleFontStatus,
+  loadGoogleFontList,
+  onGoogleFontsChange,
+  searchGoogleFonts,
+  setGoogleFontsEnabled,
+  type GoogleCategory,
+  type GoogleFamily,
+} from '../../engine/text/googleFonts';
 import { Dialog } from '../components/Dialog';
 import { MIXED, type Mixed } from '../components/Fields';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
@@ -13,18 +27,35 @@ let version = 0;
 onFontListChange(() => {
   version++;
 });
-const useFontListVersion = (): number => useSyncExternalStore(onFontListChange, () => version);
+onGoogleFontsChange(() => {
+  version++;
+});
+const subscribeFontLists = (callback: () => void): (() => void) => {
+  const stopLocal = onFontListChange(callback);
+  const stopGoogle = onGoogleFontsChange(callback);
+  return () => {
+    stopLocal();
+    stopGoogle();
+  };
+};
+const useFontListVersion = (): number => useSyncExternalStore(subscribeFontLists, () => version);
 
-/** Whether a family can be drawn: bundled, installed, embedded in the file, or found by measuring. */
+/** Whether a family can be drawn: bundled, installed, embedded in the file, found by measuring, or a Google font that can still be fetched. */
 export function fontIsAvailable(family: string): boolean {
-  return embeddedFontFamilies().has(family) || (installedFonts()?.includes(family) ?? false) || isFontAvailable(family);
+  if (embeddedFontFamilies().has(family) || (installedFonts()?.includes(family) ?? false) || isFontAvailable(family)) return true;
+  return googleFontsEnabled() && googleFamily(family) !== null && googleFontStatus(family) !== 'failed';
 }
 
-/** The families to offer, for a search: the file's own fonts first, then the ones on this machine. */
-export function fontChoices(used: readonly string[], query: string): { family: string; group: 'file' | 'machine' }[] {
+export type FontChoice = { family: string; group: 'file' | 'machine' } | { family: string; group: 'google'; google: GoogleFamily };
+
+/**
+ * The families to offer, for a search: the file's own fonts first, then the ones on this machine, then Google Fonts
+ * (when `google` is given: the bundled list, optionally one category).
+ */
+export function fontChoices(used: readonly string[], query: string, google: { families: readonly GoogleFamily[]; category?: GoogleCategory | null } | null = null): FontChoice[] {
   const q = query.trim().toLowerCase();
   const seen = new Set<string>();
-  const out: { family: string; group: 'file' | 'machine' }[] = [];
+  const out: FontChoice[] = [];
   const add = (family: string, group: 'file' | 'machine'): void => {
     if (seen.has(family) || (q && !family.toLowerCase().includes(q))) return;
     seen.add(family);
@@ -34,6 +65,13 @@ export function fontChoices(used: readonly string[], query: string): { family: s
   for (const family of embeddedFontFamilies()) add(family, 'file');
   for (const family of availableFonts()) add(family, 'machine');
   for (const family of installedFonts() ?? []) add(family, 'machine');
+  if (google) {
+    for (const entry of searchGoogleFonts(google.families, query, google.category ?? null)) {
+      if (seen.has(entry.family)) continue;
+      seen.add(entry.family);
+      out.push({ family: entry.family, group: 'google', google: entry });
+    }
+  }
   return out;
 }
 
@@ -52,9 +90,15 @@ export function FontPicker({ value, onChange }: { value: string | Mixed; onChang
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [replacing, setReplacing] = useState(false);
+  const [category, setCategory] = useState<GoogleCategory | null>(null);
+  const googleOn = googleFontsEnabled();
+  useEffect(() => {
+    if (open && googleOn) void loadGoogleFontList();
+  }, [open, googleOn]);
+  const googleList = googleOn ? googleFontList() : null;
   const fileInput = useRef<HTMLInputElement>(null);
   const used = useMemo(() => [...fontFamiliesUsed(doc).keys()], [doc]);
-  const choices = open ? fontChoices(used, query).slice(0, SHOWN) : [];
+  const choices = open ? fontChoices(used, query, googleList ? { families: googleList, category } : null).slice(0, SHOWN) : [];
   const missing = value !== MIXED && !fontIsAvailable(value);
 
   const upload = async (files: FileList | null): Promise<void> => {
@@ -105,10 +149,20 @@ export function FontPicker({ value, onChange }: { value: string | Mixed; onChang
               }
             }}
           />
+          {googleOn && (
+            <select aria-label="Google Fonts category" className="ev-field mb-1 text-[11px]" value={category ?? ''} onChange={(event) => setCategory((event.currentTarget.value || null) as GoogleCategory | null)}>
+              <option value="">Google Fonts: all categories</option>
+              {GOOGLE_CATEGORIES.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="min-h-0 flex-1 overflow-y-auto">
             {choices.map((choice, index) => (
               <div key={choice.family}>
-                {(index === 0 || choices[index - 1]?.group !== choice.group) && <div className="px-2 pt-1 text-[10px] uppercase text-dim">{choice.group === 'file' ? 'In this file' : 'Fonts'}</div>}
+                {(index === 0 || choices[index - 1]?.group !== choice.group) && <div className="px-2 pt-1 text-[10px] uppercase text-dim">{choice.group === 'file' ? 'In this file' : choice.group === 'google' ? 'Google Fonts' : 'Fonts'}</div>}
                 <button
                   type="button"
                   role="option"
@@ -121,7 +175,11 @@ export function FontPicker({ value, onChange }: { value: string | Mixed; onChang
                   }}
                 >
                   <span className="truncate">{choice.family}</span>
-                  {!fontIsAvailable(choice.family) && <span className="ml-2 text-[10px] text-[#e5a50a]" style={{ fontFamily: 'Inter, sans-serif' }}>missing</span>}
+                  {choice.group === 'google' ? (
+                    <GoogleDetails family={choice.google} />
+                  ) : (
+                    !fontIsAvailable(choice.family) && <span className="ml-2 text-[10px] text-[#e5a50a]" style={{ fontFamily: 'Inter, sans-serif' }}>missing</span>
+                  )}
                 </button>
               </div>
             ))}
@@ -137,11 +195,27 @@ export function FontPicker({ value, onChange }: { value: string | Mixed; onChang
               Upload font…
             </button>
           </div>
+          <label className="mt-1 flex items-center gap-1.5 px-1 text-[11px] text-dim" title="Offer and download Google Fonts (from fonts.googleapis.com and fonts.gstatic.com). Fonts already in a file keep working when off.">
+            <input type="checkbox" aria-label="Use Google Fonts" checked={googleOn} onChange={(event) => setGoogleFontsEnabled(event.currentTarget.checked)} />
+            Google Fonts
+          </label>
           <input ref={fileInput} type="file" accept=".ttf,.otf,.woff,.woff2" multiple hidden onChange={(event) => void upload(event.currentTarget.files)} />
         </div>
       )}
       {replacing && <ReplaceFontsDialog doc={doc} onClose={() => setReplacing(false)} onApply={(from, to) => store.getState().apply('Replace fonts', (d) => replaceFontFamily(d, from, to))} />}
     </div>
+  );
+}
+
+/** A Google family's category and styles or axes, and whether it is downloading or could not be fetched. */
+function GoogleDetails({ family }: { family: GoogleFamily }) {
+  const status = googleFontStatus(family.family);
+  const category = GOOGLE_CATEGORIES.find((entry) => entry.id === family.category)?.label ?? family.category;
+  const details = describeGoogleFamily(family);
+  return (
+    <span className="ml-2 shrink-0 text-[10px] text-dim" style={{ fontFamily: 'Inter, sans-serif' }} title={`${category} · ${details}`}>
+      {status === 'loading' ? 'downloading…' : status === 'failed' ? <span className="text-[#e5a50a]">offline</span> : family.axes.some((axis) => axis.tag !== 'ital') ? 'variable' : category.toLowerCase()}
+    </span>
   );
 }
 

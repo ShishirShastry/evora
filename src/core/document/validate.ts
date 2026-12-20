@@ -1,5 +1,6 @@
 import { extensionOf } from '../tokens/extendedValidate';
 import { readLayerExtras, readRangeExtras } from '../text/details';
+import { fontAssetExtras } from '../text/fontAsset';
 import { mediaAssetExtras, videoActionExtras, videoPaintExtras, videoTriggerExtras } from '../media/media';
 import { createId } from '../ids';
 import { cleanProfile } from '../vector/widthProfile';
@@ -298,7 +299,7 @@ function assets(value: unknown): Record<string, AssetInfo> {
     };
     const font = isObject(item.font) ? item.font : null;
     if (font && typeof font.family === 'string' && font.family.trim()) {
-      (out[hash] as AssetInfo).font = { family: font.family, weight: Math.round(finite(font.weight, 400, 100, 900) / 100) * 100, italic: font.italic === true };
+      (out[hash] as AssetInfo).font = { family: font.family, weight: Math.round(finite(font.weight, 400, 100, 900) / 100) * 100, italic: font.italic === true, ...fontAssetExtras(font) };
     }
   }
   return out;

@@ -23,6 +23,11 @@ Evora ships with the following third-party material. Libraries used only to buil
 - Copyright: the resvg authors (Yevhenii Reizner and contributors); 2016 The Inter Project Authors.
 - Licences: resvg, Mozilla Public License 2.0 (https://www.mozilla.org/MPL/2.0/; the package carries no licence file of its own); Inter, SIL Open Font License 1.1 (see above). `fractional-indexing`, which the server also copies in, is CC0-1.0.
 
+## Google Fonts list
+
+- What: the names, categories, styles and variable axes of the Google Fonts families (`src/engine/text/googleFontsList.json`), so the font picker can search them offline. No font files ship with Evora: they are downloaded from Google Fonts only when chosen (each family has its own licence, mostly SIL OFL 1.1, Apache 2.0 or Ubuntu Font Licence, shown on fonts.google.com).
+- Where it comes from: written by `scripts/google-fonts-list.mjs` from the data of the npm package `google-font-metadata` 6.0.8 (MIT, by the Fontsource authors), which records the Google Fonts Developer API's answers.
+
 ## GSAP (website only)
 
 - What: the GSAP animation library and its ScrollTrigger plugin, version 3.15.1. They animate the project website's opening sequence and scroll effects. The Evora application does not use or ship them.

@@ -26,6 +26,11 @@ them together with Phase 10.
 - A blend mode for each fill and stroke paint (the **Blend** row of a paint), drawn on the canvas and written to SVG, PDF, CSS (`background-blend-mode`) and `.fig` (`Paint.blendMode`).
 - Slices: the **Slice** tool (**S**) draws `SLICE` layers that export whatever shows in their box, with their own export settings, listed in **File ▸ Export…** and kept in `.fig` files as Figma SLICE nodes. Export settings of every layer are now written to `.fig`.
 - Sharing controls for shared files: links that open the prototype only, link passwords (hashed, limited attempts) and expiry, embed code with an `/embed/<id>` route and allowed sites, requests for access (notify owners, grant or deny), transferring ownership, and a setting that keeps viewers from copying, exporting and Dev Mode (in the app and on the server).
+- Google Fonts in the font picker: a searchable section (bundled list of 1,907 families with categories, styles and variable axes, so search works offline), a category filter, files fetched on demand (only the scripts the text uses), cached for offline use (desktop: user-data folder `google-fonts/`; web: Cache Storage) and embedded in the document like uploaded fonts, so files open offline and on other machines and PDF/SVG exports embed them. A **Google Fonts** checkbox in the font menu turns it off.
+
+### Changed
+
+- The Content-Security-Policy (web server and desktop app) now allows exactly `https://fonts.googleapis.com` and `https://fonts.gstatic.com` in `style-src`, `font-src` and `connect-src`.
 
 ## [1.2.0] - 2026-12-21
 
