@@ -479,10 +479,31 @@ export function styleText(store: EditorStore, label: string, ids: readonly NodeI
     state.apply(label, (doc) => styleTextRange(doc, editing, selected.start, selected.end, patch));
     return;
   }
-  // A colour for a whole layer is its fill, which has its own controls.
-  const { color: _color, ...whole } = patch;
+  // A colour for a whole layer is its fill, which has its own controls. A link or a nesting level
+  // belongs to characters, so for a whole layer it goes on all of its text.
+  const { color: _color, hyperlink, indentLevel, ...rest } = patch;
   void _color;
-  if (Object.keys(whole).length > 0) updateLayers(store, label, ids, whole);
+  const whole: LayerPatch = {};
+  for (const [key, value] of Object.entries(rest)) (whole as Record<string, unknown>)[key] = value === null && key !== 'lineHeight' ? undefined : value;
+  const ranged: RangeStylePatch = {};
+  if (hyperlink !== undefined) ranged.hyperlink = hyperlink;
+  if (indentLevel !== undefined) ranged.indentLevel = indentLevel;
+  if (Object.keys(whole).length === 0 && Object.keys(ranged).length === 0) return;
+  state.apply(label, (doc) => {
+    let next = doc;
+    if (Object.keys(whole).length > 0) {
+      const patches: Record<NodeId, LayerPatch> = {};
+      for (const id of ids) if (next.nodes[id]?.type !== 'TEXT') patches[id] = whole;
+      next = setTextStyle(patchNodes(next, patches), ids, whole);
+    }
+    if (Object.keys(ranged).length > 0) {
+      for (const id of ids) {
+        const node = next.nodes[id];
+        if (node?.type === 'TEXT') next = styleTextRange(next, id, 0, node.characters.length, ranged);
+      }
+    }
+    return next;
+  });
 }
 
 // ------------------------------------------------------------------ arrange

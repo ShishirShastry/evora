@@ -1118,12 +1118,45 @@ export const VERTICAL_ALIGNS: readonly VerticalAlign[] = ['TOP', 'MIDDLE', 'BOTT
 export const TEXT_AUTO_RESIZES: readonly TextAutoResize[] = ['WIDTH_AND_HEIGHT', 'HEIGHT', 'NONE'];
 export const TEXT_DECORATIONS: readonly TextDecoration[] = ['NONE', 'UNDERLINE', 'STRIKETHROUGH'];
 export const TEXT_CASES: readonly TextCase[] = ['ORIGINAL', 'UPPER', 'LOWER', 'TITLE'];
+/** How an underline or strikethrough is drawn (optional; SOLID when absent). */
+export type TextDecorationStyle = 'SOLID' | 'DOTTED' | 'DASHED' | 'WAVY' | 'DOUBLE';
+export const TEXT_DECORATION_STYLES: readonly TextDecorationStyle[] = ['SOLID', 'DOTTED', 'DASHED', 'WAVY', 'DOUBLE'];
+/** How wrapped lines are balanced: as they fall, evened out, or without a lone last word. */
+export type TextWrapStyle = 'AUTO' | 'BALANCE' | 'PRETTY';
+export const TEXT_WRAP_STYLES: readonly TextWrapStyle[] = ['AUTO', 'BALANCE', 'PRETTY'];
+/** Whether the first line's box starts at the cap height and the last ends at the baseline (vertical trim). */
+export type LeadingTrim = 'NONE' | 'CAP_HEIGHT';
+export const LEADING_TRIMS: readonly LeadingTrim[] = ['NONE', 'CAP_HEIGHT'];
+/** Which way the text of a layer runs; AUTO follows the first strong letter of each paragraph. */
+export type TextDirection = 'AUTO' | 'LTR' | 'RTL';
+export const TEXT_DIRECTIONS: readonly TextDirection[] = ['AUTO', 'LTR', 'RTL'];
+
+/**
+ * Typography details a layer and a range can both have. All optional, so
+ * files without them read as before: line height and letter spacing as a
+ * percentage of the font size (in place of pixels), and how decorations look.
+ */
+export interface TextDetailStyle {
+  /** Line height as a % of the font size; wins over the pixel value. */
+  lineHeightPercent?: number;
+  /** Letter spacing as a % of the font size; wins over the pixel value. */
+  letterSpacingPercent?: number;
+  textDecorationStyle?: TextDecorationStyle;
+  /** Thickness of the decoration line in px; absent for automatic. */
+  textDecorationThickness?: number;
+  /** Distance of an underline below the baseline in px; absent for automatic. */
+  textDecorationOffset?: number;
+  /** Colour of the decoration; absent to use the text's colour. */
+  textDecorationColor?: RGB;
+  /** Whether the underline breaks around descenders (on when absent). */
+  textDecorationSkipInk?: boolean;
+}
 
 /**
  * What part of a text layer can have that differs from the rest of it. A key
  * that is absent means "as the layer has it".
  */
-export interface TextRangeStyle {
+export interface TextRangeStyle extends TextDetailStyle {
   fontFamily?: string;
   fontSize?: number;
   fontWeight?: number;
@@ -1132,6 +1165,14 @@ export interface TextRangeStyle {
   textDecoration?: TextDecoration;
   /** A solid colour for the glyphs, in place of the layer's fills. */
   color?: RGB;
+  /** Line height of these characters in px. */
+  lineHeight?: number;
+  /** A link: a URL (https:, mailto:, tel:) or `#<layer id>` for a frame in the file. */
+  hyperlink?: string;
+  /** For a paragraph, read at its first character: its list type, in place of the layer's. */
+  listType?: TextListType;
+  /** For a paragraph, read at its first character: how deep it is nested (0..4). */
+  indentLevel?: number;
 }
 
 /**
@@ -1149,7 +1190,7 @@ export interface TextStyleRange extends TextRangeStyle {
  * where a range in `styleRanges` changes some of them. Its fills colour the
  * glyphs that have no colour of their own.
  */
-export interface TextNode extends LayerBase {
+export interface TextNode extends LayerBase, TextDetailStyle {
   type: 'TEXT';
   characters: string;
   fontFamily: string;
@@ -1186,6 +1227,18 @@ export interface TextNode extends LayerBase {
   textTruncation?: TextTruncation;
   /** Optional, absent = null. The most lines the text shows; the rest is cut (with an ellipsis when truncating). */
   maxLines?: number | null;
+  /** First-line indent of each paragraph, in px (optional, 0). Negative hangs the first line. */
+  paragraphIndent?: number;
+  /** Extra space between the items of a list, in px (optional, 0). */
+  listSpacing?: number;
+  /** Quotes and bullets at the start of a line hang into the margin (optional, off). */
+  hangingPunctuation?: boolean;
+  /** How lines wrap (optional, AUTO). */
+  textWrap?: TextWrapStyle;
+  /** Vertical trim (optional, NONE). */
+  leadingTrim?: LeadingTrim;
+  /** Direction of the text (optional, AUTO). */
+  direction?: TextDirection;
 }
 
 export type TextTruncation = 'DISABLED' | 'ENDING' | 'MIDDLE';

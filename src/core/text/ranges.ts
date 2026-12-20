@@ -1,5 +1,16 @@
 import { patchNodes } from '../document/mutate';
-import type { Document, LayerPatch, NodeId, RGB, TextDecoration, TextNode, TextRangeStyle, TextStyleRange } from '../document/schema';
+import type {
+  Document,
+  LayerPatch,
+  NodeId,
+  RGB,
+  TextDecoration,
+  TextDecorationStyle,
+  TextListType,
+  TextNode,
+  TextRangeStyle,
+  TextStyleRange,
+} from '../document/schema';
 import type { TextStyle } from './layout';
 
 /**
@@ -12,44 +23,100 @@ import type { TextStyle } from './layout';
  */
 
 /** What a range can change, in the order the keys are stored. */
-export const RANGE_STYLE_KEYS = ['fontFamily', 'fontSize', 'fontWeight', 'italic', 'letterSpacing', 'textDecoration', 'color'] as const;
+export const RANGE_STYLE_KEYS = [
+  'fontFamily',
+  'fontSize',
+  'fontWeight',
+  'italic',
+  'letterSpacing',
+  'textDecoration',
+  'color',
+  'lineHeight',
+  'lineHeightPercent',
+  'letterSpacingPercent',
+  'textDecorationStyle',
+  'textDecorationThickness',
+  'textDecorationOffset',
+  'textDecorationColor',
+  'textDecorationSkipInk',
+  'hyperlink',
+  'listType',
+  'indentLevel',
+] as const;
+/** Keys whose values are colours, compared by their channels. */
+const COLOR_KEYS: ReadonlySet<string> = new Set(['color', 'textDecorationColor']);
 export type RangeStyleKey = (typeof RANGE_STYLE_KEYS)[number];
 
 /** The style one character is drawn in. `color` is null where the layer's own fills paint the glyphs. */
 export interface CharacterStyle extends TextStyle {
   textDecoration: TextDecoration;
   color: RGB | null;
+  /** Line height in px, or null for automatic. */
+  lineHeight: number | null;
+  textDecorationStyle: TextDecorationStyle;
+  /** Px, or null for automatic. */
+  textDecorationThickness: number | null;
+  textDecorationOffset: number | null;
+  textDecorationColor: RGB | null;
+  textDecorationSkipInk: boolean;
+  hyperlink: string | null;
+  /** Paragraph settings, read at the first character of a paragraph. */
+  listType: TextListType;
+  indentLevel: number;
 }
 
 /** A change to make to a range: values to set, and null for a colour to take away again. */
-export type RangeStylePatch = Omit<TextRangeStyle, 'color'> & { color?: RGB | null };
+export type RangeStylePatch = { [K in keyof TextRangeStyle]?: TextRangeStyle[K] | null };
 
-type BaseStyle = Pick<TextNode, 'fontFamily' | 'fontSize' | 'fontWeight' | 'italic' | 'letterSpacing' | 'textDecoration'>;
+type BaseStyle = Pick<TextNode, 'fontFamily' | 'fontSize' | 'fontWeight' | 'italic' | 'letterSpacing' | 'textDecoration'> &
+  Partial<Pick<TextNode, 'lineHeight' | 'listType' | 'lineHeightPercent' | 'letterSpacingPercent' | 'textDecorationStyle' | 'textDecorationThickness' | 'textDecorationOffset' | 'textDecorationColor' | 'textDecorationSkipInk'>>;
 
 /** The layer's own style, which every character has unless a range says otherwise. */
 export function baseCharacterStyle(node: BaseStyle): CharacterStyle {
-  return {
-    fontFamily: node.fontFamily,
-    fontSize: node.fontSize,
-    fontWeight: node.fontWeight,
-    italic: node.italic,
-    letterSpacing: node.letterSpacing,
-    textDecoration: node.textDecoration,
-    color: null,
-  };
+  return rangeCharacterStyle(node, {});
 }
 
-/** The layer's style with a range's changes applied. */
+/**
+ * The layer's style with a range's changes applied. A percentage is of the
+ * character's own font size, and a range's own value (in either unit) wins
+ * over the layer's.
+ */
 export function rangeCharacterStyle(node: BaseStyle, range: TextRangeStyle): CharacterStyle {
-  const base = baseCharacterStyle(node);
+  const fontSize = range.fontSize ?? node.fontSize;
+  const percentOf = (value: number): number => Math.round(((fontSize * value) / 100) * 100) / 100;
+  const letterSpacing =
+    range.letterSpacingPercent !== undefined
+      ? percentOf(range.letterSpacingPercent)
+      : range.letterSpacing !== undefined
+        ? range.letterSpacing
+        : node.letterSpacingPercent !== undefined
+          ? percentOf(node.letterSpacingPercent)
+          : node.letterSpacing;
+  const lineHeight =
+    range.lineHeightPercent !== undefined
+      ? percentOf(range.lineHeightPercent)
+      : range.lineHeight !== undefined
+        ? range.lineHeight
+        : node.lineHeightPercent !== undefined
+          ? percentOf(node.lineHeightPercent)
+          : (node.lineHeight ?? null);
   return {
-    fontFamily: range.fontFamily ?? base.fontFamily,
-    fontSize: range.fontSize ?? base.fontSize,
-    fontWeight: range.fontWeight ?? base.fontWeight,
-    italic: range.italic ?? base.italic,
-    letterSpacing: range.letterSpacing ?? base.letterSpacing,
-    textDecoration: range.textDecoration ?? base.textDecoration,
+    fontFamily: range.fontFamily ?? node.fontFamily,
+    fontSize,
+    fontWeight: range.fontWeight ?? node.fontWeight,
+    italic: range.italic ?? node.italic,
+    letterSpacing,
+    textDecoration: range.textDecoration ?? node.textDecoration,
     color: range.color ?? null,
+    lineHeight,
+    textDecorationStyle: range.textDecorationStyle ?? node.textDecorationStyle ?? 'SOLID',
+    textDecorationThickness: range.textDecorationThickness ?? node.textDecorationThickness ?? null,
+    textDecorationOffset: range.textDecorationOffset ?? node.textDecorationOffset ?? null,
+    textDecorationColor: range.textDecorationColor ?? node.textDecorationColor ?? null,
+    textDecorationSkipInk: range.textDecorationSkipInk ?? node.textDecorationSkipInk ?? true,
+    hyperlink: range.hyperlink ?? null,
+    listType: range.listType ?? node.listType ?? 'NONE',
+    indentLevel: range.indentLevel ?? 0,
   };
 }
 
@@ -76,7 +143,7 @@ function tidyRange(start: number, end: number, style: RangeStylePatch): TextStyl
     const value = style[key];
     if (value === undefined || value === null) continue;
     const color = value as RGB;
-    (range as unknown as Record<string, unknown>)[key] = key === 'color' ? { r: color.r, g: color.g, b: color.b } : value;
+    (range as unknown as Record<string, unknown>)[key] = COLOR_KEYS.has(key) ? { r: color.r, g: color.g, b: color.b } : value;
     any = true;
   }
   return any ? range : null;
@@ -143,6 +210,14 @@ export function spliceRanges(ranges: readonly TextStyleRange[], at: number, remo
   for (const range of ranges) {
     const joins = inserted > 0 && (at > 0 ? range.start < at && range.end >= at : range.start <= removed && range.end > removed);
     const start = range.start < at ? range.start : joins ? at : Math.max(range.start, after) + delta;
+    // Typing right after a link does not extend the link, as in every editor.
+    if (joins && at > 0 && range.hyperlink !== undefined && range.end <= after) {
+      const { hyperlink: _link, ...rest } = range;
+      void _link;
+      if (Math.min(range.end, at) > range.start) moved.push({ ...range, end: Math.min(range.end, at) });
+      moved.push({ ...rest, start: at, end: at + inserted });
+      continue;
+    }
     const end = range.end > after ? range.end + delta : joins ? at + inserted : Math.min(range.end, at);
     if (end > start) moved.push({ ...range, start, end });
   }
@@ -162,7 +237,7 @@ export function styleRange(node: TextNode, start: number, end: number, patch: Ra
     const style: RangeStylePatch = {};
     for (const key of RANGE_STYLE_KEYS) {
       const value = range[key];
-      if (value === undefined || (key !== 'color' && value === base[key])) continue;
+      if (value === undefined || (!COLOR_KEYS.has(key) && key in base && value === (base as unknown as Record<string, unknown>)[key])) continue;
       (style as Record<string, unknown>)[key] = value;
     }
     const piece = tidyRange(range.start, range.end, style);
@@ -249,7 +324,28 @@ export function styleTextRange(doc: Document, id: NodeId, start: number, end: nu
   return patchNodes(doc, { [id]: { styleRanges: styleRange(node, from, to, patch) } });
 }
 
-const LAYER_KEYS: readonly Exclude<RangeStyleKey, 'color'>[] = ['fontFamily', 'fontSize', 'fontWeight', 'italic', 'letterSpacing', 'textDecoration'];
+const LAYER_KEYS: readonly Exclude<RangeStyleKey, 'color' | 'hyperlink' | 'indentLevel'>[] = [
+  'fontFamily',
+  'fontSize',
+  'fontWeight',
+  'italic',
+  'letterSpacing',
+  'textDecoration',
+  'lineHeight',
+  'lineHeightPercent',
+  'letterSpacingPercent',
+  'textDecorationStyle',
+  'textDecorationThickness',
+  'textDecorationOffset',
+  'textDecorationColor',
+  'textDecorationSkipInk',
+  'listType',
+];
+/** A layer value in one unit also takes away the other unit, on the layer and on its ranges. */
+const UNIT_PAIRS: readonly [RangeStyleKey, RangeStyleKey][] = [
+  ['letterSpacing', 'letterSpacingPercent'],
+  ['lineHeight', 'lineHeightPercent'],
+];
 
 /**
  * Changes text layers as a whole. A value given to the whole layer also
@@ -258,13 +354,20 @@ const LAYER_KEYS: readonly Exclude<RangeStyleKey, 'color'>[] = ['fontFamily', 'f
  * ranges.
  */
 export function setTextStyle(doc: Document, ids: readonly NodeId[], patch: LayerPatch): Document {
-  const cleared: RangeStyleKey[] = LAYER_KEYS.filter((key) => patch[key] !== undefined);
+  const cleared: RangeStyleKey[] = LAYER_KEYS.filter((key) => patch[key] !== undefined || (key in patch && key.endsWith('Percent')));
+  for (const [px, percent] of UNIT_PAIRS) {
+    if (cleared.includes(px) && !cleared.includes(percent)) cleared.push(percent);
+    if (cleared.includes(percent) && !cleared.includes(px)) cleared.push(px);
+  }
   if (patch.fills !== undefined) cleared.push('color');
   const patches: Record<NodeId, LayerPatch> = {};
   for (const id of ids) {
     const node = doc.nodes[id];
     if (!node || node.type !== 'TEXT') continue;
     const next: LayerPatch = { ...patch };
+    // A value in pixels replaces a percentage the layer had, and the other way round.
+    if (patch.letterSpacing !== undefined && !('letterSpacingPercent' in patch) && node.letterSpacingPercent !== undefined) next.letterSpacingPercent = undefined;
+    if ('lineHeight' in patch && !('lineHeightPercent' in patch) && node.lineHeightPercent !== undefined) next.lineHeightPercent = undefined;
     if (cleared.length > 0 && node.styleRanges.length > 0) next.styleRanges = withoutRangeKeys(node.styleRanges, cleared, node.characters.length);
     patches[id] = next;
   }
