@@ -5,13 +5,19 @@ import {
   deleteNodes,
   fontString,
   getWorldMatrix,
+  isLinkText,
   isText,
+  markdownList,
+  nestParagraphs,
+  paragraphStyleAt,
+  toggleParagraphList,
   layoutText,
   paintColor,
   patchNode,
   rangeCharacterStyle,
   replaceText,
   resolveLineHeight,
+  styleTextRange,
   setTextCharacters,
   stylesBetween,
   textLayerName,
@@ -33,6 +39,16 @@ interface TextEditorProps {
 }
 
 const TEXT_TRANSFORM = { ORIGINAL: 'none', UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize' } as const;
+/**
+ * The canvas draws the text being edited, exactly as it lays it out; the
+ * editable element on top of it only carries the caret, the selection and
+ * input methods, so its glyphs are see-through. While an input method is
+ * composing, the composition is not in the document yet, so the element's
+ * glyphs show (this custom property is then set to the ink colour).
+ */
+const INK = 'var(--ev-text-ink, transparent)';
+/** The event the editor sends to put the keyboard in the link field of the properties panel (Shift+Ctrl+U). */
+export const EDIT_LINK_EVENT = 'evora:edit-text-link';
 /** The name of the highlight that shows the selected text while the keyboard focus is in the properties panel. */
 const HIGHLIGHT = 'ev-text-selection';
 /** Typing within this long of the last keystroke is undone together with it. */
@@ -77,7 +93,6 @@ function inkOf(node: TextNode): string {
 /** Writes the layer's text into the editor as one span for each stretch in one style. */
 function renderRuns(root: HTMLElement, node: TextNode): void {
   const base = baseCharacterStyle(node);
-  const ink = inkOf(node);
   const fragment = document.createDocumentFragment();
   const add = (text: string, style: CharacterStyle): void => {
     if (text === '') return;
@@ -85,10 +100,12 @@ function renderRuns(root: HTMLElement, node: TextNode): void {
     span.textContent = text;
     // The font shorthand resets the line height, so the line height is set after it.
     span.style.font = fontString(style);
-    span.style.lineHeight = `${node.lineHeight ?? Math.round(style.fontSize * 1.2)}px`;
+    span.style.lineHeight = `${style.lineHeight ?? Math.round(style.fontSize * 1.2)}px`;
     span.style.letterSpacing = `${style.letterSpacing}px`;
     span.style.textDecoration = style.textDecoration === 'UNDERLINE' ? 'underline' : style.textDecoration === 'STRIKETHROUGH' ? 'line-through' : 'none';
-    span.style.color = style.color ? rgbToCss(style.color) : ink;
+    if (style.textDecoration !== 'NONE') span.style.textDecorationStyle = style.textDecorationStyle === 'SOLID' ? 'solid' : style.textDecorationStyle.toLowerCase();
+    if (style.hyperlink) span.title = style.hyperlink;
+    span.style.color = INK;
     fragment.appendChild(span);
   };
   let cursor = 0;
@@ -315,6 +332,30 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
       sync();
     };
 
+    const toggleStrike = (): void => {
+      const text = current();
+      if (!text) return;
+      const start = Math.min(selection.anchor, selection.focus);
+      const end = Math.max(selection.anchor, selection.focus);
+      const styles = end > start ? stylesBetween(text, start, end) : stylesBetween(text, 0, text.characters.length);
+      styleText(store, 'Change text decoration', [id], { textDecoration: styles.every((style) => style.textDecoration === 'STRIKETHROUGH') ? 'NONE' : 'STRIKETHROUGH' });
+      sync();
+    };
+
+    /** Changes the paragraphs the caret or the selection is in, inside the editing gesture, as a step of the typing history. */
+    const paragraphs = (_label: string, change: (doc: ReturnType<typeof store.getState>['doc'], start: number, end: number) => ReturnType<typeof store.getState>['doc']): void => {
+      const text = current();
+      if (!text || session.finished) return;
+      remember(text, false);
+      ensureGesture();
+      const start = Math.min(selection.anchor, selection.focus);
+      const end = Math.max(selection.anchor, selection.focus);
+      const now = store.getState().doc;
+      store.getState().updateGesture(() => change(now, start, end));
+      own = current();
+      sync();
+    };
+
     const onBeforeInput = (event: InputEvent): void => {
       // While an input method is composing, the browser shows the composition in place; the document catches up when it ends.
       if (event.isComposing || event.inputType === 'insertCompositionText' || event.inputType === 'deleteCompositionText') return;
@@ -338,19 +379,47 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
           else if (type.includes('Forward') && to < length) to += String.fromCodePoint(characters.codePointAt(to) as number).length;
         }
         edit(from, to, '');
-      } else if (type === 'insertParagraph' || type === 'insertLineBreak') edit(from, to, '\n');
-      else if (type.startsWith('insert')) {
+      } else if (type === 'insertParagraph' || type === 'insertLineBreak') {
+        // Enter in an empty list item ends the list, as in every word processor.
+        const text = current();
+        if (text && from === to) {
+          const head = text.characters.lastIndexOf('\n', from - 1) + 1;
+          const tail = text.characters.indexOf('\n', from);
+          const empty = head === from && (tail === -1 ? text.characters.length : tail) === from;
+          if (empty && paragraphStyleAt(text, from).listType !== 'NONE' && type === 'insertParagraph') {
+            paragraphs('Change list', (doc, a, b) => toggleParagraphList(doc, id, a, b, paragraphStyleAt(text, from).listType as 'BULLETED'));
+            return;
+          }
+        }
+        edit(from, to, '\n');
+      } else if (type.startsWith('insert')) {
         const data = event.data ?? event.dataTransfer?.getData('text/plain') ?? '';
         edit(from, to, data.replace(/\r\n?/g, '\n'), type === 'insertText');
+        // Typing "- " or "1. " at the start of a paragraph makes it a list item.
+        if (data === ' ' && type === 'insertText') {
+          const caret = Math.min(from, to) + 1;
+          const made = markdownList(store.getState().doc, id, caret);
+          if (made) {
+            const now = store.getState().doc;
+            void now;
+            store.getState().updateGesture(() => made.doc);
+            own = current();
+            setSelection(made.caret, made.caret);
+            sync();
+          }
+        }
       }
       // Formatting commands of the browser (bold and so on) are not used: the shortcuts are handled below.
     };
 
     const onCompositionStart = (): void => {
       composing = true;
+      const text = current();
+      if (text) el.style.setProperty('--ev-text-ink', inkOf(text) === 'transparent' ? 'currentColor' : inkOf(text));
     };
     const onCompositionEnd = (): void => {
       composing = false;
+      el.style.removeProperty('--ev-text-ink');
       const text = current();
       if (!text || session.finished) return;
       // What the input method wrote into the element is now taken into the document.
@@ -384,7 +453,26 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
       } else if (mod && !event.altKey && !event.shiftKey && (event.code === 'KeyB' || event.code === 'KeyI' || event.code === 'KeyU')) {
         event.preventDefault();
         toggle(event.code === 'KeyB' ? 'bold' : event.code === 'KeyI' ? 'italic' : 'underline');
-      } else if (event.key === 'Tab') event.preventDefault();
+      } else if (mod && !event.altKey && event.shiftKey && event.code === 'KeyX') {
+        event.preventDefault();
+        toggleStrike();
+      } else if (mod && !event.altKey && event.shiftKey && event.code === 'KeyU') {
+        // The link of the selected text is edited in the properties panel.
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent(EDIT_LINK_EVENT));
+      } else if (mod && !event.altKey && event.shiftKey && (event.code === 'Digit7' || event.code === 'Digit8')) {
+        event.preventDefault();
+        paragraphs('Change list', (doc, a, b) => toggleParagraphList(doc, id, a, b, event.code === 'Digit7' ? 'NUMBERED' : 'BULLETED'));
+      } else if (event.key === 'Tab' || (mod && !event.altKey && (event.code === 'BracketRight' || event.code === 'BracketLeft'))) {
+        // Tab nests a list item deeper and Shift+Tab brings it out; in other text a tab is not typed.
+        event.preventDefault();
+        const text = current();
+        const at = Math.min(selection.anchor, selection.focus);
+        const out = event.key === 'Tab' ? event.shiftKey : event.code === 'BracketLeft';
+        if (text && (event.key !== 'Tab' || paragraphStyleAt(text, at).listType !== 'NONE' || paragraphStyleAt(text, at).indentLevel > 0)) {
+          paragraphs(out ? 'Outdent' : 'Indent', (doc, a, b) => nestParagraphs(doc, id, a, b, out ? -1 : 1));
+        }
+      }
       // Keep editor shortcuts from firing while typing.
       event.stopPropagation();
     };
@@ -395,6 +483,18 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
       const pasted = (event.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n');
       if (pasted === '') return;
       const [from, to] = liveSelection();
+      // A link pasted over selected text links that text, rather than replacing it.
+      if (to > from && isLinkText(pasted)) {
+        const text = current();
+        if (!text) return;
+        remember(text, false);
+        ensureGesture();
+        const now = store.getState().doc;
+        store.getState().updateGesture(() => styleTextRange(now, id, from, to, { hyperlink: pasted.trim(), textDecoration: 'UNDERLINE' }));
+        own = current();
+        sync();
+        return;
+      }
       edit(from, to, pasted);
     };
     const onCut = (event: ClipboardEvent): void => {
@@ -516,29 +616,6 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
       }}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      {/* The bullets or numbers of a list, where the canvas would draw them. They are not part of the text. */}
-      {layout.lines.map(
-        (line, index) =>
-          line.marker && (
-            <span
-              key={index}
-              aria-hidden="true"
-              style={{
-                position: 'absolute',
-                left: line.marker.x,
-                top: line.top,
-                font: fontString(line.marker.style),
-                lineHeight: `${line.height}px`,
-                letterSpacing: `${line.marker.style.letterSpacing}px`,
-                color: line.marker.style.color ? rgbToCss(line.marker.style.color) : inkOf(node),
-                whiteSpace: 'pre',
-                pointerEvents: 'none',
-              }}
-            >
-              {line.marker.text}
-            </span>
-          ),
-      )}
       <div
         ref={ref}
         role="textbox"
@@ -546,7 +623,8 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
         aria-multiline="true"
         contentEditable
         suppressContentEditableWarning
-        spellCheck={false}
+        spellCheck
+        dir={node.direction === 'RTL' ? 'rtl' : node.direction === 'LTR' ? 'ltr' : 'auto'}
         // The selected text is marked as strongly here as it is while the properties panel has the keyboard.
         className="selection:bg-accent/40"
         style={{
@@ -556,10 +634,12 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
           paddingLeft: layout.indent,
           font: fontString(node),
           lineHeight: `${lineHeight}px`,
-          letterSpacing: `${node.letterSpacing}px`,
+          letterSpacing: `${baseCharacterStyle(node).letterSpacing}px`,
           textAlign: node.textAlign === 'JUSTIFIED' ? 'justify' : (node.textAlign.toLowerCase() as 'left' | 'center' | 'right'),
           textTransform: TEXT_TRANSFORM[node.textCase],
-          color: inkOf(node),
+          textIndent: node.paragraphIndent ?? 0,
+          textWrap: node.textWrap === 'BALANCE' ? 'balance' : node.textWrap === 'PRETTY' ? 'pretty' : undefined,
+          color: INK,
           caretColor: fill ? rgbToCss(paintColor(fill)) : 'var(--ev-accent)',
           whiteSpace: autoWidth ? 'pre' : 'pre-wrap',
           overflowWrap: 'anywhere',

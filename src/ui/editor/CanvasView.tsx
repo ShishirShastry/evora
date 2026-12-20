@@ -9,6 +9,7 @@ import { addMemoryEstimator, currentLevel, maxTilesFor, subscribe as watchMemory
 import { screenToWorld } from '../../engine/viewport';
 import { onFontsLoaded } from '../../engine/text/fonts';
 import { getBrowserMeasurer } from '../../engine/text/measure';
+import { registerEmbeddedFonts } from '../../engine/text/localFonts';
 import { zoomToFit } from '../../state/commands';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { useEditor, useEditorContext } from './EditorContext';
@@ -16,6 +17,7 @@ import { CollabCanvasLayer } from '../collab/CanvasLayer';
 import { canvasMenu, layerMenu } from './menus';
 import { TextEditor } from './TextEditor';
 import { toast } from '../plugins/state';
+import { FindBar } from './FindBar';
 
 const DOUBLE_CLICK_MS = 400;
 const DOUBLE_CLICK_DISTANCE = 6;
@@ -39,6 +41,11 @@ function toPointer(event: PointerEvent | MouseEvent, rect: DOMRect): PointerInpu
 export function CanvasView() {
   const context = useEditorContext();
   const { store } = context;
+  // Font files embedded in the document are registered with the browser, so its text is drawn in them.
+  const assets = useEditor((s) => s.doc.assets);
+  useEffect(() => {
+    void registerEmbeddedFonts({ assets }, context.storage);
+  }, [assets, context.storage]);
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -134,8 +141,9 @@ export function CanvasView() {
         lastScene.dpr !== sceneKey.dpr ||
         lastScene.editing !== sceneKey.editing;
       if (sceneChanged) {
-        // The text being edited is shown by the in-place editor instead.
-        const hiddenIds = state.editingTextId ? new Set([state.editingTextId]) : undefined;
+        // The text being edited is drawn by the canvas as always, so it does not move when editing starts
+        // or ends: the in-place editor over it only shows the caret and the selection.
+        const hiddenIds: Set<string> | undefined = undefined;
         if (tiled) {
           const now = performance.now();
           let zooming = false;
@@ -362,6 +370,7 @@ export function CanvasView() {
         aria-label="Design canvas"
         tabIndex={0}
       />
+      <FindBar />
       {editingTextId && (
         <TextEditor key={editingTextId} id={editingTextId} onDone={() => overlayRef.current?.focus({ preventScroll: true })} />
       )}

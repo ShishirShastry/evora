@@ -1,7 +1,7 @@
 import type { Document, ImagePaint, ImageScaleMode } from './document/schema';
 import type { Rect } from './math/geometry';
 
-/** The hashes of the image assets that layers in the document actually use, without duplicates. */
+/** The hashes of the image assets that layers in the document actually use, and of its embedded fonts, without duplicates. */
 export function referencedAssetHashes(doc: Document): string[] {
   const hashes = new Set<string>();
   for (const id in doc.nodes) {
@@ -9,6 +9,8 @@ export function referencedAssetHashes(doc: Document): string[] {
     if (!node || node.type === 'PAGE') continue;
     for (const paint of [...node.fills, ...node.strokes]) if (paint.type === 'IMAGE') hashes.add(paint.imageHash);
   }
+  // Font files embedded in the document travel with it too.
+  for (const hash in doc.assets) if (doc.assets[hash]?.font) hashes.add(hash);
   return [...hashes];
 }
 
@@ -106,4 +108,34 @@ export function isImageMimeType(type: string): boolean {
 export function nameFromFile(fileName: string): string {
   const base = fileName.replace(/\.[^./\\]+$/, '').trim();
   return base || 'Image';
+}
+
+/** Font file types that can be embedded in a document. */
+export const FONT_MIME_TYPES: Record<string, string> = { ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2' };
+
+const WEIGHT_NAMES: [RegExp, number][] = [
+  [/thin|hairline/i, 100],
+  [/extra-?light|ultra-?light/i, 200],
+  [/light/i, 300],
+  [/medium/i, 500],
+  [/semi-?bold|demi-?bold/i, 600],
+  [/extra-?bold|ultra-?bold/i, 800],
+  [/black|heavy/i, 900],
+  [/bold/i, 700],
+];
+
+/**
+ * The face a font file provides, from its name ("Roboto-BoldItalic.ttf" is
+ * Roboto, 700, italic). Null when it is not a font file.
+ */
+export function fontFileFace(fileName: string): { family: string; weight: number; italic: boolean; mimeType: string } | null {
+  const match = /^(.*)\.(ttf|otf|woff2?)$/i.exec(fileName.trim());
+  if (!match) return null;
+  const stem = match[1] as string;
+  const [familyPart, stylePart = ''] = stem.split(/[-_](?=[^-_]*$)/);
+  const style = stem.includes('-') || stem.includes('_') ? stylePart : '';
+  let weight = 400;
+  for (const [pattern, value] of WEIGHT_NAMES) if (pattern.test(style)) { weight = value; break; }
+  const family = (style ? familyPart : stem)?.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim() || 'Font';
+  return { family, weight, italic: /italic|oblique/i.test(style), mimeType: FONT_MIME_TYPES[(match[2] as string).toLowerCase()] as string };
 }

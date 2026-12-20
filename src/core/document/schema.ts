@@ -200,6 +200,8 @@ export interface AssetInfo {
   height: number;
   /** The file name it was imported from, for display. */
   name: string;
+  /** For a font file embedded in the document (optional): the face it provides. Such an asset travels with the file like an image. */
+  font?: { family: string; weight: number; italic: boolean };
 }
 
 export type StrokeAlign = 'INSIDE' | 'CENTER' | 'OUTSIDE';

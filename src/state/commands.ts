@@ -71,6 +71,7 @@ import {
   type AlignMode,
   type BooleanOperation,
   type ClipboardData,
+  type Document,
   type DistributeAxis,
   type FlipAxis,
   type LayerPatch,
@@ -505,6 +506,29 @@ export function styleText(store: EditorStore, label: string, ids: readonly NodeI
     return next;
   });
 }
+
+/**
+ * Changes the paragraphs of text: those the caret or selection is in while a
+ * text is being edited, otherwise all of each layer's text. One undo step.
+ */
+export function editParagraphs(store: EditorStore, label: string, ids: readonly NodeId[], change: (doc: Document, id: NodeId, start: number, end: number) => Document): void {
+  const state = store.getState();
+  const editing = state.editingTextId;
+  const selected = state.textSelection;
+  state.apply(label, (doc) => {
+    let next = doc;
+    for (const id of ids) {
+      const node = next.nodes[id];
+      if (node?.type !== 'TEXT') continue;
+      if (id === editing && selected) next = change(next, id, selected.start, selected.end);
+      else next = change(next, id, 0, node.characters.length);
+    }
+    return next;
+  });
+}
+
+/** The event that opens the find and replace bar. */
+export const FIND_EVENT = 'evora:find-text';
 
 // ------------------------------------------------------------------ arrange
 
@@ -1615,6 +1639,17 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store }) => distributeSelection(store, 'vertical'),
   },
 
+  {
+    id: 'edit.find',
+    label: 'Find and replace text',
+    group: 'Edit',
+    shortcut: 'Ctrl+F',
+    keys: [{ code: 'KeyF', ctrl: true }],
+    // The find bar lives with the canvas; it listens for this.
+    run: () => {
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FIND_EVENT));
+    },
+  },
   {
     id: 'help.shortcuts',
     label: 'Keyboard shortcuts',

@@ -271,6 +271,10 @@ function assets(value: unknown): Record<string, AssetInfo> {
       height: finite(item.height, 1, 1, 100000),
       name: typeof item.name === 'string' ? item.name : 'Image',
     };
+    const font = isObject(item.font) ? item.font : null;
+    if (font && typeof font.family === 'string' && font.family.trim()) {
+      (out[hash] as AssetInfo).font = { family: font.family, weight: Math.round(finite(font.weight, 400, 100, 900) / 100) * 100, italic: font.italic === true };
+    }
   }
   return out;
 }

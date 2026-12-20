@@ -1,0 +1,100 @@
+import { fontFileFace, sha256Hex, type AssetInfo, type Document } from '../../core';
+import type { DocumentStorage } from '../../persistence/storage';
+
+/**
+ * Fonts beyond the bundled one: the fonts installed on this computer, read
+ * with the Local Font Access API (Chromium and the desktop app, after the
+ * user allows it), and font files embedded in a document, which travel with
+ * the file and are registered with the browser when it is opened.
+ */
+
+let installed: string[] | null = null;
+const listeners = new Set<() => void>();
+
+/** The installed families found so far, or null before they were asked for. */
+export function installedFonts(): string[] | null {
+  return installed;
+}
+
+/** Calls back when the list of installed fonts or embedded faces changes. Returns a function that stops it. */
+export function onFontListChange(callback: () => void): () => void {
+  listeners.add(callback);
+  return () => listeners.delete(callback);
+}
+
+/** Whether this browser can list installed fonts. */
+export function canListInstalledFonts(): boolean {
+  return typeof window !== 'undefined' && 'queryLocalFonts' in window;
+}
+
+/** The families of a list of font records, without duplicates, sorted. */
+export function familiesOf(records: readonly { family: string }[]): string[] {
+  return [...new Set(records.map((record) => record.family).filter((family) => family.trim() !== ''))].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Asks for the installed fonts. Needs a user gesture the first time (the
+ * browser asks for permission). Resolves to the families, or to an empty
+ * list when the API is missing or permission is refused.
+ */
+export async function loadInstalledFonts(): Promise<string[]> {
+  if (!canListInstalledFonts()) return [];
+  try {
+    const query = (window as unknown as { queryLocalFonts: () => Promise<{ family: string }[]> }).queryLocalFonts;
+    installed = familiesOf(await query());
+  } catch {
+    installed = [];
+  }
+  for (const listener of listeners) listener();
+  return installed;
+}
+
+const registered = new Set<string>();
+const embeddedFamilies = new Set<string>();
+
+/** Families provided by font files embedded in open documents. */
+export function embeddedFontFamilies(): ReadonlySet<string> {
+  return embeddedFamilies;
+}
+
+/** The font assets of a document. */
+export function documentFonts(doc: Pick<Document, 'assets'>): { hash: string; info: AssetInfo }[] {
+  return Object.entries(doc.assets)
+    .filter(([, info]) => info.font)
+    .map(([hash, info]) => ({ hash, info }));
+}
+
+/**
+ * Registers the font files embedded in a document with the browser. Each is
+ * added to the document's font set before it loads, so the set announces it
+ * when it is ready and text is measured again.
+ */
+export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, storage: Pick<DocumentStorage, 'loadAsset'>): Promise<void> {
+  if (typeof document === 'undefined' || typeof FontFace === 'undefined' || !document.fonts) return;
+  for (const { hash, info } of documentFonts(doc)) {
+    if (registered.has(hash) || !info.font) continue;
+    registered.add(hash);
+    const asset = await storage.loadAsset(hash);
+    if (!asset) continue;
+    const face = new FontFace(info.font.family, asset.bytes, { weight: String(info.font.weight), style: info.font.italic ? 'italic' : 'normal' });
+    document.fonts.add(face);
+    embeddedFamilies.add(info.font.family);
+    try {
+      await face.load();
+    } catch {
+      document.fonts.delete(face);
+      embeddedFamilies.delete(info.font.family);
+    }
+    for (const listener of listeners) listener();
+  }
+}
+
+/** Reads a font file the user chose into an asset. Null when it is not a font file. */
+export async function importFontFile(storage: Pick<DocumentStorage, 'saveAsset'>, file: { name: string; arrayBuffer(): Promise<ArrayBuffer> }): Promise<{ hash: string; info: AssetInfo } | null> {
+  const face = fontFileFace(file.name);
+  if (!face) return null;
+  const bytes = await file.arrayBuffer();
+  const hash = await sha256Hex(bytes);
+  await storage.saveAsset(hash, { mimeType: face.mimeType, bytes });
+  return { hash, info: { mimeType: face.mimeType, width: 1, height: 1, name: file.name, font: { family: face.family, weight: face.weight, italic: face.italic } } };
+}

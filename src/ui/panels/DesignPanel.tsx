@@ -42,8 +42,10 @@ import {
   type TextNode,
   type VectorNode,
   type VerticalAlign,
+  resolveLineHeight,
 } from '../../core';
-import { availableFonts } from '../../engine/text/measure';
+import { FontPicker } from './FontPicker';
+import { TextDetails } from './TextDetails';
 import { getCommand, styleText, updateLayers, type Command } from '../../state/commands';
 import { ColorField } from '../components/ColorField';
 import { MIXED, NumberField, type Mixed } from '../components/Fields';
@@ -323,7 +325,7 @@ function TextSection({ layers }: { layers: TextNode[] }) {
   };
   const family = font((s) => s.fontFamily);
   const weight = font((s) => s.fontWeight);
-  const lineHeight = shared(layers, (l) => (l as TextNode).lineHeight);
+  const lineHeight = shared(layers, (l) => ((l as TextNode).lineHeightPercent !== undefined ? resolveLineHeight(l as TextNode) : (l as TextNode).lineHeight));
   const fontSize = font((s) => s.fontSize);
   const decoration = font((s) => s.textDecoration);
   // The colour of the selected part: its own, or else what the layer's fill gives it.
@@ -331,25 +333,12 @@ function TextSection({ layers }: { layers: TextNode[] }) {
   const ownColour = partStyles.find((found) => found.color !== null)?.color ?? null;
   const layerFill = layers[0]?.fills.find((paint) => paint.visible);
   const partColour = ownColour ?? (layerFill ? paintColor(layerFill) : BLACK);
-  const fonts = availableFonts(family === MIXED ? undefined : family);
   const autoLine = lineHeight === null;
 
   return (
     <Section title={part ? 'Text (selected part)' : 'Text'}>
       <Row>
-        <select
-          aria-label="Font family"
-          className="ev-field flex-1"
-          value={family}
-          onChange={(event) => style('Change font', { fontFamily: event.currentTarget.value })}
-        >
-          {family === MIXED && <option value={MIXED}>Mixed</option>}
-          {fonts.map((font) => (
-            <option key={font} value={font}>
-              {font}
-            </option>
-          ))}
-        </select>
+        <FontPicker value={family} onChange={(fontFamily) => style('Change font', { fontFamily })} />
       </Row>
       <Row>
         <select
@@ -508,6 +497,7 @@ function TextSection({ layers }: { layers: TextNode[] }) {
         </span>
         Italic
       </label>
+      <TextDetails layers={layers} font={font} style={style} set={set} />
     </Section>
   );
 }
