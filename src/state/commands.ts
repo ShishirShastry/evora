@@ -1308,6 +1308,13 @@ export const COMMANDS: readonly Command[] = [
   },
 
   {
+    id: 'view.maskOutlines',
+    label: 'Mask outlines',
+    group: 'View',
+    checked: (state) => state.showMaskOutlines === true,
+    run: ({ store }) => store.getState().setShowMaskOutlines(!store.getState().showMaskOutlines),
+  },
+  {
     id: 'view.present',
     label: 'Present prototype',
     group: 'View',

@@ -24,6 +24,15 @@ export function applyLayerExtras(layer: LayerNode, raw: Raw): void {
     const smoothing = num(raw.cornerSmoothing, 0, 1);
     if (smoothing !== undefined && smoothing > 0) out.cornerSmoothing = smoothing;
   }
+  if (layer.type === 'VECTOR' && raw.pathEffects !== null && typeof raw.pathEffects === 'object') {
+    const source = raw.pathEffects as Raw;
+    const effects: { offset?: number; simplify?: number } = {};
+    const offset = num(source.offset, -10000, 10000);
+    const simplify = num(source.simplify, 0, 1000);
+    if (offset) effects.offset = offset;
+    if (simplify) effects.simplify = simplify;
+    if (effects.offset !== undefined || effects.simplify !== undefined) out.pathEffects = effects;
+  }
   if (raw.maskType === 'VECTOR' || raw.maskType === 'LUMINANCE') out.maskType = raw.maskType;
   if (raw.maskInverted === true) out.maskInverted = true;
 }

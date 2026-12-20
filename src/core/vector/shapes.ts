@@ -1,7 +1,8 @@
 import type { LayerNode, VectorNetwork } from '../document/schema';
 import { effectiveRadii, hasArc, polygonPoints, starPoints } from '../scene/shapes';
 import { KAPPA } from './bezier';
-import { boxPoints, cornerSmoothingOf, hasSmoothing, roundedNetworkOf, roundedPolygonNetwork, shapeCornerRadius } from './corners';
+import { boxPoints, cornerSmoothingOf, hasSmoothing, roundedPolygonNetwork, shapeCornerRadius } from './corners';
+import { displayNetworkOf } from './pathEffects';
 import { mapNetwork, NetworkBuilder } from './network';
 
 /** Layer types whose outline can be turned into a vector network. */
@@ -65,7 +66,7 @@ export function shapeNetwork(node: LayerNode): VectorNetwork | null {
   switch (node.type) {
     case 'VECTOR':
     case 'BOOLEAN_OPERATION':
-      return roundedNetworkOf(node);
+      return displayNetworkOf(node);
     case 'RECTANGLE': {
       const [tl, tr, br, bl] = effectiveRadii(w, h, node.cornerRadius, node.cornerRadii);
       if (hasSmoothing(cornerSmoothingOf(node)) && tl + tr + br + bl > 0) return roundedPolygonNetwork(boxPoints(w, h), [tl, tr, br, bl], cornerSmoothingOf(node));

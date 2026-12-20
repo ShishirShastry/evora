@@ -553,6 +553,10 @@ interface LayerBase extends NodeBase {
    * polygons). Optional; absent is 0. 0.6 is the iOS look.
    */
   cornerSmoothing?: number | number[];
+  /** For a mask: by its alpha (absent, Figma's default), its outline (VECTOR) or its brightness (LUMINANCE). Optional. */
+  maskType?: 'ALPHA' | 'VECTOR' | 'LUMINANCE';
+  /** For a mask: show what it does not cover (Evora only). Optional; absent is false. */
+  maskInverted?: boolean;
   /** The interactions on this layer in a prototype. */
   reactions: Reaction[];
   /** What this layer does when the frame it is in scrolls in a prototype. */
@@ -1473,6 +1477,8 @@ export interface VectorNode extends LayerBase {
   windingRule: WindingRule;
   /** Rounds every corner between two straight segments (optional; absent is 0). Points may have their own. */
   cornerRadius?: number;
+  /** Live, non-destructive Offset path and Simplify (optional): the points stay as edited. */
+  pathEffects?: { offset?: number; simplify?: number };
   /** The arrowheads at the loose ends of its open paths: where each was started, and where it ended. */
   startArrow: ArrowType;
   endArrow: ArrowType;

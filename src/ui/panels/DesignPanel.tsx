@@ -51,6 +51,7 @@ import { getCommand, styleText, updateLayers, type Command } from '../../state/c
 import { ColorField } from '../components/ColorField';
 import { MIXED, NumberField, type Mixed } from '../components/Fields';
 import { CornerFields } from './CornerFields';
+import { MaskSection, PathEffectsSection } from './ShapeExtrasSections';
 import { Icon, type IconName } from '../components/Icon';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
 import { AutoLayoutSection, ResizingSection } from './AutoLayoutSection';
@@ -842,6 +843,8 @@ export function DesignPanel() {
       {textLayers.length === layers.length && <TextSection layers={textLayers} />}
 
       {vectors.length === layers.length && <VectorSection layers={vectors} />}
+      {vectors.length === layers.length && <PathEffectsSection layers={vectors} />}
+      <MaskSection layers={layers} />
 
       {booleans.length === layers.length && (
         <Section title="Boolean group">

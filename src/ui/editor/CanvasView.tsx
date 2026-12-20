@@ -192,6 +192,7 @@ export function CanvasView() {
         distanceGuides: controller.distanceGuides,
         showLayoutGrids: state.showLayoutGrids,
         showRulers: state.showRulers,
+        showMaskOutlines: state.showMaskOutlines === true,
         theme: state.theme,
         contrast: enhancedContrast(),
         // A vector whose points are being edited shows those instead of the box handles.

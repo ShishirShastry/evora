@@ -45,6 +45,8 @@ import { gpuAvailable, gpuBlur, runShader } from './gpu';
 import { shaderPicture, shaderTime } from './shaders';
 import { renderBudget } from '../perf/budget';
 import { visibleRect, type Size, type Viewport } from '../viewport';
+import { applyLuminance, maskComposite, maskTypeOf } from './maskModes';
+import { pathEffectsReach } from '../../core/vector/pathEffects';
 import {
   strokeSideBands,
   strokeWidthOf,
@@ -351,6 +353,8 @@ export function getRenderBounds(doc: Document, id: NodeId): Rect {
   const node = doc.nodes[id];
   let bounds = getWorldBounds(doc, id);
   if (isLayer(node)) {
+    // A live offset path reaches beyond the layer's box.
+    if (pathEffectsReach(node) > 0) bounds = expandRect(bounds, pathEffectsReach(node));
     if (strokeWidthOf(node) > 0 && node.strokes.length > 0) {
       // The mitred tip of a sharp corner of a vector reaches well beyond the corner itself.
       const sharp = (node.type === 'VECTOR' || node.type === 'BOOLEAN_OPERATION') && node.strokeJoin === 'MITER';
@@ -1389,11 +1393,23 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
       layerCtx.clearRect(region.x, region.y, region.w, region.h);
     }
     for (const id of ids) drawLayer(contentCtx, id);
-    drawLayer(stencilCtx, maskId);
-    // Keep of the content only what the mask covers.
+    const kind = maskTypeOf(mask);
+    if (kind === 'VECTOR') {
+      // A vector mask is its outline, fully opaque, whatever it is painted with.
+      stencilCtx.save();
+      setLayerTransform(stencilCtx, maskId);
+      traceLayerPath(stencilCtx, mask);
+      stencilCtx.fillStyle = '#000';
+      fillPath(stencilCtx, fillRuleOf(mask));
+      stencilCtx.restore();
+    } else {
+      drawLayer(stencilCtx, maskId);
+      if (kind === 'LUMINANCE') applyLuminance(stencilCtx, region);
+    }
+    // Keep of the content only what the mask covers (or, inverted, what it does not).
     contentCtx.setTransform(1, 0, 0, 1, 0, 0);
     contentCtx.globalAlpha = 1;
-    contentCtx.globalCompositeOperation = 'destination-in';
+    contentCtx.globalCompositeOperation = maskComposite(mask);
     contentCtx.drawImage(stencil, region.x, region.y, region.w, region.h, region.x, region.y, region.w, region.h);
     contentCtx.globalCompositeOperation = 'source-over';
     target.save();

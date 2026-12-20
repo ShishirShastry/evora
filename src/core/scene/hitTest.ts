@@ -139,13 +139,18 @@ function maskCovers(doc: Document, mask: LayerNode, point: Point): boolean {
  * whatever part of the layers above it lies outside what it would paint.
  * A mask is not painted, so it is not found here itself.
  */
-export function hitTestDeepest(doc: Document, pageId: NodeId, point: Point, tolerance = 0): NodeId | null {
+export function hitTestDeepest(doc: Document, pageId: NodeId, point: Point, tolerance = 0, masks = false): NodeId | null {
   const search = (parentId: NodeId): NodeId | null => {
     const children = paintOrderChildIds(doc, parentId);
     for (let i = children.length - 1; i >= 0; i--) {
       const id = children[i] as NodeId;
       const node = doc.nodes[id];
-      if (!isLayer(node) || !node.visible || node.locked || node.isMask) continue;
+      if (!isLayer(node) || !node.visible || node.locked) continue;
+      if (node.isMask) {
+        // With mask outlines on, a mask is picked by its outline, above what it masks.
+        if (masks && hitsShape(node, applyToPoint(invert(getWorldMatrix(doc, id)), point), Math.max(tolerance, 3))) return id;
+        continue;
+      }
       const mask = maskFor(doc, children, i);
       if (mask && !maskCovers(doc, mask, point)) continue;
       const local = applyToPoint(invert(getWorldMatrix(doc, id)), point);
@@ -224,6 +229,8 @@ export interface TargetOptions {
   tolerance?: number;
   /** Select the deepest layer (Ctrl/Cmd-click). */
   deep?: boolean;
+  /** Masks can be clicked (the mask outlines view). */
+  masks?: boolean;
 }
 
 /**
@@ -240,7 +247,7 @@ export function selectionTargetAt(
   selection: readonly NodeId[],
   options: TargetOptions = {},
 ): NodeId | null {
-  const hit = hitTestDeepest(doc, pageId, point, options.tolerance ?? 0);
+  const hit = hitTestDeepest(doc, pageId, point, options.tolerance ?? 0, options.masks ?? false);
   if (!hit) return null;
   if (options.deep) return hit;
   const chain = chainTo(doc, hit);

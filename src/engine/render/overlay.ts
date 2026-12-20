@@ -31,6 +31,7 @@ import {
 } from '../../core';
 import { ARC_HANDLE_RADIUS_PX, arcHandles } from '../input/arcHandles';
 import { RADIUS_HANDLE_RADIUS_PX, radiusHandles } from '../input/radiusHandles';
+import { drawMaskOutlines } from './maskOutlines';
 import { CONNECTOR_RADIUS_PX, connectionCurve, connectorHandle, type ConnectionCurve } from '../input/connections';
 import { GRADIENT_HANDLE_RADIUS_PX, gradientHandles } from '../input/gradientHandles';
 import { getSelectionFrame } from '../input/selectionFrame';
@@ -97,6 +98,9 @@ export interface OverlayInput {
   /** Draw the rulers and the page's ruler guides. Off by default. */
   showRulers?: boolean;
   /** The application's theme, which the rulers and the selection colours follow. Dark by default. */
+  /** Outline every mask on the page (the mask outlines view). */
+  showMaskOutlines?: boolean;
+  /** The application's theme, which the rulers follow. Dark by default. */
   theme?: RulerTheme;
   /** Enhanced contrast: stronger selection colours and thicker selection lines. */
   contrast?: boolean;
@@ -455,6 +459,9 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
       ctx.stroke();
     }
   }
+
+  // Mask outlines: every mask on the page, in green, as Figma draws them.
+  if (input.showMaskOutlines) drawMaskOutlines(ctx, doc, input.pageId, viewport);
 
   // The corner radius dots inside the corners of a selected rectangle, polygon or star.
   const radius = input.showHandles ? radiusHandles(doc, selection, viewport) : null;

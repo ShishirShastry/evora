@@ -17,6 +17,8 @@ import {
 import type { ImageSource } from '../images/imageCache';
 import { adjustedImage, rotatedImageSize } from '../images/adjust';
 import { boxPoints, cornerSmoothingOf, hasSmoothing, roundedNetworkOf, shapeCornerRadius, traceRoundedPolygon } from '../../core/vector/corners';
+import { boxPoints, cornerSmoothingOf, hasSmoothing, shapeCornerRadius, traceRoundedPolygon } from '../../core/vector/corners';
+import { displayNetworkOf } from '../../core/vector/pathEffects';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -228,7 +230,7 @@ export function traceLayerPath(ctx: PathContext, node: LayerNode, inset = 0, par
     case 'VECTOR':
     case 'BOOLEAN_OPERATION':
       // Rounded corners (the layer's radius or the points' own) are drawn; the stored points stay as edited.
-      traceNetwork(ctx, roundedNetworkOf(node), part);
+      traceNetwork(ctx, displayNetworkOf(node), part);
       break;
   }
 }

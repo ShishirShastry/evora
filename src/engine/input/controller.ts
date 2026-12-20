@@ -872,7 +872,7 @@ export class InteractionController {
     // 2. A layer (through a frame's name label, or directly).
     const label = hitFrameLabel(this.labels, e);
     let target =
-      label ?? selectionTargetAt(state.doc, state.pageId, world, state.selection, { tolerance, deep: e.ctrlKey });
+      label ?? selectionTargetAt(state.doc, state.pageId, world, state.selection, { tolerance, deep: e.ctrlKey, masks: state.showMaskOutlines === true });
     if (!label && e.detail >= 2) {
       const deeper = deeperTargetAt(state.doc, state.pageId, world, state.selection, tolerance);
       // Double-clicking a vector that a single click already reaches opens it for editing its points.

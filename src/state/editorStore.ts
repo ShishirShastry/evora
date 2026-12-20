@@ -112,6 +112,8 @@ export interface EditorState {
   annotationCategories: AnnotationCategory[] | null;
   /** Developer Mode: a request from the canvas or a shortcut (Shift+T) to start a note on the selected layer; the Inspect panel takes it. */
   annotateRequest: number;
+  /** Mask outlines view: masks are outlined on the canvas and can be clicked there. */
+  showMaskOutlines?: boolean;
   /**
    * Which tab of the right sidebar is open. With Prototype open, the canvas
    * shows the connections between layers; with Inspect open (Developer
@@ -198,6 +200,7 @@ export interface EditorActions {
   setSnapping(snapping: boolean): void;
   setPixelSnap(pixelSnap: boolean): void;
   setShowLayoutGrids(show: boolean): void;
+  setShowMaskOutlines(show: boolean): void;
   setShowRulers(show: boolean): void;
   setShowAnnotations(show: boolean): void;
   setAnnotationCategories(categories: AnnotationCategory[] | null): void;
@@ -565,6 +568,10 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
 
       setPixelSnap(pixelSnap) {
         if (get().pixelSnap !== pixelSnap) set({ pixelSnap });
+      },
+
+      setShowMaskOutlines(show) {
+        if ((get().showMaskOutlines ?? false) !== show) set({ showMaskOutlines: show });
       },
 
       setShowLayoutGrids(show) {
