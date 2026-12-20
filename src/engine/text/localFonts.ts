@@ -1,5 +1,10 @@
 import { fontFileFace, sha256Hex, type AssetInfo, type Document } from '../../core';
-import type { DocumentStorage } from '../../persistence/storage';
+
+/** Where asset bytes are kept: the application's document storage satisfies this. */
+interface AssetStore {
+  loadAsset(hash: string): Promise<{ mimeType: string; bytes: ArrayBuffer } | null | undefined>;
+  saveAsset(hash: string, asset: { mimeType: string; bytes: ArrayBuffer }): Promise<void>;
+}
 
 /**
  * Fonts beyond the bundled one: the fonts installed on this computer, read
@@ -69,7 +74,7 @@ export function documentFonts(doc: Pick<Document, 'assets'>): { hash: string; in
  * added to the document's font set before it loads, so the set announces it
  * when it is ready and text is measured again.
  */
-export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, storage: Pick<DocumentStorage, 'loadAsset'>): Promise<void> {
+export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, storage: Pick<AssetStore, 'loadAsset'>): Promise<void> {
   if (typeof document === 'undefined' || typeof FontFace === 'undefined' || !document.fonts) return;
   for (const { hash, info } of documentFonts(doc)) {
     if (registered.has(hash) || !info.font) continue;
@@ -90,7 +95,7 @@ export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, stora
 }
 
 /** Reads a font file the user chose into an asset. Null when it is not a font file. */
-export async function importFontFile(storage: Pick<DocumentStorage, 'saveAsset'>, file: { name: string; arrayBuffer(): Promise<ArrayBuffer> }): Promise<{ hash: string; info: AssetInfo } | null> {
+export async function importFontFile(storage: Pick<AssetStore, 'saveAsset'>, file: { name: string; arrayBuffer(): Promise<ArrayBuffer> }): Promise<{ hash: string; info: AssetInfo } | null> {
   const face = fontFileFace(file.name);
   if (!face) return null;
   const bytes = await file.arrayBuffer();

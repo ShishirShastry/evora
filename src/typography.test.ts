@@ -269,3 +269,48 @@ describe('find and replace, fonts used', () => {
     expect(nodeOf(replaced, id).styleRanges).toEqual([]);
   });
 });
+
+describe('fonts beyond the bundled one', () => {
+  it('reads the face of a font file from its name, and embeds it so copies carry it', async () => {
+    const { fontFileFace, referencedAssetHashes } = await import('./core');
+    expect(fontFileFace('Roboto-BoldItalic.ttf')).toEqual({ family: 'Roboto', weight: 700, italic: true, mimeType: 'font/ttf' });
+    expect(fontFileFace('SourceSerif4_SemiBold.woff2')).toEqual({ family: 'Source Serif4', weight: 600, italic: false, mimeType: 'font/woff2' });
+    expect(fontFileFace('Lobster.otf')?.family).toBe('Lobster');
+    expect(fontFileFace('notes.txt')).toBeNull();
+    const { doc } = text({ characters: 'x' });
+    const hash = 'a'.repeat(64);
+    const withFont = { ...doc, assets: { [hash]: { mimeType: 'font/ttf', width: 1, height: 1, name: 'Lobster.otf', font: { family: 'Lobster', weight: 400, italic: false } } } };
+    expect(referencedAssetHashes(withFont)).toEqual([hash]);
+    const repaired = repairDocument(JSON.parse(JSON.stringify(withFont))).doc;
+    expect(repaired.assets[hash]?.font).toEqual({ family: 'Lobster', weight: 400, italic: false });
+  });
+
+  it('lists installed families once, sorted, and offers the file’s fonts first in a search', async () => {
+    const { familiesOf, importFontFile } = await import('./engine/text/localFonts');
+    expect(familiesOf([{ family: 'Zed' }, { family: 'Arial' }, { family: 'Zed' }, { family: ' ' }])).toEqual(['Arial', 'Zed']);
+    const saved: string[] = [];
+    const imported = await importFontFile({ saveAsset: async (hash) => void saved.push(hash) }, { name: 'Mono-Light.woff', arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer });
+    expect(imported?.info.font).toEqual({ family: 'Mono', weight: 300, italic: false });
+    expect(saved).toEqual([imported?.hash]);
+    const { fontChoices } = await import('./ui/panels/FontPicker');
+    const choices = fontChoices(['Zeta Sans', 'Inter'], '');
+    expect(choices[0]).toEqual({ family: 'Inter', group: 'file' });
+    expect(choices[1]).toEqual({ family: 'Zeta Sans', group: 'file' });
+    expect(fontChoices(['Zeta Sans'], 'zeta')).toEqual([{ family: 'Zeta Sans', group: 'file' }]);
+  });
+});
+
+describe('decorations', () => {
+  it('places underline and strikethrough with their own thickness and offset', async () => {
+    const { decorationGeometry } = await import('./engine/render/textDecoration');
+    const { node } = text({ characters: 'ab', textDecoration: 'UNDERLINE' });
+    const run = layoutText(node, m).lines[0]!.runs[0]!;
+    expect(decorationGeometry(run, 16)).toEqual({ y: 16 + 2.4, thickness: 1.25 });
+    const custom = text({ characters: 'ab', textDecoration: 'UNDERLINE', textDecorationThickness: 3, textDecorationOffset: 5 }).node;
+    expect(decorationGeometry(layoutText(custom, m).lines[0]!.runs[0]!, 16)).toEqual({ y: 21, thickness: 3 });
+    const strike = text({ characters: 'ab', textDecoration: 'STRIKETHROUGH' }).node;
+    expect(decorationGeometry(layoutText(strike, m).lines[0]!.runs[0]!, 16)?.y).toBe(10);
+    const none = text({ characters: 'ab' }).node;
+    expect(decorationGeometry(layoutText(none, m).lines[0]!.runs[0]!, 16)).toBeNull();
+  });
+});
