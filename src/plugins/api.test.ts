@@ -194,6 +194,27 @@ describe('the plugin API: changes', () => {
     expect(((await api.call('getVariables', [collection.id])) as { valuesByMode: Record<string, unknown> }[])[0]?.valuesByMode[collection.modes[0]!.id]).toBe(24);
     await expect(api.call('setVariableValue', [variable.id, collection.modes[0]!.id, 'big'])).rejects.toThrow('does not fit the FLOAT variable');
     await expect(api.call('createVariable', [{ collectionId: 'none', type: 'FLOAT' }])).rejects.toThrow('There is no collection');
+
+    // Binding, modes, scopes and tokens.
+    const big = (await api.call('addMode', [collection.id, 'Big'])) as { modes: { id: string; name: string }[] };
+    const bigMode = big.modes[1]!.id;
+    await api.call('setVariableValue', [variable.id, bigMode, 40]);
+    await api.call('updateVariable', [variable.id, { scopes: ['CORNER_RADIUS'], hiddenFromPublishing: true }]);
+    expect(store.getState().doc.variables[variable.id]).toMatchObject({ scopes: ['CORNER_RADIUS'], hiddenFromPublishing: true });
+    await api.call('setBoundVariable', [card, 'cornerRadius', variable.id]);
+    expect((getLayer(store.getState().doc, card) as FrameNode).cornerRadius).toBe(24);
+    await api.call('setVariableMode', [card, collection.id, bigMode]);
+    expect((getLayer(store.getState().doc, card) as FrameNode).cornerRadius).toBe(40);
+    expect(await api.call('resolveVariable', [variable.id, card])).toBe(40);
+    await expect(api.call('setBoundVariable', [card, 'fills.0', variable.id])).rejects.toThrow('cannot be bound');
+    const report = (await api.call('importTokens', [[{ modeName: 'Light', json: { brand: { $type: 'color', $value: '#ff0000' } } }], { collectionName: 'Imported' }])) as { created: string[] };
+    expect(report.created).toEqual(['brand']);
+    const files = (await api.call('exportTokens', ['css'])) as { name: string; text: string }[];
+    expect(files[0]!.text).toContain('--brand: #ff0000;');
+    await api.call('removeMode', [collection.id, bigMode]);
+    expect((getLayer(store.getState().doc, card) as FrameNode).cornerRadius).toBe(24);
+    await api.call('deleteVariable', [variable.id]);
+    expect(store.getState().doc.variables[variable.id]).toBeUndefined();
   });
 
   it('exports through the editor\'s exporter, and keeps a plugin\'s own data', async () => {

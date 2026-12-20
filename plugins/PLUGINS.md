@@ -179,6 +179,15 @@ A solid paint is `{ "type": "SOLID", "color": { "r": 1, "g": 0.5, "b": 0 }, "opa
 | `getImageBytes(hash)` (`read`) | the bytes of an image of the file |
 | `setPluginData(id, key, text)`, `getPluginData(id, key)`, `getPluginDataKeys(id)` | text your plugin keeps on a layer, saved with the file; other plugins cannot read it. An empty text removes the key. At most 100,000 characters per layer |
 | `setSharedPluginData(id, namespace, key, text)`, `getSharedPluginData(id, namespace, key)` | the same, in a namespace every plugin can read |
+| `updateVariable(id, { name?, description?, scopes?, hiddenFromPublishing? })`, `deleteVariable(id)` | scopes may be Evora's or Figma's (`CORNER_RADIUS`, `ALL_FILLS`, …) |
+| `addMode(collectionId, name?)`, `renameMode(collectionId, modeId, name)`, `removeMode(collectionId, modeId)` | modes of a collection of this file |
+| `setBoundVariable(nodeId, key, variableId \| null)` | binds a property: `"width"`, `"fills.0"`, `"fills.0.stops.1"`, `"effects.0.color"`, `"cornerRadii.2"`, `"strokeSides.top"`, `"fontWeight"`, … |
+| `setVariableMode(nodeId, collectionId, modeId \| null)` | the mode of a collection for a layer or page and what is in it |
+| `resolveVariable(variableId, nodeId)` | the variable's value where that layer is, in its mode (read permission) |
+| `applyStyle(nodeIds, "fills" \| "strokes" \| "text" \| "effects" \| "grids", styleId \| null)` | uses a style |
+| `setStyleBoundVariable(styleId, path, variableId \| null)` | binds a part of a style (`"paints.0"`, `"text.fontSize"`) to a variable |
+| `importTokens([{ modeName, json }], { collectionId? , collectionName? })` | imports W3C design tokens (DTCG); answers what was created, updated and skipped |
+| `exportTokens(format)` | `dtcg`, `css`, `scss`, `tailwind`, `swift` or `kotlin`: a list of `{ name, text }` (read permission) |
 
 The properties a plugin can set: `name`, `visible`, `locked`, `x`, `y`, `width`, `height`, `rotation`, `opacity`, `fills`, `strokes`, `effects`, `strokeWeight`, `strokeAlign`, `blendMode`, `cornerRadius`, `clipsContent`, `constraints`, `description`; text: `characters`, `fontFamily`, `fontSize`, `fontWeight`, `italic`, `textAlign`, `verticalAlign`, `textAutoResize`, `letterSpacing`, `lineHeight`; Auto Layout: `layoutMode`, `itemSpacing`, `paddingLeft`, `paddingRight`, `paddingTop`, `paddingBottom`, `primaryAxisAlignItems`, `counterAxisAlignItems`, `layoutSizingHorizontal`, `layoutSizingVertical`. Any other property is refused, as is a value of the wrong type or a name a property cannot have; numbers out of range are brought into range, as when a file is opened.
 

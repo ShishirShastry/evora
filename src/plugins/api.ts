@@ -36,6 +36,20 @@ import {
   setTable,
   setVariableValue,
   createVariable,
+  bindVariable,
+  setVariableMode,
+  addMode,
+  renameMode,
+  removeMode,
+  updateVariable,
+  deleteVariable,
+  applyStyle,
+  bindStyleVariable,
+  importDtcg,
+  exportTokens,
+  resolveVariable,
+  type StyleRefs,
+  type TokenCodeFormat,
   STYLE_TYPES,
   VARIABLE_TYPES,
   widgetFrameOf,
@@ -127,6 +141,18 @@ export const METHOD_PERMISSIONS: Readonly<Record<string, Permission | null>> = {
   createVariableCollection: 'write',
   createVariable: 'write',
   setVariableValue: 'write',
+  setBoundVariable: 'write',
+  setVariableMode: 'write',
+  addMode: 'write',
+  renameMode: 'write',
+  removeMode: 'write',
+  updateVariable: 'write',
+  deleteVariable: 'write',
+  applyStyle: 'write',
+  setStyleBoundVariable: 'write',
+  importTokens: 'write',
+  resolveVariable: 'read',
+  exportTokens: 'read',
   exportAsync: 'export',
   showUI: 'ui',
   'ui.postMessage': 'ui',
@@ -801,6 +827,104 @@ export class PluginApi {
           return { doc: next, result: null };
         });
         return structuredClone(this.doc().variables[variableId]);
+      }
+      case 'setBoundVariable': {
+        const node = this.layer(a);
+        const key = typeof b === 'string' ? b : '';
+        const variableId = c === null || c === undefined ? null : idArg(c, 'a variable ID or null');
+        this.change((doc) => {
+          const next = bindVariable(doc, [node.id], key, variableId);
+          if (variableId !== null && next === doc) throw new PluginApiError(`"${key}" of that layer cannot be bound to that variable.`);
+          return { doc: next, result: null };
+        });
+        return nodeInfo(this.doc(), this.doc().nodes[node.id] as DesignNode);
+      }
+      case 'setVariableMode': {
+        const nodeId = idArg(a, 'a layer or page ID');
+        if (!this.doc().nodes[nodeId]) throw new PluginApiError(`There is no layer or page with the ID "${nodeId}".`);
+        const collectionId = idArg(b, 'a collection ID');
+        const modeId = c === null || c === undefined ? null : idArg(c, 'a mode ID or null');
+        this.change((doc) => {
+          const next = setVariableMode(doc, nodeId, collectionId, modeId);
+          if (next === doc && modeId !== null) throw new PluginApiError('There is no such collection or mode.');
+          return { doc: next, result: null };
+        });
+        return structuredClone(this.doc().nodes[nodeId]?.variableModes ?? {});
+      }
+      case 'addMode':
+      case 'renameMode':
+      case 'removeMode': {
+        const collectionId = idArg(a, 'a collection ID');
+        const collection = this.doc().variableCollections[collectionId];
+        if (!collection) throw new PluginApiError(`There is no collection with the ID "${collectionId}".`);
+        if (collection.remote) throw new PluginApiError(`"${collection.name}" comes from a library and can only be changed there.`);
+        this.change((doc) => {
+          if (method === 'addMode') {
+            const made = addMode(doc, collectionId, typeof b === 'string' ? b.slice(0, 200) : undefined);
+            return { doc: made ? made.doc : doc, result: null };
+          }
+          const modeId = idArg(b, 'a mode ID');
+          return { doc: method === 'renameMode' ? renameMode(doc, collectionId, modeId, typeof c === 'string' ? c.slice(0, 200) : '') : removeMode(doc, collectionId, modeId), result: null };
+        });
+        return structuredClone(this.doc().variableCollections[collectionId]);
+      }
+      case 'updateVariable':
+      case 'deleteVariable': {
+        const variableId = idArg(a, 'a variable ID');
+        const variable = this.doc().variables[variableId];
+        if (!variable) throw new PluginApiError(`There is no variable with the ID "${variableId}".`);
+        if (variable.remote) throw new PluginApiError(`"${variable.name}" comes from a library and can only be changed there.`);
+        if (method === 'deleteVariable') {
+          this.change((doc) => ({ doc: deleteVariable(doc, variableId), result: null }));
+          return null;
+        }
+        if (!isObject(b)) throw new PluginApiError('updateVariable needs the changes as an object.');
+        const change: Parameters<typeof updateVariable>[2] = {};
+        if (typeof b.name === 'string') change.name = b.name.slice(0, 200);
+        if (typeof b.description === 'string') change.description = b.description.slice(0, 2000);
+        if (Array.isArray(b.scopes)) change.scopes = b.scopes.filter((scope): scope is string => typeof scope === 'string').slice(0, 40);
+        if (typeof b.hiddenFromPublishing === 'boolean') change.hiddenFromPublishing = b.hiddenFromPublishing || undefined;
+        this.change((doc) => ({ doc: updateVariable(doc, variableId, change), result: null }));
+        return structuredClone(this.doc().variables[variableId]);
+      }
+      case 'resolveVariable': {
+        const variableId = idArg(a, 'a variable ID');
+        const nodeId = idArg(b, 'a layer or page ID');
+        if (!this.doc().variables[variableId]) throw new PluginApiError(`There is no variable with the ID "${variableId}".`);
+        return structuredClone(resolveVariable(this.doc(), variableId, nodeId));
+      }
+      case 'applyStyle': {
+        const ids = Array.isArray(a) ? a.map((id) => this.layer(id).id) : [this.layer(a).id];
+        const ref = b as keyof StyleRefs;
+        if (!['fills', 'strokes', 'text', 'effects', 'grids'].includes(ref as string)) throw new PluginApiError('A style is applied to fills, strokes, text, effects or grids.');
+        const styleId = c === null || c === undefined ? null : idArg(c, 'a style ID or null');
+        this.change((doc) => ({ doc: applyStyle(doc, ids, ref, styleId), result: null }));
+        return ids.map((id) => nodeInfo(this.doc(), this.doc().nodes[id] as DesignNode));
+      }
+      case 'setStyleBoundVariable': {
+        const styleId = idArg(a, 'a style ID');
+        const path = typeof b === 'string' ? b : '';
+        const variableId = c === null || c === undefined ? null : idArg(c, 'a variable ID or null');
+        this.change((doc) => {
+          const next = bindStyleVariable(doc, styleId, path, variableId);
+          if (next === doc && variableId !== null) throw new PluginApiError(`"${path}" of that style cannot be bound to that variable.`);
+          return { doc: next, result: null };
+        });
+        return structuredClone(this.doc().styles[styleId]);
+      }
+      case 'importTokens': {
+        if (!Array.isArray(a)) throw new PluginApiError('importTokens needs a list of { modeName, json }.');
+        const files = a.filter(isObject).map((file) => ({ modeName: typeof file.modeName === 'string' ? file.modeName : 'Mode 1', json: jsonValue(file.json) }));
+        const target = isObject(b) ? { collectionId: typeof b.collectionId === 'string' ? b.collectionId : undefined, collectionName: typeof b.collectionName === 'string' ? b.collectionName : undefined } : {};
+        return this.change((doc) => {
+          const out = importDtcg(doc, files, target);
+          return { doc: out.doc, result: structuredClone(out.report) };
+        });
+      }
+      case 'exportTokens': {
+        const format = (typeof a === 'string' ? a : 'dtcg') as TokenCodeFormat;
+        if (!['dtcg', 'css', 'scss', 'tailwind', 'swift', 'kotlin'].includes(format)) throw new PluginApiError('The token format is one of dtcg, css, scss, tailwind, swift and kotlin.');
+        return exportTokens(this.doc(), format);
       }
 
       // ---- export, window and storage
