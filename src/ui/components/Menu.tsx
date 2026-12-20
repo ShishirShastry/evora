@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 
 export type MenuItem =
@@ -190,7 +191,8 @@ export function PopupMenu({ x, y, items, label, onClose }: PopupMenuProps) {
     return () => previous?.focus?.();
   }, []);
 
-  return (
+  // In a portal on the body, so no panel's stacking (the tool dock, the canvas) can cover the menu.
+  const menu = (
     <div
       className="fixed inset-0 z-50"
       onPointerDown={(event) => {
@@ -206,4 +208,5 @@ export function PopupMenu({ x, y, items, label, onClose }: PopupMenuProps) {
       </div>
     </div>
   );
+  return typeof document === 'undefined' ? menu : createPortal(menu, document.body);
 }

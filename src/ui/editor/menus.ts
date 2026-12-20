@@ -272,6 +272,8 @@ export function mainMenu(env: CommandEnv, state: EditorState, extra: { renameFil
     { label: 'Select all with same', test: (id) => id.startsWith('edit.selectSame.') },
     { label: 'Colour vision', test: (id) => id.startsWith('view.simulate.') },
     { label: 'Theme', test: (id) => id === 'view.lightTheme' || id === 'view.followSystemTheme' || id === 'view.enhancedContrast' },
+    { label: 'Videos', test: (id) => id === 'view.playVideos' || id === 'view.previewVideosOnHover' },
+    { label: 'Annotations and measurements', test: (id) => id === 'view.annotate' || id === 'view.annotations' || id === 'view.measure' },
   ];
   const build = (ids: string[]): MenuItem[] => {
     const out: MenuItem[] = [];
