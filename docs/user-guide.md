@@ -313,7 +313,9 @@ The **Layer** section has opacity, sixteen blend modes and **Mask the layers abo
 
 ### Images
 
-Any shape's fill can be an image, set to **Fill**, **Fit**, **Crop** or **Tile**. With **Crop**, choose **Drag the image to position it**, then drag on the layer to move the image inside it. Every image also has **Exposure**, **Contrast** and **Saturation**, which change how it is drawn, never the stored image. **Replace image** swaps the picture and keeps the layer.
+Any shape's fill can be an image, set to **Fill**, **Fit**, **Crop** or **Tile**. With **Crop**, choose **Drag the image to position it**, then drag on the layer to move the image inside it. Every image also has **Exposure**, **Contrast**, **Saturation**, **Temperature** (warmer or cooler), **Tint** (magenta or green), **Highlights** and **Shadows**, which change how it is drawn, never the stored image. **Turn** rotates the picture inside the layer by any angle (**Rotate 90°** in steps); Fill and Fit keep it covering or inside the layer. **Replace image** swaps the picture and keeps the layer.
+
+Strokes and text can be images too: choose **Image** as the paint's type in **Stroke**, or in **Fill** for a text layer. Figma files bring their image adjustments, crops and turns with them, and a file saved as `.fig` keeps them.
 
 ### Alignment and arranging
 
@@ -508,7 +510,9 @@ With nothing selected, it lists what is marked for development in the file, and 
 
 Inspect writes code as **CSS**, **iOS (SwiftUI)** or **Android (Compose)**, with **Copy**. Under **Code for**, choose **This layer** or **Whole frame**. For a whole frame, CSS comes out as HTML and CSS with Auto Layout as flexbox.
 
-You can also use **Edit ▸ Copy as CSS**, **Copy as SVG** and **Copy as PNG** (**Ctrl+Shift+C**).
+You can also use **Edit ▸ Copy as CSS**, **Copy as SVG** and **Copy as PNG** (**Ctrl+Shift+C**), which copies everything selected as one picture at twice its size.
+
+**More ways to paste** (Edit menu): **Paste over selection** (**Ctrl+Shift+V**) centres what you copied over what is selected; **Paste to replace** (**Ctrl+Shift+R**) puts it in place of each selected layer, at its place in the layer list. **Copy properties** (**Ctrl+Alt+C**) and **Paste properties** (**Ctrl+Alt+Shift+V**) carry a layer's look (fills, strokes, effects, opacity, corners, and the text style between texts) to others. **Copy link to selection** (**Ctrl+L**) copies a link that opens the file with those layers selected. Pasting SVG text (copied from a code editor, say) brings it in as editable layers.
 
 Code is a starting point, not a finished screen. Hidden layers are left out, and some alignment is approximated.
 
@@ -516,13 +520,13 @@ Code is a starting point, not a finished screen. Hidden layers are left out, and
 
 At the end of the **Design** tab, the **Export** section exports the selected layers, or the page when nothing is selected.
 
-1. Choose **+** (**Add a way to export**) to add a way to export: a size (`2x`, `512w`, `300h`), a suffix and a format (**PNG**, **JPG**, **SVG** or **PDF**).
-2. Open the arrow for options: on the page's colour, JPG quality, ids in SVG, PDF vectors or **As a picture (keeps shadows and blurs)**, and PDF text **As text, in a standard font (selectable)** or **As pictures (exact look)**.
+1. Choose **+** (**Add a way to export**) to add a way to export: a size (`2x`, `512w`, `300h`), a suffix and a format (**PNG**, **JPG**, **WEBP**, **AVIF**, **SVG** or **PDF**). Some browsers cannot write AVIF; the export then says so.
+2. Open the arrow for options: on the page's colour, JPG quality, ids in SVG, PDF vectors or **As a picture (keeps shadows and blurs)**, and PDF text **As text, in a standard font (selectable)** or **As pictures (exact look)**. For a layer: **Ignore overlapping layers** (on by default; off draws whatever on the page overlaps it) and **Use absolute bounds** (the layer's own box, leaving out shadows and strokes that reach past it). For pictures: the colour profile (**sRGB** or **Display P3**) and how images are resampled (**Detailed** or **Basic**, nearest pixel). **Preview** shows what the setting makes, with its size in pixels and its file size.
 3. Choose **Export *name***.
 
 **File ▸ Export…** (**Ctrl+Shift+E**) lists everything in the file that has export settings, to export together. More than one file is saved as one ZIP archive.
 
-Limits: a picture is at most 16,384 pixels on a side. PDF text uses Helvetica, Times or Courier in place of your font unless you export text as pictures. SVG and PDF have no background blur or glass; SVG has no noise or texture, and writes a progressive blur as an even one (choose a PNG, or a PDF “As a picture”, to keep them). Pattern and shader fills are written to SVG and PDF as pictures. **Copy as PNG** copies the first selected layer.
+Limits: a picture is at most 16,384 pixels on a side. PDF text uses Helvetica, Times or Courier in place of your font unless you export text as pictures. SVG and PDF have no background blur or glass; SVG has no noise or texture, and writes a progressive blur as an even one (choose a PNG, or a PDF “As a picture”, to keep them). Pattern and shader fills are written to SVG and PDF as pictures. 
 
 ---
 
@@ -608,7 +612,7 @@ Before anything is installed, a dialog shows what the plugin asks to do. Install
 | `ui` | Show a window of its own |
 | `storage` | Keep its own data on this device |
 
-Plugins run apart from Evora and your other files, with no access to the network. They can do only what their permissions allow. A plugin without `write` cannot change your file, and no plugin can change a file you may only view.
+Plugins run apart from Evora and your other files, with no access to the network unless their manifest names the https addresses they may reach, which are shown before you install them (and nothing else can be reached). They can do only what their permissions allow. A plugin without `write` cannot change your file, and no plugin can change a file you may only view.
 
 ### Running plugins
 
@@ -765,6 +769,11 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Edit | Cut | `Ctrl+X` | Main menu ▸ Edit |
 | Edit | Copy | `Ctrl+C` | Main menu ▸ Edit |
 | Edit | Copy as PNG | `Ctrl+Shift+C` | Main menu ▸ Edit |
+| Edit | Copy properties | `Ctrl+Alt+C` | Main menu ▸ Edit |
+| Edit | Paste properties | `Ctrl+Alt+Shift+V` | Main menu ▸ Edit |
+| Edit | Copy link to selection | `Ctrl+L` | Main menu ▸ Edit |
+| Edit | Paste to replace | `Ctrl+Shift+R` | Main menu ▸ Edit |
+| Edit | Paste over selection | `Ctrl+Shift+V` | Main menu ▸ Edit |
 | Edit | Paste | `Ctrl+V` | Main menu ▸ Edit |
 | Edit | Duplicate | `Ctrl+D` | Main menu ▸ Edit |
 | Edit | Delete | `Delete` | Main menu ▸ Edit |

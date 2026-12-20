@@ -19,6 +19,14 @@ them together with Phase 10.
 - Instances can override their layout's gap and padding.
 - Object → Suggest Auto Layout (Ctrl+Alt+Shift+A) and Remove all Auto Layout.
 - `.fig` export writes hug/fill, stretch, wrap, line gap, absolute children, min/max sizes, strokes in layout, stacking and truncation; CSS export writes evenly/around, line clamps and ellipsis.
+### Added (images, export, copy and paste, plugins)
+
+- **Image adjustments:** temperature, tint, highlights and shadows beside exposure, contrast and saturation; images can be turned by any angle.
+- **Images on strokes and text.**
+- **Figma files** keep image adjustments, crops and turns both ways.
+- **Export:** WebP and AVIF; “Ignore overlapping layers” and “Use absolute bounds”; Display P3; Basic or Detailed resampling; a preview with the file's size.
+- **Copy and paste:** Copy as PNG copies the whole selection at 2x; Paste over selection, Paste to replace, Copy and Paste properties, Copy link to selection; pasted SVG text becomes layers.
+- **Plugins:** `createNodeFromSvg`, `createImage`, `getImageBytes`, `booleanOperation`, `flatten`, plugin data and shared plugin data, and network access to the https addresses a manifest names.
 
 ## [0.3.0] - 2026-12-10
 
