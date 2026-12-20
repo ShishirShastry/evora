@@ -17,6 +17,7 @@ This guide walks through the app as it is today. Where a feature stops short of 
 - [Design systems](#design-systems)
 - [Prototyping](#prototyping)
 - [Handoff](#handoff)
+- [Pages, sections and thumbnails](#pages-sections-and-thumbnails)
 - [Working together](#working-together)
 - [Plugins and widgets](#plugins-and-widgets)
 - [Finding commands, views and accessibility](#finding-commands-views-and-accessibility)
@@ -613,6 +614,14 @@ Limits: a picture is at most 16,384 pixels on a side. PDF text uses Helvetica, T
 
 ---
 
+## Pages, sections and thumbnails
+
+- **Reorder pages** by dragging them in the Pages list (or **Move up**/**Move down** in the page menu).
+- **Dividers:** right-click a page ▸ **Add divider below**. A divider is an empty page named only with dashes (`---`), as in Figma.
+- **Move to page:** right-click layers ▸ **Move to page ▸ *page***, or right-click a page ▸ **Move selection to this page**. They keep their place on the canvas.
+- **Sections:** select layers on a page and choose **Object ▸ Wrap in section** (**Ctrl+Alt+S**). A section is a frame that organises the canvas: it never clips, and can hold other sections. **Ungroup** (**Ctrl+Shift+G**) deletes the section only, keeping what is in it. Sections in `.fig` files made by Figma open as sections; Evora writes them to `.fig` as frames.
+- **Thumbnails:** the file browser shows a picture of each file you have opened on this device: its first page, or the frame chosen with **Set as thumbnail** (layer menu or **File** menu; **Use first page as thumbnail** goes back).
+
 ## Working together
 
 Working together needs an Evora **collaboration server**. Anyone can run one, for free. In the browser, it is the server the app is served from. In the desktop app, you choose it under **File ▸ Collaboration…** (see [Collaboration settings](#collaboration-settings)).
@@ -663,11 +672,32 @@ The file header shows the connection: **Synced**, **Saving…**, **Connecting…
 
 Limits: when two people edit the same text at the same time, one whole version of that text wins. There is no merging letter by letter.
 
+**Spotlight.** Choose **Spotlight me** beside the avatars to have everyone follow your view. Others see a notice and follow you after 3 seconds unless they choose **Not now** (they can **Rejoin** later). While you spotlight, a dashed ring shows how many people follow. Right-click an avatar for **Ask *name* to spotlight**; they see your request with a **Spotlight me** button.
+
+**Cursor chat.** Press **/** over the canvas and type: others see your words beside your cursor as you type (up to 52 characters). **Enter** starts a new message, **Escape** clears it or closes the chat. Messages fade 5 seconds after they last changed. Right-click an avatar ▸ **Hide other people's cursors** to hide them (remembered on this device).
+
+**Who is where.** The Pages list shows the avatars of people on each page.
+
+**Links to a place.** **Edit ▸ Copy link to selection** (**Ctrl+L**, also in the layer menu) copies a link that opens the file with those layers selected and in view; with nothing selected, it links to the page. Right-click a page ▸ **Copy link to page**. Links look like `#/doc/<id>/node/<layer>` and `#/doc/<id>/page/<page>`.
+
 ### Comments
 
 Comments belong to shared files. Press **C** (or the comment button in the tool dock) and click the canvas to pin a comment. Type **@** to mention someone. Others can reply. **Resolve** closes a thread and **Reopen** opens it again. The **Comments** tab lists threads, **Open** or **Resolved**.
 
+- **Reactions:** hover a comment and choose **+🙂** to react; click a reaction to add or take back yours. In a comment, `:rocket:`-style shortcodes become emoji.
+- **Unread:** threads with comments you have not seen have a blue dot (and a blue ring on their pin). Opening a thread reads it; **Mark as unread** is in the thread's **⋯** menu and on each row of the Comments tab.
+- **Find:** the Comments tab has a search box, a sort (**Newest activity**, **Oldest first**, **Unread first**, **Position on canvas**) and a filter (**All threads**, **Only yours**, **This page**).
+- **Move a pin:** drag it. Dropped on a layer, the comment attaches to that layer. Only its author or an editor can move it.
+- **Shift+C** hides or shows comment pins. Zoomed out below 50%, nearby pins gather into a numbered cluster; click it to zoom in.
+- **Copy link** (the link button in a thread, or on a row) copies a link that opens that comment.
+
 The bell on the file browser shows your **Notifications**: mentions, replies and invitations.
+
+### Branches and version history extras
+
+- In the history panel, right-click a version ▸ **Duplicate as new file** makes a new file in the workspace from it. Long histories load 100 versions at a time; **Show older versions** reads more.
+- Publishing a library records a named version ("Published library version *N*").
+- A branch can be **Archived** without merging (from its banner): it is kept, view only, and **Restore branch** opens it again. The branch list has **Active**, **Archived** and **Yours** tabs. The banner says **main has updates** when main has changed since the branch last took it in.
 
 ### Offline
 

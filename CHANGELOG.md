@@ -78,6 +78,15 @@ them together with Phase 10.
 - Live, undoable Offset path and Simplify path effects on vectors.
 - Mask types (vector, luminance), invert mask, View ▸ Mask outlines with clickable masks.
 - Ruler guides can be typed, locked and coloured.
+### Collaboration and files
+
+- Spotlight me and Ask to spotlight (with Not now, Rejoin and a follower count), cursor chat (`/`), and hiding others' cursors.
+- Comments: emoji reactions, unread dots and Mark as unread, search, sort and filter, Shift+C to hide pins, Copy link, draggable pins that re-attach to layers, and pin clusters when zoomed out.
+- Links to layers and pages (Ctrl+L, page menu); pages: drag to reorder, dividers, Move to page, and who is on each page.
+- Sections (Object ▸ Wrap in section, Ctrl+Alt+S), read from Figma `.fig` files.
+- File thumbnails in the file browser, with Set as thumbnail.
+- Version history: Show older, Duplicate as new file; publishing a library records a version. Branches: archive and restore, Active/Archived/Yours tabs, "main has updates".
+- Clocks from a device whose time is far ahead no longer drag everyone's changes with them (capped at one hour).
 
 ## [0.3.0] - 2026-12-10
 
