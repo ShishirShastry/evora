@@ -108,7 +108,7 @@ A node may be a parent only if its type is a container type. The container types
 ## 5. Node types
 
 ```ts
-type NodeType = 'PAGE' | 'FRAME' | 'GROUP' | 'RECTANGLE' | 'ELLIPSE' | 'LINE' | 'POLYGON' | 'STAR' | 'TEXT' | 'VECTOR' | 'BOOLEAN_OPERATION';
+type NodeType = 'PAGE' | 'FRAME' | 'GROUP' | 'RECTANGLE' | 'ELLIPSE' | 'LINE' | 'POLYGON' | 'STAR' | 'TEXT' | 'VECTOR' | 'BOOLEAN_OPERATION' | 'SLICE';
 ```
 
 `GROUP` exists from version 2 and `TEXT` from version 3; everything else from version 1.
@@ -375,7 +375,13 @@ interface BooleanOperationNode extends LayerBase {
   operation: 'UNION' | 'SUBTRACT' | 'INTERSECT' | 'EXCLUDE';
   network: VectorNetwork;    // derived: the result of the operation, in the group's own space
 }
+
+interface SliceNode extends LayerBase {
+  type: 'SLICE';             // 1.3, no version bump. Not a container; fills, strokes and effects are always []
+}
 ```
+
+**Slices.** A slice (Figma's SLICE node) marks a region of the canvas to export: exporting it draws everything on its page that shows inside its box. It paints nothing, is picked by its area, and takes no place in Auto Layout or grid layout. A file without slices is unchanged; a reader that does not know the type drops the node.
 
 **Boolean groups.** A boolean group holds shapes (rectangles, ellipses, lines, polygons, stars, vectors, groups of those, other boolean groups) and shows the result of combining them: `UNION` everything any of them covers, `SUBTRACT` the bottom-most with the others taken out, `INTERSECT` what all of them share, `EXCLUDE` what an odd number of them cover. The children are not painted; the group is, as one shape, with its own fills, strokes and effects. A group inside counts as the union of what is in it; hidden children, frames and text count for nothing. `network` and the group's box (the bounding box of the result, or of the children when nothing is left) are **derived data**: the editor recomputes them whenever a child changes (`refreshBoolean`, run with `normalizeGroups`) and nothing edits them directly. They are stored so that a file can be drawn, hit-tested and exported without redoing the geometry. A boolean group with no children is removed, like an empty group. Resizing one scales its children; ungrouping releases them; flattening replaces it with a `VECTOR` of its result.
 
@@ -452,6 +458,8 @@ interface ShaderPaint {
 }
 
 type Paint = SolidPaint | GradientPaint | ImagePaint | PatternPaint | ShaderPaint;
+// Every paint (1.3, no version bump) may have `blendMode?: BlendMode`: how it mixes with the paints
+// under it and the layers beneath (Figma's paint blend mode). Absent is NORMAL, which is never written.
 ```
 
 A pattern paint fills, strokes or colours text with a tile made by drawing its source layer, so changing the source changes every pattern made from it; a pattern whose source shows the pattern again, however deep, stops there. A shader paint is drawn by a fragment shader on the GPU over the layer's box (`src/engine/render/shaders.ts` declares what a custom shader can use: `uv()`, `pixel()`, `u_size`, `u_time`, `u_scale`, `u_seed`, `u_c0`..`u_c3`, `u_count`, `ramp(t)`, `hash(p)`, `noise(p)`). Where WebGL is not available, or custom code does not compile, it is drawn as a diagonal gradient of its colours. GLSL ES 1.00 only allows loops with a fixed bound, so a shader from a shared file cannot loop for ever. SVG and PDF exports write both as pictures; a stroke with one is written as a solid colour.

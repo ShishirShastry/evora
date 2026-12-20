@@ -111,6 +111,9 @@ export function hitsShape(node: LayerNode, p: Point, tolerance: number): boolean
       // What the group shows: the combination of its shapes.
       if (solid && pointInNetworkFill(node.network, p, 'NONZERO')) return true;
       return distanceToNetwork(node.network, p) <= edge;
+    case 'SLICE':
+      // A slice is picked by its area, as in Figma.
+      return inBox(p, width, height, 0);
   }
 }
 

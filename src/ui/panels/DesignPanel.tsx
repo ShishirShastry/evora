@@ -161,6 +161,7 @@ const TYPE_ICONS: Record<LayerNode['type'], IconName> = {
   TEXT: 'text',
   VECTOR: 'vector',
   BOOLEAN_OPERATION: 'union',
+  SLICE: 'slice',
 };
 
 function layerIcon(layer: LayerNode): IconName {
@@ -592,7 +593,9 @@ export function DesignPanel() {
   const placed = layers.some((layer) => isInFlow(doc, layer) || layer.sourceId !== null);
   const pointLayers = layers.filter((layer) => layer.type === 'POLYGON' || layer.type === 'STAR');
   // Groups have no appearance of their own, so they are left out of fills and strokes.
-  const paintable = layers.filter((layer) => layer.type !== 'GROUP');
+  const paintable = layers.filter((layer) => layer.type !== 'GROUP' && layer.type !== 'SLICE');
+  // Slices paint nothing: they have a place, a size and export settings only.
+  const slicesOnly = layers.every((layer) => layer.type === 'SLICE');
   const textLayers = layers.filter((layer): layer is TextNode => layer.type === 'TEXT');
   const stars = layers.filter((layer) => layer.type === 'STAR');
   const vectors = layers.filter((layer): layer is VectorNode => layer.type === 'VECTOR');
@@ -871,8 +874,8 @@ export function DesignPanel() {
       {vectors.length === layers.length && <PathEffectsSection layers={vectors} />}
       {vectors.length === layers.length && <BrushSection layers={vectors} />}
       {textLayers.length === layers.length && <TextPathSection layers={textLayers} />}
-      <RepeatSection layers={layers} />
-      <MaskSection layers={layers} />
+      {!slicesOnly && <RepeatSection layers={layers} />}
+      {!slicesOnly && <MaskSection layers={layers} />}
 
       {booleans.length === layers.length && (
         <Section title="Boolean group">
@@ -894,6 +897,7 @@ export function DesignPanel() {
         </Section>
       )}
 
+      {!slicesOnly && (
       <Section title="Layer">
         <Row>
           <span className={LABEL}>Opacity</span>
@@ -928,6 +932,7 @@ export function DesignPanel() {
           Mask the layers above
         </label>
       </Section>
+      )}
 
       {paintable.some((l) => l.type !== 'LINE') && (
         <PaintList
@@ -1053,13 +1058,14 @@ export function DesignPanel() {
       </PaintList>
       )}
 
-      <EffectsSection layers={layers} />
+      {!slicesOnly && <EffectsSection layers={layers} />}
 
       <SelectionColorsSection layers={layers} />
 
       <StylesSection layers={layers} />
+      {!slicesOnly && <StylesSection layers={layers} />}
 
-      <VariablesSection layers={layers} />
+      {!slicesOnly && <VariablesSection layers={layers} />}
 
       <ExportSection ids={ids} name={layers.length === 1 ? first.name : `${layers.length} layers`} />
     </aside>

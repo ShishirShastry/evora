@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   gradientAngle,
   gradientHandles,
@@ -29,6 +29,7 @@ import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { applyLive, Row, sameList, Section, SelectField } from './panelParts';
 import { patternSources, PatternFields, ShaderFields } from './ProceduralPaintFields';
 import { VideoPaintFields } from './VideoPaintFields';
+import { BlendButton, BlendRow, blendShown, CropButton } from './PaintExtras';
 
 type PaintType = Paint['type'];
 
@@ -162,6 +163,8 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
   const mixed = !sameList(layers, paintKey);
   const paints = mixed ? [] : (layers[0] as LayerNode)[paintKey];
   const noun = paintKey === 'fills' ? 'fill' : 'stroke';
+  // The paints whose Blend row was opened (it also shows while a paint has a blend mode).
+  const [blendOpen, setBlendOpen] = useState<readonly number[]>([]);
 
   const setPaints = (label: string, next: Paint[], phase: 'live' | 'commit' = 'commit'): void => {
     const patches: Record<NodeId, LayerPatch> = {};
@@ -237,8 +240,9 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
                   onCommit={(value) => replace(index, { ...paint, opacity: value / 100 }, `Change ${noun} opacity`)}
                 />
               </div>
-              {/* Show and remove, kept together at the end of the row. */}
+              {/* Blend, show and remove, kept together at the end of the row. */}
               <div className="flex flex-none items-center">
+                <BlendButton name={name} paint={paint} open={blendOpen.includes(index)} onToggle={(open) => setBlendOpen(open ? [...blendOpen, index] : blendOpen.filter((i) => i !== index))} />
                 <button
                   type="button"
                   className="ev-icon-button"
@@ -259,6 +263,8 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
                 </button>
               </div>
             </Row>
+
+            {blendShown(paint, blendOpen.includes(index)) && <BlendRow name={name} paint={paint} onChange={(next) => replace(index, next, `Change ${noun} blend mode`)} />}
 
             {paint.type === 'SOLID' && (
               <Row>
@@ -297,6 +303,7 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
                     options={SCALE_MODES}
                     onChange={(scaleMode) => replace(index, { ...paint, scaleMode }, 'Change image fit')}
                   />
+                  {layers.length === 1 && <CropButton name={name} id={ids[0] as NodeId} paintKey={paintKey} index={index} tiled={paint.scaleMode === 'TILE'} />}
                   {paint.scaleMode === 'TILE' && (
                     <div className="w-[84px] flex-none">
                       <NumberField

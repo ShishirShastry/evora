@@ -228,6 +228,7 @@ export function CanvasView() {
         showHandles: !controller.isTransforming && state.editingTextId === null && state.vectorEdit === null,
         vector: controller.vectorOverlay(),
         paintEdit: state.paintEdit,
+        images: media,
         prototype: state.rightTab === 'prototype' ? { connecting: controller.connecting } : null,
         inspect: state.rightTab === 'inspect',
         annotations: state.showAnnotations,

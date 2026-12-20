@@ -26,6 +26,7 @@ import {
   COMPONENT_PROP_TYPES,
   STYLE_TYPES,
   VARIABLE_TYPES,
+  type BlendMode,
   type ComponentProp,
   ACTION_TYPES,
   DEV_STATUSES,
@@ -208,6 +209,7 @@ function paints(value: unknown): Paint[] {
   const out: Paint[] = [];
   for (const item of value) {
     if (!isObject(item)) continue;
+    const before = out.length;
     const opacity = finite(item.opacity, 1, 0, 1);
     const visible = item.visible !== false;
     if (item.type === 'SOLID') {
@@ -272,6 +274,8 @@ function paints(value: unknown): Paint[] {
       });
     }
     // Paints of a kind this version does not know are dropped.
+    // A paint's own blend mode (optional; NORMAL is left out).
+    if (out.length > before && item.blendMode !== 'NORMAL' && (BLEND_MODES as readonly unknown[]).includes(item.blendMode)) (out[before] as Paint).blendMode = item.blendMode as BlendMode;
   }
   return out;
 }
@@ -1154,7 +1158,11 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     return fitVectorNode(layer);
   } else if (layer.type === 'BOOLEAN_OPERATION') {
     layer.operation = oneOf(raw.operation, BOOLEAN_OPERATIONS, 'UNION');
-    layer.network = vectorNetwork(raw.network);
+    layer.network = vectorNetwork(raw.network);  } else if (layer.type === 'SLICE') {
+    // A slice paints nothing.
+    layer.fills = [];
+    layer.strokes = [];
+    layer.effects = [];
   }
   normalizeLayoutExtras(layer, raw);
   return layer;

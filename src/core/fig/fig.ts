@@ -72,6 +72,7 @@ import { figPropExtras } from './figComponentProps';
 import { FIG_SCHEMA } from './figSchema';
 import { sha1, toHex } from './sha1';
 import { figImageCrop, figImageFilters, figPaintFilter } from './imagePaint';
+import { figExportSettingsOut, figPaintBlendIn } from './figSlice';
 import { isZstd, zstdDecompress, ZstdError } from './zstd';
 
 /**
@@ -387,6 +388,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   const paints = async (values: KiwiValue | undefined, bind?: { key: string; out: Record<string, string> }): Promise<Paint[]> => {
     const out: Paint[] = [];
     for (const value of list(values)) {
+      const before = out.length;
+      try {
       const paint = obj(value);
       const type = str(paint.type, 'SOLID');
       const visible = paint.visible !== false;
@@ -451,6 +454,10 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           visible,
         });
       } else miss(`Paints of the kind “${type}”`);
+      } finally {
+        // The paint's own blend mode (LINEAR_BURN and LINEAR_DODGE become their nearest).
+        figPaintBlendIn(out, before, str(obj(value).blendMode, 'NORMAL'));
+      }
     }
     return out;
   };
@@ -710,7 +717,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     return undefined;
   };
 
-  const TYPES: Record<string, LayerType> = { FRAME: 'FRAME', SECTION: 'FRAME', SYMBOL: 'FRAME', INSTANCE: 'FRAME', GROUP: 'GROUP', RECTANGLE: 'RECTANGLE', ROUNDED_RECTANGLE: 'RECTANGLE', ELLIPSE: 'ELLIPSE', LINE: 'LINE', REGULAR_POLYGON: 'POLYGON', STAR: 'STAR', TEXT: 'TEXT', VECTOR: 'VECTOR', BOOLEAN_OPERATION: 'BOOLEAN_OPERATION' };
+  const TYPES: Record<string, LayerType> = { FRAME: 'FRAME', SECTION: 'FRAME', SYMBOL: 'FRAME', INSTANCE: 'FRAME', GROUP: 'GROUP', RECTANGLE: 'RECTANGLE', ROUNDED_RECTANGLE: 'RECTANGLE', ELLIPSE: 'ELLIPSE', LINE: 'LINE', REGULAR_POLYGON: 'POLYGON', STAR: 'STAR', TEXT: 'TEXT', VECTOR: 'VECTOR', BOOLEAN_OPERATION: 'BOOLEAN_OPERATION', SLICE: 'SLICE' };
   const CONSTRAINTS: Record<string, Constraints['horizontal']> = { MIN: 'MIN', FIXED_MIN: 'MIN', CENTER: 'CENTER', MAX: 'MAX', FIXED_MAX: 'MAX', STRETCH: 'STRETCH', SCALE: 'SCALE' };
   const instances: { id: NodeId; symbol: string; overrides: KiwiObject[]; assignments: KiwiObject[] }[] = [];
   const resized: { chain: NodeId[]; width: number; height: number }[] = [];
@@ -971,8 +978,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     if (!type) {
       approximated = true;
       const outline = geometryOf(change.fillGeometry).length > 0 || geometryOf(change.strokeGeometry).length > 0;
-      type = inside0.length > 0 || change.textData || kind === 'SLICE' ? 'FRAME' : outline || change.vectorData ? 'VECTOR' : 'RECTANGLE';
-      miss(kind === 'SLICE' ? 'Slices (kept as empty frames, with their export settings)' : `Layers of the kind “${kind}” (kept as ${type === 'FRAME' ? 'frames' : type === 'VECTOR' ? 'vectors of their outline' : 'boxes'})`);
+      type = inside0.length > 0 || change.textData ? 'FRAME' : outline || change.vectorData ? 'VECTOR' : 'RECTANGLE';
+      miss(`Layers of the kind “${kind}” (kept as ${type === 'FRAME' ? 'frames' : type === 'VECTOR' ? 'vectors of their outline' : 'boxes'})`);
     }
     const id = idOf(guidKey(change.guid));
     pageOfLayer.set(id, pageId);
@@ -1631,7 +1638,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   const color = (c: RGB, a = 1): KiwiObject => ({ r: c.r, g: c.g, b: c.b, a });
 
   const paintOut = (paint: Paint): KiwiObject | null => {
-    const base = { opacity: paint.opacity, visible: paint.visible, blendMode: 'NORMAL' };
+    const base = { opacity: paint.opacity, visible: paint.visible, blendMode: paint.blendMode ?? 'NORMAL' };
     if (paint.type === 'SOLID') return { type: 'SOLID', color: color(paint.color), ...base };
     if (paint.type === 'IMAGE') {
       const image = images[paint.imageHash];
@@ -1744,7 +1751,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
     // The lock beside width and height.
     if (node.constrainProportions) Object.assign(change, { proportionsConstrained: true, targetAspectRatio: { value: { x: node.width, y: node.height } } });
     if (node.type === 'FRAME' && node.layoutGrids.length > 0) change.layoutGrids = figGridsOut(node.layoutGrids);
-    const typeNames: Record<LayerType, string> = { FRAME: 'FRAME', GROUP: 'GROUP', RECTANGLE: 'ROUNDED_RECTANGLE', ELLIPSE: 'ELLIPSE', LINE: 'LINE', POLYGON: 'REGULAR_POLYGON', STAR: 'STAR', TEXT: 'TEXT', VECTOR: 'VECTOR', BOOLEAN_OPERATION: 'BOOLEAN_OPERATION' };
+    const typeNames: Record<LayerType, string> = { FRAME: 'FRAME', GROUP: 'GROUP', RECTANGLE: 'ROUNDED_RECTANGLE', ELLIPSE: 'ELLIPSE', LINE: 'LINE', POLYGON: 'REGULAR_POLYGON', STAR: 'STAR', TEXT: 'TEXT', VECTOR: 'VECTOR', BOOLEAN_OPERATION: 'BOOLEAN_OPERATION', SLICE: 'SLICE' };
     change.type = typeNames[node.type];
     if (node.type === 'FRAME' || node.type === 'RECTANGLE') {
       // A weight for each side, as Figma keeps it.
@@ -1837,7 +1844,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       }
     }
     if (node.reactions.length > 0) miss('Prototype connections');
-    if (node.exportSettings.length > 0) miss('Export settings');
+    if (node.exportSettings.length > 0) change.exportSettings = figExportSettingsOut(node.exportSettings, miss);
     if (plugin.length > 0) change.pluginData = plugin;
     changes.push(change);
     if (node.type === 'FRAME' && node.kind === 'INSTANCE') return;

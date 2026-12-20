@@ -44,6 +44,9 @@ import { drawGridTracks, gridFrameForSelection, type GridDrop } from './gridOver
 import type { GridOverlayState } from '../input/gridHandles';
 import { CONNECTOR_RADIUS_PX, connectionCurve, connectorHandle, type ConnectionCurve } from '../input/connections';
 import { GRADIENT_HANDLE_RADIUS_PX, gradientHandles } from '../input/gradientHandles';
+import { cropGeometry } from '../input/cropHandles';
+import { drawCropOverlay, drawSliceOutlines } from './cropOverlay';
+import type { ImageSource } from '../images/imageCache';
 import { getSelectionFrame } from '../input/selectionFrame';
 import type { VectorOverlay } from '../input/vectorTool';
 import type { PaintEdit } from '../../state/editorStore';
@@ -119,6 +122,8 @@ export interface OverlayInput {
   vector?: VectorOverlay | null;
   /** The paint whose handles are shown on the canvas, if one is being edited there. */
   paintEdit?: PaintEdit | null;
+  /** The decoded pictures, for crop mode's view of the whole image (optional). */
+  images?: ImageSource;
   /**
    * Set while the Prototype tab is open: the connections between layers are
    * drawn, with where flows start and the handle a connection is dragged
@@ -470,6 +475,9 @@ function fitText(ctx: Ctx, text: string, maxWidth: number): string {
  * All of it is drawn in screen pixels so it stays crisp at any zoom.
  */
 export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLabel[] } {
+  // Crop mode shows its own handles in place of the selection's.
+  const crop = cropGeometry(input.doc, input.paintEdit ?? null, input.viewport);
+  if (crop) input = { ...input, showHandles: false };
   const { doc, pageId, viewport, size, dpr, selection } = input;
   const labels: FrameLabel[] = [];
   const toScreen = (p: Point): Point => worldToScreen(viewport, p);
@@ -561,6 +569,8 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
     ctx.stroke();
   };
 
+  // Slices, which paint nothing, are shown by a dashed outline.
+  drawSliceOutlines(ctx, doc, pageId, viewport);
   if (input.hoveredId !== null && !selected.has(input.hoveredId)) outline(input.hoveredId, 2);
   for (const id of selection) outline(id, 1);
 
@@ -671,6 +681,8 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
       ctx.stroke();
     }
   }
+
+  if (crop) drawCropOverlay(ctx, crop, viewport, accent, input.images);
 
   if (input.vector) drawVectorEditing(ctx, doc, viewport, input.vector);
   if (input.vector?.draw) drawDrawOverlay(ctx, viewport, input.vector.draw);

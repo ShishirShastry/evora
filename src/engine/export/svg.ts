@@ -476,7 +476,15 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
   };
 
   function write(item: VectorItem): string {
-    return item.kind === 'group' ? group(item) : item.kind === 'fill' ? fill(item) : item.kind === 'stroke' ? stroke(item) : text(item);
+    if (item.kind === 'group') return group(item);
+    if (item.kind === 'text') {
+      if ([...item.node.fills, ...item.node.strokes].some((paint) => paint.visible && paint.blendMode && paint.blendMode !== 'NORMAL')) warnings.add('Blend modes of single paints on text are not written to SVG: the layer’s own blend mode is.');
+      return text(item);
+    }
+    const out = item.kind === 'fill' ? fill(item) : stroke(item);
+    // A paint with a blend mode of its own is mixed with what is beneath it.
+    const blend = item.paint.blendMode;
+    return blend && blend !== 'NORMAL' && out !== '' ? `<g style="mix-blend-mode:${BLENDS[blend]}">${out}</g>` : out;
   }
 
   const faceUses = new Map<string, FaceUse>();

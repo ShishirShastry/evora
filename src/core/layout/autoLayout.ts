@@ -48,7 +48,8 @@ export function isAutoLayout(node: unknown): node is FrameNode {
  * belongs to it, and is placed again when it is shown.
  */
 export function belongsToFlow(doc: Document, node: LayerNode | undefined): boolean {
-  return !!node && node.layoutPositioning === 'AUTO' && isAutoLayout(doc.nodes[node.parentId]);
+  // A slice only marks a region to export: it never takes a place in a layout.
+  return !!node && node.layoutPositioning === 'AUTO' && node.type !== 'SLICE' && isAutoLayout(doc.nodes[node.parentId]);
 }
 
 /** Whether a layer is placed by the Auto Layout frame it is in right now: it belongs to its flow and is shown. */
@@ -66,7 +67,7 @@ export function flowChildren(doc: Document, frame: FrameNode): LayerNode[] {
   const children: LayerNode[] = [];
   for (const id of getChildIds(doc, frame.id)) {
     const child = doc.nodes[id];
-    if (isLayer(child) && child.visible && child.layoutPositioning === 'AUTO') children.push(child);
+    if (isLayer(child) && child.visible && child.layoutPositioning === 'AUTO' && child.type !== 'SLICE') children.push(child);
   }
   return frame.itemsReversed ? children.reverse() : children;
 }

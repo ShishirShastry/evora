@@ -228,6 +228,8 @@ function cssOf(doc: Document, id: NodeId): string {
       return paint.type === 'SOLID' ? bound(doc, node, key, css) : css;
     });
     add('background', layers.join(', '));
+    // Each paint's own blend mode, in the same order as the backgrounds (top first).
+    if (paints.some((paint) => paint.blendMode && paint.blendMode !== 'NORMAL')) add('background-blend-mode', [...paints].reverse().map((paint) => (paint.blendMode ?? 'NORMAL') === 'NORMAL' ? 'normal' : (paint.blendMode as string).toLowerCase().replace(/_/g, '-')).join(', '));
   }
   if ((node.type === 'FRAME' || node.type === 'RECTANGLE') && (node.cornerRadii || node.cornerRadius > 0)) {
     const radii = node.cornerRadii;

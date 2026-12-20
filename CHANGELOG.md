@@ -22,6 +22,9 @@ them together with Phase 10.
 - Sketch files: **Import file…** (home and editor File menu), drag and drop, and the desktop Open dialog read `.sketch` files (pages, artboards, groups, shapes, boolean groups, text, fills, borders, shadows, blurs, images, symbols with overrides, shared styles, colour variables, smart layout, prototype links); what is left out is listed.
 - Save a copy as `.sketch` (File menu, Save a copy to disk, the Export dialog, and the desktop app's File menu), with what a Sketch file cannot hold listed.
 - Animation export as MP4, WebM and GIF (**File ▸ Export animation…**, and **Export animation…** in a frame's Export section): a frame's Motion timeline with its playing shader fills and videos, a prototype flow played from a frame with its interactions clicked in turn, or a session recorded in the prototype viewer (**Record**). Frames are drawn deterministically by the renderer at a chosen size, frame rate and duration, encoded with WebCodecs into MP4 (H.264, or VP9/AV1) or WebM (VP9, VP8, AV1) by built-in writers, or into a GIF (median-cut palette, optional dithering, only changed areas written) in a worker; with a progress bar and Cancel.
+- Crop mode for image fills, as in Figma: double-click an image or choose **Crop**; drag the image, its edge and corner handles (Shift keeps proportions) and the crop box's handles (the layer resizes, the image stays); **Enter** applies. Tiled images get a handle on their first tile that sets the tile size.
+- A blend mode for each fill and stroke paint (the **Blend** row of a paint), drawn on the canvas and written to SVG, PDF, CSS (`background-blend-mode`) and `.fig` (`Paint.blendMode`).
+- Slices: the **Slice** tool (**S**) draws `SLICE` layers that export whatever shows in their box, with their own export settings, listed in **File ▸ Export…** and kept in `.fig` files as Figma SLICE nodes. Export settings of every layer are now written to `.fig`.
 
 ## [1.2.0] - 2026-12-21
 

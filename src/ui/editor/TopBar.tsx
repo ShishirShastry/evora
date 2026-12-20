@@ -27,7 +27,10 @@ const TOOL_GROUPS: { tool: ToolId; icon: IconName }[][] = [
     { tool: 'scale', icon: 'scale' },
     { tool: 'hand', icon: 'hand' },
   ],
-  [{ tool: 'frame', icon: 'frame' }],
+  [
+    { tool: 'frame', icon: 'frame' },
+    { tool: 'slice', icon: 'slice' },
+  ],
   [
     { tool: 'rectangle', icon: 'rectangle' },
     { tool: 'ellipse', icon: 'ellipse' },

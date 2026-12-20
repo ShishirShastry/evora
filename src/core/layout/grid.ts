@@ -229,7 +229,7 @@ export function gridChildren(doc: Document, frame: FrameNode): LayerNode[] {
   const children: LayerNode[] = [];
   for (const id of getChildIds(doc, frame.id)) {
     const child = doc.nodes[id];
-    if (isLayer(child) && child.visible && child.layoutPositioning === 'AUTO') children.push(child);
+    if (isLayer(child) && child.visible && child.layoutPositioning === 'AUTO' && child.type !== 'SLICE') children.push(child);
   }
   return frame.itemsReversed ? children.reverse() : children;
 }

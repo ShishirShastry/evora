@@ -314,12 +314,12 @@ describe('reading files laid out as Figma’s', () => {
         'Layers of the kind “WIDGET” (kept as boxes): 1',
         'Links to shared styles of other files (layers keep the look the styles gave them): 1',
         'Paints of the kind “EMOJI”: 1',
-        'Slices (kept as empty frames, with their export settings): 1',
       ].sort(),
     );
     // Kinds with no layer of their own here are still there, as the nearest kind.
     expect(layers.get('Sticky')).toMatchObject({ type: 'RECTANGLE' });
-    expect(layers.get('Export area')).toMatchObject({ type: 'FRAME', width: 10, height: 10, fills: [] });
+    // A slice is a slice.
+    expect(layers.get('Export area')).toMatchObject({ type: 'SLICE', width: 10, height: 10, fills: [] });
   });
 
   it('reads a deflated archive with its images, and refuses what is not a Figma file', async () => {

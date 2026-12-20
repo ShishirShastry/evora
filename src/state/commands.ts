@@ -3,6 +3,7 @@ import { openAnimationExport } from './animationExport';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
 import {
+  croppedPaint,
   parseTokenClip,
   pasteTokens,
   approximateMeasurer,
@@ -1101,6 +1102,7 @@ export const COMMANDS: readonly Command[] = [
   toolCommand('scale', 'Scale', 'KeyK'),
   toolCommand('hand', 'Hand', 'KeyH'),
   toolCommand('frame', 'Frame', 'KeyF'),
+  toolCommand('slice', 'Slice', 'KeyS'),
   toolCommand('rectangle', 'Rectangle', 'KeyR'),
   toolCommand('ellipse', 'Ellipse', 'KeyO'),
   toolCommand('line', 'Line', 'KeyL'),
@@ -1836,12 +1838,15 @@ export const COMMANDS: readonly Command[] = [
     shortcut: 'Enter',
     keys: [{ code: 'Enter' }, { code: 'NumpadEnter' }],
     enabled: (state) =>
+      croppedPaint(state.doc, state.paintEdit) !== null ||
       (state.selection.length === 1 && state.doc.nodes[state.selection[0] as NodeId]?.type === 'TEXT') ||
       state.vectorEdit !== null ||
       editableVectors(state) !== null ||
       hasSelectableChildren(state.doc, state.selection),
     run: ({ store }) => {
       const state = store.getState();
+      // In crop mode Enter applies the crop.
+      if (croppedPaint(state.doc, state.paintEdit) !== null) return state.setPaintEdit(null);
       const only = state.selection.length === 1 ? state.doc.nodes[state.selection[0] as NodeId] : undefined;
       if (only?.type === 'TEXT') state.setEditingText(only.id);
       else if (state.vectorEdit === null && editableVectors(state) === null) state.setSelection(selectChildren(state.doc, state.selection));

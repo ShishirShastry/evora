@@ -1,3 +1,4 @@
+import { hasPaintBlend, withPaintBlend } from './paintBlend';
 import type { ArrowShape, CornerRadii, GradientPaint, ImagePaint, LayerNode, LineNode, Paint, PathStep, PatternPaint, RGB, ShaderPaint, SolidPaint, VectorNetwork, VectorNode } from '../../core';
 import {
   arrowShape,
@@ -484,6 +485,8 @@ export function clipPath(ctx: Ctx, rule: CanvasFillRule): void {
  * wide rectangle is an ellipse, as designers expect.
  */
 export function fillWithPaint(ctx: Ctx, paint: Paint, width: number, height: number, images?: ImageSource, rule: CanvasFillRule = 'nonzero', pictures?: PaintPictures): void {
+  // A paint with a blend mode of its own is mixed by it with what is beneath.
+  if (hasPaintBlend(paint)) return withPaintBlend(ctx, paint, () => fillWithPaint(ctx, { ...paint, blendMode: 'NORMAL' }, width, height, images, rule, pictures));
   const previousAlpha = ctx.globalAlpha;
   ctx.globalAlpha = previousAlpha * paint.opacity;
   if (paint.type === 'SOLID') {

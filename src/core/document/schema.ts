@@ -30,10 +30,10 @@ export const LEGACY_FILE_EXTENSIONS: readonly string[] = ['.opendesign'];
 
 export type NodeId = string;
 
-export type LayerType = 'FRAME' | 'GROUP' | 'RECTANGLE' | 'ELLIPSE' | 'LINE' | 'POLYGON' | 'STAR' | 'TEXT' | 'VECTOR' | 'BOOLEAN_OPERATION';
+export type LayerType = 'FRAME' | 'GROUP' | 'RECTANGLE' | 'ELLIPSE' | 'LINE' | 'POLYGON' | 'STAR' | 'TEXT' | 'VECTOR' | 'BOOLEAN_OPERATION' | 'SLICE';
 export type NodeType = 'PAGE' | LayerType;
 
-export const LAYER_TYPES: readonly LayerType[] = ['FRAME', 'GROUP', 'RECTANGLE', 'ELLIPSE', 'LINE', 'POLYGON', 'STAR', 'TEXT', 'VECTOR', 'BOOLEAN_OPERATION'];
+export const LAYER_TYPES: readonly LayerType[] = ['FRAME', 'GROUP', 'RECTANGLE', 'ELLIPSE', 'LINE', 'POLYGON', 'STAR', 'TEXT', 'VECTOR', 'BOOLEAN_OPERATION', 'SLICE'];
 export const NODE_TYPES: readonly NodeType[] = ['PAGE', ...LAYER_TYPES];
 /** Types that may have children. */
 export const CONTAINER_TYPES: readonly NodeType[] = ['PAGE', 'FRAME', 'GROUP', 'BOOLEAN_OPERATION'];
@@ -49,6 +49,8 @@ export interface SolidPaint {
   color: RGB;
   opacity: number;
   visible: boolean;
+  /** How this paint is mixed with the paints and layers beneath it (optional; absent is NORMAL). Figma's paint blend mode. */
+  blendMode?: BlendMode;
 }
 
 export interface GradientStop {
@@ -80,6 +82,8 @@ export interface GradientPaint {
   to: UnitPoint;
   opacity: number;
   visible: boolean;
+  /** Optional; absent is NORMAL. See `SolidPaint.blendMode`. */
+  blendMode?: BlendMode;
 }
 
 export type ImageScaleMode = 'FILL' | 'FIT' | 'CROP' | 'TILE';
@@ -128,6 +132,8 @@ export interface ImagePaint {
   video?: VideoSettings;
   opacity: number;
   visible: boolean;
+  /** Optional; absent is NORMAL. See `SolidPaint.blendMode`. */
+  blendMode?: BlendMode;
 }
 
 /** How a video fill plays in a prototype. */
@@ -168,6 +174,8 @@ export interface PatternPaint {
   horizontalAlignment: PatternAlignment;
   opacity: number;
   visible: boolean;
+  /** Optional; absent is NORMAL. See `SolidPaint.blendMode`. */
+  blendMode?: BlendMode;
 }
 
 export type ShaderPreset = 'MESH_GRADIENT' | 'GRAIN_GRADIENT' | 'WAVES' | 'NOISE' | 'PLASMA' | 'CUSTOM';
@@ -200,6 +208,8 @@ export interface ShaderPaint {
   code: string;
   opacity: number;
   visible: boolean;
+  /** Optional; absent is NORMAL. See `SolidPaint.blendMode`. */
+  blendMode?: BlendMode;
 }
 
 export type Paint = SolidPaint | GradientPaint | ImagePaint | PatternPaint | ShaderPaint;
@@ -1414,6 +1424,16 @@ export interface GroupNode extends LayerBase {
   type: 'GROUP';
 }
 
+/**
+ * A slice: a region of the canvas kept only to be exported (Figma's slice).
+ * It paints nothing and holds nothing; exporting it gives everything visible
+ * inside its box, whatever layers those are. Its fills, strokes and effects
+ * are always empty. No schema version bump: older files simply have none.
+ */
+export interface SliceNode extends LayerBase {
+  type: 'SLICE';
+}
+
 export interface RectangleNode extends LayerBase {
   type: 'RECTANGLE';
   cornerRadius: number;
@@ -1705,7 +1725,8 @@ export type LayerNode =
   | StarNode
   | TextNode
   | VectorNode
-  | BooleanOperationNode;
+  | BooleanOperationNode
+  | SliceNode;
 export type DesignNode = PageNode | LayerNode;
 
 export type NodeMap = Readonly<Record<NodeId, DesignNode>>;
@@ -1771,6 +1792,10 @@ export function isVector(node: DesignNode | undefined): node is VectorNode {
 
 export function isBoolean(node: DesignNode | undefined): node is BooleanOperationNode {
   return node !== undefined && node.type === 'BOOLEAN_OPERATION';
+}
+
+export function isSlice(node: DesignNode | undefined): node is SliceNode {
+  return node !== undefined && node.type === 'SLICE';
 }
 
 /** Groups and boolean groups: containers whose box follows what is in them, and whose children move with them. */

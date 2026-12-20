@@ -252,7 +252,10 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
   const maskStates: { name: string; id: number }[] = [];
   const imageNames = new Map<PdfImage, string>();
 
-  const state = (fill: number, stroke: number, blend: BlendMode): string => {
+  /** The blend mode of the single paint being written, which every graphics state it sets keeps (NORMAL between paints). */
+  let paintBlend: BlendMode = 'NORMAL';
+  const state = (fill: number, stroke: number, given: BlendMode): string => {
+    const blend = given === 'NORMAL' ? paintBlend : given;
     const key = `${num(fill)} ${num(stroke)} ${blend}`;
     let name = states.get(key);
     if (!name) {
@@ -653,7 +656,21 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
   };
 
   function write(item: VectorItem, ctm: Matrix): string {
-    return item.kind === 'group' ? group(item, ctm) : item.kind === 'fill' ? fill(item, ctm) : item.kind === 'stroke' ? stroke(item, ctm) : text(item, ctm);
+    if (item.kind === 'group') return group(item, ctm);
+    if (item.kind === 'text') {
+      if ([...item.node.fills, ...item.node.strokes].some((paint) => paint.visible && paint.blendMode && paint.blendMode !== 'NORMAL')) warnings.add('Blend modes of single paints on text are not written to a vector PDF: the layer’s own blend mode is.');
+      return text(item, ctm);
+    }
+    const blend = item.paint.blendMode ?? 'NORMAL';
+    if (blend === 'NORMAL') return item.kind === 'fill' ? fill(item, ctm) : stroke(item, ctm);
+    // A paint with a blend mode of its own: every graphics state it sets carries that mode.
+    paintBlend = blend;
+    try {
+      const out = item.kind === 'fill' ? fill(item, ctm) : stroke(item, ctm);
+      return out === '' ? '' : `q\n/${state(1, 1, blend)} gs\n${out}Q\n`;
+    } finally {
+      paintBlend = 'NORMAL';
+    }
   }
 
   const pageIds: number[] = [];

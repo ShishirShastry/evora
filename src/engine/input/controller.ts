@@ -101,7 +101,9 @@ import { connectorHandleAt, connectTargetAt } from './connections';
 import { arcHandleAt, dragArcHandle, type ArcHandle } from './arcHandles';
 import { dragRadiusHandle, radiusHandleAt } from './radiusHandles';
 import { dragSpacing, overSpacingFrame, spacingHandleAt, spacingZoneAt, type SpacingOverlay, type SpacingEditRequest, type SpacingZoneKind } from './spacingHandles';
-import { cropUnderPointer, dragCrop } from './cropDrag';
+import { dragCrop } from './cropDrag';
+import { cropGeometry, cropHandleAt, cropHandleCursor, overCropImage, type CropHit } from './cropHandles';
+import { cropPointerDown, dragCropHit } from './cropMode';
 import { gridHandleAt, type GridOverlayState } from './gridHandles';
 import type { GridDrop } from '../render/gridOverlay';
 import { dragGradientHandle, gradientHandleAt, type GradientHandle } from './gradientHandles';
@@ -155,6 +157,7 @@ const GUIDE_HIT_PX = 4;
 
 const SHAPE_TOOLS: Partial<Record<ToolId, LayerType>> = {
   frame: 'FRAME',
+  slice: 'SLICE',
   rectangle: 'RECTANGLE',
   ellipse: 'ELLIPSE',
   line: 'LINE',
@@ -208,6 +211,8 @@ type Mode =
   | { kind: 'origin' }
   /** A cropped image is being dragged about inside its layer. */
   | { kind: 'crop'; edit: PaintEdit; startWorld: Point; base: Document }
+  /** A handle of crop mode (the crop box's, the image's, or a tiled image's tile handle) is being dragged. */
+  | { kind: 'crop-handle'; edit: PaintEdit; hit: CropHit; base: Document }
   /** One of the two handles of a gradient is being dragged. */
   | { kind: 'gradient'; edit: PaintEdit; handle: GradientHandle; base: Document }
   /** One of the handles that shape an ellipse's arc is being dragged. */
@@ -578,6 +583,9 @@ export class InteractionController {
       case 'crop':
         this.state.updateGesture(() => dragCrop(mode.base, mode.edit, mode.startWorld, world));
         return;
+      case 'crop-handle':
+        this.state.updateGesture(() => dragCropHit(mode.base, mode.edit, mode.hit, world, e.shiftKey));
+        return;
       case 'spacing': {
         const patch = dragSpacing(mode.base, mode.id, mode.zone, mode.startWorld, world, { all: e.shiftKey, opposite: e.altKey });
         if (patch) this.state.updateGesture(() => patchNode(mode.base, mode.id, patch));
@@ -735,6 +743,9 @@ export class InteractionController {
       case 'crop':
         state.commitGesture('Crop image');
         break;
+      case 'crop-handle':
+        state.commitGesture(mode.hit.kind === 'tile' ? 'Change tile size' : 'Crop image');
+        break;
     }
     // Finishing a draw computes its final box, which may snap once more; nothing stays snapped afterwards.
     this.endSnapping();
@@ -878,6 +889,13 @@ export class InteractionController {
       this.host.setCursor(gridHit.kind === 'band' ? 'default' : 'pointer');
       return;
     }
+    // Crop mode's handles.
+    const cropHit = cropHandleAt(state.doc, state.paintEdit, state.viewport, e);
+    if (cropHit) {
+      state.setHovered(null);
+      this.host.setCursor(cropHandleCursor(cropHit, cropGeometry(state.doc, state.paintEdit, state.viewport)));
+      return;
+    }
     if (
       gradientHandleAt(state.doc, state.paintEdit, state.viewport, e) ||
       arcHandleAt(state.doc, state.selection, state.viewport, e) ||
@@ -911,7 +929,7 @@ export class InteractionController {
     }
     const world = this.toWorld(e);
     // A cropped image that is being positioned can be dragged wherever no handle is.
-    if (cropUnderPointer(state.doc, state.paintEdit, world)) {
+    if (overCropImage(state.doc, state.paintEdit, world)) {
       state.setHovered(null);
       this.host.setCursor('grab');
       return;
@@ -1026,6 +1044,15 @@ export class InteractionController {
       }
     }
 
+    // Crop mode: its handles, before anything else's.
+    const cropHit = state.paintEdit ? cropHandleAt(state.doc, state.paintEdit, state.viewport, e) : null;
+    if (cropHit && state.paintEdit) {
+      state.beginGesture();
+      state.setHovered(null);
+      this.mode = { kind: 'crop-handle', edit: state.paintEdit, hit: cropHit, base: state.doc };
+      return;
+    }
+
     // The handles of a gradient that is being edited on the canvas.
     const gradient = gradientHandleAt(state.doc, state.paintEdit, state.viewport, e);
     if (gradient && state.paintEdit) {
@@ -1134,7 +1161,7 @@ export class InteractionController {
     }
 
     // A cropped image that is being positioned: dragging on its layer moves the image inside it.
-    if (state.paintEdit && cropUnderPointer(state.doc, state.paintEdit, world)) {
+    if (state.paintEdit && overCropImage(state.doc, state.paintEdit, world)) {
       state.beginGesture();
       state.setHovered(null);
       this.mode = { kind: 'crop', edit: state.paintEdit, startWorld: world, base: state.doc };
@@ -1158,6 +1185,11 @@ export class InteractionController {
       // Double-clicking a vector that a single click already reaches opens it for editing its points.
       if (deeper && isVector(state.doc.nodes[deeper]) && (deeper === target || state.selection.includes(deeper))) {
         state.setVectorEdit({ id: deeper, vertices: [] });
+        this.host.requestRender();
+        return;
+      }
+      // Double-clicking a layer with an image fill that a single click already reaches crops the image (crop mode).
+      if (deeper && (deeper === target || state.selection.includes(deeper)) && cropPointerDown(this.store, deeper)) {
         this.host.requestRender();
         return;
       }

@@ -68,7 +68,10 @@ export type IconName =
   | 'users'
   | 'send'
   | 'device'
-  | 'cloudOff';
+  | 'cloudOff'
+  | 'slice'
+  | 'crop'
+  | 'blend';
 
 const s = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
@@ -85,6 +88,15 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   hand: <path {...s} d="M5.5 8V3.8a1 1 0 0 1 2 0V7m0-3.7a1 1 0 0 1 2 0V7m0-2.6a1 1 0 0 1 2 0V9.5c0 2.5-1.6 4-3.9 4-1.7 0-2.6-.7-3.5-2.1L3 9.6c-.5-.9.6-1.7 1.3-1l1.2 1.2" />,
   frame: <path {...s} d="M5 2v12M11 2v12M2 5h12M2 11h12" />,
+  slice: <path {...s} d="M3 13L13 3M2.5 2.5h3M10.5 13.5h3M2.5 2.5v3M13.5 10.5v3" />,
+  crop: <path {...s} d="M4.5 1.5v10h10M1.5 4.5h10v10" />,
+  blend: (
+    <>
+      <circle {...s} cx="6" cy="8" r="4" />
+      <path d="M10 4a4 4 0 0 1 0 8 4 4 0 0 1 0-8z" fill="currentColor" opacity="0.5" />
+      <circle {...s} cx="10" cy="8" r="4" />
+    </>
+  ),
   rectangle: <rect {...s} x="2.5" y="3.5" width="11" height="9" rx="1" />,
   ellipse: <circle {...s} cx="8" cy="8" r="5.5" />,
   line: <path {...s} d="M3 13L13 3" />,

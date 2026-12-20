@@ -67,6 +67,7 @@ export * from './ops/tokenTransfer';
 export * from './tokens/extended';
 export * from './ops/prototype';
 export * from './ops/export';
+export * from './ops/imageCrop';
 export * from './dev/code';
 export * from './dev/rangeCode';
 export * from './dev/inspect';

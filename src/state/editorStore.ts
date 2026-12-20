@@ -21,7 +21,7 @@ import {
 import { DEFAULT_VIEWPORT, type Size, type Viewport } from '../engine/viewport';
 import type { Theme } from '../persistence/prefs';
 
-export type ToolId = 'move' | 'hand' | 'frame' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder';
+export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder';
 
 /** Point-level editing of one vector layer: which layer, and which of its points are selected. */
 /** A fill or stroke that is being edited on the canvas: which layer's, and which of its paints. */
@@ -311,7 +311,8 @@ function keepPaintEdit(doc: Document, selection: readonly NodeId[], edit: PaintE
   const node = doc.nodes[edit.id];
   const paint = isLayer(node) ? node[edit.key][edit.index] : undefined;
   if (!paint) return null;
-  return isGradient(paint) || (paint.type === 'IMAGE' && paint.scaleMode === 'CROP') ? edit : null;
+  // A gradient's handles, an image's crop (crop mode) or a tiled image's tile handle.
+  return isGradient(paint) || (paint.type === 'IMAGE' && (paint.scaleMode === 'CROP' || paint.scaleMode === 'TILE')) ? edit : null;
 }
 
 /** What is left of the point editing and paint editing in progress after the document or the selection changed. */

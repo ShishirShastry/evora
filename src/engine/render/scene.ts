@@ -1,4 +1,5 @@
 import { drawShapedRun } from './shapedText';
+import { withPaintBlend } from './paintBlend';
 import {
   approximateMeasurer,
   expandRect,
@@ -598,6 +599,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     const mirrored = mirrorText(target, node);
     for (const paint of node.fills) {
       if (!paint.visible || paint.opacity <= 0) continue;
+      withPaintBlend(target, paint, () => {
       if (isStretchedGradient(paint)) {
         target.globalAlpha = alpha;
         const painted = paintThroughMask(
@@ -610,7 +612,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
           },
           0,
         );
-        if (painted) continue;
+        if (painted) return;
       }
       target.globalAlpha = alpha * paint.opacity;
       target.fillStyle = paintStyle(target, paint, node.width, node.height, pictures);
@@ -620,6 +622,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
         (run) => run.style.color === null,
         (run, baseline) => fillRun(target, run, baseline),
       );
+      });
     }
     // Parts with a colour of their own are painted in it once, whatever the layer's fills are.
     target.globalAlpha = alpha;
@@ -647,6 +650,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
       };
       for (const paint of node.strokes) {
         if (!paint.visible || paint.opacity <= 0) continue;
+        withPaintBlend(target, paint, () => {
         if (isStretchedGradient(paint)) {
           target.globalAlpha = alpha;
           const painted = paintThroughMask(
@@ -659,11 +663,12 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
             },
             node.strokeWeight,
           );
-          if (painted) continue;
+          if (painted) return;
         }
         target.globalAlpha = alpha * paint.opacity;
         target.strokeStyle = paintStyle(target, paint, node.width, node.height, pictures);
         outlineGlyphs(target);
+        });
       }
     }
     target.globalAlpha = alpha;
@@ -748,6 +753,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     const reach = node.strokeWeight * 10 + heads.reduce((most, head) => Math.max(most, head.reach), 0) + 2;
     for (const paint of node.strokes) {
       if (!paint.visible || paint.opacity <= 0) continue;
+      withPaintBlend(target, paint, () => {
       if (isStretchedGradient(paint)) {
         target.globalAlpha = alpha;
         const painted = paintThroughMask(
@@ -760,11 +766,12 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
           },
           reach,
         );
-        if (painted) continue;
+        if (painted) return;
       }
       target.globalAlpha = alpha * paint.opacity;
       target.strokeStyle = paintStyle(target, paint, node.width, node.height, pictures);
       strokeOnce(target);
+      });
     }
     target.globalAlpha = alpha;
     target.setLineDash([]);

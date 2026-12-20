@@ -100,7 +100,8 @@ export function exportArea(doc: Document, nodeId: NodeId): { pageId: NodeId; bou
     const parts: Rect[] = [];
     for (const id of getChildIds(doc, nodeId)) {
       const child = doc.nodes[id];
-      if (isLayer(child) && child.visible) parts.push(getRenderBounds(doc, id));
+      // A slice paints nothing, so it does not make the page's picture bigger.
+      if (isLayer(child) && child.visible && child.type !== 'SLICE') parts.push(getRenderBounds(doc, id));
     }
     const bounds = unionRects(parts);
     return bounds ? { pageId: nodeId, bounds, roots: null, background: node.backgroundColor } : null;
@@ -114,6 +115,8 @@ export function exportArea(doc: Document, nodeId: NodeId): { pageId: NodeId; bou
   }
   const page = doc.nodes[pageId];
   if (!isPage(page)) return null;
+  // A slice exports everything on its page that shows inside its box, whatever layers those are.
+  if (node.type === 'SLICE') return { pageId, bounds: getWorldBounds(doc, nodeId), roots: null, background: page.backgroundColor };
   return { pageId, bounds: getRenderBounds(doc, nodeId), roots: [nodeId], background: page.backgroundColor };
 }
 
@@ -259,6 +262,8 @@ async function bakeProceduralPaints(
 
 /** The layers that are drawn when a layer or a page is exported: it and everything in it. */
 function drawnIds(doc: Document, nodeId: NodeId): NodeId[] {
+  // A slice shows what lies under it on its page.
+  if (doc.nodes[nodeId]?.type === 'SLICE') return getDescendantIds(doc, pageIdOf(doc, nodeId));
   return [nodeId, ...getDescendantIds(doc, nodeId)];
 }
 
@@ -301,7 +306,7 @@ export async function exportOne(doc: Document, target: ExportTarget, env: Export
 
   // PDF. A page of the design becomes one PDF page for each frame laid out on it, when it has any; anything else is one page.
   const parts: { bounds: Rect; roots: NodeId[] | null }[] = [];
-  if (area.roots === null) {
+  if (area.roots === null && isPage(doc.nodes[target.nodeId])) {
     for (const id of getChildIds(doc, area.pageId)) {
       const child = doc.nodes[id];
       if (isLayer(child) && child.visible && child.type === 'FRAME') parts.push({ bounds: getRenderBounds(doc, id), roots: [id] });

@@ -34,6 +34,7 @@ const TYPE_ICONS: Record<LayerNode['type'], IconName> = {
   TEXT: 'text',
   VECTOR: 'vector',
   BOOLEAN_OPERATION: 'union',
+  SLICE: 'slice',
 };
 
 const OPERATION_ICONS = { UNION: 'union', SUBTRACT: 'subtract', INTERSECT: 'intersect', EXCLUDE: 'exclude' } as const;

@@ -43,6 +43,7 @@ export const TYPE_LABELS: Record<LayerType, string> = {
   TEXT: 'Text',
   VECTOR: 'Vector',
   BOOLEAN_OPERATION: 'Boolean',
+  SLICE: 'Slice',
 };
 
 /** What a frame has for Auto Layout while it has none: the settings one starts from when it is switched on. */
@@ -377,6 +378,10 @@ export function createLayer(
       break;
     case 'BOOLEAN_OPERATION':
       node = { ...base, type, operation: 'UNION', network: { vertices: [], segments: [] } };
+      break;
+    case 'SLICE':
+      // A slice paints nothing; it is there to be exported, so it starts with one PNG setting.
+      node = { ...base, type, fills: [], strokes: [], exportSettings: [{ format: 'PNG', constraint: { type: 'SCALE', value: 1 }, suffix: '', background: false, quality: 0.9, svgIds: false, pdfContent: 'VECTOR', pdfText: 'TEXT' }] };
       break;
   }
   const made = { ...node, ...props } as LayerNode;

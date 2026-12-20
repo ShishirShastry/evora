@@ -216,6 +216,7 @@ A branch's banner shows where its review stands: **Draft**, **In review**, **App
 | Move | V | Select, move and resize. |
 | Hand | H | Pan the canvas. |
 | Frame | F | Draw a frame: a screen, a card, a container. |
+| Slice | S | Draw a slice: a region of the canvas to export, whatever layers are in it. |
 | Rectangle | R | Draw a rectangle. |
 | Ellipse | O | Draw an ellipse. |
 | Line | L | Draw a line. |
@@ -365,6 +366,7 @@ A vector's stroke can vary in width: in the stroke section, **Width profile** of
 - Click a colour swatch to open the colour picker. It has a saturation square, a hue strip, HEX, RGB and HSL fields, and (in Chrome and Edge) a dropper.
 - A gradient has a button that shows its handles on the canvas. Drag them to turn or stretch it. Colour stops are edited in the panel.
 - Strokes have a weight, a position (inside, centre or outside), ends, corners and dashes.
+- Each paint has a **blend mode** of its own (the two-circle button on the paint's row opens its **Blend** row): it mixes the paint with the paints under it and with the layers beneath, like Figma's paint blend modes. It is kept in `.fig` files and written to SVG (`mix-blend-mode`), PDF (`/BM`) and CSS (`background-blend-mode`); on text it is drawn on the canvas and in pictures but not written to SVG or PDF.
 
 **Effects** (the **+** of the Effects section): drop shadow, inner shadow, layer blur, background blur, noise, texture and glass. They stack, and each can be hidden.
 
@@ -384,7 +386,9 @@ The **Layer** section has opacity, sixteen blend modes and **Mask the layers abo
 
 ### Images
 
-Any shape's fill can be an image, set to **Fill**, **Fit**, **Crop** or **Tile**. With **Crop**, choose **Drag the image to position it**, then drag on the layer to move the image inside it. Every image also has **Exposure**, **Contrast**, **Saturation**, **Temperature** (warmer or cooler), **Tint** (magenta or green), **Highlights** and **Shadows**, which change how it is drawn, never the stored image. **Turn** rotates the picture inside the layer by any angle (**Rotate 90°** in steps); Fill and Fit keep it covering or inside the layer. **Replace image** swaps the picture and keeps the layer.
+Any shape's fill can be an image, set to **Fill**, **Fit**, **Crop** or **Tile**.
+
+**Crop mode.** Double-click an image (or choose **Crop** beside the image's fit) to crop it on the canvas, as in Figma. An image that fills or fits becomes a crop of what it shows. The whole image is shown faintly round the layer: drag the image to move it, drag the round handles on its edges and corners to make it bigger or smaller (**Shift** keeps its proportions at a corner), and drag the square handles of the crop box to make the layer bigger or smaller while the image stays where it is. Press **Enter** (or **Esc**, or **Done**) to finish; every drag is one undo step. A tiled image shows its first tile with a handle at its corner instead: drag it to change the tile size. An image turned by **Turn** can only be moved in crop mode. Every image also has **Exposure**, **Contrast**, **Saturation**, **Temperature** (warmer or cooler), **Tint** (magenta or green), **Highlights** and **Shadows**, which change how it is drawn, never the stored image. **Turn** rotates the picture inside the layer by any angle (**Rotate 90°** in steps); Fill and Fit keep it covering or inside the layer. **Replace image** swaps the picture and keeps the layer.
 
 **Videos and GIFs.** Place an MP4, WebM or MOV file like an image (drop it, paste it, or **Place image…**): it becomes a rectangle with a **video fill**, which fits, fills, crops and tiles like an image. The canvas shows its first frame until it is played; under the fill, **Autoplay**, **Loop**, **Muted** and **Show controls** say how it plays when the prototype is presented. Animated GIFs play in presented prototypes too.
 
@@ -739,6 +743,8 @@ At the end of the **Design** tab, the **Export** section exports the selected la
 1. Choose **+** (**Add a way to export**) to add a way to export: a size (`2x`, `512w`, `300h`), a suffix and a format (**PNG**, **JPG**, **WEBP**, **AVIF**, **SVG** or **PDF**). Some browsers cannot write AVIF; the export then says so.
 2. Open the arrow for options: on the page's colour, JPG quality, ids in SVG, SVG text (**As text (fonts by name)**, **Outline text (glyph paths)** or **As text, fonts embedded**, which adds a subset of each font as an `@font-face`), PDF vectors or **As a picture (keeps shadows and blurs)**, and PDF text **As text, fonts embedded (selectable)** or **As pictures (exact look)**. For a layer: **Ignore overlapping layers** (on by default; off draws whatever on the page overlaps it) and **Use absolute bounds** (the layer's own box, leaving out shadows and strokes that reach past it). For pictures: the colour profile (**sRGB** or **Display P3**) and how images are resampled (**Detailed** or **Basic**, nearest pixel). **Preview** shows what the setting makes, with its size in pixels and its file size.
 3. Choose **Export *name***.
+
+**Slices.** The **Slice** tool (**S**) draws a slice: a region kept only to be exported. It paints nothing (a dashed outline shows it on the canvas), takes no place in Auto Layout, and starts with a PNG export setting. Exporting it gives everything on its page that shows inside its box, whatever layers those are. Slices are listed in **File ▸ Export…** with everything else and are kept in `.fig` files as Figma's slices.
 
 **File ▸ Export…** (**Ctrl+Shift+E**) lists everything in the file that has export settings, to export together. More than one file is saved as one ZIP archive.
 
