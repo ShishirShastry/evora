@@ -80,6 +80,9 @@ import {
   type Rect,
   type ReorderMode,
   hasSelectableChildren,
+  SAME_PROPERTY_LABELS,
+  selectAllWithSame,
+  type SameProperty,
   selectChildren,
   selectParents,
   selectSibling,
@@ -91,7 +94,7 @@ import { canWrapInSection, wrapSelectionInSection } from './sections';
 import { fitRect, nextZoomStep, visibleRect, zoomAt } from '../engine/viewport';
 import type { EditorState, EditorStore, ToolId } from './editorStore';
 import { canPushSelection, canSelectInstances, pushSelectionToMain, selectAllInstances } from './componentActions';
-import { selectAllFrames, selectInverse, selectMatching, matchingLayers } from './selectCommands';
+import { selectAllFrames, selectInverse, selectMatching } from './selectCommands';
 import { enhancedContrast, setViewModes, viewModes } from './viewModes';
 import type { VisionSimulation } from '../core';
 
@@ -1220,12 +1223,19 @@ export const COMMANDS: readonly Command[] = [
     enabled: hasSelection,
     run: ({ store }) => selectMatching(store, 'ALL'),
   },
-  { id: 'edit.selectSameFill', label: 'Select all with same fill', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'FILL').length > 0, run: ({ store }) => selectMatching(store, 'FILL') },
-  { id: 'edit.selectSameStroke', label: 'Select all with same stroke', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'STROKE').length > 0, run: ({ store }) => selectMatching(store, 'STROKE') },
-  { id: 'edit.selectSameEffect', label: 'Select all with same effect', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'EFFECT').length > 0, run: ({ store }) => selectMatching(store, 'EFFECT') },
-  { id: 'edit.selectSameFont', label: 'Select all with same font', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'FONT').length > 0, run: ({ store }) => selectMatching(store, 'FONT') },
-  { id: 'edit.selectSameInstance', label: 'Select all with same instance', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'INSTANCE').length > 0, run: ({ store }) => selectMatching(store, 'INSTANCE') },
   { id: 'edit.selectAllFrames', label: 'Select all frames', group: 'Edit', run: ({ store }) => selectAllFrames(store) },
+  ...(Object.keys(SAME_PROPERTY_LABELS) as SameProperty[]).map(
+    (property): Command => ({
+      id: `edit.selectSame.${property}`,
+      label: `Select all with ${SAME_PROPERTY_LABELS[property].toLowerCase()}`,
+      group: 'Edit',
+      enabled: hasSelection,
+      run: ({ store }) => {
+        const state = store.getState();
+        state.setSelection(selectAllWithSame(state.doc, state.pageId, state.selection, property));
+      },
+    }),
+  ),
   {
     id: 'edit.deselect',
     label: 'Deselect / cancel',
