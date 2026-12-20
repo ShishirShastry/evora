@@ -50,6 +50,15 @@ export function createCanvasMeasurer(ctx: Ctx): TextMeasurer & { reset(): void }
       metrics.set(key, result);
       return result;
     },
+    capHeight(style) {
+      const key = `cap|${fontString(style)}`;
+      const cached = metrics.get(key);
+      if (cached) return cached.ascent;
+      applyTextStyle(ctx, style);
+      const ascent = ctx.measureText('H').actualBoundingBoxAscent || style.fontSize * 0.7;
+      metrics.set(key, { ascent, descent: 0 });
+      return ascent;
+    },
     /** Forgets what was measured: the same text may measure differently once its font has loaded. */
     reset() {
       widths.clear();

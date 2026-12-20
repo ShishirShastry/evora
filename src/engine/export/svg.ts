@@ -235,7 +235,16 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
           const paint = colour(style.color);
           if (paint === null) continue;
           const decoration = style.textDecoration === 'UNDERLINE' ? ' text-decoration="underline"' : style.textDecoration === 'STRIKETHROUGH' ? ' text-decoration="line-through"' : '';
-          out += `<tspan x="${num(run.x)}" y="${num(line.baseline)}" font-family="${family(style.fontFamily)}" font-size="${num(style.fontSize)}" font-weight="${style.fontWeight}"${style.italic ? ' font-style="italic"' : ''}${style.letterSpacing ? ` letter-spacing="${num(style.letterSpacing)}"` : ''}${decoration} ${paint}${extra}>${escape(run.text)}</tspan>`;
+          const details: string[] = [];
+          if (decoration && style.textDecorationStyle !== 'SOLID') details.push(`text-decoration-style:${style.textDecorationStyle.toLowerCase()}`);
+          if (decoration && style.textDecorationColor) details.push(`text-decoration-color:${hex(style.textDecorationColor)}`);
+          if (decoration && style.textDecorationThickness !== null) details.push(`text-decoration-thickness:${num(style.textDecorationThickness)}px`);
+          if (decoration && style.textDecorationOffset !== null) details.push(`text-underline-offset:${num(style.textDecorationOffset)}px`);
+          if (decoration && !style.textDecorationSkipInk) details.push('text-decoration-skip-ink:none');
+          const css = details.length > 0 ? ` style="${details.join(';')}"` : '';
+          const span = `<tspan x="${num(run.x)}" y="${num(line.baseline)}" font-family="${family(style.fontFamily)}" font-size="${num(style.fontSize)}" font-weight="${style.fontWeight}"${style.italic ? ' font-style="italic"' : ''}${style.letterSpacing ? ` letter-spacing="${num(style.letterSpacing)}"` : ''}${decoration}${css}${line.direction === 'rtl' ? ' direction="rtl"' : ''} ${paint}${extra}>${escape(run.text)}</tspan>`;
+          // A link in the text stays a link in the picture.
+          out += style.hyperlink && run !== line.marker ? `<a href="${escape(style.hyperlink)}">${span}</a>` : span;
         }
       }
       return out;

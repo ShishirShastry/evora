@@ -461,8 +461,31 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
     return `${out}${trace(item.path)}S\nQ\n`;
   };
 
+  /** Links in text on the page being written, as clickable areas in the page's space. */
+  let pageLinks: { rect: [number, number, number, number]; uri: string }[] = [];
+  const collectLinks = (item: VectorText, ctm: Matrix): void => {
+    const { node } = item;
+    const local = node.flipX || node.flipY ? multiply(ctm, [node.flipX ? -1 : 1, 0, 0, node.flipY ? -1 : 1, node.flipX ? node.width : 0, node.flipY ? node.height : 0]) : ctm;
+    for (const line of item.lines) {
+      for (const run of line.runs) {
+        const uri = run.style.hyperlink;
+        if (!uri || uri.startsWith('#') || run.text.trim() === '') continue;
+        const corners = [
+          [run.x, line.top],
+          [run.x + run.width, line.top],
+          [run.x, line.top + line.height],
+          [run.x + run.width, line.top + line.height],
+        ].map(([x, y]) => [local[0] * (x as number) + local[2] * (y as number) + local[4], local[1] * (x as number) + local[3] * (y as number) + local[5]] as const);
+        const xs = corners.map((p) => p[0]);
+        const ys = corners.map((p) => p[1]);
+        pageLinks.push({ rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], uri });
+      }
+    }
+  };
+
   const text = (item: VectorText, ctm: Matrix): string => {
     const { node } = item;
+    collectLinks(item, ctm);
     const picture = options.textPictures?.[node.id];
     if (picture) return draw(picture.image, picture.x, picture.y, picture.width, picture.height);
     const measurer = options.measurer;
@@ -593,7 +616,11 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
     if (page.picture) content += draw(page.picture, 0, 0, page.width, page.height);
     else if (page.scene) content += group(page.scene, flip);
     const contentId = file.add({ dictionary: '', bytes: latin1(content), compress: true });
-    pageIds.push(file.add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${num(page.width)} ${num(page.height)}] /Resources ${resourcesId} 0 R /Contents ${contentId} 0 R /Group << /S /Transparency /CS /DeviceRGB >> >>`));
+    // Links in text stay clickable in the PDF.
+    const annots = pageLinks.map((link) => file.add(`<< /Type /Annot /Subtype /Link /Rect [${link.rect.map(num).join(' ')}] /Border [0 0 0] /A << /S /URI /URI ${pdfString(link.uri)} >> >>`));
+    pageLinks = [];
+    const annotEntry = annots.length > 0 ? ` /Annots [${annots.map((id) => `${id} 0 R`).join(' ')}]` : '';
+    pageIds.push(file.add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${num(page.width)} ${num(page.height)}] /Resources ${resourcesId} 0 R /Contents ${contentId} 0 R /Group << /S /Transparency /CS /DeviceRGB >>${annotEntry} >>`));
   }
 
   const entries = (items: readonly { name: string; id: number }[]): string => items.map((item) => `/${item.name} ${item.id} 0 R`).join(' ');

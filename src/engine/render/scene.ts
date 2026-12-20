@@ -37,6 +37,7 @@ import {
 } from '../../core';
 import type { ImageSource } from '../images/imageCache';
 import { applyTextStyle } from '../text/measure';
+import { drawDecoration } from './textDecoration';
 import { displacementPixels, GLASS_SHADER, PROGRESSIVE_LEVELS, PROGRESSIVE_SHADER, glassPixels, grainGrid, lightDirection, noisePixels, seedOf, TEXTURE_SHADER, texturePixels, type GrainGrid, type Pixels } from './effects';
 import { gpuAvailable, gpuBlur, runShader } from './gpu';
 import { shaderPicture, shaderTime } from './shaders';
@@ -480,6 +481,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     target.textAlign = 'left';
     let style: TextRun['style'] | null = null;
     for (const line of layout.lines) {
+      if ('direction' in target) (target as Ctx & { direction: CanvasDirection }).direction = line.direction ?? 'ltr';
       for (const run of line.marker ? [line.marker, ...line.runs] : line.runs) {
         if (run.text === '' || !wanted(run)) continue;
         if (run.style !== style) {
@@ -506,9 +508,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
   /** Fills the glyphs of one run, and its underline or strikethrough, with whatever the context is set to fill with. */
   const fillRun = (target: Ctx, run: TextRun, baseline: number): void => {
     target.fillText(run.text, run.x, baseline);
-    const size = run.style.fontSize;
-    const offset = run.style.textDecoration === 'UNDERLINE' ? size * 0.12 : run.style.textDecoration === 'STRIKETHROUGH' ? -size * 0.3 : null;
-    if (offset !== null) target.fillRect(run.x, baseline + offset, run.width, Math.max(1, size / 16));
+    drawDecoration(target, run, baseline);
   };
 
   /**
@@ -592,6 +592,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     }
     target.globalAlpha = alpha;
     applyTextStyle(target, { ...node, letterSpacing: 0 });
+    if ('direction' in target) (target as Ctx & { direction: CanvasDirection }).direction = 'ltr';
     if (mirrored) target.restore();
   };
 

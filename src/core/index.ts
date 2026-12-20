@@ -27,6 +27,7 @@ export * from './history/diff';
 export * from './text/layout';
 export * from './text/ranges';
 export * from './text/truncate';
+export * from './text/details';
 export * from './layout/grids';
 export * from './layout/flow';
 export * from './layout/autoLayout';

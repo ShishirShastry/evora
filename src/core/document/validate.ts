@@ -1,3 +1,4 @@
+import { readLayerExtras, readRangeExtras } from '../text/details';
 import { createId } from '../ids';
 import { fitVectorNode } from '../vector/fit';
 import { freshKeys } from '../order';
@@ -141,6 +142,7 @@ function styleRanges(value: unknown, length: number): TextStyleRange[] {
       if (number(item.letterSpacing)) range.letterSpacing = finite(item.letterSpacing, 0, -200, 2000);
       if (TEXT_DECORATIONS.includes(item.textDecoration as (typeof TEXT_DECORATIONS)[number])) range.textDecoration = item.textDecoration as TextStyleRange['textDecoration'];
       if (isObject(item.color)) range.color = rgb(item.color, BLACK_RGB);
+      Object.assign(range, readRangeExtras(item));
       ranges.push(range);
     }
   }
@@ -955,6 +957,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.listType = oneOf(raw.listType, TEXT_LIST_TYPES, 'NONE');
     layer.paragraphSpacing = finite(raw.paragraphSpacing, 0, 0, 10000);
     layer.styleRanges = styleRanges(raw.styleRanges, layer.characters.length);
+    Object.assign(layer, readLayerExtras(raw));
     // A text hugs exactly where its own sizing mode fits it to its content.
     Object.assign(layer, textLayoutSizing(layer));
   } else if (layer.type === 'VECTOR') {
