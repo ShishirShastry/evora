@@ -20,6 +20,17 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
+## Editor UX, accessibility and drawing (2026-12-20)
+
+Enhancements of existing features (no schema version change):
+- **Actions menu** (`help.actions`, Ctrl+K; `src/ui/editor/actions.ts`, `ActionsPalette.tsx`): built from `COMMANDS`, the plugin menu, the file's components and pages; fuzzy search; recents in localStorage `evora:recentActions`. Ctrl+/ still opens the shortcut reference.
+- **New commands** in `commands.ts` (logic in `src/state/selectCommands.ts`, `src/state/rasterize.ts`): select matching / same fill, stroke, effect, font, instance / inverse / all frames, paste to replace, rasterize (`AppActions.rasterize`, done in `EditorScreen` through the PNG exporter at 2x), hide UI, outline mode, colour-vision simulations, follow system theme, enhanced contrast.
+- **View modes** (`src/state/viewModes.ts`) are kept outside the editor store (never undo steps). Outline mode is `RenderOptions.outline` / `TileFrame.outline`; simulation is an SVG `feColorMatrix` (Machado 2009, linearRGB) on the scene canvas only.
+- **Theme**: prefs gain `followSystemTheme` and `contrast` (AUTO/MORE/STANDARD); `src/ui/editor/useAppearance.ts` watches `prefers-color-scheme`, `prefers-contrast` and `forced-colors`; `:root[data-contrast="more"]` tokens in `index.css`; `overlayPalette()` in `overlay.ts` colours selection marks per theme and contrast.
+- **Contrast checker** (`src/core/contrast.ts`, `src/core/scene/backdrop.ts`, `ui/components/ContrastChecker.tsx`): WCAG 2.2 ratios, APCA-W3 0.0.98G, OKLCH, nearest passing colour by OKLCH lightness. The backdrop is the top-most solid fill under the layer (siblings below that cover it, then ancestors, then the page), mixed for transparency; gradients and images under it are not considered.
+- **Variable-width strokes**: optional `VectorNode.strokeWidthProfile` (`core/vector/widthProfile.ts`), validated by `cleanProfile`; painted as filled outlines by `engine/render/variableStroke.ts` (canvas, SVG, PDF), used by Outline stroke; presets in `ui/panels/WidthProfileField.tsx`; the Pencil turns pen pressure (`PointerInput.pressure`) into a profile. Dashes and inside/outside alignment are ignored for such strokes; `.fig` import/export does not carry them yet.
+- **Not done** from the gap report: brushes (stretch/scatter), text on a path, shape builder, lasso, multi-layer point editing, repeat transforms, rotation origin, slides, site publishing.
+
 ## The name and the interface (2026-11-17)
 
 The owner renamed the application from OPEN DESIGN to **Evora** ("change name from Open Design to Evora change name everywhere"; the logo is to follow from the owner) and asked for a smoother interface "with even more heavy figma and framer influence, framer take the dark mode and buttons design influence figma take the layout and UI influence and overall structure ... also use some neomorphic modern designs".

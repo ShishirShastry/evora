@@ -50,6 +50,12 @@ them together with Phase 10.
 - Prototyping: **Preserve scroll position**, **Reset component state**, **Set variable mode** (or the next mode), **Add else if**, reordering actions, and Open link in place. Swap overlay with no overlay open swaps the screen.
 - Smart Animate: gradients, shadows, blurs and per-corner radii animate, images cross-fade, rotation takes the short way, and **Smart animate matching layers** works on Move, Push and Slide.
 - Presentation: flick scrolling with momentum, scroll bars, a **Flows** sidebar with flow descriptions, next and previous frame keys (arrows, Space, N), Z for the scale, and `?hide-ui=1&scaling=…` link options.
+- Actions menu (Ctrl+K): fuzzy search over every command, plugin, component (insert or go to) and page, with recent actions first.
+- Select matching layers (Ctrl+Alt+A), select inverse (Ctrl+Shift+A), select all frames, select all with the same fill, stroke, effect, font or instance; paste to replace (Ctrl+Shift+R); rasterize selection.
+- Show / hide UI (Ctrl+\\), outline mode (Ctrl+Shift+Y), and colour-vision simulation of the canvas (protanopia, deuteranopia, tritanopia, achromatopsia).
+- Contrast checker in the colour picker: WCAG 2 ratio with AA/AAA verdicts, APCA Lc, the backdrop worked out from the layers underneath, and one-click fixes that keep the hue; the colour in OKLCH.
+- Theme: follow the system, enhanced contrast (also automatic from the system), and canvas selection colours that follow the theme.
+- Variable-width strokes: width profiles on vectors (taper, bulge, brush, leaf), drawn on the canvas and in SVG/PDF export and outline stroke; the Pencil records pen pressure as a width profile.
 
 ## [0.3.0] - 2026-12-10
 

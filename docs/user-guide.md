@@ -19,6 +19,7 @@ This guide walks through the app as it is today. Where a feature stops short of 
 - [Handoff](#handoff)
 - [Working together](#working-together)
 - [Plugins and widgets](#plugins-and-widgets)
+- [Finding commands, views and accessibility](#finding-commands-views-and-accessibility)
 - [Community](#community)
 - [Projects, favourites, recents, search and trash](#projects-favourites-recents-search-and-trash)
 - [Desktop app specifics](#desktop-app-specifics)
@@ -302,6 +303,10 @@ The **Text** section sets the font family, weight, size, line height, letter spa
 Line breaking keeps emoji and Indic conjuncts whole and breaks Chinese and Japanese between characters (never before 。、 and similar). While you edit, the canvas keeps drawing the text exactly as it is laid out; the editor on top only shows the caret and selection.
 
 Limits: no text on a path or outlined text; OpenType features and variable font axes are not yet set; right-to-left support places runs right to left but does not yet reorder mixed-direction text within a line. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
+
+### Width profiles and pen pressure
+
+A vector's stroke can vary in width: in the stroke section, **Width profile** offers Uniform, Taper end, Taper start, Taper both, Bulge, Brush and Leaf, with a preview. Each run of a branching network follows the profile along its own length. Drawing with a pen tablet and the Pencil records the pressure as the stroke's width (shown as **Custom**); a mouse draws an even line. Profiles are kept in SVG and PDF export and in **Outline stroke**. Dashes and inside/outside alignment do not apply to such strokes.
 
 ### Fills, strokes and effects
 
@@ -671,6 +676,20 @@ In **Manage plugins…**, each installed plugin has:
 The **Development** tab loads a plugin from its files (`manifest.json`, its code and its window's HTML) and reloads it after each change. The [plugin guide](../plugins/PLUGINS.md) explains how to write one.
 
 Limits: a plugin stuck in an endless loop can freeze its tab. A plugin's errors appear only in its console.
+
+---
+
+## Finding commands, views and accessibility
+
+**Actions menu.** Press **Ctrl+K** (⌘K) and type: every command, plugin command, component of the file (**Insert …** places an instance, **Go to …** shows the main component) and page can be found, even by a few letters (`ztf` finds *Zoom to fit*) or another name (*wireframe* finds Outline mode). Up and Down move, Enter runs, Esc closes. The five you used last come first.
+
+**Selecting.** Edit ▸ **Select matching layers** (Ctrl+Alt+A) selects every layer on the page of the same kind that looks the same (fills, strokes, effects, text style), wherever it is and whatever its size. **Select all with same fill / stroke / effect / font / instance**, **Select inverse** (Ctrl+Shift+A) and **Select all frames** are beside it. **Paste to replace** (Ctrl+Shift+R) puts what you copied in place of each selected layer. Object ▸ **Rasterize selection** turns layers into a picture (at 2x).
+
+**Views.** **Show / hide UI** (Ctrl+\\) leaves only the canvas. **Outline mode** (Ctrl+Shift+Y) draws every layer as a thin line, so hidden and overlapped layers can be found. View ▸ **Simulate protanopia, deuteranopia, tritanopia or achromatopsia** shows the canvas as people with those colour-vision deficiencies see it; the design is not changed, and the editor's own marks are not filtered.
+
+**Contrast.** The colour picker shows the contrast of the colour against what is under the selected layer: the WCAG 2 ratio with AA and AAA verdicts (for normal text, large text or graphics, chosen automatically from the layer), and the APCA Lc proposed for WCAG 3. The backdrop is worked out from the solid fills under the layer; type another colour to check against it. When it fails, **Fix for AA** or **Fix for AAA** changes only the colour's lightness (in OKLCH), keeping its hue. The colour is also shown in OKLCH.
+
+**Theme.** View ▸ **Follow system theme** switches between light and dark with your operating system. **Enhanced contrast** makes lines, secondary text, focus rings and the selection colours on the canvas stronger; it comes on by itself when the system asks for more contrast. Selection colours on the canvas follow the theme.
 
 ---
 
