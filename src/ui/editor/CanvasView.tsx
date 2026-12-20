@@ -9,7 +9,7 @@ import { addMemoryEstimator, currentLevel, maxTilesFor, subscribe as watchMemory
 import { screenToWorld } from '../../engine/viewport';
 import { renderBudget } from '../../engine/perf/budget';
 import { MediaPlayback } from '../../engine/media/playback';
-import { layersAtPoint } from '../../core';
+import { layersAtPoint, visionFilterValues, VISION_SIMULATIONS } from '../../core';
 import { canvasMedia, canvasPlayback, hasPlayableMedia, mediaLayersOnPage, setCanvasMedia } from '../../state/canvasMedia';
 import { CanvasMediaButtons } from './CanvasMediaButtons';
 import { onFontsLoaded } from '../../engine/text/fonts';
@@ -26,7 +26,6 @@ import type { SpacingEditRequest } from '../../engine/input/spacingHandles';
 import { toast } from '../plugins/state';
 import { FindBar } from './FindBar';
 import { useStore } from 'zustand';
-import { visionFilterValues, VISION_SIMULATIONS } from '../../core';
 import { enhancedContrast, viewModes } from '../../state/viewModes';
 
 const DOUBLE_CLICK_MS = 400;

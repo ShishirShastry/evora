@@ -3,8 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PluginRegistry } from '../../plugins/storage';
-import { example } from '../../plugins/testing';
-import { editor } from '../../plugins/testing';
+import { example, editor } from '../../plugins/testing';
 import type { AppActions } from '../../state/commands';
 import type { MenuItem } from '../components/Menu';
 import { menuItems } from './menu';

@@ -4,7 +4,7 @@ import { api as defaultApi, errorMessage, type EvoraApi } from '../../collab/api
 import { linkOrigin } from '../../collab/endpoint';
 import { cloudAssetLoader, loadSharedDocument } from '../../collab/live';
 import type { LinkAccess } from '../../collab/protocol';
-import type { StoredAsset } from '../../persistence/storage';
+import type { StoredAsset, DocumentStorage } from '../../persistence/storage';
 import { AccountDialog } from '../collab/AccountDialog';
 import { useAccount, useGuest } from '../collab/hooks';
 import { GuestPrompt } from '../collab/Screens';
@@ -42,7 +42,6 @@ import { subscribe as watchMemory } from '../../engine/perf/memoryGuard';
 import { bundledFonts, fontsUsedBy, loadFonts } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
 import { openFile } from '../../persistence/files';
-import type { DocumentStorage } from '../../persistence/storage';
 import { Icon, Logo } from '../components/Icon';
 
 /**

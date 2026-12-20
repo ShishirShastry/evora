@@ -21,9 +21,7 @@ import { DEFAULT_PREFERENCES, loadPreferences, PANEL_WIDTH_MAX, PANEL_WIDTH_MIN,
 import { loadSession, saveSession } from '../../persistence/session';
 import type { DocumentStorage } from '../../persistence/storage';
 import { clipboardText, commandForKey, getCommand, pasteClipboardText, pasteTokenClipText, runCommand, zoomToSelection, type AppActions } from '../../state/commands';
-import { imageTypeOf, importImageFiles, placeImages, placeSvgLayers } from '../../state/images';
-import { clipboardText, commandForKey, getCommand, pasteClipboardText, runCommand, zoomToSelection, type AppActions } from '../../state/commands';
-import { imageTypeOf, importImageFiles, placeImages, placePdfPages, placeSvgLayers } from '../../state/images';
+import { imageTypeOf, importImageFiles, placeImages, placeSvgLayers, placePdfPages } from '../../state/images';
 import { looksLikePdf, readPdfBytes, savePdfImages } from '../../persistence/pdf';
 import { importVideoFiles, isVideoFile, placeVideos } from '../../state/media';
 import { captureWithBrowser } from '../../engine/media/poster';

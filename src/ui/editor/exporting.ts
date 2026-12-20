@@ -1,8 +1,7 @@
-import { writeZip, type Document, type ExportTarget } from '../../core';
+import { writeZip, type Document, type ExportTarget, approximateMeasurer } from '../../core';
 import { ExportError, exportAll, type ExportCanvas, type ExportedFile, type ExportEnvironment } from '../../engine/export/export';
 import type { ImageCache } from '../../engine/images/imageCache';
 import { getBrowserMeasurer } from '../../engine/text/measure';
-import { approximateMeasurer } from '../../core';
 import { canCompress, deflateZlib } from '../../persistence/compression';
 import type { DocumentStorage } from '../../persistence/storage';
 

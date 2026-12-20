@@ -1,14 +1,13 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import type { Document, FileMeta, Point } from '../../core';
 import type { Autosaver } from '../../persistence/autosave';
-import type { CloseAction, DiskLink, EvoraDesktop } from '../../persistence/desktopContract';
+import type { CloseAction, DiskLink, EvoraDesktop, McpRequest } from '../../persistence/desktopContract';
 import { desktopBridge, diskBaseline, isDiskDirty, saveFigToDisk, saveToDisk, type SaveMode } from '../../persistence/desktop';
 import { exportFileText } from '../../persistence/files';
 import type { DocumentStorage } from '../../persistence/storage';
 import { getCommand, runCommand, type AppActions } from '../../state/commands';
 import type { EditorStore } from '../../state/editorStore';
 import type { ImageCache } from '../../engine/images/imageCache';
-import type { McpRequest } from '../../persistence/desktopContract';
 import { createMcpHandler } from './mcpHandler';
 
 /**

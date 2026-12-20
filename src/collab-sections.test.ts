@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addLayer, createDocument, getPages, type FrameNode, type NodeId } from './core';
+import { addLayer, createDocument, getPages, type FrameNode, type NodeId, repairDocument } from './core';
 import { canWrapInSection, isSection, wrapInSection, wrapSelectionInSection } from './state/sections';
 import { createEditorStore } from './state/editorStore';
-import { repairDocument } from './core';
 
 function page() {
   const doc = createDocument('Sections');

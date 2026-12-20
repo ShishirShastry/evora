@@ -19,9 +19,8 @@
  * drawn as pictures in a PDF, pattern and shader fills) is simplified, and the
  * answer says what was (X-Evora-Render-Notes).
  */
-import { registerHooks, stripTypeScriptTypes } from 'node:module';
+import { registerHooks, stripTypeScriptTypes, createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
