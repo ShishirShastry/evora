@@ -96,6 +96,8 @@ import type { EditorState, EditorStore, ToolId } from './editorStore';
 import { canPushSelection, canSelectInstances, pushSelectionToMain, selectAllInstances } from './componentActions';
 import { selectAllFrames, selectInverse, selectMatching } from './selectCommands';
 import { enhancedContrast, setViewModes, viewModes } from './viewModes';
+import { openBatchRename } from './batchRename';
+import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
 
 /**
@@ -1804,12 +1806,14 @@ export const COMMANDS: readonly Command[] = [
     id: 'object.rename',
     label: 'Rename',
     group: 'Object',
-    shortcut: 'Ctrl+Alt+R',
-    keys: [{ code: 'KeyR', ctrl: true, alt: true }],
-    enabled: (state) => state.selection.length === 1,
+    // As in Figma: one layer is renamed in place; several open the batch rename dialog.
+    shortcut: 'Ctrl+R',
+    keys: [{ code: 'KeyR', ctrl: true }, { code: 'KeyR', ctrl: true, alt: true }],
+    enabled: hasSelection,
     run: ({ store }) => {
       const { selection, setRenaming } = store.getState();
       if (selection.length === 1) setRenaming(selection[0] as NodeId);
+      else if (selection.length > 1) openBatchRename();
     },
   },
   {
@@ -1866,6 +1870,15 @@ export const COMMANDS: readonly Command[] = [
     run: () => {
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FIND_EVENT));
     },
+  },
+  {
+    id: 'edit.findLayers',
+    label: 'Find layers',
+    group: 'Edit',
+    // Ctrl+F is find and replace of text on the canvas; the layers panel's search has its own key.
+    shortcut: 'Ctrl+Alt+F',
+    keys: [{ code: 'KeyF', ctrl: true, alt: true }],
+    run: () => openLayerSearch(),
   },
   {
     id: 'help.actions',

@@ -20,6 +20,12 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
+## Layers search and batch rename (1.1, no schema change)
+
+- **Search** (`src/state/layerSearch.ts`, `src/ui/panels/LayerSearch.tsx`): `searchLayers(doc, query, {scope, pageId, kinds, textContent, matchCase})` walks pages in panel order; `layerKinds` maps nodes to filter kinds (FRAME kind COMPONENT/INSTANCE, image fills add IMAGE). The overlay sits over the tree inside `LayersPanel` (`section` is `relative`); command `edit.findLayers` (Ctrl+Alt+F, Edit menu) dispatches `LAYER_SEARCH_EVENT`. Ctrl+F stays the canvas text find bar.
+- **Batch rename** (`src/state/batchRename.ts`, `src/ui/editor/BatchRenameDialog.tsx`, mounted as `BatchRenameMount` in `EditorScreen`): `object.rename` is now Ctrl+R (Ctrl+Alt+R kept), enabled for any selection; several layers dispatch `BATCH_RENAME_EVENT`. Numbering follows panel order (`panelOrder`). Tests: `src/state/layerTools.test.ts` (incl. a no-duplicate-keys check over `COMMANDS`), `src/ui/panels/LayerSearch.test.tsx`.
+- Not done: Figma's "find within selection" scope, saved filters, highlighting matches in the tree itself.
+
 ## Editor UX, accessibility and drawing (2026-12-20)
 
 Enhancements of existing features (no schema version change):

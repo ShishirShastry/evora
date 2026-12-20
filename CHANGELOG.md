@@ -11,6 +11,11 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+### Added
+
+- Layers panel search (`Ctrl+Alt+F` or the magnifier): by name on this page or all pages, type filters, optional text-content search, results with page and path, keyboard navigation, Select all.
+- Batch rename (`Ctrl+R` with several layers): `$&`, `$n`/`$nn`, `$N`, match and replace (plain or regex), start number, ascending or descending, live preview, one undo step. `Ctrl+R` on one layer renames it in place (`Ctrl+Alt+R` still works).
+
 ## [1.0.1] - 2026-12-20
 
 ### Fixed

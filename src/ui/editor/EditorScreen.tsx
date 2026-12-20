@@ -23,6 +23,7 @@ import { imageTypeOf, importImageFiles, placeImages, placeSvgLayers } from '../.
 import { createEditorStore, getSession, type EditorStore } from '../../state/editorStore';
 import { Dialog } from '../components/Dialog';
 import { LibrariesDialog } from './LibrariesDialog';
+import { BatchRenameMount } from './BatchRenameDialog';
 import { ComponentPicker } from '../components/ComponentPicker';
 import { LibraryUpdatesContext, LibraryUpdatesNotice, useLibraryUpdateChecks } from './LibraryUpdates';
 import { ExportDialog } from '../panels/ExportSection';
@@ -853,6 +854,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       {/* Phase 9: version history and plugins put their panels and dialogs here. */}
       <VersionsMount />
       <PluginsMount />
+      <BatchRenameMount />
       {actionsOpen && <ActionsPalette onClose={() => setActionsOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {librariesOpen && <LibrariesDialog onClose={() => setLibrariesOpen(false)} />}

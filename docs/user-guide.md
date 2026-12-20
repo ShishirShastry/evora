@@ -235,6 +235,10 @@ Hidden and locked layers cannot be clicked on the canvas.
 
 The **Layers** panel shows the current page as a tree. You can select, rename, show or hide, lock or unlock, expand or collapse layers, and drag them to reorder or nest them. Right-click for the context menu. It stays quick with thousands of layers.
 
+**Search layers.** Click the magnifier in the Layers header, or press `Ctrl+Alt+F` (`Ctrl+F` stays find and replace of text on the canvas). Type part of a name; choose **This page** or **All pages**, turn on **Text content** to also find text layers by what they say, and pick types (Frame, Group, Component, Instance, Text, Image, Vector, Shape, Boolean) to filter. With only a type picked and no text, every layer of that type is listed. Each result shows its page and the layers it sits in. Click a result, or use `↑`/`↓` and `Enter`, to select it and zoom to it; **Select all** (`Ctrl+Enter`) selects every match (on the first match's page). `Esc` closes the search.
+
+**Rename several layers.** Select them and press `Ctrl+R` (with one layer, `Ctrl+R` renames it in place). In **Rename to**, `$&` is the current name, `$n` a number, `$nn` and `$nnn` that number padded with zeros, `$N` how many layers are renamed and `$$` a dollar sign. **Match** and **Replace with** change part of each name first (tick **Regular expression** to use one; its replacement can use `$1`). Set the **Start number** and the **Order**: ascending numbers from the top layer of the Layers panel down, descending from the bottom up. The preview shows every new name; **Rename** is one undo step.
+
 The **Pages** section lists the file's pages. Use **Add page**, or right-click a page to **Rename**, **Duplicate**, **Move up**, **Move down** or **Delete** it.
 
 **Group selection** (**Ctrl+G**) and **Ungroup** (**Ctrl+Shift+G**) are in the Object menu. A group always fits its contents, and resizing a group scales what is in it.
@@ -896,10 +900,10 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Edit | Redo | `Ctrl+Shift+Z` | Main menu ▸ Edit |
 | Edit | Cut | `Ctrl+X` | Main menu ▸ Edit |
 | Edit | Copy | `Ctrl+C` | Main menu ▸ Edit |
+| Edit | Copy link to selection | `Ctrl+L` | Main menu ▸ Edit |
 | Edit | Copy as PNG | `Ctrl+Shift+C` | Main menu ▸ Edit |
 | Edit | Copy properties | `Ctrl+Alt+C` | Main menu ▸ Edit |
 | Edit | Paste properties | `Ctrl+Alt+Shift+V` | Main menu ▸ Edit |
-| Edit | Copy link to selection | `Ctrl+L` | Main menu ▸ Edit |
 | Edit | Paste to replace | `Ctrl+Shift+R` | Main menu ▸ Edit |
 | Edit | Paste over selection | `Ctrl+Shift+V` | Main menu ▸ Edit |
 | Edit | Paste | `Ctrl+V` | Main menu ▸ Edit |
@@ -908,8 +912,6 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Edit | Select all | `Ctrl+A` | Main menu ▸ Edit |
 | Edit | Select inverse | `Ctrl+Shift+A` | Main menu ▸ Edit |
 | Edit | Select matching layers | `Ctrl+Alt+A` | Main menu ▸ Edit |
-| Edit | Paste to replace | `Ctrl+Shift+R` | Main menu ▸ Edit |
-| Edit | Invert selection | `Ctrl+Shift+A` | Main menu ▸ Edit |
 | Edit | Deselect / cancel | `Esc` | Main menu ▸ Edit |
 | Edit | Nudge left | `←` | Shortcut only |
 | Edit | Nudge right | `→` | Shortcut only |
@@ -922,30 +924,34 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Edit | Select parent | `Shift+Enter` | Main menu ▸ Edit |
 | Edit | Select next layer | `Tab` | Main menu ▸ Edit |
 | Edit | Select previous layer | `Shift+Tab` | Main menu ▸ Edit |
+| Edit | Find and replace text | `Ctrl+F` | Shortcut only |
+| Edit | Find layers | `Ctrl+Alt+F` | Main menu ▸ Edit |
 | Object | Bring to front | `]` | Main menu ▸ Object |
 | Object | Bring forward | `Ctrl+]` | Main menu ▸ Object |
 | Object | Send backward | `Ctrl+[` | Main menu ▸ Object |
 | Object | Send to back | `[` | Main menu ▸ Object |
 | Object | Group selection | `Ctrl+G` | Main menu ▸ Object |
 | Object | Ungroup | `Ctrl+Shift+G` | Main menu ▸ Object |
+| Object | Wrap in section | `Shift+S` | Main menu ▸ Object |
 | Object | Create component | `Ctrl+Alt+K` | Main menu ▸ Object |
 | Object | Go to component | `Ctrl+Alt+Shift+K` | Main menu ▸ Object |
 | Object | Detach instance | `Ctrl+Alt+B` | Main menu ▸ Object |
 | Object | Insert component… | `Shift+I` | Main menu ▸ Object |
 | Object | Add Auto Layout | `Shift+A` | Main menu ▸ Object |
 | Object | Remove Auto Layout | `Alt+Shift+A` | Main menu ▸ Object |
+| Object | Suggest Auto Layout | `Ctrl+Alt+Shift+A` | Main menu ▸ Object |
 | Object | Flatten to vector | `Ctrl+E` | Main menu ▸ Object |
 | Object | Outline stroke | `Ctrl+Shift+O` | Main menu ▸ Object |
 | Object | Use as mask | `Ctrl+Alt+M` | Main menu ▸ Object |
 | Object | Union selection | `Ctrl+Alt+U` | Main menu ▸ Object |
-| Object | Subtract selection | `Shift+S` | Main menu ▸ Object |
+| Object | Subtract selection | `Ctrl+Alt+S` | Main menu ▸ Object |
 | Object | Intersect selection | `Ctrl+Alt+I` | Main menu ▸ Object |
 | Object | Exclude selection | `Ctrl+Alt+X` | Main menu ▸ Object |
 | Object | Flip horizontal | `Shift+H` | Main menu ▸ Object |
 | Object | Flip vertical | `Shift+V` | Main menu ▸ Object |
 | Object | Edit text or points | `Enter` | Main menu ▸ Object |
 | Object | Join points | `Ctrl+J` | Main menu ▸ Object |
-| Object | Rename | `Ctrl+Alt+R` | Main menu ▸ Object |
+| Object | Rename | `Ctrl+R` | Main menu ▸ Object |
 | Object | Show / hide | `Ctrl+Shift+H` | Main menu ▸ Object |
 | Object | Lock / unlock | `Ctrl+Shift+L` | Main menu ▸ Object |
 | Arrange | Align left | `Alt+A` | Main menu ▸ Arrange |

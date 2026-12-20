@@ -14,6 +14,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { layerMenu } from '../editor/menus';
+import { LayerSearch } from './LayerSearch';
 
 interface Row {
   node: LayerNode;
@@ -199,10 +200,11 @@ export function LayersPanel() {
   };
 
   return (
-    <section aria-label="Layers" className="flex min-h-0 flex-1 flex-col">
+    <section aria-label="Layers" className="relative flex min-h-0 flex-1 flex-col">
       {/* Figma's section head: a quiet sentence-case title. */}
       <header className="flex h-9 flex-none items-center pl-3 pr-1.5">
         <h2 className="ev-section-title">Layers</h2>
+        <LayerSearch />
       </header>
       {/* No padding above the rows: row N sits at N × LAYER_ROW_HEIGHT, which the scrolling and the virtual list rely on. */}
       <div
