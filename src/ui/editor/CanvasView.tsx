@@ -337,7 +337,6 @@ export function CanvasView() {
       keepFieldFocused = false;
       event.preventDefault();
     };
-    const onPointerMove = (event: PointerEvent): void => controller.pointerMove(toPointer(event, rectOf()));
     const onPointerUp = (event: PointerEvent): void => {
       if (overlay.hasPointerCapture(event.pointerId)) overlay.releasePointerCapture(event.pointerId);
       controller.pointerUp(toPointer(event, rectOf()));
