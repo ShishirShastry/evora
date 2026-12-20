@@ -210,3 +210,71 @@ export function choiceIndex(features: FontFeatures | null | undefined, choices: 
   for (let i = choices.length - 1; i > 0; i--) if ((choices[i] as FeatureChoice).on.every((tag) => isFeatureOn(features, tag))) return i;
   return 0;
 }
+
+/**
+ * CSS for a text's OpenType features and variable axes, as Dev Mode writes
+ * it: the `font-variant-*` keywords where one says exactly what the features
+ * do, `font-kerning: none` for kerning off, `font-feature-settings` for the
+ * rest (stylistic sets, character variants, alternates by number), and
+ * `font-variation-settings` for the axes. Property and value pairs, in order.
+ */
+export function fontFeatureCss(features: FontFeatures | null | undefined, variations: FontVariations | null | undefined): [string, string][] {
+  const left = { ...activeFeatures(features) };
+  const out: [string, string][] = [];
+  const take = (tag: string, value = 1): boolean => {
+    if (left[tag] !== value) return false;
+    delete left[tag];
+    return true;
+  };
+  const ligatures: string[] = [];
+  if (left.liga === 0 && left.clig === 0) {
+    delete left.liga;
+    delete left.clig;
+    ligatures.push('no-common-ligatures');
+  }
+  if (take('dlig')) ligatures.push('discretionary-ligatures');
+  if (take('hlig')) ligatures.push('historical-ligatures');
+  if (take('calt', 0)) ligatures.push('no-contextual');
+  if (ligatures.length > 0) out.push(['font-variant-ligatures', ligatures.join(' ')]);
+  const numeric: string[] = [];
+  // Each pair is one CSS choice: with both on, the features are written as settings instead.
+  for (const [a, b, wordA, wordB] of [
+    ['lnum', 'onum', 'lining-nums', 'oldstyle-nums'],
+    ['pnum', 'tnum', 'proportional-nums', 'tabular-nums'],
+    ['frac', 'afrc', 'diagonal-fractions', 'stacked-fractions'],
+  ] as const) {
+    if (left[a] === 1 && left[b] !== 1 && take(a)) numeric.push(wordA);
+    else if (left[b] === 1 && left[a] !== 1 && take(b)) numeric.push(wordB);
+  }
+  if (take('ordn')) numeric.push('ordinal');
+  if (take('zero')) numeric.push('slashed-zero');
+  if (numeric.length > 0) out.push(['font-variant-numeric', numeric.join(' ')]);
+  const caps = canvasVariantCaps(left);
+  if (caps !== 'normal') {
+    out.push(['font-variant-caps', caps]);
+    const used: Record<string, string[]> = {
+      'all-small-caps': ['smcp', 'c2sc'],
+      'small-caps': ['smcp'],
+      'all-petite-caps': ['pcap', 'c2pc'],
+      'petite-caps': ['pcap'],
+      unicase: ['unic'],
+      'titling-caps': ['titl'],
+    };
+    for (const tag of used[caps] ?? []) delete left[tag];
+  }
+  if (left.sups === 1 && left.subs !== 1 && take('sups')) out.push(['font-variant-position', 'super']);
+  else if (left.subs === 1 && left.sups !== 1 && take('subs')) out.push(['font-variant-position', 'sub']);
+  if (take('kern', 0)) out.push(['font-kerning', 'none']);
+  const rest = featureSettingsCss(left);
+  if (rest) out.push(['font-feature-settings', rest]);
+  const axes = variationSettingsCss(variations);
+  if (axes) out.push(['font-variation-settings', axes]);
+  return out;
+}
+
+/** An axis or feature tag as the 32-bit number Core Text keys variation axes by. */
+export function tagNumber(tag: string): number {
+  let n = 0;
+  for (let i = 0; i < 4; i++) n = n * 256 + (tag.charCodeAt(i) || 32);
+  return n;
+}

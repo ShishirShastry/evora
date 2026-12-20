@@ -5,6 +5,8 @@ import {
   invert,
   isAutoLayout,
   patchNodes,
+  spreads,
+  type LayerNode,
   type Document,
   type FrameNode,
   type LayerPatch,
@@ -20,11 +22,19 @@ import { worldToScreen, type Viewport } from '../viewport';
  * of each padding area and each gap between its children. Hovering over an
  * area shades it and shows its value; dragging its bar changes it (Shift:
  * every side of the padding at once; Alt: that side and the opposite one);
- * double-clicking the bar types a value in.
+ * double-clicking the bar types a value in. Rows that wrap have a bar
+ * between their lines too, and spacing worked out by the layout (Auto: space
+ * between) shows "Auto" and becomes a fixed gap when its bar is dragged or a
+ * value typed. A rotated frame's handles turn with it.
  */
 
 export type PaddingSide = 'top' | 'right' | 'bottom' | 'left';
-export type SpacingZoneKind = { kind: 'padding'; side: PaddingSide } | { kind: 'gap'; index: number };
+export type SpacingZoneKind =
+  | { kind: 'padding'; side: PaddingSide }
+  /** A gap between two items. `auto`: worked out by the layout (space between), measured as `value`. */
+  | { kind: 'gap'; index: number; auto?: boolean; measured?: number }
+  /** A gap between two lines of a layout that wraps. */
+  | { kind: 'lineGap'; index: number; auto?: boolean; measured?: number };
 
 export interface SpacingZone {
   key: string;
@@ -36,6 +46,8 @@ export interface SpacingZone {
   /** Whether the bar lies across x (a horizontal bar, for the top and bottom padding and a column's gaps). */
   horizontal: boolean;
   value: number;
+  /** Spacing the layout works out (Auto); the label says so. */
+  auto?: boolean;
 }
 
 export interface SpacingTarget {
@@ -63,7 +75,7 @@ const OPPOSITE: Record<PaddingSide, PaddingSide> = { top: 'bottom', bottom: 'top
 function spacingFrame(doc: Document, selection: readonly NodeId[]): FrameNode | null {
   if (selection.length !== 1) return null;
   const node = doc.nodes[selection[0] as NodeId];
-  if (!isAutoLayout(node) || node.locked || node.rotation !== 0) return null;
+  if (!isAutoLayout(node) || node.locked) return null;
   return node;
 }
 
@@ -79,26 +91,58 @@ export function spacingZones(doc: Document, frame: FrameNode, zoom = 1): Spacing
     { key: 'bottom', zone: { kind: 'padding', side: 'bottom' }, rect: { x: 0, y: H - pb, width: W, height: pb }, handle: { x: W / 2, y: H - inset(pb) }, horizontal: true, value: pb },
     { key: 'left', zone: { kind: 'padding', side: 'left' }, rect: { x: 0, y: 0, width: pl, height: H }, handle: { x: inset(pl), y: H / 2 }, horizontal: false, value: pl },
   ];
-  if (frame.layoutWrap === 'WRAP' || frame.primaryAxisAlignItems === 'SPACE_BETWEEN' || frame.layoutMode === 'GRID' as string) return zones;
+  if ((frame.layoutMode as string) === 'GRID') return zones;
   const row = frame.layoutMode === 'HORIZONTAL';
-  const flow = flowChildren(doc, frame)
-    .filter((child) => child.rotation === 0)
-    .sort((a, b) => (row ? a.x - b.x : a.y - b.y));
-  for (let i = 0; i + 1 < flow.length; i++) {
-    const a = flow[i]!;
-    const b = flow[i + 1]!;
-    const value = frame.itemSpacing;
-    if (row) {
-      const x0 = a.x + a.width;
-      const x1 = Math.max(x0, b.x);
-      const rect = { x: x0, y: pt, width: x1 - x0, height: Math.max(0, H - pt - pb) };
-      zones.push({ key: `gap${i}`, zone: { kind: 'gap', index: i }, rect, handle: { x: (x0 + x1) / 2, y: rect.y + rect.height / 2 }, horizontal: false, value });
-    } else {
-      const y0 = a.y + a.height;
-      const y1 = Math.max(y0, b.y);
-      const rect = { x: pl, y: y0, width: Math.max(0, W - pl - pr), height: y1 - y0 };
-      zones.push({ key: `gap${i}`, zone: { kind: 'gap', index: i }, rect, handle: { x: rect.x + rect.width / 2, y: (y0 + y1) / 2 }, horizontal: true, value });
+  const main = (n: LayerNode) => (row ? { start: n.x, end: n.x + n.width } : { start: n.y, end: n.y + n.height });
+  const cross = (n: LayerNode) => (row ? { start: n.y, end: n.y + n.height } : { start: n.x, end: n.x + n.width });
+  const flow = flowChildren(doc, frame).filter((child) => child.rotation === 0);
+  // The lines of the layout: one, or for a layout that wraps, the items that overlap across it.
+  const lines: LayerNode[][] = [];
+  if (frame.layoutWrap === 'WRAP') {
+    let end = -Infinity;
+    for (const child of [...flow].sort((a, b) => cross(a).start - cross(b).start)) {
+      const c = cross(child);
+      const last = lines[lines.length - 1];
+      if (last && c.start < end - 1e-6) {
+        last.push(child);
+        end = Math.max(end, c.end);
+      } else {
+        lines.push([child]);
+        end = c.end;
+      }
     }
+  } else if (flow.length > 0) lines.push(flow);
+  for (const line of lines) line.sort((a, b) => main(a).start - main(b).start);
+  const autoGap = spreads(frame.primaryAxisAlignItems);
+  let n = 0;
+  lines.forEach((line) => {
+    const wraps = frame.layoutWrap === 'WRAP';
+    // Across the layout a gap spans the content box, or in a layout that wraps, its own line.
+    const c0 = wraps ? Math.min(...line.map((child) => cross(child).start)) : row ? pt : pl;
+    const c1 = wraps ? Math.max(...line.map((child) => cross(child).end)) : row ? H - pb : W - pr;
+    for (let i = 0; i + 1 < line.length; i++) {
+      const a0 = main(line[i]!).end;
+      const a1 = Math.max(a0, main(line[i + 1]!).start);
+      const measured = Math.round((a1 - a0) * 100) / 100;
+      const value = autoGap ? measured : frame.itemSpacing;
+      const zone: SpacingZoneKind = autoGap ? { kind: 'gap', index: n, auto: true, measured } : { kind: 'gap', index: n };
+      const rect = row ? { x: a0, y: c0, width: a1 - a0, height: Math.max(0, c1 - c0) } : { x: c0, y: a0, width: Math.max(0, c1 - c0), height: a1 - a0 };
+      const handle = row ? { x: (a0 + a1) / 2, y: rect.y + rect.height / 2 } : { x: rect.x + rect.width / 2, y: (a0 + a1) / 2 };
+      zones.push({ key: `gap${n}`, zone, rect, handle, horizontal: !row, value, ...(autoGap ? { auto: true } : {}) });
+      n++;
+    }
+  });
+  // Between the lines of a layout that wraps.
+  const autoLines = frame.counterAxisAlignContent === 'SPACE_BETWEEN';
+  for (let k = 0; k + 1 < lines.length; k++) {
+    const b0 = Math.max(...lines[k]!.map((child) => cross(child).end));
+    const b1 = Math.max(b0, Math.min(...lines[k + 1]!.map((child) => cross(child).start)));
+    const measured = Math.round((b1 - b0) * 100) / 100;
+    const value = autoLines ? measured : frame.counterAxisSpacing ?? 0;
+    const zone: SpacingZoneKind = autoLines ? { kind: 'lineGap', index: k, auto: true, measured } : { kind: 'lineGap', index: k };
+    const rect = row ? { x: pl, y: b0, width: Math.max(0, W - pl - pr), height: b1 - b0 } : { x: b0, y: pt, width: b1 - b0, height: Math.max(0, H - pt - pb) };
+    const handle = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    zones.push({ key: `line${k}`, zone, rect, handle, horizontal: row, value, ...(autoLines ? { auto: true } : {}) });
   }
   return zones;
 }
@@ -130,6 +174,8 @@ export function overSpacingFrame(doc: Document, selection: readonly NodeId[], vi
   return p.x >= 0 && p.y >= 0 && p.x <= frame.width && p.y <= frame.height ? target.id : null;
 }
 
+const gapsFirst = (zones: readonly SpacingZone[]): SpacingZone[] => [...zones].sort((a, b) => Number(a.zone.kind === 'padding') - Number(b.zone.kind === 'padding'));
+
 /** The bar under the pointer, if any. */
 export function spacingHandleAt(doc: Document, selection: readonly NodeId[], viewport: Viewport, screen: Point): { id: NodeId; zone: SpacingZone } | null {
   const target = spacingTarget(doc, selection, viewport);
@@ -138,7 +184,7 @@ export function spacingHandleAt(doc: Document, selection: readonly NodeId[], vie
   const along = HIT_ALONG_PX / viewport.zoom;
   const across = HIT_ACROSS_PX / viewport.zoom;
   // Gaps first: they are drawn over the padding where the two meet.
-  const ordered = [...target.zones].sort((a, b) => (a.zone.kind === b.zone.kind ? 0 : a.zone.kind === 'gap' ? -1 : 1));
+  const ordered = gapsFirst(target.zones);
   for (const zone of ordered) {
     const dx = Math.abs(p.x - zone.handle.x);
     const dy = Math.abs(p.y - zone.handle.y);
@@ -153,7 +199,7 @@ export function spacingZoneAt(doc: Document, selection: readonly NodeId[], viewp
   const target = spacingTarget(doc, selection, viewport);
   if (!target) return null;
   const p = toLocal(doc, target.id, viewport, screen);
-  const ordered = [...target.zones].sort((a, b) => (a.zone.kind === b.zone.kind ? 0 : a.zone.kind === 'gap' ? -1 : 1));
+  const ordered = gapsFirst(target.zones);
   for (const zone of ordered) {
     const r = zone.rect;
     if (r.width > 0 && r.height > 0 && p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height) return { id: target.id, zone };
@@ -170,12 +216,13 @@ export interface SpacingModifiers {
 
 /** The patch that sets a padding or the gap to a value (padding never below 0), with the sides that the modifiers bring along. */
 export function spacingPatch(frame: FrameNode, zone: SpacingZoneKind, value: number, mods: SpacingModifiers = {}): LayerPatch {
-  if (zone.kind === 'gap') return { itemSpacing: Math.round(value) };
+  // A fixed value takes Auto spacing back to a packed layout, as the Auto Layout panel does.
+  if (zone.kind === 'gap') return { itemSpacing: Math.round(value), ...(spreads(frame.primaryAxisAlignItems) ? { primaryAxisAlignItems: 'MIN' as const } : {}) };
+  if (zone.kind === 'lineGap') return { counterAxisSpacing: Math.round(value), ...(frame.counterAxisAlignContent !== 'AUTO' ? { counterAxisAlignContent: 'AUTO' as const } : {}) };
   const v = Math.max(0, Math.round(value));
   if (mods.all) return { paddingTop: v, paddingRight: v, paddingBottom: v, paddingLeft: v };
   const patch: LayerPatch = { [PADDING_KEYS[zone.side]]: v };
   if (mods.opposite) Object.assign(patch, { [PADDING_KEYS[OPPOSITE[zone.side]]]: v });
-  void frame;
   return patch;
 }
 
@@ -201,7 +248,11 @@ export function dragSpacing(base: Document, id: NodeId, zone: SpacingZoneKind, s
   const dy = b.y - a.y;
   if (zone.kind === 'gap') {
     const along = frame.layoutMode === 'HORIZONTAL' ? dx : dy;
-    return spacingPatch(frame, zone, Math.max(0, frame.itemSpacing + along), mods);
+    return spacingPatch(frame, zone, Math.max(0, (zone.auto ? zone.measured ?? 0 : frame.itemSpacing) + along), mods);
+  }
+  if (zone.kind === 'lineGap') {
+    const across = frame.layoutMode === 'HORIZONTAL' ? dy : dx;
+    return spacingPatch(frame, zone, Math.max(0, (zone.auto ? zone.measured ?? 0 : frame.counterAxisSpacing ?? 0) + across), mods);
   }
   const inward = zone.side === 'top' ? dy : zone.side === 'bottom' ? -dy : zone.side === 'left' ? dx : -dx;
   return spacingPatch(frame, zone, frame[PADDING_KEYS[zone.side]] + inward, mods);
@@ -209,6 +260,7 @@ export function dragSpacing(base: Document, id: NodeId, zone: SpacingZoneKind, s
 
 /** What the value label of an area says. */
 export function spacingLabel(zone: SpacingZone): string {
+  if (zone.auto) return 'Auto';
   return String(Math.round(zone.value * 100) / 100);
 }
 

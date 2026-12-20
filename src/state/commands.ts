@@ -21,7 +21,6 @@ import {
   addPage,
   addSegment,
   alignNodes,
-  applyToVector,
   BOOLEAN_NAMES,
   booleanNodes,
   canBoolean,
@@ -30,7 +29,6 @@ import {
   getWorldMatrix,
   invert,
   isVector,
-  moveVertices,
   outlineStrokes,
   removeVertices,
   setNetwork,
@@ -91,13 +89,14 @@ import {
   selectChildren,
   selectParents,
   selectSibling,
+  movePoints,
 } from '../core';
 import { copyProperties, pasteOverSelection, pasteProperties, pasteToReplace, type CopiedProperties } from '../core/ops/pasteSpecial';
 import { getSelectionFrame } from '../engine/input/selectionFrame';
 import { copyLinkToSelection } from './fileLinks';
 import { canWrapInSection, wrapSelectionInSection } from './sections';
 import { fitRect, nextZoomStep, visibleRect, zoomAt } from '../engine/viewport';
-import type { EditorState, EditorStore, ToolId } from './editorStore';
+import { editParts, selectedPointCount, type EditorState, type EditorStore, type ToolId } from './editorStore';
 import { canPushSelection, canSelectInstances, pushSelectionToMain, selectAllInstances } from './componentActions';
 import { selectAllFrames, selectInverse, selectMatching } from './selectCommands';
 import { enhancedContrast, setViewModes, viewModes } from './viewModes';
@@ -137,11 +136,13 @@ export function deleteSelection(store: EditorStore): void {
   }
   if (vectorEdit) {
     // While a vector's points are being edited, Delete removes the selected points, not the layer.
-    if (vectorEdit.vertices.length === 0) return;
-    apply('Delete points', (doc) => {
-      const node = doc.nodes[vectorEdit.id];
-      return isVector(node) ? setNetwork(doc, vectorEdit.id, removeVertices(node.network, vectorEdit.vertices)) : doc;
-    });
+    if (selectedPointCount(vectorEdit) === 0) return;
+    apply('Delete points', (doc) =>
+      editParts(vectorEdit).reduce((next, part) => {
+        const node = next.nodes[part.id];
+        return isVector(node) && part.vertices.length > 0 ? setNetwork(next, part.id, removeVertices(node.network, part.vertices)) : next;
+      }, doc),
+    );
     store.getState().setVectorEdit({ id: vectorEdit.id, vertices: [] });
     return;
   }
@@ -275,8 +276,16 @@ export function selectAll(store: EditorStore): void {
   const { doc, pageId, selection, setSelection, vectorEdit, setVectorEdit } = store.getState();
   const edited = vectorEdit ? doc.nodes[vectorEdit.id] : undefined;
   if (vectorEdit && isVector(edited)) {
-    // While a vector's points are being edited, "all" means all of its points.
-    setVectorEdit({ id: vectorEdit.id, vertices: edited.network.vertices.map((_, index) => index) });
+    // While vectors' points are being edited, "all" means all of their points.
+    const all = (id: NodeId) => {
+      const node = doc.nodes[id];
+      return isVector(node) ? node.network.vertices.map((_, index) => index) : [];
+    };
+    setVectorEdit({
+      id: vectorEdit.id,
+      vertices: all(vectorEdit.id),
+      others: (vectorEdit.others ?? []).map((part) => ({ id: part.id, vertices: all(part.id) })),
+    });
     return;
   }
   const first = selection[0] !== undefined ? doc.nodes[selection[0]] : undefined;
@@ -361,12 +370,17 @@ function booleanCommand(operation: BooleanOperation, label: string, code: string
 /** Shapes whose points can be edited directly: Enter converts them to a vector on the spot (Figma: no Flatten needed). */
 const POINT_EDITABLE_SHAPES = new Set(['POLYGON', 'STAR', 'RECTANGLE', 'ELLIPSE', 'LINE']);
 
-/** The single selected vector layer (or plain shape) whose points could be edited, if that is what is selected. */
-function editableVector(state: EditorState): NodeId | null {
-  if (state.selection.length !== 1) return null;
-  const node = state.doc.nodes[state.selection[0] as NodeId];
-  if (isLayer(node) && !node.locked && POINT_EDITABLE_SHAPES.has(node.type)) return node.id;
-  return isVector(node) && !node.locked ? node.id : null;
+/**
+ * The selected layers whose points could be edited, when every selected layer
+ * is an unlocked vector or plain shape: one layer, or several for multi-edit.
+ */
+function editableVectors(state: EditorState): NodeId[] | null {
+  if (state.selection.length === 0) return null;
+  for (const id of state.selection) {
+    const node = state.doc.nodes[id];
+    if (!isLayer(node) || node.locked || !(isVector(node) || POINT_EDITABLE_SHAPES.has(node.type))) return null;
+  }
+  return [...state.selection];
 }
 
 /** A shape converted only to edit its points: left again without an edit, the conversion is undone. */
@@ -383,14 +397,17 @@ export function toggleVectorEdit(store: EditorStore): void {
     if (store.getState().tool === 'pen') store.getState().setTool('move');
     return;
   }
-  const id = editableVector(state);
-  if (!id) return;
-  if (!isVector(state.doc.nodes[id])) {
-    state.apply('Edit points', (doc) => flattenNodes(doc, [id])?.doc ?? doc, { select: [id] });
-    if (!isVector(store.getState().doc.nodes[id])) return;
-    convertedForEdit = { id, doc: store.getState().doc };
+  const ids = editableVectors(state);
+  if (!ids) return;
+  const shapes = ids.filter((id) => !isVector(state.doc.nodes[id]));
+  if (shapes.length > 0) {
+    // Each shape is converted on its own, so it keeps its place and its ID.
+    state.apply('Edit points', (doc) => shapes.reduce((next, id) => flattenNodes(next, [id])?.doc ?? next, doc), { select: ids });
+    if (!ids.every((id) => isVector(store.getState().doc.nodes[id]))) return;
+    if (ids.length === 1) convertedForEdit = { id: ids[0] as NodeId, doc: store.getState().doc };
   }
-  store.getState().setVectorEdit({ id, vertices: [] });
+  const [first, ...rest] = ids as [NodeId, ...NodeId[]];
+  store.getState().setVectorEdit({ id: first, vertices: [], others: rest.map((id) => ({ id, vertices: [] })) });
 }
 
 /** Connects the two selected points with a straight segment, which is how two open ends are joined. */
@@ -407,14 +424,16 @@ export function joinPoints(store: EditorStore): void {
 /** Makes the selected points smooth (handles in line through the point) or corners (no handles). */
 export function setPointType(store: EditorStore, type: 'SMOOTH' | 'CORNER'): void {
   const { vectorEdit, apply } = store.getState();
-  if (!vectorEdit || vectorEdit.vertices.length === 0) return;
-  apply(type === 'SMOOTH' ? 'Smooth points' : 'Corner points', (doc) => {
-    const node = doc.nodes[vectorEdit.id];
-    if (!isVector(node)) return doc;
-    let network = node.network;
-    for (const vertex of vectorEdit.vertices) network = type === 'SMOOTH' ? smoothVertex(network, vertex) : cornerVertex(network, vertex);
-    return setNetwork(doc, vectorEdit.id, network);
-  });
+  if (!vectorEdit || selectedPointCount(vectorEdit) === 0) return;
+  apply(type === 'SMOOTH' ? 'Smooth points' : 'Corner points', (doc) =>
+    editParts(vectorEdit).reduce((next, part) => {
+      const node = next.nodes[part.id];
+      if (!isVector(node) || part.vertices.length === 0) return next;
+      let network = node.network;
+      for (const vertex of part.vertices) network = type === 'SMOOTH' ? smoothVertex(network, vertex) : cornerVertex(network, vertex);
+      return setNetwork(next, part.id, network);
+    }, doc),
+  );
 }
 
 /** Cuts the path open at each selected point, so that the segments that met there can be pulled apart. */
@@ -439,14 +458,9 @@ export function cutAtPoints(store: EditorStore): void {
 
 export function nudgeSelection(store: EditorStore, dx: number, dy: number): void {
   const { selection, apply, vectorEdit } = store.getState();
-  if (vectorEdit && vectorEdit.vertices.length > 0) {
-    // While points are selected, the arrow keys move them rather than the layer.
-    apply('Move points', (doc) => {
-      const node = doc.nodes[vectorEdit.id];
-      if (!isVector(node)) return doc;
-      const local = applyToVector(invert(getWorldMatrix(doc, vectorEdit.id)), { x: dx, y: dy });
-      return setNetwork(doc, vectorEdit.id, moveVertices(node.network, vectorEdit.vertices, local.x, local.y));
-    });
+  if (vectorEdit && selectedPointCount(vectorEdit) > 0) {
+    // While points are selected, the arrow keys move them rather than the layer, in every layer being edited.
+    apply('Move points', (doc) => movePoints(doc, editParts(vectorEdit), dx, dy));
     return;
   }
   if (selection.length === 0) return;
@@ -962,6 +976,8 @@ export interface AppActions {
   rasterize?(): void;
   /** Makes a layer the file's thumbnail in the file browser (null: the first page again). */
   setThumbnail?(nodeId: string | null): void;
+  /** Shows the user a short notice (a toast); `error` marks one that reports a problem. */
+  notify?(message: string, error?: boolean): void;
 }
 
 export interface CommandEnv {
@@ -1732,7 +1748,8 @@ export const COMMANDS: readonly Command[] = [
     label: 'Outline text',
     group: 'Object',
     enabled: (state) => canOutlineText(state.doc, state.selection),
-    run: ({ store }) => void outlineTextSelection(store, getBrowserMeasurer() ?? approximateMeasurer),
+    // Layers whose font cannot be read stay text; a notice names them and says why.
+    run: ({ store, app }) => void outlineTextSelection(store, getBrowserMeasurer() ?? approximateMeasurer, (message) => app.notify?.(message, true)),
   },
   {
     id: 'object.mask',
@@ -1779,13 +1796,13 @@ export const COMMANDS: readonly Command[] = [
     enabled: (state) =>
       (state.selection.length === 1 && state.doc.nodes[state.selection[0] as NodeId]?.type === 'TEXT') ||
       state.vectorEdit !== null ||
-      editableVector(state) !== null ||
+      editableVectors(state) !== null ||
       hasSelectableChildren(state.doc, state.selection),
     run: ({ store }) => {
       const state = store.getState();
       const only = state.selection.length === 1 ? state.doc.nodes[state.selection[0] as NodeId] : undefined;
       if (only?.type === 'TEXT') state.setEditingText(only.id);
-      else if (state.vectorEdit === null && editableVector(state) === null) state.setSelection(selectChildren(state.doc, state.selection));
+      else if (state.vectorEdit === null && editableVectors(state) === null) state.setSelection(selectChildren(state.doc, state.selection));
       else toggleVectorEdit(store);
     },
   },
@@ -1830,7 +1847,7 @@ export const COMMANDS: readonly Command[] = [
     id: 'object.editVector',
     label: 'Edit points',
     group: 'Object',
-    enabled: (state) => state.vectorEdit !== null || editableVector(state) !== null,
+    enabled: (state) => state.vectorEdit !== null || editableVectors(state) !== null,
     checked: (state) => state.vectorEdit !== null,
     run: ({ store }) => toggleVectorEdit(store),
   },
@@ -1861,14 +1878,14 @@ export const COMMANDS: readonly Command[] = [
     id: 'vector.smooth',
     label: 'Smooth points',
     group: 'Object',
-    enabled: (state) => (state.vectorEdit?.vertices.length ?? 0) > 0,
+    enabled: (state) => selectedPointCount(state.vectorEdit) > 0,
     run: ({ store }) => setPointType(store, 'SMOOTH'),
   },
   {
     id: 'vector.corner',
     label: 'Corner points',
     group: 'Object',
-    enabled: (state) => (state.vectorEdit?.vertices.length ?? 0) > 0,
+    enabled: (state) => selectedPointCount(state.vectorEdit) > 0,
     run: ({ store }) => setPointType(store, 'CORNER'),
   },
   {

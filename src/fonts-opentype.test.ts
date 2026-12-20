@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   addLayer,
   approximateMeasurer,
@@ -40,7 +40,9 @@ import { exportPdf } from './engine/export/pdf';
 import { exportSvg } from './engine/export/svg';
 import { buildVectorScene } from './engine/export/vector';
 import { getRenderBounds } from './engine/render/scene';
-import { canOutlineText, outlineTextNodes, subpathsOf, textOutline } from './state/outlineText';
+import { canOutlineText, outlineTextNodes, outlineTextSelection, skippedTextMessage, skipReason, subpathsOf, textOutline } from './state/outlineText';
+import { createEditorStore } from './state/editorStore';
+import { getCommand, runCommand, type AppActions, type Command } from './state/commands';
 
 /**
  * OpenType features, variable axes and real fonts in SVG and PDF, with the
@@ -315,7 +317,44 @@ describe('outline text', () => {
     const { doc, id } = textDoc('Hi', { fontFamily: 'Nope Sans' });
     const out = outlineTextNodes(doc, [id], approximateMeasurer)!;
     expect(out.skipped).toBe(1);
+    expect(out.skippedLayers).toEqual([{ id, name: (doc.nodes[id] as TextNode).name, reason: expect.stringContaining('Nope Sans 400') }]);
+    expect(out.skippedLayers[0]?.reason).toContain('could not be read');
     expect(out.doc.nodes[id]?.type).toBe('TEXT');
     expect(layoutText(doc.nodes[id] as TextNode, approximateMeasurer).lines).toHaveLength(1);
+  });
+
+  it('tells the user which layers were left as text, and why', async () => {
+    const { doc, id } = textDoc('Hi', { fontFamily: 'Nope Sans', name: 'Heading' } as Partial<TextNode>);
+    const pageId = (getPages(doc)[0] as { id: NodeId }).id;
+    const good = addLayer(doc, 'TEXT', pageId, { x: 10, y: 120, characters: 'Ok', fontSize: 32 } as never);
+    const store = createEditorStore(good.doc);
+    store.getState().setSelection([id, good.id]);
+    const messages: string[] = [];
+    const skipped = await outlineTextSelection(store, approximateMeasurer, (message) => messages.push(message));
+    expect(skipped.map((layer) => layer.id)).toEqual([id]);
+    expect(store.getState().doc.nodes[good.id]?.type).toBe('VECTOR');
+    expect(store.getState().doc.nodes[id]?.type).toBe('TEXT');
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatch(/^Outlined 1 text layer; left 1 as text\. “Heading”: the font file for Nope Sans 400 could not be read/);
+  });
+
+  it('the Outline text command shows the notice through the app', async () => {
+    const { doc, id } = textDoc('Hi', { fontFamily: 'Nope Sans' });
+    const store = createEditorStore(doc);
+    store.getState().setSelection([id]);
+    const notices: [string, boolean | undefined][] = [];
+    const app = { notify: (message: string, error?: boolean) => notices.push([message, error]) } as unknown as AppActions;
+    expect(runCommand(getCommand('object.outlineText') as Command, { store, app })).toBe(true);
+    await vi.waitFor(() => expect(notices).toHaveLength(1), { timeout: 6000 });
+    expect(notices[0]?.[0]).toMatch(/^Left 1 text layer as text\./);
+    expect(notices[0]?.[1]).toBe(true);
+  });
+
+  it('names a missing glyph, and shortens a long list', () => {
+    const fake = (() => ({ hasGlyphForCodePoint: (code: number) => code !== 0x263a })) as never;
+    expect(skipReason({ fontFamily: 'Inter', fontWeight: 700, italic: true }, 'a☺', fake)).toBe('Inter 700 italic has no glyph for “☺”');
+    const many = [1, 2, 3, 4, 5].map((n) => ({ id: `t${n}`, name: `T${n}`, reason: 'r' }));
+    expect(skippedTextMessage(many, 0)).toBe('Left 5 text layers as text. “T1”: r; “T2”: r; “T3”: r; and 2 more.');
+    expect(skippedTextMessage([], 3)).toBeNull();
   });
 });

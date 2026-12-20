@@ -1,5 +1,6 @@
 import { looksLikeSvg, nodesFromLink, selectionLink } from '../../core/ops/pasteSpecial';
 import { PluginsMount } from '../plugins/PluginsMount';
+import { toast } from '../plugins/state';
 import { VersionsMount } from '../versions/VersionsMount';
 import { FocusMount } from '../panels/FocusView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -477,6 +478,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       cancelInteraction: () => controller.current?.cancel() ?? false,
       openShortcuts: () => setShortcutsOpen(true),
       openActions: () => setActionsOpen(true),
+      notify: (message, error = false) => toast(message, error, error ? 8000 : 3000),
       rasterize: () => {
         const { doc, selection } = store.getState();
         const environment = exportEnvironment(storage, images);

@@ -13,6 +13,7 @@ import {
   getPages,
   isAspectLocked,
   lockedHeightFor,
+  lockedWidthFor,
   lockedSize,
   parseFile,
   patchNode,
@@ -38,6 +39,8 @@ import {
   spacingTarget,
   spacingZoneAt,
   spacingZones,
+  spacingLabel,
+  spacingToScreen,
   type SpacingEditRequest,
 } from './engine/input/spacingHandles';
 import { drawSpacingHandles } from './engine/render/spacingOverlay';
@@ -99,11 +102,55 @@ describe('padding and gap zones', () => {
     expect(gap?.rect.height).toBe(8);
   });
 
-  it('leaves out gaps the layout works out itself (space between) or that wrap', () => {
-    for (const props of [{ primaryAxisAlignItems: 'SPACE_BETWEEN' }, { layoutWrap: 'WRAP' }] as LayerPatch[]) {
-      const { doc, frameId } = row(props);
-      expect(spacingZones(doc, frameOf(doc, frameId)).some((z) => z.zone.kind === 'gap')).toBe(false);
-    }
+  it('shows Auto gaps (space between) at their measured size, labelled Auto', () => {
+    const { doc, frameId } = row({ primaryAxisAlignItems: 'SPACE_BETWEEN' });
+    const gaps = spacingZones(doc, frameOf(doc, frameId)).filter((z) => z.zone.kind === 'gap');
+    // 370 inside the padding, less 180 of boxes: two gaps of 95.
+    expect(gaps.map((z) => z.value)).toEqual([95, 95]);
+    expect(gaps.map((z) => spacingLabel(z))).toEqual(['Auto', 'Auto']);
+    expect(gaps[0]?.zone).toEqual({ kind: 'gap', index: 0, auto: true, measured: 95 });
+  });
+
+  it('dragging an Auto gap makes it a fixed gap and packs the items', () => {
+    const { doc, frameId } = row({ primaryAxisAlignItems: 'SPACE_BETWEEN' });
+    const gap = spacingZones(doc, frameOf(doc, frameId)).find((z) => z.key === 'gap0')!;
+    expect(dragSpacing(doc, frameId, gap.zone, { x: 200, y: 195 }, { x: 190, y: 195 }, {})).toEqual({ itemSpacing: 85, primaryAxisAlignItems: 'MIN' });
+    expect(setSpacing(doc, frameId, gap.zone, 12).nodes[frameId]).toMatchObject({ itemSpacing: 12, primaryAxisAlignItems: 'MIN' });
+  });
+
+  it('a row that wraps has gaps within each line and a gap between the lines', () => {
+    // 160 wide inside the padding: 50 and 60 fit on the first line, 70 goes to the second.
+    const { doc, frameId } = row({ layoutWrap: 'WRAP', width: 150, height: 300, counterAxisSpacing: 12 });
+    const zones = spacingZones(doc, frameOf(doc, frameId));
+    const gaps = zones.filter((z) => z.zone.kind === 'gap');
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]?.rect).toEqual({ x: 60, y: 30, width: 8, height: 40 });
+    const line = zones.find((z) => z.zone.kind === 'lineGap')!;
+    expect(line.key).toBe('line0');
+    expect(line.rect).toEqual({ x: 10, y: 70, width: 120, height: 12 });
+    expect(line.horizontal).toBe(true);
+    expect(line.value).toBe(12);
+    // Dragging the line bar down widens the gap between the lines.
+    expect(dragSpacing(doc, frameId, line.zone, { x: 170, y: 176 }, { x: 170, y: 186 }, {})).toEqual({ counterAxisSpacing: 22 });
+    // Auto line spacing becomes fixed when dragged.
+    const spread = row({ layoutWrap: 'WRAP', width: 150, height: 300, counterAxisAlignContent: 'SPACE_BETWEEN' });
+    const auto = spacingZones(spread.doc, frameOf(spread.doc, spread.frameId)).find((z) => z.zone.kind === 'lineGap')!;
+    expect(spacingLabel(auto)).toBe('Auto');
+    expect(dragSpacing(spread.doc, spread.frameId, auto.zone, { x: 0, y: 0 }, { x: 0, y: -10 }, {})).toEqual({ counterAxisSpacing: Math.round(auto.value - 10), counterAxisAlignContent: 'AUTO' });
+  });
+
+  it('shows handles on a rotated frame, in its own space', () => {
+    const { doc, frameId } = row();
+    const turned = lay(patchNode(doc, frameId, { rotation: 90 }));
+    const target = spacingTarget(turned, [frameId], VIEW);
+    expect(target?.id).toBe(frameId);
+    // The top bar, at (200, 15) in the frame, is on the page wherever the turned frame puts it.
+    const top = target!.zones.find((z) => z.key === 'top')!;
+    const at = spacingToScreen(turned, frameId, VIEW, top.handle);
+    expect(spacingHandleAt(turned, [frameId], VIEW, at)?.zone.key).toBe('top');
+    // Dragging inwards (along the frame's own y, which is now across the page) still grows the top padding.
+    const inward = spacingToScreen(turned, frameId, VIEW, { x: top.handle.x, y: top.handle.y + 10 });
+    expect(dragSpacing(turned, frameId, top.zone, at, inward, {})).toEqual({ paddingTop: 40 });
   });
 
   it('keeps a bar for a padding of 0 a little way in from the edge', () => {
@@ -235,7 +282,9 @@ describe('padding and gap handles in the editor', () => {
     ) as unknown as CanvasRenderingContext2D;
     const s = store.getState();
     drawSpacingHandles(ctx, s.doc, s.selection, s.viewport, { id: frameId, hot: 'top', active: false });
-    expect(calls.filter((c) => c.startsWith('fillRect'))).toEqual(['fillRect:100,100,400,30']);
+    // The shaded area is drawn as the frame's own rectangle, so it would turn with the frame.
+    expect(calls.filter((c) => c.startsWith('moveTo') || c.startsWith('lineTo')).slice(0, 4)).toEqual(['moveTo:100,100', 'lineTo:500,100', 'lineTo:500,130', 'lineTo:100,130']);
+    expect(calls).toContain('fill:');
     expect(calls.filter((c) => c.startsWith('fillText'))).toEqual(['fillText:30,314,115']);
     // Two strokes per bar (a white edge, then pink): six bars.
     expect(calls.filter((c) => c === 'stroke:')).toHaveLength(12);
@@ -290,6 +339,26 @@ describe('aspect-ratio lock', () => {
     expect(child.height).toBe(117);
     expect(frameOf(laid, frameId).width).toBe(400);
     expect(lockedHeightFor({ ...child, layoutSizingVertical: 'FILL' } as LayerNode, 500)).toBeNull();
+  });
+
+  it('makes a layer that fills an Auto Layout height keep its proportions: the width follows', () => {
+    const { doc, frameId, kids } = row();
+    const id = kids[1] as NodeId;
+    const locked = patchNode(doc, id, { layoutSizingVertical: 'FILL', constrainProportions: true, width: 60, height: 30 });
+    const laid = lay(locked);
+    const child = getLayer(laid, id) as LayerNode;
+    // The row is 200 tall: 130 between the top padding of 30 and the bottom of 40. The 2:1 box becomes 260 wide.
+    expect(child.height).toBe(130);
+    expect(child.width).toBe(260);
+    // The next box moves along to make room for it: 10 + 50 + 8 + 260 + 8.
+    expect((getLayer(laid, kids[2] as NodeId) as LayerNode).x).toBe(336);
+    expect(frameOf(laid, frameId).height).toBe(200);
+    // Laying it out again changes nothing.
+    expect(getLayer(lay(laid), id)).toEqual(child);
+    // Unlocked, or with a width that is not fixed, the width stays.
+    expect(lockedWidthFor({ ...child, constrainProportions: undefined } as LayerNode, 300)).toBeNull();
+    expect(lockedWidthFor({ ...child, layoutSizingHorizontal: 'FILL' } as LayerNode, 300)).toBeNull();
+    expect(lockedWidthFor(child, 65)).toBe(130);
   });
 
   it('resize handles keep the ratio of a locked layer without Shift', () => {

@@ -7,14 +7,20 @@ import {
   containerAt,
   cornerVertex,
   distance,
+  getChildIds,
   getTangent,
   getWorldMatrix,
+  movePoints,
+  nearestPoint,
+  pointsBounds,
+  rotateAbout,
+  scaleAbout,
+  transformPoints,
   handlesOf,
   handleVertex,
   invert,
   isVector,
   mirroringAt,
-  moveVertices,
   nearestSegment,
   networkFromStroke,
   patchNode,
@@ -34,11 +40,12 @@ import {
   type Matrix,
   type NodeId,
   type Point,
+  type PointPart,
   type Rect,
   type VectorNetwork,
   type VectorNode,
 } from '../../core';
-import type { EditorStore } from '../../state/editorStore';
+import { editParts, selectedPointCount, type EditorStore } from '../../state/editorStore';
 import { screenToWorld } from '../viewport';
 import type { PointerInput } from './controller';
 import { ShapeBuilderTool } from './shapeBuilderTool';
@@ -56,6 +63,43 @@ const PENCIL_STEP_PX = 2;
 const PENCIL_TOLERANCE_PX = 2.5;
 /** A pencil stroke that ends this close, in screen pixels, to where it began is closed into a shape. */
 const PENCIL_CLOSE_PX = 8;
+/** How far, in screen pixels, the box round several selected points stands off from them, so its handles do not cover them. */
+export const POINT_BOX_PAD_PX = 8;
+/** How far beyond a corner of that box, in screen pixels, a drag rotates the points. */
+const POINT_BOX_ROTATE_PX = 16;
+
+/** A handle of the box round the selected points: a side or corner to scale by, or the rotation zone outside a corner. */
+export type PointBoxHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'rotate';
+const BOX_SIDES: Record<Exclude<PointBoxHandle, 'rotate'>, [number, number]> = {
+  nw: [-1, -1],
+  n: [0, -1],
+  ne: [1, -1],
+  e: [1, 0],
+  se: [1, 1],
+  s: [0, 1],
+  sw: [-1, 1],
+  w: [-1, 0],
+};
+
+/** A point of one of the layers being edited. */
+interface PointRef {
+  id: NodeId;
+  index: number;
+}
+
+function unionParts(a: readonly PointPart[], b: readonly PointPart[]): PointPart[] {
+  const out = new Map<NodeId, Set<number>>();
+  for (const part of [...a, ...b]) {
+    const set = out.get(part.id) ?? new Set<number>();
+    part.vertices.forEach((v) => set.add(v));
+    out.set(part.id, set);
+  }
+  return [...out].map(([id, set]) => ({ id, vertices: [...set] }));
+}
+
+const hasPoint = (parts: readonly PointPart[], ref: PointRef) => parts.some((p) => p.id === ref.id && p.vertices.includes(ref.index));
+const withoutPoint = (parts: readonly PointPart[], ref: PointRef): PointPart[] =>
+  parts.map((p) => (p.id === ref.id ? { id: p.id, vertices: p.vertices.filter((v) => v !== ref.index) } : p));
 
 /** What the vector tools need from the interaction controller that owns them. */
 export interface VectorToolHost {
@@ -76,8 +120,16 @@ export interface VectorOverlay {
   /** The vector whose points are shown, or null while a new path has only its first point. */
   id: NodeId | null;
   selected: readonly number[];
-  /** The point under the pointer. */
+  /** The point under the pointer, when it is one of the main layer's. */
   hoverVertex: number | null;
+  /** Multi-edit: the other layers whose points are shown, with their selected points. */
+  others?: { id: NodeId; selected: readonly number[] }[];
+  /** The point under the pointer, of whichever layer. */
+  hover?: PointRef | null;
+  /** The page-space box round several selected points, with how far (screen pixels) its handles stand off. */
+  box?: { rect: Rect; pad: number; handles: Point[] } | null;
+  /** The point a dragged point has snapped to. */
+  snap?: Point | null;
   /** The point the pen will continue from. */
   penVertex: number | null;
   /** The first point of a path that has no second point yet. */
@@ -113,22 +165,23 @@ type VectorMode =
     }
   | {
       kind: 'points';
-      id: NodeId;
       base: Document;
-      indices: number[];
+      parts: PointPart[];
       /** The point under the pointer, which is the one that lands on whole pixels and snaps. */
-      grabbed: number | null;
+      grabbed: PointRef | null;
       startWorld: Point;
       startScreen: Point;
       dragging: boolean;
       /** The selection a click without a drag leaves behind. */
-      onClick: number[] | null;
+      onClick: PointPart[] | null;
     }
+  /** Scaling or rotating the selected points by the box round them. */
+  | { kind: 'box'; base: Document; parts: PointPart[]; handle: PointBoxHandle; bounds: Rect; startWorld: Point; startScreen: Point; dragging: boolean }
   | { kind: 'handle'; id: NodeId; base: Document; ref: HandleRef; mirroring: HandleMirroring }
   | { kind: 'bend'; id: NodeId; base: Document; vertex: number; startScreen: Point; dragging: boolean }
-  | { kind: 'marquee'; id: NodeId; startWorld: Point; baseSelection: number[] }
+  | { kind: 'marquee'; startWorld: Point; baseSelection: PointPart[] }
   /** Alt-drag on empty canvas while editing points: a freehand lasso that selects the points inside it. */
-  | { kind: 'lasso'; id: NodeId; points: Point[]; baseSelection: number[] }
+  | { kind: 'lasso'; points: Point[]; baseSelection: PointPart[] }
   /** The pencil is down: `points` is the stroke so far, in page space, and `id` the layer it is drawn into. */
   | { kind: 'pencil'; base: Document; id: NodeId; points: Point[]; lastScreen: Point; pressures: number[] };
 
@@ -156,7 +209,9 @@ export class VectorTool {
   /** The handle the pen left sticking out of `from`, as a page-space offset. The next segment starts along it. */
   private tangent: Point | null = null;
   private preview: VectorOverlay['preview'] = null;
-  private hoverVertex: number | null = null;
+  private hoverPoint: PointRef | null = null;
+  /** The point the dragged point snapped to, shown until the drag ends. */
+  private snapShown: Point | null = null;
   /** The number of undo steps after the pen's last action, to notice an undo. */
   private depth = 0;
   /** The Shape builder tool, which shares this tool's place in the controller. */
@@ -185,6 +240,7 @@ export class VectorTool {
       mode.kind === 'handle' ||
       mode.kind === 'pencil' ||
       (mode.kind === 'points' && mode.dragging) ||
+      (mode.kind === 'box' && mode.dragging) ||
       (mode.kind === 'bend' && mode.dragging)
     );
   }
@@ -200,6 +256,93 @@ export class VectorTool {
     const edit = this.state.vectorEdit;
     const node = edit ? doc.nodes[edit.id] : undefined;
     return isVector(node) ? node : null;
+  }
+
+  /** Every vector layer whose points are being edited, the main one first. */
+  private editedLayers(doc: Document = this.state.doc): VectorNode[] {
+    return editParts(this.state.vectorEdit).flatMap((part) => {
+      const node = doc.nodes[part.id];
+      return isVector(node) ? [node] : [];
+    });
+  }
+
+  /** Selects these points, keeping the set of layers being edited and their order. */
+  private select(parts: readonly PointPart[]): void {
+    const edit = this.state.vectorEdit;
+    if (!edit) return;
+    const chosen = new Map(parts.map((p) => [p.id, p.vertices]));
+    const [first, ...rest] = editParts(edit).map((p) => p.id) as [NodeId, ...NodeId[]];
+    this.state.setVectorEdit({ id: first, vertices: chosen.get(first) ?? [], others: rest.map((id) => ({ id, vertices: chosen.get(id) ?? [] })) });
+  }
+
+  /** The point of any edited layer under a page-space position. */
+  private pointAt(world: Point, doc: Document = this.state.doc): PointRef | null {
+    let best: PointRef | null = null;
+    let bestDistance = Infinity;
+    for (const node of this.editedLayers(doc)) {
+      const matrix = getWorldMatrix(doc, node.id);
+      const index = this.vertexAt(node, matrix, world);
+      if (index === null) continue;
+      const d = distance(applyToPoint(matrix, node.network.vertices[index] as Point), world);
+      if (d < bestDistance) {
+        best = { id: node.id, index };
+        bestDistance = d;
+      }
+    }
+    return best;
+  }
+
+  /** The box round the selected points (two or more, and not all in one place), in page space. */
+  private pointBox(): Rect | null {
+    const state = this.state;
+    if (state.tool !== 'move' || selectedPointCount(state.vectorEdit) < 2) return null;
+    const rect = pointsBounds(state.doc, editParts(state.vectorEdit));
+    const zoom = state.viewport.zoom;
+    return rect && (rect.width * zoom >= 4 || rect.height * zoom >= 4) ? rect : null;
+  }
+
+  /** Where the handles of the box stand, in page space. */
+  private boxHandleSpots(rect: Rect): { handle: Exclude<PointBoxHandle, 'rotate'>; at: Point }[] {
+    const pad = this.tolerance(POINT_BOX_PAD_PX);
+    const cx = rect.x + rect.width / 2;
+    const cy = rect.y + rect.height / 2;
+    // A side with no width (points in a line) has nothing to scale: only the handles along the line are offered.
+    const zoom = this.state.viewport.zoom;
+    const flatX = rect.width * zoom < 4;
+    const flatY = rect.height * zoom < 4;
+    return (Object.keys(BOX_SIDES) as Exclude<PointBoxHandle, 'rotate'>[]).flatMap((handle) => {
+      const [hx, hy] = BOX_SIDES[handle];
+      if ((flatX && hx !== 0) || (flatY && hy !== 0)) return [];
+      return [{ handle, at: { x: cx + hx * (rect.width / 2 + pad), y: cy + hy * (rect.height / 2 + pad) } }];
+    });
+  }
+
+  /** The handle of the box round the selected points under a page-space position. */
+  private boxHandleAt(world: Point): PointBoxHandle | null {
+    const rect = this.pointBox();
+    if (!rect) return null;
+    const spots = this.boxHandleSpots(rect);
+    for (const spot of spots) if (distance(spot.at, world) <= this.tolerance(POINT_HIT_PX)) return spot.handle;
+    const pad = this.tolerance(POINT_BOX_PAD_PX);
+    const outside = world.x < rect.x - pad || world.x > rect.x + rect.width + pad || world.y < rect.y - pad || world.y > rect.y + rect.height + pad;
+    if (!outside) return null;
+    for (const spot of spots) {
+      if (spot.handle.length === 2 && distance(spot.at, world) <= this.tolerance(POINT_BOX_ROTATE_PX)) return 'rotate';
+    }
+    return null;
+  }
+
+  /** The vector layers a dragged point can snap to the points of: those being edited and the vectors beside them. */
+  private snapLayers(doc: Document): NodeId[] {
+    const ids = new Set<NodeId>();
+    for (const node of this.editedLayers(doc)) {
+      ids.add(node.id);
+      for (const sibling of getChildIds(doc, node.parentId)) {
+        const other = doc.nodes[sibling];
+        if (isVector(other) && other.visible !== false) ids.add(sibling);
+      }
+    }
+    return [...ids];
   }
 
   private toWorld(p: Point): Point {
@@ -294,11 +437,17 @@ export class VectorTool {
     const regions = state.tool === 'shapeBuilder' ? this.builder.highlight() : null;
     const draw = lasso || regions ? { regions: regions?.polygons ?? null, subtract: regions?.subtract ?? false, lasso } : undefined;
     if (!edit && !(pen && this.from)) return draw ? { id: null, selected: [], hoverVertex: null, penVertex: null, start: null, preview: null, draw } : null;
+    const hover = this.hoverPoint;
+    const box = this.pointBox();
     return {
       draw,
       id: edit?.id ?? null,
       selected: edit?.vertices ?? [],
-      hoverVertex: this.hoverVertex,
+      ...(edit?.others?.length ? { others: edit.others.map((part) => ({ id: part.id, selected: part.vertices })) } : {}),
+      hover,
+      box: box ? { rect: box, pad: POINT_BOX_PAD_PX, handles: this.boxHandleSpots(box).map((spot) => spot.at) } : null,
+      snap: this.snapShown,
+      hoverVertex: hover && edit && hover.id === edit.id ? hover.index : null,
       penVertex: pen && this.from?.kind === 'vertex' ? this.from.index : null,
       start: pen && this.from?.kind === 'start' ? this.from.world : null,
       preview: pen ? this.preview : null,
@@ -328,15 +477,7 @@ export class VectorTool {
         const last = mode.points[mode.points.length - 1];
         if (last && distance(world, last) < this.tolerance(2)) return;
         mode.points.push(world);
-        const node = this.editing();
-        if (node && mode.points.length >= 3) {
-          const matrix = getWorldMatrix(this.state.doc, node.id);
-          const inside: number[] = [];
-          node.network.vertices.forEach((vertex, index) => {
-            if (pointInPolygon(mode.points, applyToPoint(matrix, vertex))) inside.push(index);
-          });
-          this.state.setVectorEdit({ id: mode.id, vertices: [...new Set([...mode.baseSelection, ...inside])] });
-        }
+        if (mode.points.length >= 3) this.select(unionParts(mode.baseSelection, this.pointsInside((p) => pointInPolygon(mode.points, p))));
         this.host.requestRender();
         return;
       }
@@ -353,6 +494,9 @@ export class VectorTool {
         return;
       case 'points':
         this.pointsDrag(mode, e);
+        return;
+      case 'box':
+        this.boxDrag(mode, e);
         return;
       case 'handle': {
         const node = mode.base.nodes[mode.id] as VectorNode;
@@ -379,15 +523,7 @@ export class VectorTool {
       case 'marquee': {
         const rect = rectFromPoints(mode.startWorld, world);
         this.host.setMarquee(rect);
-        const node = this.editing();
-        if (node) {
-          const matrix = getWorldMatrix(this.state.doc, node.id);
-          const inside: number[] = [];
-          node.network.vertices.forEach((vertex, index) => {
-            if (rectContainsPoint(rect, applyToPoint(matrix, vertex))) inside.push(index);
-          });
-          this.state.setVectorEdit({ id: mode.id, vertices: [...new Set([...mode.baseSelection, ...inside])] });
-        }
+        this.select(unionParts(mode.baseSelection, this.pointsInside((p) => rectContainsPoint(rect, p))));
         this.host.requestRender();
         return;
       }
@@ -416,8 +552,12 @@ export class VectorTool {
         this.store.getState().setVectorEdit({ id: mode.id, vertices: [mode.vertex] });
         break;
       case 'points':
+        this.snapShown = null;
         if (mode.dragging) state.commitGesture('Move points');
-        else if (mode.onClick) state.setVectorEdit({ id: mode.id, vertices: mode.onClick });
+        else if (mode.onClick) this.select(mode.onClick);
+        break;
+      case 'box':
+        if (mode.dragging) state.commitGesture(mode.handle === 'rotate' ? 'Rotate points' : 'Scale points');
         break;
       case 'handle':
         state.commitGesture('Edit curve');
@@ -474,6 +614,7 @@ export class VectorTool {
     if (this.builder.cancel()) return true;
     if (mode.kind !== 'idle') {
       this.mode = { kind: 'idle' };
+      this.snapShown = null;
       this.host.setMarquee(null);
       this.state.cancelGesture();
       if (mode.kind === 'pen-start') {
@@ -497,9 +638,9 @@ export class VectorTool {
   /** The pointer left the canvas. */
   pointerLeave(): void {
     if (this.mode.kind !== 'idle') return;
-    if (this.preview || this.hoverVertex !== null) {
+    if (this.preview || this.hoverPoint !== null) {
       this.preview = null;
-      this.hoverVertex = null;
+      this.hoverPoint = null;
       this.host.requestRender();
     }
   }
@@ -514,7 +655,8 @@ export class VectorTool {
     const state = this.state;
     const world = this.toWorld(e);
     const node = this.editing();
-    const hit = node ? this.vertexAt(node, getWorldMatrix(state.doc, node.id), world) : null;
+    const point = this.pointAt(world);
+    const hit = node && point?.id === node.id ? point.index : null;
     const pen = state.tool === 'pen';
     let preview: VectorOverlay['preview'] = null;
     const from = pen ? this.fromWorld() : null;
@@ -523,9 +665,22 @@ export class VectorTool {
       const to = node && vertex ? applyToPoint(getWorldMatrix(state.doc, node.id), vertex) : this.target(world, e, from, false);
       preview = { from, control: this.tangent ? add(from, this.tangent) : null, to };
     }
-    this.host.setCursor(state.tool === 'move' ? 'default' : 'crosshair');
-    const changed = hit !== this.hoverVertex || preview !== null || this.preview !== null;
-    this.hoverVertex = hit;
+    const boxHandle = state.tool === 'move' && !point ? this.boxHandleAt(world) : null;
+    const boxCursor: Record<PointBoxHandle, string> = {
+      nw: 'nwse-resize',
+      se: 'nwse-resize',
+      ne: 'nesw-resize',
+      sw: 'nesw-resize',
+      n: 'ns-resize',
+      s: 'ns-resize',
+      e: 'ew-resize',
+      w: 'ew-resize',
+      rotate: 'alias',
+    };
+    this.host.setCursor(boxHandle ? boxCursor[boxHandle] : state.tool === 'move' ? 'default' : 'crosshair');
+    const same = (a: PointRef | null, b: PointRef | null) => a === b || (a !== null && b !== null && a.id === b.id && a.index === b.index);
+    const changed = !same(point, this.hoverPoint) || preview !== null || this.preview !== null;
+    this.hoverPoint = point;
     this.preview = preview;
     if (changed) this.host.requestRender();
   }
@@ -695,40 +850,63 @@ export class VectorTool {
 
   // ---------------------------------------------------------- editing points
 
+  /** The selected points of every edited layer inside a page-space test. */
+  private pointsInside(test: (p: Point) => boolean): PointPart[] {
+    const doc = this.state.doc;
+    return this.editedLayers(doc).map((node) => {
+      const matrix = getWorldMatrix(doc, node.id);
+      const vertices: number[] = [];
+      node.network.vertices.forEach((vertex, index) => {
+        if (test(applyToPoint(matrix, vertex))) vertices.push(index);
+      });
+      return { id: node.id, vertices };
+    });
+  }
+
   private editDown(e: PointerInput): void {
     const state = this.state;
     const edit = state.vectorEdit;
-    const node = this.editing();
-    if (!edit || !node) return;
+    const layers = this.editedLayers();
+    if (!edit || layers.length === 0) return;
+    const parts = editParts(edit);
     const world = this.toWorld(e);
-    const matrix = getWorldMatrix(state.doc, node.id);
     const startScreen = { x: e.x, y: e.y };
 
-    const handle = this.handleAt(node, matrix, world, edit.vertices);
-    if (handle) {
-      state.beginGesture();
-      this.mode = { kind: 'handle', id: node.id, base: state.doc, ref: handle, mirroring: mirroringAt(node.network, handleVertex(node.network, handle)) };
-      return;
+    for (const node of layers) {
+      const handle = this.handleAt(node, getWorldMatrix(state.doc, node.id), world, parts.find((p) => p.id === node.id)?.vertices ?? []);
+      if (handle) {
+        state.beginGesture();
+        this.mode = { kind: 'handle', id: node.id, base: state.doc, ref: handle, mirroring: mirroringAt(node.network, handleVertex(node.network, handle)) };
+        return;
+      }
     }
 
-    const hit = this.vertexAt(node, matrix, world);
+    const hit = this.pointAt(world);
+    if (!hit) {
+      const boxHandle = this.boxHandleAt(world);
+      const bounds = boxHandle ? this.pointBox() : null;
+      if (boxHandle && bounds) {
+        this.mode = { kind: 'box', base: state.doc, parts, handle: boxHandle, bounds, startWorld: world, startScreen, dragging: false };
+        return;
+      }
+    }
     if (hit !== null) {
       if (e.ctrlKey) {
         // Ctrl-drag pulls handles out of a point; Ctrl-click switches it between corner and smooth.
-        state.setVectorEdit({ id: node.id, vertices: [hit] });
-        this.mode = { kind: 'bend', id: node.id, base: state.doc, vertex: hit, startScreen, dragging: false };
+        this.select([{ id: hit.id, vertices: [hit.index] }]);
+        this.mode = { kind: 'bend', id: hit.id, base: state.doc, vertex: hit.index, startScreen, dragging: false };
         return;
       }
-      const already = edit.vertices.includes(hit);
-      let onClick: number[] | null = null;
-      if (!already) state.setVectorEdit({ id: node.id, vertices: e.shiftKey ? [...edit.vertices, hit] : [hit] });
-      else if (e.shiftKey) onClick = edit.vertices.filter((v) => v !== hit);
-      else if (edit.vertices.length > 1) onClick = [hit];
+      const only = [{ id: hit.id, vertices: [hit.index] }];
+      const already = hasPoint(parts, hit);
+      let onClick: PointPart[] | null = null;
+      if (!already) this.select(e.shiftKey ? unionParts(parts, only) : only);
+      else if (e.shiftKey) onClick = withoutPoint(parts, hit);
+      else if (selectedPointCount(edit) > 1) onClick = only;
       this.mode = {
         kind: 'points',
-        id: node.id,
         base: state.doc,
-        indices: [...(this.state.vectorEdit?.vertices ?? [hit])],
+        parts: editParts(this.state.vectorEdit),
         grabbed: hit,
         startWorld: world,
         startScreen,
@@ -738,21 +916,28 @@ export class VectorTool {
       return;
     }
 
-    const onSegment = this.segmentAt(node, matrix, world);
+    let onSegment: { node: VectorNode; segment: number; t: number } | null = null;
+    for (const node of layers) {
+      const found = this.segmentAt(node, getWorldMatrix(state.doc, node.id), world);
+      if (found) {
+        onSegment = { node, segment: found.segment, t: found.t };
+        break;
+      }
+    }
     if (onSegment && e.detail >= 2) {
       // Double-clicking a segment puts a point on it.
+      const { node } = onSegment;
       const split = splitSegment(node.network, onSegment.segment, onSegment.t);
       state.apply('Add point', (doc) => setNetwork(doc, node.id, split.network));
-      this.store.getState().setVectorEdit({ id: node.id, vertices: [split.vertex] });
+      this.select([{ id: node.id, vertices: [split.vertex] }]);
       return;
     }
     if (onSegment) {
       // A segment is moved by its two ends.
-      const segment = node.network.segments[onSegment.segment];
-      const ends = segment ? [...new Set([segment.start, segment.end])] : [];
-      const vertices = e.shiftKey ? [...new Set([...edit.vertices, ...ends])] : ends;
-      state.setVectorEdit({ id: node.id, vertices });
-      this.mode = { kind: 'points', id: node.id, base: state.doc, indices: vertices, grabbed: null, startWorld: world, startScreen, dragging: false, onClick: null };
+      const segment = onSegment.node.network.segments[onSegment.segment];
+      const ends = [{ id: onSegment.node.id, vertices: segment ? [...new Set([segment.start, segment.end])] : [] }];
+      this.select(e.shiftKey ? unionParts(parts, ends) : ends);
+      this.mode = { kind: 'points', base: state.doc, parts: editParts(this.state.vectorEdit), grabbed: null, startWorld: world, startScreen, dragging: false, onClick: null };
       return;
     }
 
@@ -761,36 +946,84 @@ export class VectorTool {
       state.setVectorEdit(null);
       return;
     }
-    if (!e.shiftKey) state.setVectorEdit({ id: node.id, vertices: [] });
+    if (!e.shiftKey) this.select([]);
+    const baseSelection = e.shiftKey ? parts : [];
     if (e.altKey) {
       // Alt-drag draws a lasso instead of a box.
-      this.mode = { kind: 'lasso', id: node.id, points: [world], baseSelection: e.shiftKey ? [...edit.vertices] : [] };
+      this.mode = { kind: 'lasso', points: [world], baseSelection };
       return;
     }
-    this.mode = { kind: 'marquee', id: node.id, startWorld: world, baseSelection: e.shiftKey ? [...edit.vertices] : [] };
+    this.mode = { kind: 'marquee', startWorld: world, baseSelection };
   }
 
   private pointsDrag(mode: Extract<VectorMode, { kind: 'points' }>, e: PointerInput): void {
     const state = this.state;
     if (!mode.dragging) {
-      if (distance(e, mode.startScreen) <= DRAG_THRESHOLD_PX || mode.indices.length === 0) return;
+      if (distance(e, mode.startScreen) <= DRAG_THRESHOLD_PX || mode.parts.every((p) => p.vertices.length === 0)) return;
       state.beginGesture();
       mode.dragging = true;
     }
-    const node = mode.base.nodes[mode.id] as VectorNode;
-    const matrix = getWorldMatrix(mode.base, mode.id);
     const world = this.toWorld(e);
     let delta = sub(world, mode.startWorld);
     if (e.shiftKey) delta = Math.abs(delta.x) >= Math.abs(delta.y) ? { x: delta.x, y: 0 } : { x: 0, y: delta.y };
-    const grabbed = mode.grabbed !== null ? node.network.vertices[mode.grabbed] : undefined;
-    if (grabbed && !e.shiftKey) {
-      // The point under the pointer is the one that lands on whole pixels and snaps to other layers.
-      const before = applyToPoint(matrix, grabbed);
-      const after = this.host.snapPoint(add(before, delta), mode.base, node.parentId, new Set([mode.id]), true);
-      delta = sub(after, before);
+    const grabbedNode = mode.grabbed ? mode.base.nodes[mode.grabbed.id] : undefined;
+    const grabbed = mode.grabbed && isVector(grabbedNode) ? grabbedNode.network.vertices[mode.grabbed.index] : undefined;
+    this.snapShown = null;
+    if (grabbed && isVector(grabbedNode) && !e.shiftKey) {
+      // The point under the pointer is the one that lands on whole pixels and snaps: to another point first, else to other layers.
+      const before = applyToPoint(getWorldMatrix(mode.base, grabbedNode.id), grabbed);
+      const target = add(before, delta);
+      const onPoint = state.snapping ? nearestPoint(mode.base, this.snapLayers(mode.base), mode.parts, target, this.tolerance(POINT_HIT_PX)) : null;
+      if (onPoint) {
+        this.snapShown = onPoint;
+        delta = sub(onPoint, before);
+      } else {
+        const ids = new Set(mode.parts.map((p) => p.id));
+        const after = this.host.snapPoint(target, mode.base, grabbedNode.parentId, ids, true);
+        delta = sub(after, before);
+      }
     } else if (state.pixelSnap) delta = { x: Math.round(delta.x), y: Math.round(delta.y) };
-    const local = applyToVector(invert(matrix), delta);
-    state.updateGesture(() => setNetwork(mode.base, mode.id, moveVertices(node.network, mode.indices, local.x, local.y)));
+    state.updateGesture(() => movePoints(mode.base, mode.parts, delta.x, delta.y));
+  }
+
+  /** Scales the selected points by a side or corner of the box round them, or rotates them about its centre. */
+  private boxDrag(mode: Extract<VectorMode, { kind: 'box' }>, e: PointerInput): void {
+    const state = this.state;
+    if (!mode.dragging) {
+      if (distance(e, mode.startScreen) <= DRAG_THRESHOLD_PX) return;
+      state.beginGesture();
+      mode.dragging = true;
+    }
+    const world = this.toWorld(e);
+    const b = mode.bounds;
+    const centre = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    let matrix: Matrix;
+    if (mode.handle === 'rotate') {
+      let angle = ((Math.atan2(world.y - centre.y, world.x - centre.x) - Math.atan2(mode.startWorld.y - centre.y, mode.startWorld.x - centre.x)) * 180) / Math.PI;
+      if (e.shiftKey) angle = Math.round(angle / 15) * 15;
+      matrix = rotateAbout(centre, angle);
+    } else {
+      const [hx, hy] = BOX_SIDES[mode.handle];
+      const delta = sub(world, mode.startWorld);
+      const factor = (side: number, start: number, size: number, centreAt: number, moved: number): { scale: number; anchor: number } => {
+        if (side === 0 || size <= 1e-9) return { scale: 1, anchor: centreAt };
+        const edge = side > 0 ? start + size : start;
+        const anchor = e.altKey ? centreAt : side > 0 ? start : start + size;
+        return { scale: (edge + moved - anchor) / (edge - anchor), anchor };
+      };
+      const fx = factor(hx, b.x, b.width, centre.x, delta.x);
+      const fy = factor(hy, b.y, b.height, centre.y, delta.y);
+      let sx = fx.scale;
+      let sy = fy.scale;
+      if (e.shiftKey) {
+        // Shift keeps the proportions: a side scales both ways, a corner by the larger of its two.
+        const s = hx !== 0 && hy !== 0 ? Math.max(Math.abs(sx), Math.abs(sy)) : Math.abs(hx !== 0 ? sx : sy);
+        sx = hx !== 0 ? Math.sign(sx || 1) * s : s;
+        sy = hy !== 0 ? Math.sign(sy || 1) * s : s;
+      }
+      matrix = scaleAbout({ x: fx.anchor, y: fy.anchor }, sx, sy);
+    }
+    state.updateGesture(() => transformPoints(mode.base, mode.parts, matrix));
   }
 
   private bendDrag(mode: Extract<VectorMode, { kind: 'bend' }>, e: PointerInput): void {

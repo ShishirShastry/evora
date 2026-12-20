@@ -5,6 +5,7 @@ import { slotCode } from '../components/slots';
 import { isFrame, isGradient, isLayer, type CodeConnect, type CodePlatform, type Document, type FrameNode, type GradientPaint, type LayerNode, type NodeId, type Paint, type RGB, type TextNode, type TextRangeStyle, type Variable } from '../document/schema';
 import { getChildIds } from '../scene/tree';
 import { interactionCss } from './interactions';
+import { activeFeatures, featureSettingsCss, fontFeatureCss, isFeatureOn, tagNumber } from '../text/opentype';
 import { codeOptions, composeFont, composeLength, cssLength, iosNumber, outColor, withCodeOptions, type CodeOptions } from './options';
 
 /**
@@ -199,6 +200,8 @@ function cssOf(doc: Document, id: NodeId): string {
     if (node.textAlign !== 'LEFT') add('text-align', { CENTER: 'center', RIGHT: 'right', JUSTIFIED: 'justify', LEFT: 'left' }[node.textAlign]);
     if (node.textDecoration !== 'NONE') add('text-decoration', node.textDecoration === 'UNDERLINE' ? 'underline' : 'line-through');
     if (node.textCase !== 'ORIGINAL') add('text-transform', { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize', ORIGINAL: 'none' }[node.textCase]);
+    // OpenType features and variable axes.
+    for (const [property, value] of fontFeatureCss(node.fontFeatures, node.fontVariations)) add(property, value);
     // Truncation: one line is text-overflow; more is a line clamp. CSS cannot cut in the middle, so that is cut at the end.
     const truncating = (node.textTruncation ?? 'DISABLED') !== 'DISABLED';
     if (node.maxLines === 1 && truncating) {
@@ -324,6 +327,40 @@ export function swiftFor(doc: Document, id: NodeId, options?: Partial<CodeOption
   return withCodeOptions(options, () => swiftOf(doc, id));
 }
 
+/**
+ * SwiftUI's font line for a text: `.monospacedDigit()` and the small-caps
+ * modifiers where SwiftUI has them; other features and variable axes through
+ * a UIFont built from a font descriptor with Core Text's OpenType keys.
+ */
+function swiftFontLines(family: string, size: number, features: Record<string, number> | undefined, variations: Record<string, number> | undefined): string[] {
+  const active = { ...activeFeatures(features) };
+  const modifiers: string[] = [];
+  const take = (tag: string): boolean => {
+    if (active[tag] !== 1) return false;
+    delete active[tag];
+    return true;
+  };
+  if (take('tnum')) modifiers.push('.monospacedDigit()');
+  if (isFeatureOn(active, 'smcp') && isFeatureOn(active, 'c2sc') && take('smcp') && take('c2sc')) modifiers.push('.smallCaps()');
+  else if (take('smcp')) modifiers.push('.lowercaseSmallCaps()');
+  else if (take('c2sc')) modifiers.push('.uppercaseSmallCaps()');
+  const rest = Object.keys(active).sort();
+  const axes = Object.keys(variations ?? {}).sort();
+  if (rest.length === 0 && axes.length === 0) return [`    .font(.custom(${swiftString(family)}, size: ${iosNumber(size)})${modifiers.join('')})`];
+  const attributes: string[] = [`.family: ${swiftString(family)}`];
+  if (rest.length > 0) {
+    attributes.push(`.featureSettings: [${rest.map((tag) => `[UIFontDescriptor.FeatureKey(rawValue: kCTFontOpenTypeFeatureTag as String): "${tag}", UIFontDescriptor.FeatureKey(rawValue: kCTFontOpenTypeFeatureValue as String): ${active[tag]}]`).join(', ')}]`);
+  }
+  if (axes.length > 0) {
+    // Core Text keys axes by the tag as a number.
+    attributes.push(`UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [${axes.map((tag) => `${tagNumber(tag)}: ${round((variations as Record<string, number>)[tag] as number, 3)}`).join(', ')}]`);
+  }
+  return [
+    `    // OpenType ${[rest.length > 0 ? `features ${rest.join(', ')}` : '', axes.length > 0 ? `axes ${axes.map((tag) => `${tag} ${round((variations as Record<string, number>)[tag] as number, 3)}`).join(', ')}` : ''].filter(Boolean).join('; ')}`,
+    `    .font(Font(UIFont(descriptor: UIFontDescriptor(fontAttributes: [${attributes.join(', ')}]), size: ${iosNumber(size)}))${modifiers.join('')})`,
+  ];
+}
+
 function swiftOf(doc: Document, id: NodeId): string {
   const node = doc.nodes[id];
   if (!isLayer(node)) return '';
@@ -334,7 +371,7 @@ function swiftOf(doc: Document, id: NodeId): string {
   const shape = node.type === 'ELLIPSE' ? 'Ellipse()' : radius > 0 ? `RoundedRectangle(cornerRadius: ${iosNumber(radius)})` : 'Rectangle()';
   if (node.type === 'TEXT') {
     lines.push(`Text(${swiftString(node.characters)})`);
-    lines.push(`    .font(.custom(${swiftString(node.fontFamily)}, size: ${iosNumber(node.fontSize)}))`);
+    lines.push(...swiftFontLines(node.fontFamily, node.fontSize, node.fontFeatures, node.fontVariations));
     if (node.fontWeight !== 400) lines.push(`    .fontWeight(.${SWIFT_WEIGHTS[node.fontWeight] ?? 'regular'})`);
     if (node.italic) lines.push('    .italic()');
     if (colour) lines.push(`    .foregroundStyle(${colour})`);
@@ -394,7 +431,12 @@ function composeOf(doc: Document, id: NodeId): string {
     if (fill?.type === 'SOLID') lines.push(`    color = ${boundNative(doc, node, `fills.${node.fills.indexOf(fill)}`, 'ANDROID', composeColor(fill.color, fill.opacity))},`);
     lines.push(`    fontSize = ${sp(node.fontSize)},`, `    fontWeight = FontWeight.W${node.fontWeight},`);
     if (node.italic) lines.push('    fontStyle = FontStyle.Italic,');
-    lines.push(`    fontFamily = FontFamily(Font(R.font.${node.fontFamily.toLowerCase().replace(/[^a-z0-9]+/g, '_')})),`);
+    const axes = Object.keys(node.fontVariations ?? {}).sort();
+    const variation = axes.length > 0 ? `, variationSettings = FontVariation.Settings(${axes.map((tag) => `FontVariation.Setting("${tag}", ${round((node.fontVariations as Record<string, number>)[tag] as number, 3)}f)`).join(', ')})` : '';
+    lines.push(`    fontFamily = FontFamily(Font(R.font.${node.fontFamily.toLowerCase().replace(/[^a-z0-9]+/g, '_')}${variation})),`);
+    // Compose takes OpenType features in CSS's own syntax.
+    const features = featureSettingsCss(node.fontFeatures);
+    if (features) lines.push(`    style = LocalTextStyle.current.copy(fontFeatureSettings = ${kotlinString(features)}),`);
     if (node.lineHeight !== null) lines.push(`    lineHeight = ${sp(node.lineHeight)},`);
     if (node.letterSpacing !== 0) lines.push(`    letterSpacing = ${sp(node.letterSpacing)},`);
     if (node.textAlign !== 'LEFT') lines.push(`    textAlign = TextAlign.${node.textAlign === 'CENTER' ? 'Center' : node.textAlign === 'RIGHT' ? 'End' : 'Justify'},`);

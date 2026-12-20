@@ -1,4 +1,4 @@
-import { lockedHeightFor } from './aspectLock';
+import { lockedHeightFor, lockedWidthFor } from './aspectLock';
 import { patchNodes } from '../document/mutate';
 import {
   isFrame,
@@ -245,7 +245,7 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
     return { min: min ?? 0, max: max ?? Infinity };
   };
 
-  const solve = (assumed: ReadonlyMap<NodeId, number>): Solved => {
+  const solve = (assumed: ReadonlyMap<NodeId, number>, lockedWidths: ReadonlyMap<NodeId, number> = new Map()): Solved => {
     const widths = new Map<NodeId, number>();
     const heights = new Map<NodeId, number>();
     const positions = new Map<NodeId, { x: number; y: number }>();
@@ -282,7 +282,7 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
     };
 
     /** The width a child has when it does not fill. */
-    const ownWidth = (node: LayerNode): number => (nested(node) && node.layoutSizingHorizontal === 'HUG' ? hugWidth(node) : node.width);
+    const ownWidth = (node: LayerNode): number => lockedWidths.get(node.id) ?? (nested(node) && node.layoutSizingHorizontal === 'HUG' ? hugWidth(node) : node.width);
 
     const widthItem = (frame: FrameNode, child: LayerNode): FlowItem => {
       const fill = child.layoutSizingHorizontal === 'FILL' || stretches(frame, child, 'x');
@@ -596,9 +596,10 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
   // ---------------------------------------------------------------- the pass
 
   let solved = solve(new Map());
+  let given = new Map<NodeId, number>();
   for (let run = 1; run < MAX_RUNS; run++) {
     // A wrapping column that was given a different height than the one its columns were made for is done again.
-    const given = new Map<NodeId, number>();
+    given = new Map<NodeId, number>();
     let settled = true;
     for (const [id, taken] of solved.trusted) {
       const height = solved.heights.get(id) ?? taken;
@@ -607,6 +608,23 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
     }
     if (settled) break;
     solved = solve(given);
+  }
+  // A layer with its proportions locked whose height fills: its width follows the height the layout gave it,
+  // and the layout is worked out again with that width.
+  const lockedWidths = new Map<NodeId, number>();
+  for (let run = 0; run < MAX_RUNS; run++) {
+    let changed = false;
+    for (const [id, height] of solved.heights) {
+      const node = doc.nodes[id];
+      if (id === rootId || !isLayer(node)) continue;
+      const width = lockedWidthFor(node, height);
+      if (width !== null && Math.abs((solved.widths.get(id) ?? node.width) - width) >= EPSILON) {
+        lockedWidths.set(id, width);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+    solved = solve(given, lockedWidths);
   }
   const { widths, heights, positions } = solved;
 

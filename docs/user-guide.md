@@ -268,8 +268,10 @@ Select a shape to see its properties in the **Design** tab:
 
 **Path effects** (vectors): **Offset** grows or shrinks the shape and **Simplify** smooths it into fewer curves. Both are live: the points stay as you drew them, and you can change or remove the effect at any time. **Apply to points** bakes them in.
 
-- Click, **Shift**-click or drag a box to select points. **Ctrl+A** selects all of them.
-- Drag points or segments to move them. The arrow keys nudge the selected points.
+- Click, **Shift**-click or drag a box to select points; **Alt**-drag draws a freehand lasso instead. **Ctrl+A** selects all of them.
+- Drag points or segments to move them. The arrow keys nudge the selected points. A dragged point snaps onto other points (of the layers being edited and the vectors beside them), marked with a ring.
+- With two or more points selected a box is drawn round them, a little way out from them. Drag a side or corner handle to scale the points (**Shift** keeps the proportions, **Alt** scales from the centre); drag just outside a corner to rotate them about the box's centre (**Shift**: 15° steps). The points' handles turn and scale with them.
+- **Multi-edit:** select several vectors (or shapes) and press **Enter** to edit all their points at once. Clicks, **Shift**-clicks, boxes and lassos pick points in any of them; moving, nudging, scaling, rotating, **Delete**, **Smooth** and **Corner** act on the selected points of every layer, as one undo step. The Pen continues the first layer.
 - Drag a point's handles to reshape its curves. **Alt** moves one handle alone.
 - **Ctrl**-click switches a point between corner and smooth.
 - Double-click a segment to add a point.
@@ -281,7 +283,7 @@ Select a shape to see its properties in the **Design** tab:
 
 **Outline stroke** (**Ctrl+Shift+O**) turns a stroke into a filled shape.
 
-Limits: strokes always have one width along their length. Text cannot be flattened or outlined.
+Limits: strokes have one width along their length unless given a width profile. Text is turned into shapes with **Outline text** (see Text).
 
 ### Boolean shapes
 
@@ -309,7 +311,7 @@ The **Text** section sets the font family, weight, size, line height, letter spa
 
 **OpenType features and variable axes.** At the end of **Type details**, Evora lists only the features the selected font actually has: ligatures (standard, contextual, discretionary), contextual alternates, number styles (lining or old-style, proportional or tabular), fractions, ordinals, slashed zero, superscript and subscript, small caps, stylistic sets and character variants. They apply to the whole layer or, while editing, to the selected characters. A variable font shows a slider for each of its axes (weight, width, slant, optical size and any custom axis); **Reset axes** goes back to the font's defaults. Features a canvas cannot draw by itself are shaped from the font's own file, so they work for Inter, uploaded fonts and installed fonts the browser lets Evora read.
 
-**Outline text.** **Object ▸ Outline text** (also in the layer's right-click menu) turns the selected text layers into vector layers made of their glyphs, with features and axes as drawn. A layer whose font file Evora cannot read stays text.
+**Outline text.** **Object ▸ Outline text** (also in the layer's right-click menu) turns the selected text layers into vector layers made of their glyphs, with features and axes as drawn. A layer whose font file Evora cannot read (an installed font the browser does not let Evora read, say) or whose font has no glyph for one of its characters stays text, and a notice names those layers and says why. Upload the font to embed it, then try again.
 
 **Links.** Select text and press **Shift+Ctrl+U**, or type in the **Link** field: a web address, `mailto:`, `tel:` or `#layer-id`. Pasting a web address over selected text links it. Links stay clickable in exported SVG and PDF. Typing right after a link does not extend it.
 
@@ -323,7 +325,7 @@ The **Text** section sets the font family, weight, size, line height, letter spa
 
 Line breaking keeps emoji and Indic conjuncts whole and breaks Chinese and Japanese between characters (never before 。、 and similar). While you edit, the canvas keeps drawing the text exactly as it is laid out; the editor on top only shows the caret and selection.
 
-Limits: no text on a path or outlined text; OpenType features and variable font axes are not yet set; right-to-left support places runs right to left but does not yet reorder mixed-direction text within a line. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
+Limits: right-to-left support places runs right to left but does not yet reorder mixed-direction text within a line. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
 
 ### Width profiles and pen pressure
 
@@ -430,7 +432,9 @@ The **Resizing** section sets each child's width and height to **Fixed**, **Hug 
 
 On the canvas, drag a child to change its place in the layout (a blue line shows where it goes), or use the arrow keys.
 
-**Padding and gap handles:** with an Auto Layout frame selected, move the pointer over it. A pink bar shows in each padding area and in each gap between items; the area under the pointer is shaded with its value. Drag a bar to change that padding or the gap (**Shift**: all four paddings; **Alt**: that side and the opposite one). Double-click a bar to type a value (arithmetic such as `+8` works; **Shift+Enter** sets all sides, **Alt+Enter** both opposite sides). Gaps are not shown when spacing is **Auto** or the layout wraps.
+**Padding and gap handles:** with an Auto Layout frame selected, move the pointer over it. A pink bar shows in each padding area and in each gap between items; the area under the pointer is shaded with its value. Drag a bar to change that padding or the gap (**Shift**: all four paddings; **Alt**: that side and the opposite one). Double-click a bar to type a value (arithmetic such as `+8` works; **Shift+Enter** sets all sides, **Alt+Enter** both opposite sides). A layout that wraps has a bar between its lines as well (**Spacing between lines**). When spacing is **Auto**, the gaps show **Auto** at their size; dragging or typing one makes the spacing a fixed number and packs the items at the start, as the panel does. The handles turn with a rotated frame.
+
+**Aspect-ratio lock and Fill container:** a locked layer that fills its container's width gets the height that keeps its proportions, and one that fills its container's height gets the matching width (when its width is fixed).
 
 In an instance you can change the layout's spacing and padding; direction and alignment stay the component's.
 
@@ -694,6 +698,8 @@ Variables are named in code by their **code syntax**: in **Variables**, open a v
 You can also use **Edit ▸ Copy as CSS**, **Copy as SVG** and **Copy as PNG** (**Ctrl+Shift+C**), which copies everything selected as one picture at twice its size.
 
 **More ways to paste** (Edit menu): **Paste over selection** (**Ctrl+Shift+V**) centres what you copied over what is selected; **Paste to replace** (**Ctrl+Shift+R**) puts it in place of each selected layer, at its place in the layer list. **Copy properties** (**Ctrl+Alt+C**) and **Paste properties** (**Ctrl+Alt+Shift+V**) carry a layer's look (fills, strokes, effects, opacity, corners, and the text style between texts) to others. **Copy link to selection** (**Ctrl+L**) copies a link that opens the file with those layers selected. Pasting SVG text (copied from a code editor, say) brings it in as editable layers.
+
+**Fonts in code.** OpenType features and variable axes come through: CSS writes `font-variant-ligatures`, `font-variant-numeric`, `font-variant-caps`, `font-variant-position` and `font-kerning` where a keyword says exactly what the features do, `font-feature-settings` for the rest (stylistic sets, character variants, alternates) and `font-variation-settings` for the axes. SwiftUI uses `.monospacedDigit()` and the small-caps modifiers, and a `UIFontDescriptor` with Core Text's OpenType feature and variation keys for anything else. Compose passes features as `fontFeatureSettings` and axes as `FontVariation.Settings` on the font.
 
 Code is a starting point, not a finished screen. Hidden layers are left out, and some alignment is approximated.
 

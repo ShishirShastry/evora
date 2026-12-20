@@ -15,6 +15,7 @@ import {
   type Document,
   type DocumentPatch,
   type NodeId,
+  type PointPart,
   type TextMeasurer,
 } from '../core';
 import { DEFAULT_VIEWPORT, type Size, type Viewport } from '../engine/viewport';
@@ -34,6 +35,24 @@ export interface VectorEdit {
   id: NodeId;
   /** Indices into the layer's network. */
   vertices: number[];
+  /**
+   * Multi-edit: the other vector layers whose points are edited at the same
+   * time, with their selected points. `id` is the layer the pen continues.
+   * Left out, a call to `setVectorEdit` keeps the layers already being edited
+   * (when `id` is one of them) and clears their point selections.
+   */
+  others?: PointPart[];
+}
+
+/** Every layer being point-edited, the main one first, with its selected points. */
+export function editParts(edit: VectorEdit | null | undefined): PointPart[] {
+  if (!edit) return [];
+  return [{ id: edit.id, vertices: edit.vertices }, ...(edit.others ?? [])];
+}
+
+/** The number of selected points across every layer being edited. */
+export function selectedPointCount(edit: VectorEdit | null | undefined): number {
+  return editParts(edit).reduce((sum, part) => sum + part.vertices.length, 0);
 }
 
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'error';
@@ -267,10 +286,23 @@ export function sanitizeSelection(doc: Document, pageId: NodeId, ids: readonly N
  */
 function keepVectorEdit(doc: Document, selection: readonly NodeId[], edit: VectorEdit | null): VectorEdit | null {
   if (!edit) return null;
-  const node = doc.nodes[edit.id];
-  if (!node || node.type !== 'VECTOR' || selection.length !== 1 || selection[0] !== edit.id) return null;
-  const count = node.network.vertices.length;
-  return edit.vertices.every((vertex) => vertex < count) ? edit : { id: edit.id, vertices: edit.vertices.filter((vertex) => vertex < count) };
+  const parts = editParts(edit);
+  if (selection.length !== parts.length || !parts.every((part) => selection.includes(part.id))) return null;
+  let changed = false;
+  const kept: PointPart[] = [];
+  for (const part of parts) {
+    const node = doc.nodes[part.id];
+    if (!node || node.type !== 'VECTOR') return null;
+    const count = node.network.vertices.length;
+    if (part.vertices.every((vertex) => vertex < count)) kept.push(part);
+    else {
+      changed = true;
+      kept.push({ id: part.id, vertices: part.vertices.filter((vertex) => vertex < count) });
+    }
+  }
+  if (!changed) return edit;
+  const [first, ...rest] = kept as [PointPart, ...PointPart[]];
+  return edit.others ? { id: first.id, vertices: first.vertices, others: rest } : { id: first.id, vertices: first.vertices };
 }
 
 /** A paint is edited on the canvas only while its layer is the one selected layer and the paint is still one that has handles. */
@@ -667,16 +699,38 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
           if (state.vectorEdit !== null) set({ vectorEdit: null });
           return;
         }
-        const node = state.doc.nodes[edit.id];
-        if (!node || node.type !== 'VECTOR' || getPageIdOf(state.doc, edit.id) !== state.pageId) return;
-        const count = node.network.vertices.length;
-        const vertices = [...new Set(edit.vertices)].filter((vertex) => Number.isInteger(vertex) && vertex >= 0 && vertex < count);
+        const clean = (part: PointPart): PointPart | null => {
+          const node = state.doc.nodes[part.id];
+          if (!node || node.type !== 'VECTOR' || getPageIdOf(state.doc, part.id) !== state.pageId) return null;
+          const count = node.network.vertices.length;
+          return { id: part.id, vertices: [...new Set(part.vertices)].filter((vertex) => Number.isInteger(vertex) && vertex >= 0 && vertex < count) };
+        };
+        const main = clean(edit);
+        if (!main) return;
         const current = state.vectorEdit;
-        const selected = sameIds(state.selection, [edit.id]);
-        if (current && current.id === edit.id && selected && sameIds(current.vertices.map(String), vertices.map(String))) return;
+        // Without `others`, a layer already in a multi-edit keeps the others in it, with nothing selected in them.
+        let others: PointPart[] | undefined = edit.others;
+        if (others === undefined && current?.others?.length && editParts(current).some((part) => part.id === edit.id)) {
+          others = editParts(current)
+            .filter((part) => part.id !== edit.id)
+            .map((part) => ({ id: part.id, vertices: [] }));
+        }
+        const seen = new Set<NodeId>([main.id]);
+        const kept = (others ?? []).flatMap((part) => {
+          if (seen.has(part.id)) return [];
+          seen.add(part.id);
+          const cleaned = clean(part);
+          return cleaned ? [cleaned] : [];
+        });
+        const next: VectorEdit = kept.length > 0 ? { ...main, others: kept } : main;
+        const ids = editParts(next).map((part) => part.id);
+        const selected = state.selection.length === ids.length && ids.every((id) => state.selection.includes(id));
+        const sameParts = (a: PointPart[], b: PointPart[]) =>
+          a.length === b.length && a.every((part, i) => part.id === b[i]?.id && sameIds(part.vertices.map(String), (b[i] as PointPart).vertices.map(String)));
+        if (current && selected && sameParts(editParts(current), editParts(next))) return;
         set({
-          vectorEdit: { id: edit.id, vertices },
-          selection: selected ? state.selection : [edit.id],
+          vectorEdit: next,
+          selection: selected ? state.selection : ids,
           hoveredId: null,
           editingTextId: null,
           paintEdit: null,

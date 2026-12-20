@@ -37,6 +37,19 @@ export function lockedHeightFor(node: LayerNode, width: number | undefined): num
   return Math.max(0.01, (width * node.height) / node.width);
 }
 
+/**
+ * The width Auto Layout gives a locked layer whose height it has set to
+ * `height` by filling its parent's height: the width follows, keeping the
+ * ratio, when the width is fixed. Null where the lock does not apply.
+ */
+export function lockedWidthFor(node: LayerNode, height: number | undefined): number | null {
+  if (height === undefined || !isAspectLocked(node) || node.rotation !== 0 || node.type === 'LINE') return null;
+  if (node.layoutSizingVertical !== 'FILL' || node.layoutSizingHorizontal !== 'FIXED') return null;
+  if (node.type === 'TEXT' && node.textAutoResize !== 'NONE') return null;
+  if (Math.abs(height - node.height) < 1e-6) return null;
+  return Math.max(0.01, (height * node.width) / node.height);
+}
+
 /** Patches that set the lock on (or off) for each layer; with `on` undefined, each is flipped as the first one is. */
 export function aspectLockPatches(doc: Document, ids: readonly NodeId[], on?: boolean): Record<NodeId, LayerPatch> {
   const layers = ids.map((id) => doc.nodes[id]).filter((n): n is LayerNode => n !== undefined && n.type !== 'PAGE');

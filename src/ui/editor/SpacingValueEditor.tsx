@@ -24,12 +24,12 @@ export function SpacingValueEditor({ store, request, onDone }: { store: EditorSt
     const parsed = parseFieldInput(text);
     const value = parsed === null ? null : parsed.kind === 'absolute' ? parsed.value : parsed.apply(request.value);
     if (value !== null && (value !== request.value || mods.all || mods.opposite)) {
-      const label = request.zone.kind === 'gap' ? 'Change gap' : 'Change padding';
+      const label = request.zone.kind === 'padding' ? 'Change padding' : 'Change gap';
       store.getState().apply(label, (doc) => setSpacing(doc, request.id, request.zone, value, mods));
     }
     onDone();
   };
-  const name = request.zone.kind === 'gap' ? 'Gap between items' : `Padding ${request.zone.side}`;
+  const name = request.zone.kind === 'gap' ? 'Gap between items' : request.zone.kind === 'lineGap' ? 'Gap between lines' : `Padding ${request.zone.side}`;
   return (
     <input
       ref={ref}

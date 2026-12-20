@@ -48,6 +48,16 @@ them together with Phase 10.
 
 - Shift+M in Inspect is the measure tool; elsewhere it is still the shape builder.
 - Turning off every annotation category filter now hides every note (it used to show all of them).
+- Multi-edit: select several vectors or shapes and press Enter to edit all their points at once. Clicks, boxes and lassos select points across layers; moving, nudging, scaling, rotating, Delete, Smooth and Corner act on all of them as one undo step.
+- A box round two or more selected points: drag its sides and corners to scale them (Shift keeps proportions, Alt from the centre), or just outside a corner to rotate them.
+- Dragged points snap onto other points.
+- Gap handles for wrapping Auto Layout (within lines and between lines) and for Auto spacing (shown as "Auto"; dragging makes the gap fixed), and padding and gap handles on rotated frames.
+- Dev Mode code for OpenType features and variable axes: CSS `font-variant-*`, `font-kerning`, `font-feature-settings` and `font-variation-settings`; SwiftUI font modifiers and font descriptors; Compose `fontFeatureSettings` and `FontVariation.Settings`.
+
+### Changed
+
+- Outline text tells you which text layers it left as text and why (font file not readable, or no glyph for a character), instead of leaving them silently.
+- A layer with locked proportions that fills its container's height now gets the matching width.
 
 ## [1.1.0] - 2026-12-20
 

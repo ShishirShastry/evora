@@ -100,6 +100,7 @@ export * from './vector/stroke';
 export * from './vector/widthProfile';
 export * from './ops/booleans';
 export * from './ops/vector';
+export * from './ops/pointEdit';
 export * from './tokens/paths';
 export * from './tokens/publishing';
 export * from './ops/variableManager';

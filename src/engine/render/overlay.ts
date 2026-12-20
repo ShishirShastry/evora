@@ -823,7 +823,6 @@ const HANDLE_RADIUS = 3;
  * would add next. All in screen pixels.
  */
 function drawVectorEditing(ctx: Ctx, doc: Document, viewport: Viewport, edit: VectorOverlay): void {
-  const node = edit.id ? doc.nodes[edit.id] : undefined;
   ctx.lineWidth = 1;
   ctx.setLineDash([]);
   if (edit.preview) {
@@ -846,12 +845,15 @@ function drawVectorEditing(ctx: Ctx, doc: Document, viewport: Viewport, edit: Ve
     ctx.strokeStyle = filled ? '#ffffff' : accent;
     ctx.stroke();
   };
-  if (isVector(node)) {
+  const layers = [{ id: edit.id, selected: edit.selected }, ...(edit.others ?? [])];
+  for (const layer of layers) {
+    const node = layer.id ? doc.nodes[layer.id] : undefined;
+    if (!isVector(node)) continue;
     const matrix = getWorldMatrix(doc, node.id);
     const at = (p: Point): Point => worldToScreen(viewport, applyToPoint(matrix, p));
-    const selected = new Set(edit.selected);
+    const selected = new Set(layer.selected);
     // The selected points' handles, and those at the other ends of their segments, so a curve can be shaped from either side.
-    for (const ref of shownHandles(node.network, edit.selected)) {
+    for (const ref of shownHandles(node.network, layer.selected)) {
       const point = node.network.vertices[handleVertex(node.network, ref)];
       if (!point) continue;
       const origin = at(point);
@@ -868,10 +870,43 @@ function drawVectorEditing(ctx: Ctx, doc: Document, viewport: Viewport, edit: Ve
       ctx.fill();
       ctx.stroke();
     }
+    const main = layer.id === edit.id;
     node.network.vertices.forEach((point, index) => {
-      const emphasised = index === edit.hoverVertex || index === edit.penVertex;
+      const hovered = edit.hover ? edit.hover.id === node.id && edit.hover.index === index : main && index === edit.hoverVertex;
+      const emphasised = hovered || (main && index === edit.penVertex);
       square(at(point), emphasised ? POINT_SIZE + 2 : POINT_SIZE, selected.has(index));
     });
+  }
+  if (edit.box) {
+    // The box round several selected points: its sides and corners scale them, outside a corner rotates them.
+    const a = worldToScreen(viewport, { x: edit.box.rect.x, y: edit.box.rect.y });
+    const b = worldToScreen(viewport, { x: edit.box.rect.x + edit.box.rect.width, y: edit.box.rect.y + edit.box.rect.height });
+    const pad = edit.box.pad;
+    const x0 = Math.round(Math.min(a.x, b.x) - pad) + 0.5;
+    const y0 = Math.round(Math.min(a.y, b.y) - pad) + 0.5;
+    const x1 = Math.round(Math.max(a.x, b.x) + pad) + 0.5;
+    const y1 = Math.round(Math.max(a.y, b.y) + pad) + 0.5;
+    ctx.beginPath();
+    ctx.rect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = accent;
+    ctx.stroke();
+    for (const spot of edit.box.handles) {
+      const { x, y } = worldToScreen(viewport, spot);
+      ctx.beginPath();
+      ctx.rect(Math.round(x) - 3.5, Math.round(y) - 3.5, 7, 7);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.stroke();
+    }
+  }
+  if (edit.snap) {
+    // The point a dragged point has snapped onto.
+    const p = worldToScreen(viewport, edit.snap);
+    ctx.beginPath();
+    ctx.arc(Math.round(p.x), Math.round(p.y), POINT_SIZE, 0, Math.PI * 2);
+    ctx.strokeStyle = accent;
+    ctx.stroke();
   }
   if (edit.start) square(worldToScreen(viewport, edit.start), POINT_SIZE, true);
 }

@@ -12,6 +12,7 @@ import {
   type WindingRule,
 } from '../../core';
 import { getCommand, type Command } from '../../state/commands';
+import { selectedPointCount } from '../../state/editorStore';
 import { MIXED, NumberField } from '../components/Fields';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
 import { Row, Section, SelectField } from './panelParts';
@@ -32,6 +33,10 @@ export function VectorSection({ layers }: { layers: VectorNode[] }) {
   const run = useRunCommand();
   const single = layers.length === 1 ? (layers[0] as VectorNode) : null;
   const editing = single && edit && edit.id === single.id ? edit : null;
+  // Multi-edit: the points of every selected vector are being edited at once.
+  const multi = !single && edit && edit.others?.length && layers.every((layer) => layer.id === edit.id || edit.others?.some((part) => part.id === layer.id)) ? edit : null;
+  const multiSelected = multi ? selectedPointCount(multi) : 0;
+  const multiTotal = multi ? layers.reduce((sum, layer) => sum + layer.network.vertices.length, 0) : 0;
   const first = (layers[0] as VectorNode).windingRule;
   const rule = layers.every((layer) => layer.windingRule === first) ? first : MIXED;
 
@@ -84,6 +89,23 @@ export function VectorSection({ layers }: { layers: VectorNode[] }) {
         <span className="w-[72px] flex-none truncate text-[11px] text-dim">Fill covers</span>
         <SelectField<WindingRule> label="Fill rule" value={rule} options={RULES} onChange={setRule} />
       </Row>
+      {multi && (
+        <>
+          <Row>
+            <button type="button" className="ev-button ev-button-primary flex-1 text-[11px]" aria-pressed onClick={() => run(getCommand('object.editVector') as Command)}>
+              Done editing points
+            </button>
+          </Row>
+          <p className="m-0 text-[11px] text-dim" aria-live="polite">
+            {multiSelected === 0 ? `${multiTotal} points in ${layers.length} layers. Click one to select it.` : `${multiSelected} of ${multiTotal} points selected in ${layers.length} layers`}
+          </p>
+          <div className="flex gap-1 rounded-[10px] bg-bg/40 p-1 shadow-[var(--ev-sunk)]">
+            {button('vector.corner', 'Corner', multiSelected > 0)}
+            {button('vector.smooth', 'Smooth', multiSelected > 0)}
+            {button('edit.delete', 'Delete', multiSelected > 0)}
+          </div>
+        </>
+      )}
       {single && (
         <Row>
           <button

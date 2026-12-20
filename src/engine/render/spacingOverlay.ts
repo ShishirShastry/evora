@@ -20,22 +20,23 @@ export function drawSpacingHandles(ctx: CanvasRenderingContext2D, doc: Document,
   ctx.save();
   const hot = target.zones.find((zone) => zone.key === overlay.hot);
   if (hot && hot.rect.width > 0 && hot.rect.height > 0) {
-    const a = toScreen(hot.rect.x, hot.rect.y);
-    const b = toScreen(hot.rect.x + hot.rect.width, hot.rect.y + hot.rect.height);
+    // The area as the frame has it, so it turns with a rotated frame.
+    const r = hot.rect;
+    const corners = [toScreen(r.x, r.y), toScreen(r.x + r.width, r.y), toScreen(r.x + r.width, r.y + r.height), toScreen(r.x, r.y + r.height)];
     ctx.fillStyle = SPACING_FILL;
-    ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    ctx.beginPath();
+    corners.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
   }
   for (const zone of target.zones) {
-    const c = toScreen(zone.handle.x, zone.handle.y);
-    const half = SPACING_BAR_PX / 2;
+    // The bar's ends in the frame's space, so it lies along the frame's own axes.
+    const half = SPACING_BAR_PX / 2 / viewport.zoom;
+    const from = zone.horizontal ? toScreen(zone.handle.x - half, zone.handle.y) : toScreen(zone.handle.x, zone.handle.y - half);
+    const to = zone.horizontal ? toScreen(zone.handle.x + half, zone.handle.y) : toScreen(zone.handle.x, zone.handle.y + half);
     ctx.beginPath();
-    if (zone.horizontal) {
-      ctx.moveTo(c.x - half, c.y);
-      ctx.lineTo(c.x + half, c.y);
-    } else {
-      ctx.moveTo(c.x, c.y - half);
-      ctx.lineTo(c.x, c.y + half);
-    }
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
     ctx.lineCap = 'round';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = zone.key === overlay.hot ? 5 : 4;

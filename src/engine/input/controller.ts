@@ -703,7 +703,7 @@ export class InteractionController {
         this.host.requestRender();
         break;
       case 'spacing':
-        state.commitGesture(mode.zone.kind === 'gap' ? 'Change gap' : 'Change padding');
+        state.commitGesture(mode.zone.kind === 'padding' ? 'Change padding' : 'Change gap');
         this.setSpacingOverlay(null);
         this.updateHover(e);
         break;
