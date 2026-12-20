@@ -30,6 +30,8 @@ import {
 } from '../../core';
 import { ImageCache } from '../../engine/images/imageCache';
 import { hasAnimatedFills, renderScene } from '../../engine/render/scene';
+import { renderBudget } from '../../engine/perf/budget';
+import { subscribe as watchMemory } from '../../engine/perf/memoryGuard';
 import { bundledFonts, fontsUsedBy, loadFonts } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
 import { openFile } from '../../persistence/files';
@@ -386,6 +388,10 @@ function Viewer({
     const unsubscribe = images.onChange(() => {
       painted = null;
     });
+    // The memory limiter: when memory is very short, shader fills that play are shown still.
+    const stopWatchingMemory = watchMemory(() => {
+      painted = null;
+    });
     // A button of a gamepad counts as a key, named Gamepad0, Gamepad1 and so on, when it goes down.
     const held = new Set<string>();
     const tick = (): void => {
@@ -408,7 +414,7 @@ function Viewer({
       const dpr = window.devicePixelRatio || 1;
       const zoom = scaleRef.current;
       // Shader fills that play need every frame; anything else only when it has changed.
-      const playing = hasAnimatedFills(stage);
+      const playing = hasAnimatedFills(stage) && !renderBudget().pauseAnimation;
       if (!playing && painted && painted.stage === stage && painted.scale === zoom && painted.dpr === dpr) return;
       const width = Math.max(1, Math.round(now.width * zoom));
       const height = Math.max(1, Math.round(now.height * zoom));
@@ -442,6 +448,7 @@ function Viewer({
     return () => {
       cancelAnimationFrame(frame);
       unsubscribe();
+      stopWatchingMemory();
     };
   }, [player, images, measurer]);
 

@@ -52,6 +52,15 @@ function listen<T>(channel: string, callback: (value: T) => void): () => void {
 
 const bridge: EvoraDesktop = {
   info: () => ipcRenderer.invoke(CHANNELS.info),
+  // Read here, in the renderer's own process (sandboxed preloads have these), for the memory limiter: no channel needed.
+  memoryInfo: async () => {
+    try {
+      const info = await process.getProcessMemoryInfo();
+      return { privateKB: info.private, systemTotalKB: process.getSystemMemoryInfo().total };
+    } catch {
+      return null;
+    }
+  },
   openDialog: () => ipcRenderer.invoke(CHANNELS.openDialog),
   readPath: (path) => ipcRenderer.invoke(CHANNELS.readPath, path),
   openDropped: async (file) => {

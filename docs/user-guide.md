@@ -872,6 +872,10 @@ In the desktop app, **Help ▸ Show the app's data folder** opens it. It holds:
 
 The app's own browser storage, which holds your library of files, is kept there too. Do not delete this folder unless you have copies of your files on disk.
 
+### "Memory is high — Evora reduced effects quality"
+
+When Evora uses a lot of memory it keeps fewer canvas tiles and pictures, and if memory gets very high it also draws progressive blurs at lower quality and shows playing shader fills still; a small **Reduce memory** label shows at the bottom left of the canvas while this is on, and full quality comes back by itself once memory drops. To turn this off, or to set the memory budget yourself, see *Memory limiter* in `HANDOFF.md` (`evora.memGuard` and `evora.memLimit`).
+
 ### "This file is in the trash"
 
 The shared file you opened was deleted and is in its workspace's trash. If you can restore it, choose **Go to the trash** and then **Restore**. It can be restored for 30 days after it was deleted. Otherwise, nobody can open it until someone who can edit its workspace restores it.

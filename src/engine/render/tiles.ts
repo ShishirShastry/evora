@@ -38,8 +38,8 @@ type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 type TileCanvas = HTMLCanvasElement | OffscreenCanvas;
 
 export const TILE_SIZE = 512;
-/** Tiles kept: enough for a few screens of a large display at twice the pixels. */
-const MAX_TILES = 120;
+/** Tiles kept: enough for a few screens of a large display at twice the pixels. Fewer when memory is short (`setMaxTiles`). */
+export const MAX_TILES = 120;
 /** The most room a tile is drawn with round it, in device pixels, for blurs and shadows that reach over its edge. */
 const MAX_PAD = 256;
 
@@ -91,12 +91,44 @@ export class TileCache {
   /** The room tiles are drawn with, for the document drawn last. */
   private pad = 0;
   private padFor: NodeMap | null = null;
+  private maxTiles = MAX_TILES;
+  private maxSpare = 12;
 
   constructor(private readonly createCanvas: CanvasFactory) {}
 
   /** Keeps a few canvases of forgotten tiles to draw new ones on, and lets the rest go. */
   private release(canvas: TileCanvas): void {
-    if (this.spare.length < 12) this.spare.push(canvas);
+    if (this.spare.length < this.maxSpare) this.spare.push(canvas);
+  }
+
+  /** The most tiles kept. Lowering it lets go of the tiles used longest ago at once; tiles shown last are let go last. */
+  setMaxTiles(max: number): void {
+    this.maxTiles = Math.max(1, Math.floor(max));
+    this.maxSpare = Math.min(12, Math.max(2, Math.floor(this.maxTiles / 10)));
+    this.spare.length = Math.min(this.spare.length, this.maxSpare);
+    this.evict(Number.NaN);
+  }
+
+  /** The most tiles kept now. */
+  get limit(): number {
+    return this.maxTiles;
+  }
+
+  /** Lets go of every tile not shown in the last frame drawn, and of the spare canvases. */
+  dropHidden(): void {
+    for (const [key, tile] of this.tiles) {
+      if (tile.used === this.clock) continue;
+      this.tiles.delete(key);
+    }
+    this.spare.length = 0;
+  }
+
+  /** Roughly how many bytes the tiles and spare canvases take (4 a pixel). */
+  get bytes(): number {
+    let bytes = 0;
+    for (const tile of this.tiles.values()) bytes += tile.canvas.width * tile.canvas.height * 4;
+    for (const canvas of this.spare) bytes += canvas.width * canvas.height * 4;
+    return bytes;
   }
 
   /** Forgets every tile: everything is drawn again. */
@@ -379,10 +411,10 @@ export class TileCache {
 
   /** Lets go of the tiles used longest ago beyond the limit. */
   private evict(now: number): void {
-    if (this.tiles.size <= MAX_TILES) return;
+    if (this.tiles.size <= this.maxTiles) return;
     const old = [...this.tiles.entries()].filter(([, tile]) => tile.used !== now).sort((a, b) => a[1].used - b[1].used);
     for (const [key, tile] of old) {
-      if (this.tiles.size <= MAX_TILES) break;
+      if (this.tiles.size <= this.maxTiles) break;
       this.tiles.delete(key);
       this.release(tile.canvas);
     }

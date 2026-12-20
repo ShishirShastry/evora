@@ -3,6 +3,7 @@
  * and pictures of a shader fill at a size, kept for reuse.
  */
 import type { RGB, ShaderPaint, ShaderPreset } from '../../core';
+import { renderBudget } from '../perf/budget';
 import { makeCanvas, runShader, shaderError, type GpuSource } from './gpu';
 
 /**
@@ -167,9 +168,24 @@ export function shaderPicture(paint: ShaderPaint, width: number, height: number,
     c.fillRect(0, 0, w, h);
   }
   pictures.set(key, canvas);
-  // A few dozen pictures: enough for the fills on screen, few enough for memory.
-  while (pictures.size > 32) pictures.delete(pictures.keys().next().value as string);
+  trimShaderPictures();
   return canvas;
+}
+
+/**
+ * Lets go of the pictures used longest ago beyond the budget: a few dozen
+ * normally, enough for the fills on screen; fewer when memory is short.
+ */
+export function trimShaderPictures(): void {
+  const most = Math.max(1, renderBudget().shaderPictures);
+  while (pictures.size > most) pictures.delete(pictures.keys().next().value as string);
+}
+
+/** Roughly how many bytes the kept shader pictures take. */
+export function shaderPictureBytes(): number {
+  let bytes = 0;
+  for (const picture of pictures.values()) bytes += picture.width * picture.height * 4;
+  return bytes;
 }
 
 /** The moment a shader fill shows: where it stands still, or, while playing, `clock` seconds in at its speed. */

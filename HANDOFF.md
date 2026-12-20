@@ -63,6 +63,14 @@ The owner asked to start Phase 10 and approved Electron (the framework Figma's a
 - **Not moved:** blend modes and the shadows of simple shapes stay with the canvas: Chromium already draws its 2D canvas on the GPU, so doing them in WebGL would only add copies between the two.
 - **Measured** (software WebGL and canvas, 1200 × 800, 480 layers): panning 61 → 6 ms a frame, a small edit 51 → 0.4 ms; a page of large blurs and shadows 73 → 63 ms. Not yet measured on a real GPU. `src/tiles.test.ts` checks which tiles are drawn again; the comparison of tiles with a full redraw over 120 random edits, pans and zooms (6 pixels in 960,000 differed, at layer edges) was run by hand.
 
+### Memory limiter (2026-12-20)
+
+- **What.** `src/engine/perf/memoryGuard.ts` samples memory every 2 s while a canvas or prototype is open and puts it at a level: **normal**, **elevated** (from 70% of the limit, back below 60%) or **critical** (from 85%, back below 75%). `computeLevel` is the pure rule; `src/memoryGuard.test.ts` tests it, the settings and the tile limit.
+- **Where the numbers come from**, first found first: the desktop preload's `evoraDesktop.memoryInfo()` (the window process's private memory, from `process.getProcessMemoryInfo()`; limit a quarter of the computer's memory, 1 to 4 GB); `performance.measureUserAgentSpecificMemory()` when cross-origin isolated; `performance.memory` (heap plus the estimate below, limit the heap limit); else an estimate of tiles, shader pictures and GPU targets at 4 bytes a pixel (limit 1 GB).
+- **What it does.** The levels' budgets are in `src/engine/perf/budget.ts`, read by the renderer. Elevated: 40 tiles (from 120), 8 shader pictures (32), 16 pattern tiles per document version (unlimited), 8 grain pictures (24). Critical: 24 tiles and only those in view, 2 shader pictures, pattern and grain caches emptied, GPU blur targets, textures and staging canvases freed (`releaseGpuMemory`), progressive blurs from 3 levels made at lower resolution, playing shader fills shown still in prototypes, a toast and a "Reduce memory" label on the canvas. Going into or out of critical redraws the tiles; back to normal restores everything.
+- **Switches.** `localStorage['evora.memGuard'] = 'off'` turns it off; `'elevated'` or `'critical'` holds that level, to try it. `localStorage['evora.memLimit'] = '1536'` (MB, or `'1.5GB'`) sets the limit. Read when sampling, so they apply within 2 s.
+- **Not done.** Decoded images are not downsampled (`ImageCache` has no hook for it yet); glass keeps its full quality; not tried in the desktop app or measured on a real heavy file.
+
 ## Graphics effects (schema 28, 2026-12-10)
 
 Figma's newer effects and fills, with Figma's own property names so `.fig` files map across: **progressive blur** (layer and background), **noise** (mono, duo, multi), **texture**, **glass**, **pattern fills** and **shader fills** (five built-in shaders and custom GLSL, still or playing in prototypes).

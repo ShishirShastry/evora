@@ -4,6 +4,7 @@ import { renderOverlay } from '../../engine/render/overlay';
 import { renderScene } from '../../engine/render/scene';
 import { TileCache } from '../../engine/render/tiles';
 import { setGpuBlurEnabled } from '../../engine/render/gpu';
+import { addMemoryEstimator, currentLevel, maxTilesFor, subscribe as watchMemory, type MemoryLevel } from '../../engine/perf/memoryGuard';
 import { screenToWorld } from '../../engine/viewport';
 import { onFontsLoaded } from '../../engine/text/fonts';
 import { getBrowserMeasurer } from '../../engine/text/measure';
@@ -13,6 +14,7 @@ import { useEditor, useEditorContext } from './EditorContext';
 import { CollabCanvasLayer } from '../collab/CanvasLayer';
 import { canvasMenu, layerMenu } from './menus';
 import { TextEditor } from './TextEditor';
+import { toast } from '../plugins/state';
 
 const DOUBLE_CLICK_MS = 400;
 const DOUBLE_CLICK_DISTANCE = 6;
@@ -41,6 +43,7 @@ export function CanvasView() {
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const editingTextId = useEditor((s) => s.editingTextId);
+  const [memory, setMemory] = useState<MemoryLevel>(currentLevel);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -73,6 +76,23 @@ export function CanvasView() {
     // Blurs and shadows on the GPU; off with localStorage "evora.gpuBlur" = "off", to compare.
     setGpuBlurEnabled(setting('evora.gpuBlur') !== 'off');
     const tiles = new TileCache(createCanvas);
+    // The memory limiter (src/engine/perf/memoryGuard.ts): fewer tiles when memory is short, and lower-quality effects when it is very short.
+    tiles.setMaxTiles(maxTilesFor(currentLevel()));
+    const stopEstimating = addMemoryEstimator(() => tiles.bytes);
+    const stopWatchingMemory = watchMemory((level, previous) => {
+      tiles.setMaxTiles(maxTilesFor(level));
+      if (level === 'critical') tiles.dropHidden();
+      // Effects are drawn at another quality on the way into or out of critical: draw them again.
+      if (level === 'critical' || previous === 'critical') {
+        tiles.invalidateAll();
+        lastScene = null;
+      }
+      if (level === 'critical') toast('Memory is high — Evora reduced effects quality', false, 5000);
+      else if (level === 'normal' && previous === 'critical') toast('Memory is back to normal — full quality restored');
+      setMemory(level);
+      schedule();
+    });
+    setMemory(currentLevel());
     // A zoom gesture: zooms that follow each other within this long show the tiles scaled until it settles.
     const ZOOM_SETTLE_MS = 160;
     let lastZoom = store.getState().viewport.zoom;
@@ -296,6 +316,8 @@ export function CanvasView() {
       observer.disconnect();
       stopWatchingImages();
       stopWatchingFonts();
+      stopWatchingMemory();
+      stopEstimating();
       overlay.removeEventListener('dragover', onDragOver);
       overlay.removeEventListener('drop', onDrop);
       unsubscribe();
@@ -329,6 +351,15 @@ export function CanvasView() {
       )}
       {/* Others' cursors and selections, comment pins and threads: DOM laid over the canvases. */}
       <CollabCanvasLayer host={hostRef} />
+      {memory !== 'normal' && (
+        <div
+          role="status"
+          className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-panel px-2 py-0.5 text-[11px] text-dim shadow-[var(--ev-shadow-panel)]"
+          title={memory === 'critical' ? 'Memory is very high: Evora keeps fewer tiles and draws blurs and shader fills at lower quality.' : 'Memory is high: Evora keeps fewer canvas tiles.'}
+        >
+          {memory === 'critical' ? 'Reduce memory: effects lowered' : 'Reduce memory: on'}
+        </div>
+      )}
       {menu && <PopupMenu x={menu.x} y={menu.y} items={menu.items} label="Canvas menu" onClose={() => setMenu(null)} />}
     </div>
   );

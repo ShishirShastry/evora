@@ -39,6 +39,7 @@ import { applyTextStyle } from '../text/measure';
 import { displacementPixels, GLASS_SHADER, PROGRESSIVE_LEVELS, PROGRESSIVE_SHADER, glassPixels, grainGrid, lightDirection, noisePixels, seedOf, TEXTURE_SHADER, texturePixels, type GrainGrid, type Pixels } from './effects';
 import { gpuAvailable, gpuBlur, runShader } from './gpu';
 import { shaderPicture, shaderTime } from './shaders';
+import { renderBudget } from '../perf/budget';
 import { visibleRect, type Size, type Viewport } from '../viewport';
 import {
   strokeSideBands,
@@ -177,8 +178,13 @@ function grainCanvas(kind: string, grid: GrainGrid, seed: number, options: Rende
   image.data.set(pixels.data);
   c.putImageData(image, 0, 0);
   grainCache.set(key, canvas);
-  while (grainCache.size > 24) grainCache.delete(grainCache.keys().next().value as string);
+  trimGrains();
   return canvas;
+}
+
+function trimGrains(): void {
+  const most = Math.max(1, renderBudget().grainPictures);
+  while (grainCache.size > most) grainCache.delete(grainCache.keys().next().value as string);
 }
 
 const animatedCache = new WeakMap<NodeMap, boolean>();
@@ -200,7 +206,29 @@ export function hasAnimatedFills(doc: Document): boolean {
 }
 
 /** Pattern tiles, by document version: a change to the file makes them again. */
-const tileCache = new WeakMap<NodeMap, Map<string, PatternTile | null>>();
+let tileCache = new WeakMap<NodeMap, Map<string, PatternTile | null>>();
+/** The pattern tiles of the document drawn last, to trim when the budget shrinks. */
+let lastTiles: Map<string, PatternTile | null> | null = null;
+
+function trimPatternTiles(cache: Map<string, PatternTile | null>): void {
+  const most = Math.max(1, renderBudget().patternTiles);
+  while (cache.size > most) cache.delete(cache.keys().next().value as string);
+}
+
+/**
+ * Lets go of the pictures the renderer keeps beyond the current budget
+ * (`../perf/budget.ts`): grain and pattern tiles. With `all`, of all of them.
+ */
+export function trimRenderCaches(all = false): void {
+  if (all) {
+    grainCache.clear();
+    tileCache = new WeakMap();
+    lastTiles = null;
+    return;
+  }
+  trimGrains();
+  if (lastTiles) trimPatternTiles(lastTiles);
+}
 /** Sources being drawn into a tile right now: a pattern that shows itself, however deep, stops there. */
 const tilesInProgress = new Set<NodeId>();
 
@@ -233,8 +261,15 @@ function patternTile(doc: Document, paint: PatternPaint, ppu: number, options: R
     cache = new Map();
     tileCache.set(doc.nodes, cache);
   }
+  lastTiles = cache;
   const key = `${paint.sourceNodeId}|${paint.tileType}|${paint.scalingFactor}|${paint.spacing.x},${paint.spacing.y}|${ppu}`;
-  if (cache.has(key)) return cache.get(key) ?? null;
+  if (cache.has(key)) {
+    const found = cache.get(key) ?? null;
+    // Most recently used last, so that trimming lets go of the oldest.
+    cache.delete(key);
+    cache.set(key, found);
+    return found;
+  }
   const source = doc.nodes[paint.sourceNodeId];
   const pageId = pageOf(doc, paint.sourceNodeId);
   if (!isLayer(source) || !pageId || !options.createCanvas || tilesInProgress.has(paint.sourceNodeId)) return null;
@@ -284,6 +319,7 @@ function patternTile(doc: Document, paint: PatternPaint, ppu: number, options: R
   }
   const out: PatternTile = { canvas: tile, width: stepX * across, height: stepY * down, tileWidth: stepX };
   cache.set(key, out);
+  trimPatternTiles(cache);
   return out;
 }
 
@@ -809,9 +845,11 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
    * is nothing to draw it on. `release` gives the canvas back.
    */
   const blurredLevel = (source: HTMLCanvasElement | OffscreenCanvas, r: PixelRegion, radius: number): { canvas: HTMLCanvasElement | OffscreenCanvas; origin: { x: number; y: number }; factor: number; release: () => void } | null => {
-    const factor = radius > 8 ? Math.min(8, radius / 4) : 1;
+    // When memory is short, levels are made at a lower resolution, on the GPU too.
+    const low = renderBudget().lowResBlur;
+    const factor = low ? (radius > 4 ? Math.min(16, radius / 2) : 1) : radius > 8 ? Math.min(8, radius / 4) : 1;
     // With the GPU's blur a level is as cheap at full size, and sharper.
-    if (factor <= 1 || !options.createCanvas || runsOnGpu(radius)) {
+    if (factor <= 1 || !options.createCanvas || (!low && runsOnGpu(radius))) {
       const full = borrow(r);
       if (!full) return null;
       blurRegion(full.ctx, source, r, radius);
@@ -963,7 +1001,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     const flat = Math.hypot(b.x - a.x, b.y - a.y) < 0.5 || Math.abs(r1 - r0) < 0.5;
     if (!flat) {
       // On the GPU: the levels are made small, and blended in one pass at full size.
-      const count = Math.min(PROGRESSIVE_LEVELS, Math.max(2, Math.ceil(Math.abs(r1 - r0) / 4) + 1));
+      const count = Math.min(PROGRESSIVE_LEVELS, renderBudget().progressiveLevels, Math.max(2, Math.ceil(Math.abs(r1 - r0) / 4) + 1));
       const levels: NonNullable<ReturnType<typeof blurredLevel>>[] = [];
       for (let k = 0; k < count; k++) {
         const radius = r0 + ((r1 - r0) * k) / (count - 1);
@@ -995,7 +1033,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     const sum = borrow(r);
     if (!sum) return null;
     // On the CPU: each level is weighted with a gradient and the levels are added up.
-    const bands = flat ? 1 : Math.min(8, Math.max(2, Math.ceil(Math.abs(r1 - r0) / 3) + 1));
+    const bands = flat ? 1 : Math.min(renderBudget().lowResBlur ? 4 : 8, Math.max(2, Math.ceil(Math.abs(r1 - r0) / 3) + 1));
     for (let k = 0; k < bands; k++) {
       const radius = bands === 1 ? Math.max(r0, r1) : r0 + ((r1 - r0) * k) / (bands - 1);
       const band = bands === 1 ? sum : borrow(r);

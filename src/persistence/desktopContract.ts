@@ -145,8 +145,18 @@ export type GoogleSignInResult = { ok: true; account: GoogleAccount } | { ok: fa
 /** Edit actions done by the system itself, in a text field. */
 export type NativeEdit = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll' | 'delete';
 
+/** The renderer process's memory, in kilobytes, for the memory limiter (src/engine/perf/memoryGuard.ts). */
+export interface DesktopMemoryInfo {
+  /** Memory only this process uses: its heap, canvases and the like. */
+  privateKB: number;
+  /** The computer's memory. */
+  systemTotalKB: number;
+}
+
 export interface EvoraDesktop {
   info(): Promise<DesktopInfo>;
+  /** This window's memory use; missing in versions before 0.3.1. */
+  memoryInfo?(): Promise<DesktopMemoryInfo | null>;
   /** The system's Open dialog: .evora, .opendesign, .fig and .svg files. Null when cancelled. */
   openDialog(): Promise<DiskFile | null>;
   /** Reads a file this app was given (opened, chosen, dropped, from the command line). */

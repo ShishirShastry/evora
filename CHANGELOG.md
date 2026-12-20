@@ -11,6 +11,10 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+### Added
+
+- **Memory limiter.** When the editor's memory use gets high, Evora keeps fewer canvas tiles, shader pictures and pattern tiles; when it gets very high it also lets go of off-screen tiles and GPU buffers, draws progressive blurs at lower quality, shows playing shader fills still and says so. Full quality comes back when memory drops. The desktop app measures the window's own memory. Off with `localStorage['evora.memGuard'] = 'off'`; budget with `evora.memLimit`.
+
 ## [0.3.0] - 2026-12-10
 
 Evora 0.3.0 brings Figma's newest effects and fills: glass, noise, texture, progressive blur, pattern fills and shader fills, drawn on the GPU. The canvas is also much faster to pan and edit, because it now redraws only what changed.

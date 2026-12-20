@@ -332,6 +332,43 @@ function targetOf(g: Gpu, name: string, w: number, h: number): Target | null {
   return target;
 }
 
+/**
+ * Lets go of what the GPU keeps between calls (blur targets, input textures,
+ * the canvases inputs are cropped onto, the output's pixels), for when memory
+ * is short. Compiled programs stay; everything else is made again when next needed.
+ */
+export function releaseGpuMemory(): void {
+  const g = gpu;
+  if (!g || g.gl.isContextLost()) {
+    targets.clear();
+    return;
+  }
+  const { gl } = g;
+  for (const target of targets.values()) {
+    gl.deleteTexture(target.texture);
+    gl.deleteFramebuffer(target.fbo);
+  }
+  targets.clear();
+  for (const texture of g.textures) if (texture) gl.deleteTexture(texture);
+  g.textures = [];
+  for (const stage of g.staging) {
+    if (!stage) continue;
+    stage.width = 1;
+    stage.height = 1;
+  }
+  g.staging = [];
+  g.canvas.width = 1;
+  g.canvas.height = 1;
+}
+
+/** Roughly how many bytes the GPU's targets and staging canvases take. */
+export function gpuBytes(): number {
+  let bytes = 0;
+  for (const target of targets.values()) bytes += target.w * target.h * 4;
+  for (const stage of gpu?.staging ?? []) if (stage) bytes += stage.width * stage.height * 4;
+  return bytes;
+}
+
 let blurEnabled = true;
 /** For comparing, and for a machine where the GPU's blur is the slower: blurs go back to the canvas's own. */
 export function setGpuBlurEnabled(enabled: boolean): void {
