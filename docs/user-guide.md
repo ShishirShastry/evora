@@ -361,6 +361,13 @@ A vector's stroke can vary in width: in the stroke section, **Width profile** of
 - **Texture** roughens the layer's edges and content, as if seen through textured glass. **Keep inside the layer** stops it spilling out.
 - **Glass** turns the layer into a pane of glass: what is behind is frosted, bent near the edges (Depth and Bend), split into colours a little at the rim (Split), and lit from the angle you give. Lower the layer's fill opacity to see through it. A layer can have one pane of glass.
 
+**Selection colours.** With several layers selected, or a frame or group, the Design panel's **Selection colours** lists every colour in them and in everything inside them: solid fills and strokes, each stop of a gradient, shadow and noise colours, and the colours of parts of a text and of underlines. Each colour shows how many times it is used.
+
+- Change a colour's HEX, picker or opacity and every use of it in the selection changes, as one undo step.
+- A colour that comes from a style or a variable is listed as that style or variable: choose another in its list to swap it everywhere, or **Detach**. The **⋯** list of a plain colour gives it a colour style (which takes over each layer's whole fill or stroke list) or binds it to a colour variable.
+- The pointer button selects the layers that use the colour.
+- Long lists show the first eight colours; **Show all** shows the rest.
+
 The **Layer** section has opacity, sixteen blend modes and **Mask the layers above** (also **Object ▸ Use as mask**, **Ctrl+Alt+M**).
 
 ### Images

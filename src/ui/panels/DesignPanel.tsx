@@ -62,6 +62,7 @@ import { allInGrid, GridChildSection } from './GridLayoutFields';
 import { ComponentSection } from './ComponentSections';
 import { LocalTokens, StylesSection, VariablesSection } from './TokenSections';
 import { ExportSection, PageExportSection } from './ExportSection';
+import { SelectionColorsSection } from './SelectionColorsSection';
 import { EffectsSection } from './EffectsSection';
 import { ConstraintsSection, LayoutGridSection } from './LayoutSections';
 import { PaintList } from './PaintList';
@@ -1053,6 +1054,8 @@ export function DesignPanel() {
       )}
 
       <EffectsSection layers={layers} />
+
+      <SelectionColorsSection layers={layers} />
 
       <StylesSection layers={layers} />
 

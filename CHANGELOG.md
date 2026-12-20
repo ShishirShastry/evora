@@ -11,6 +11,10 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+### Added
+
+- Selection colours in the Design panel: every colour of the selected layers and what is in them (fills, strokes, gradient stops, effects, text parts) with counts; change one everywhere in one undo step, swap or detach styles and variables, give a colour a style or variable, select the layers using a colour, and show all for long lists.
+
 ## [1.2.0] - 2026-12-21
 
 Evora 1.2 finishes what 1.1 started: videos play on the canvas, grids are edited directly, Figma files keep the new features, PDFs open as designs, Dev Mode gets measurements and a focus view, and the server gets a developer API with webhooks.
