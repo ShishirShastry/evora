@@ -84,6 +84,7 @@ import { RULER_SIZE } from '../render/rulers';
 import { panBy, screenToWorld, zoomAt } from '../viewport';
 import { connectorHandleAt, connectTargetAt } from './connections';
 import { arcHandleAt, dragArcHandle, type ArcHandle } from './arcHandles';
+import { dragRadiusHandle, radiusHandleAt } from './radiusHandles';
 import { cropUnderPointer, dragCrop } from './cropDrag';
 import { dragGradientHandle, gradientHandleAt, type GradientHandle } from './gradientHandles';
 import { getSelectionFrame, handleCursor, hitHandle, pointInSelectionFrame, type SelectionFrame } from './selectionFrame';
@@ -190,6 +191,7 @@ type Mode =
   | { kind: 'gradient'; edit: PaintEdit; handle: GradientHandle; base: Document }
   /** One of the handles that shape an ellipse's arc is being dragged. */
   | { kind: 'arc'; id: NodeId; handle: ArcHandle; base: Document }
+  | { kind: 'radius'; id: NodeId; corner: number; base: Document }
   /** A prototype connection is being dragged from a layer: where the pointer is on the page, and the frame it is over. */
   | { kind: 'connect'; fromId: NodeId; to: Point; targetId: NodeId | null };
 
@@ -515,6 +517,11 @@ export class InteractionController {
       case 'crop':
         this.state.updateGesture(() => dragCrop(mode.base, mode.edit, mode.startWorld, world));
         return;
+      case 'radius': {
+        const patch = dragRadiusHandle(mode.base, mode.id, mode.corner, world, e.altKey);
+        if (patch) this.state.updateGesture(() => patchNode(mode.base, mode.id, patch));
+        return;
+      }
       case 'arc': {
         const patch = dragArcHandle(mode.base, mode.id, mode.handle, world, e.shiftKey);
         if (patch) this.state.updateGesture(() => patchNode(mode.base, mode.id, patch));
@@ -583,6 +590,9 @@ export class InteractionController {
         break;
       case 'arc':
         state.commitGesture('Change arc');
+        break;
+      case 'radius':
+        state.commitGesture('Change corner radius');
         break;
       case 'connect': {
         // Dropped on a frame: a click on the layer goes there. Dropped anywhere else: nothing.
@@ -711,7 +721,11 @@ export class InteractionController {
       this.host.setCursor(this.idleCursor());
       return;
     }
-    if (gradientHandleAt(state.doc, state.paintEdit, state.viewport, e) || arcHandleAt(state.doc, state.selection, state.viewport, e)) {
+    if (
+      gradientHandleAt(state.doc, state.paintEdit, state.viewport, e) ||
+      arcHandleAt(state.doc, state.selection, state.viewport, e) ||
+      radiusHandleAt(state.doc, state.selection, state.viewport, e)
+    ) {
       state.setHovered(null);
       this.host.setCursor('pointer');
       return;
@@ -827,6 +841,15 @@ export class InteractionController {
           this.mode = { kind: 'line-end', id: frame.single, base: state.doc, fixed: ends[handle.end === 0 ? 1 : 0] };
         }
       }
+      return;
+    }
+
+    // The corner radius handles of a selected rectangle, polygon or star (Alt: one corner only).
+    const radius = radiusHandleAt(state.doc, state.selection, state.viewport, e);
+    if (radius) {
+      state.beginGesture();
+      state.setHovered(null);
+      this.mode = { kind: 'radius', id: radius.id, corner: radius.corner, base: state.doc };
       return;
     }
 

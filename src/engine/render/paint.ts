@@ -16,6 +16,7 @@ import {
 } from '../../core';
 import type { ImageSource } from '../images/imageCache';
 import { adjustedImage, rotatedImageSize } from '../images/adjust';
+import { boxPoints, cornerSmoothingOf, hasSmoothing, roundedNetworkOf, shapeCornerRadius, traceRoundedPolygon } from '../../core/vector/corners';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -169,7 +170,14 @@ export function traceLayerPath(ctx: PathContext, node: LayerNode, inset = 0, par
     case 'RECTANGLE': {
       const w = Math.max(0, width - inset * 2);
       const h = Math.max(0, height - inset * 2);
-      roundedRect(ctx, inset, inset, w, h, effectiveRadii(w, h, node.cornerRadius, node.cornerRadii, inset));
+      const radii = effectiveRadii(w, h, node.cornerRadius, node.cornerRadii, inset);
+      const smoothing = cornerSmoothingOf(node);
+      if (hasSmoothing(smoothing) && radii.some((r) => r > 0)) {
+        // Smoothed corners (squircles) are drawn as curves of their own.
+        traceRoundedPolygon(ctx, boxPoints(w, h).map((p) => ({ x: p.x + inset, y: p.y + inset })), radii, smoothing);
+        break;
+      }
+      roundedRect(ctx, inset, inset, w, h, radii);
       break;
     }
     case 'ELLIPSE': {
@@ -208,13 +216,19 @@ export function traceLayerPath(ctx: PathContext, node: LayerNode, inset = 0, par
     case 'POLYGON':
     case 'STAR': {
       const points = outlinePoints(node) ?? [];
+      const radius = shapeCornerRadius(node);
+      if (radius > 0) {
+        traceRoundedPolygon(ctx, points, points.map(() => radius), cornerSmoothingOf(node));
+        break;
+      }
       points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       ctx.closePath();
       break;
     }
     case 'VECTOR':
     case 'BOOLEAN_OPERATION':
-      traceNetwork(ctx, node.network, part);
+      // Rounded corners (the layer's radius or the points' own) are drawn; the stored points stay as edited.
+      traceNetwork(ctx, roundedNetworkOf(node), part);
       break;
   }
 }

@@ -1055,7 +1055,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       props.strokeSides = { top: num(change.borderTopWeight, num(change.strokeWeight)), right: num(change.borderRightWeight, num(change.strokeWeight)), bottom: num(change.borderBottomWeight, num(change.strokeWeight)), left: num(change.borderLeftWeight, num(change.strokeWeight)) };
       if (type !== 'FRAME' && type !== 'RECTANGLE') miss('Strokes of a different weight on each side of layers other than frames and rectangles (drawn with one weight)');
     }
-    if (num(change.cornerSmoothing) > 0) miss('Smoothed corners (drawn as plain round corners)');
+    if (num(change.cornerSmoothing) > 0) (props as Record<string, unknown>).cornerSmoothing = Math.min(1, num(change.cornerSmoothing));
     if (change.mask === true && str(change.maskType, 'ALPHA') !== 'ALPHA') miss(`Masks by ${str(change.maskType).toLowerCase()} (applied by their shape)`);
     if (str(change.blendMode) === 'LINEAR_BURN' || str(change.blendMode) === 'LINEAR_DODGE') {
       props.blendMode = str(change.blendMode) === 'LINEAR_BURN' ? 'MULTIPLY' : 'SCREEN';
@@ -1122,6 +1122,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     }
     if (change.hyperlink || list(obj(change.textData).lines).some((line) => obj(line).lineType === 'BLOCKQUOTE' || obj(line).lineType === 'CHECKLIST')) miss('Links in text, quotes and checklists (shown as plain text)');
     if (!change.fillPaints && (type === 'FRAME' || type === 'GROUP')) props.fills = [];
+    if ((type === 'POLYGON' || type === 'STAR' || type === 'VECTOR') && num(change.cornerRadius) > 0) props.cornerRadius = num(change.cornerRadius);
     if (type === 'FRAME' || type === 'RECTANGLE') {
       props.cornerRadius = num(change.cornerRadius);
       if (change.rectangleCornerRadiiIndependent === true) props.cornerRadii = [num(change.rectangleTopLeftCornerRadius), num(change.rectangleTopRightCornerRadius), num(change.rectangleBottomRightCornerRadius), num(change.rectangleBottomLeftCornerRadius)];

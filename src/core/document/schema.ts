@@ -547,6 +547,12 @@ interface LayerBase extends NodeBase {
    * rectangle: a line along the bottom only, say. Null for the same weight all round.
    */
   strokeSides: StrokeSides | null;
+  /**
+   * Corner smoothing (squircle), 0..1, for rounded corners: one value for
+   * every corner, or one per corner (TL, TR, BR, BL for boxes; per point for
+   * polygons). Optional; absent is 0. 0.6 is the iOS look.
+   */
+  cornerSmoothing?: number | number[];
   /** The interactions on this layer in a prototype. */
   reactions: Reaction[];
   /** What this layer does when the frame it is in scrolls in a prototype. */
@@ -1269,6 +1275,8 @@ export interface LineNode extends LayerBase {
 export interface PolygonNode extends LayerBase {
   type: 'POLYGON';
   pointCount: number;
+  /** Rounds every corner (optional; absent is 0). */
+  cornerRadius?: number;
 }
 
 export interface StarNode extends LayerBase {
@@ -1276,6 +1284,8 @@ export interface StarNode extends LayerBase {
   pointCount: number;
   /** Inner radius as a fraction of the outer radius, 0..1. */
   innerRadius: number;
+  /** Rounds every corner, inner and outer (optional; absent is 0). */
+  cornerRadius?: number;
 }
 
 export type TextAlign = 'LEFT' | 'CENTER' | 'RIGHT' | 'JUSTIFIED';
@@ -1423,6 +1433,8 @@ export const TEXT_TRUNCATIONS: readonly TextTruncation[] = ['DISABLED', 'ENDING'
 export interface VectorVertex {
   x: number;
   y: number;
+  /** This point's own corner radius, in place of the layer's (optional). */
+  cornerRadius?: number;
 }
 
 /**
@@ -1459,6 +1471,8 @@ export interface VectorNode extends LayerBase {
   type: 'VECTOR';
   network: VectorNetwork;
   windingRule: WindingRule;
+  /** Rounds every corner between two straight segments (optional; absent is 0). Points may have their own. */
+  cornerRadius?: number;
   /** The arrowheads at the loose ends of its open paths: where each was started, and where it ended. */
   startArrow: ArrowType;
   endArrow: ArrowType;

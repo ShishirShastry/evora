@@ -386,11 +386,13 @@ describe('editing the points of a vector', () => {
     expect(other.store.getState().editingTextId).toBe(text.id);
     expect(other.store.getState().vectorEdit).toBeNull();
     expect(getCommand('object.editVector')?.enabled?.(other.store.getState())).toBe(false);
-    // And with a plain shape selected it does nothing.
+    // With a plain shape selected it edits its points too, converting it (as Figma does), without a separate Flatten.
     const rect = addLayer(made.doc, 'RECTANGLE', pageOf(made.doc), {});
     const third = editor(rect.doc);
     third.store.getState().setSelection([rect.id]);
-    expect(enter.enabled?.(third.store.getState())).toBe(false);
+    expect(enter.enabled?.(third.store.getState())).toBe(true);
+    runCommand(enter, { store: third.store, app: third.app });
+    expect(third.store.getState().vectorEdit?.id).toBe(rect.id);
   });
 
   it('selects points by clicking, Shift-clicking and dragging a box round them', () => {

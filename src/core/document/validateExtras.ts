@@ -1,0 +1,36 @@
+/**
+ * Optional layer fields added without a schema version bump (canvas and
+ * vector work, December 2026): validated here so `validate.ts` only calls in.
+ * Absent fields stay absent, so older files read and save unchanged.
+ */
+import type { LayerNode } from './schema';
+
+type Raw = Record<string, unknown>;
+
+const num = (value: unknown, min: number, max: number): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : undefined;
+
+/** Corner radius on polygons, stars and vectors; corner smoothing (one value or per corner); mask type and inversion; guide extras. */
+export function applyLayerExtras(layer: LayerNode, raw: Raw): void {
+  const out = layer as unknown as Raw;
+  if (layer.type === 'POLYGON' || layer.type === 'STAR' || layer.type === 'VECTOR') {
+    const radius = num(raw.cornerRadius, 0, 1e6);
+    if (radius !== undefined && radius > 0) out.cornerRadius = radius;
+  }
+  if (Array.isArray(raw.cornerSmoothing)) {
+    const list = raw.cornerSmoothing.slice(0, 1000).map((v) => num(v, 0, 1) ?? 0);
+    if (list.some((v) => v > 0)) out.cornerSmoothing = list;
+  } else {
+    const smoothing = num(raw.cornerSmoothing, 0, 1);
+    if (smoothing !== undefined && smoothing > 0) out.cornerSmoothing = smoothing;
+  }
+  if (raw.maskType === 'VECTOR' || raw.maskType === 'LUMINANCE') out.maskType = raw.maskType;
+  if (raw.maskInverted === true) out.maskInverted = true;
+}
+
+/** A point of a vector network: its own corner radius, when it has one. */
+export function vertexExtras(vertex: { x: number; y: number }, raw: unknown): { x: number; y: number; cornerRadius?: number } {
+  if (raw === null || typeof raw !== 'object') return vertex;
+  const radius = num((raw as Raw).cornerRadius, 0, 1e6);
+  return radius !== undefined ? { ...vertex, cornerRadius: radius } : vertex;
+}

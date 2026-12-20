@@ -50,6 +50,7 @@ import { TextDetails } from './TextDetails';
 import { getCommand, styleText, updateLayers, type Command } from '../../state/commands';
 import { ColorField } from '../components/ColorField';
 import { MIXED, NumberField, type Mixed } from '../components/Fields';
+import { CornerFields } from './CornerFields';
 import { Icon, type IconName } from '../components/Icon';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
 import { AutoLayoutSection, ResizingSection } from './AutoLayoutSection';
@@ -735,6 +736,7 @@ export function DesignPanel() {
             ))}
           </div>
         )}
+        <CornerFields layers={layers} />
         {pointLayers.length === layers.length && (
           <Row>
             <NumberField

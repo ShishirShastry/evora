@@ -30,6 +30,7 @@ import {
   type SnapGuide,
 } from '../../core';
 import { ARC_HANDLE_RADIUS_PX, arcHandles } from '../input/arcHandles';
+import { RADIUS_HANDLE_RADIUS_PX, radiusHandles } from '../input/radiusHandles';
 import { CONNECTOR_RADIUS_PX, connectionCurve, connectorHandle, type ConnectionCurve } from '../input/connections';
 import { GRADIENT_HANDLE_RADIUS_PX, gradientHandles } from '../input/gradientHandles';
 import { getSelectionFrame } from '../input/selectionFrame';
@@ -451,6 +452,20 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
       ctx.fill();
       ctx.strokeStyle = accent;
       ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+
+  // The corner radius dots inside the corners of a selected rectangle, polygon or star.
+  const radius = input.showHandles ? radiusHandles(doc, selection, viewport) : null;
+  if (radius) {
+    for (const { screen } of radius.points) {
+      ctx.beginPath();
+      ctx.arc(screen.x, screen.y, RADIUS_HANDLE_RADIUS_PX, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = 1;
       ctx.stroke();
     }
   }

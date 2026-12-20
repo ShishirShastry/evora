@@ -104,6 +104,7 @@ type Raw = Record<string, unknown>;
 
 /** Imported late in the file's own order only to keep the schema imports together. */
 import { normalizeRanges } from '../text/ranges';
+import { applyLayerExtras, vertexExtras } from './validateExtras';
 
 export interface RepairResult {
   doc: Document;
@@ -401,7 +402,7 @@ function networkPoint(value: unknown): { x: number; y: number } {
 /** A vector network: points with finite coordinates, and only segments whose ends exist. */
 function vectorNetwork(value: unknown): VectorNetwork {
   const source = isObject(value) ? value : {};
-  const vertices = Array.isArray(source.vertices) ? source.vertices.map(networkPoint) : [];
+  const vertices = Array.isArray(source.vertices) ? source.vertices.map((v) => vertexExtras(networkPoint(v), v)) : [];
   const segments: VectorSegment[] = [];
   const index = (item: unknown): number | null =>
     typeof item === 'number' && Number.isInteger(item) && item >= 0 && item < vertices.length ? item : null;
@@ -961,6 +962,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
       ? { component: typeof raw.codeConnect.component === 'string' ? raw.codeConnect.component : '', source: typeof raw.codeConnect.source === 'string' ? raw.codeConnect.source : '', snippet: typeof raw.codeConnect.snippet === 'string' ? raw.codeConnect.snippet : '' }
       : null,
   } as LayerNode;
+  applyLayerExtras(layer, raw);
 
   if (layer.type === 'FRAME') {
     layer.clipsContent = raw.clipsContent !== false;

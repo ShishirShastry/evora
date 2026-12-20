@@ -362,7 +362,7 @@ export function nearestSegment(network: VectorNetwork, p: Point): { segment: num
 
 /** Applies a map to every point of a network. `map` must be affine (translate, scale, rotate, skew) for curves to stay exact. */
 export function mapNetwork(network: VectorNetwork, map: (p: Point) => Point): VectorNetwork {
-  const vertices = network.vertices.map((vertex) => map(vertex));
+  const vertices = network.vertices.map((vertex) => ({ ...vertex, ...map(vertex) }));
   const handle = (vertex: VectorVertex, moved: Point, tangent: Point): Point => {
     if (isZero(tangent)) return ZERO;
     const tip = map({ x: vertex.x + tangent.x, y: vertex.y + tangent.y });
@@ -384,7 +384,7 @@ export function scaleNetwork(network: VectorNetwork, sx: number, sy: number): Ve
 
 export function translateNetwork(network: VectorNetwork, dx: number, dy: number): VectorNetwork {
   if (dx === 0 && dy === 0) return network;
-  return { vertices: network.vertices.map((v) => ({ x: v.x + dx, y: v.y + dy })), segments: network.segments };
+  return { vertices: network.vertices.map((v) => ({ ...v, x: v.x + dx, y: v.y + dy })), segments: network.segments };
 }
 
 /** Adds a point. Returns its index. */
@@ -424,7 +424,7 @@ export function moveVertices(network: VectorNetwork, indices: readonly number[],
   if ((dx === 0 && dy === 0) || indices.length === 0) return network;
   const moving = new Set(indices);
   return {
-    vertices: network.vertices.map((vertex, i) => (moving.has(i) ? { x: vertex.x + dx, y: vertex.y + dy } : vertex)),
+    vertices: network.vertices.map((vertex, i) => (moving.has(i) ? { ...vertex, x: vertex.x + dx, y: vertex.y + dy } : vertex)),
     segments: network.segments,
   };
 }

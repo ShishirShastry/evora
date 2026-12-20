@@ -57,6 +57,21 @@ export function VectorSection({ layers }: { layers: VectorNode[] }) {
   };
 
   const selected = editing?.vertices.length ?? 0;
+  /** Gives the selected points their own corner radius (Figma: per-point radius in vector edit). */
+  const setPointRadius = (make: (current: number) => number): void => {
+    if (!single || !editing) return;
+    const chosen = new Set(editing.vertices);
+    store.getState().apply('Change point radius', (doc) => {
+      const node = doc.nodes[single.id];
+      if (!isVector(node)) return doc;
+      const vertices = node.network.vertices.map((vertex, i) => {
+        if (!chosen.has(i)) return vertex;
+        const radius = Math.max(0, make(vertex.cornerRadius ?? node.cornerRadius ?? 0));
+        return { ...vertex, cornerRadius: radius };
+      });
+      return setNetwork(doc, single.id, { vertices, segments: node.network.segments });
+    });
+  };
   const button = (id: string, label: string, enabled: boolean) => (
     <button type="button" className="ev-button min-w-0 flex-1 !px-1 text-[11px]" disabled={!enabled} onClick={() => run(getCommand(id) as Command)}>
       {label}
@@ -92,6 +107,22 @@ export function VectorSection({ layers }: { layers: VectorNode[] }) {
             <Row>
               <NumberField label="Point X position" prefix="X" value={position.x} onCommit={(x) => movePoint({ x })} />
               <NumberField label="Point Y position" prefix="Y" value={position.y} onCommit={(y) => movePoint({ y })} />
+            </Row>
+          )}
+          {selected > 0 && single && (
+            <Row>
+              <NumberField
+                label="Point corner radius"
+                prefix="R"
+                min={0}
+                value={(() => {
+                  const radii = (editing?.vertices ?? []).map((i) => single.network.vertices[i]?.cornerRadius ?? single.cornerRadius ?? 0);
+                  return radii.every((r) => r === radii[0]) ? (radii[0] ?? 0) : MIXED;
+                })()}
+                onCommit={(radius) => setPointRadius(() => radius)}
+                onCommitEach={(f) => setPointRadius(f)}
+              />
+              <div className="flex-1" />
             </Row>
           )}
           {/* The point commands: raised keys in a pressed-in tray. */}

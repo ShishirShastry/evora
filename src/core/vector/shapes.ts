@@ -1,6 +1,7 @@
 import type { LayerNode, VectorNetwork } from '../document/schema';
 import { effectiveRadii, hasArc, polygonPoints, starPoints } from '../scene/shapes';
 import { KAPPA } from './bezier';
+import { boxPoints, cornerSmoothingOf, hasSmoothing, roundedNetworkOf, roundedPolygonNetwork, shapeCornerRadius } from './corners';
 import { mapNetwork, NetworkBuilder } from './network';
 
 /** Layer types whose outline can be turned into a vector network. */
@@ -64,9 +65,10 @@ export function shapeNetwork(node: LayerNode): VectorNetwork | null {
   switch (node.type) {
     case 'VECTOR':
     case 'BOOLEAN_OPERATION':
-      return node.network;
+      return roundedNetworkOf(node);
     case 'RECTANGLE': {
       const [tl, tr, br, bl] = effectiveRadii(w, h, node.cornerRadius, node.cornerRadii);
+      if (hasSmoothing(cornerSmoothingOf(node)) && tl + tr + br + bl > 0) return roundedPolygonNetwork(boxPoints(w, h), [tl, tr, br, bl], cornerSmoothingOf(node));
       const path = new NetworkBuilder().moveTo(tl, 0).lineTo(w - tr, 0);
       if (tr > 0) path.curveTo(w - tr + k * tr, 0, w, tr - k * tr, w, tr);
       path.lineTo(w, h - br);
@@ -113,6 +115,8 @@ export function shapeNetwork(node: LayerNode): VectorNetwork | null {
     case 'POLYGON':
     case 'STAR': {
       const points = node.type === 'POLYGON' ? polygonPoints(w, h, node.pointCount) : starPoints(w, h, node.pointCount, node.innerRadius);
+      const radius = shapeCornerRadius(node);
+      if (radius > 0) return roundedPolygonNetwork(points, points.map(() => radius), cornerSmoothingOf(node));
       const path = new NetworkBuilder();
       points.forEach((p, i) => (i === 0 ? path.moveTo(p.x, p.y) : path.lineTo(p.x, p.y)));
       return path.close().build();
