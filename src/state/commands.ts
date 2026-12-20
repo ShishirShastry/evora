@@ -5,6 +5,7 @@ import {
   createComponentSet,
   createInstance,
   detachInstances,
+  detachNested,
   getPageIdOf,
   instanceOf,
   libraryOf,
@@ -82,6 +83,7 @@ import { copyProperties, pasteOverSelection, pasteProperties, pasteToReplace, ty
 import { getSelectionFrame } from '../engine/input/selectionFrame';
 import { fitRect, nextZoomStep, visibleRect, zoomAt } from '../engine/viewport';
 import type { EditorState, EditorStore, ToolId } from './editorStore';
+import { canPushSelection, canSelectInstances, pushSelectionToMain, selectAllInstances } from './componentActions';
 
 /**
  * Editor commands: everything a menu item, a toolbar button or a keyboard
@@ -633,7 +635,9 @@ function selectedInstances(state: EditorState): NodeId[] {
 export function detachSelection(store: EditorStore): void {
   const state = store.getState();
   const ids = selectedInstances(state);
-  if (ids.length > 0) state.apply('Detach instance', (doc) => detachInstances(doc, ids));
+  // An instance inside another is detached too: the outer ones first (Figma's way).
+  const nested = state.selection.filter((id) => isInstance(state.doc.nodes[id]) && !ids.includes(id));
+  if (ids.length > 0 || nested.length > 0) state.apply('Detach instance', (doc) => nested.reduce((next, id) => detachNested(next, id), detachInstances(doc, ids)));
 }
 
 export function resetSelection(store: EditorStore): void {
@@ -861,6 +865,8 @@ export interface AppActions {
   share?(): void;
   /** Picks up or puts down the Comment tool (a click on the canvas then places a comment). */
   commentTool?(): void;
+  /** Opens the searchable component picker: to insert an instance (Shift+I) or to swap the selected instances. */
+  openComponentPicker?(mode: 'insert' | 'swap'): void;
 }
 
 export interface CommandEnv {
@@ -1322,6 +1328,8 @@ export const COMMANDS: readonly Command[] = [
     id: 'object.goToMain',
     label: 'Go to component',
     group: 'Object',
+    shortcut: 'Ctrl+Alt+Shift+K',
+    keys: [{ code: 'KeyK', ctrl: true, alt: true, shift: true }],
     enabled: (state) => {
       const only = state.selection.length === 1 ? state.doc.nodes[state.selection[0] as NodeId] : undefined;
       const instance = isInstance(only) ? only : only !== undefined ? instanceOf(state.doc, only.id) : null;
@@ -1346,8 +1354,38 @@ export const COMMANDS: readonly Command[] = [
     group: 'Object',
     shortcut: 'Ctrl+Alt+B',
     keys: [{ code: 'KeyB', ctrl: true, alt: true }],
-    enabled: (state) => selectedInstances(state).length > 0,
+    enabled: (state) => state.selection.some((id) => isInstance(state.doc.nodes[id])),
     run: ({ store }) => detachSelection(store),
+  },
+  {
+    id: 'object.pushToMain',
+    label: 'Push changes to main component',
+    group: 'Object',
+    enabled: canPushSelection,
+    run: ({ store }) => pushSelectionToMain(store),
+  },
+  {
+    id: 'object.selectInstances',
+    label: 'Select all instances',
+    group: 'Object',
+    enabled: canSelectInstances,
+    run: ({ store }) => selectAllInstances(store),
+  },
+  {
+    id: 'object.swapInstance',
+    label: 'Swap instance…',
+    group: 'Object',
+    enabled: (state) => state.selection.length > 0 && state.selection.every((id) => isInstance(state.doc.nodes[id])),
+    run: ({ app }) => app.openComponentPicker?.('swap'),
+  },
+  {
+    id: 'object.quickInsert',
+    label: 'Insert component…',
+    group: 'Object',
+    shortcut: 'Shift+I',
+    keys: [{ code: 'KeyI', shift: true }],
+    enabled: (state) => Object.values(state.doc.nodes).some((node) => isComponent(node)),
+    run: ({ app }) => app.openComponentPicker?.('insert'),
   },
   {
     id: 'object.autoLayout',

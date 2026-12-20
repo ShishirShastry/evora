@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react';
+import { ComponentPicker } from '../components/ComponentPicker';
+import { COMPONENT_DRAG_TYPE } from '../../state/componentActions';
+import { InstanceOverrides, LinksEditor, PropExtras, SetTools, ShownLinks } from './ComponentExtras';
 import {
   addComponentProp,
   addVariant,
@@ -10,6 +13,10 @@ import {
   getPageIdOf,
   instanceOf,
   instancePropValue,
+  isBooleanVariant,
+  booleanVariantValue,
+  isPreferred,
+  moveComponentProp,
   isComponent,
   isInstance,
   isLayer,
@@ -111,10 +118,21 @@ function PropertiesEditor({ store, owner }: { store: EditorStore; owner: FrameNo
     <div role="group" aria-label="Component properties" className="flex flex-col gap-2 pt-1">
       <span className={CAPTION}>Properties</span>
       {owner.componentProps.length === 0 && <p className="m-0 text-[11px] text-faint">No properties</p>}
-      {owner.componentProps.map((prop) => (
-        <Row key={prop.id}>
+      {owner.componentProps.map((prop, index) => (
+        <div key={prop.id} className="flex flex-col gap-1">
+        <Row>
           <TextCommit label={`Name of property ${prop.name}`} value={prop.name} onCommit={(name) => apply('Rename property', (doc) => renameComponentProp(doc, owner.id, prop.id, name))} />
           <span className="w-20 flex-none truncate text-[11px] text-dim">{TYPE_NAMES[prop.type]}</span>
+          <button
+            type="button"
+            className="ev-icon-button !h-6 !w-6"
+            aria-label={`Move property ${prop.name} up`}
+            title="Move up"
+            disabled={index === 0}
+            onClick={() => apply('Reorder properties', (doc) => moveComponentProp(doc, owner.id, prop.id, index - 1))}
+          >
+            ↑
+          </button>
           <button
             type="button"
             className="ev-icon-button !h-6 !w-6"
@@ -125,6 +143,8 @@ function PropertiesEditor({ store, owner }: { store: EditorStore; owner: FrameNo
             <Icon name="minus" size={13} />
           </button>
         </Row>
+        <PropExtras store={store} owner={owner} prop={prop} />
+        </div>
       ))}
       <div className="flex flex-wrap gap-1.5">
         {(['BOOLEAN', 'TEXT', 'INSTANCE_SWAP'] as const).map((type) => (
@@ -149,6 +169,8 @@ function PropertiesEditor({ store, owner }: { store: EditorStore; owner: FrameNo
  * properties.
  */
 function InstanceControls({ store, doc, instance, heading }: { store: EditorStore; doc: Document; instance: FrameNode; heading?: string }) {
+  const [dropped, setDropped] = useState(0);
+  const [picking, setPicking] = useState<ComponentProp | null>(null);
   const componentId = instance.componentId;
   if (componentId === null) return null;
   const component = doc.nodes[componentId];
@@ -162,7 +184,25 @@ function InstanceControls({ store, doc, instance, heading }: { store: EditorStor
     <div role="group" aria-label={heading ? `Properties of ${heading}` : 'Instance properties'} className={`flex flex-col gap-2 ${heading ? 'pt-1' : ''}`}>
       {heading && <span className={`${CAPTION} truncate`}>{heading}</span>}
       {isComponent(component) &&
-        options.map((option) => (
+        options.map((option) =>
+          isBooleanVariant(option.values) ? (
+            // A true/false variant property is a toggle, as in Figma.
+            <label key={option.name} className={CHECK_ROW}>
+              <input
+                type="checkbox"
+                className={CHECKBOX}
+                aria-label={named(`Variant ${option.name}`)}
+                checked={booleanVariantValue(option.values, true) === component.variantProps[option.name]}
+                onChange={(event) => {
+                  const value = booleanVariantValue(option.values, event.currentTarget.checked);
+                  const report = { dropped: 0 };
+                  apply('Change variant', (d) => setInstanceVariant(d, [instance.id], option.name, value, report));
+                  setDropped(report.dropped);
+                }}
+              />
+              {option.name}
+            </label>
+          ) : (
           <Row key={option.name}>
             <span className="w-20 flex-none truncate text-dim" title={option.name}>
               {option.name}
@@ -173,7 +213,9 @@ function InstanceControls({ store, doc, instance, heading }: { store: EditorStor
               value={component.variantProps[option.name] ?? ''}
               onChange={(event) => {
                 const value = event.currentTarget.value;
-                apply('Change variant', (d) => setInstanceVariant(d, [instance.id], option.name, value));
+                const report = { dropped: 0 };
+                apply('Change variant', (d) => setInstanceVariant(d, [instance.id], option.name, value, report));
+                setDropped(report.dropped);
               }}
             >
               {option.values.map((value) => (
@@ -183,13 +225,20 @@ function InstanceControls({ store, doc, instance, heading }: { store: EditorStor
               ))}
             </select>
           </Row>
-        ))}
+          ),
+        )}
+      {dropped > 0 && (
+        // Figma drops these silently; Evora says so.
+        <p role="status" className="m-0 text-[11px] text-dim">
+          {dropped === 1 ? '1 override was' : `${dropped} overrides were`} dropped: that variant has its own value there.
+        </p>
+      )}
       {properties.map((prop: ComponentProp) => {
         const value = instancePropValue(doc, instance.id, prop.id);
         const set = (next: boolean | string): void => apply('Change property', (d) => setInstanceProp(d, [instance.id], prop.id, next));
         if (prop.type === 'BOOLEAN') {
           return (
-            <label key={prop.id} className={CHECK_ROW}>
+            <label key={prop.id} className={CHECK_ROW} title={prop.description}>
               <input
                 type="checkbox"
                 className={CHECKBOX}
@@ -203,42 +252,58 @@ function InstanceControls({ store, doc, instance, heading }: { store: EditorStor
         }
         return (
           <Row key={prop.id}>
-            <span className="w-20 flex-none truncate text-dim" title={prop.name}>
+            <span className="w-20 flex-none truncate text-dim" title={prop.description ? `${prop.name}: ${prop.description}` : prop.name}>
               {prop.name}
             </span>
             {prop.type === 'TEXT' ? (
               <TextCommit label={named(`Property ${prop.name}`)} value={typeof value === 'string' ? value : ''} onCommit={set} />
             ) : (
-              // An instance swap, Figma's way: the component's mark inside the left end of the field.
+              <>
+              {/* An instance swap, Figma's way: the component's mark inside the left end of the field. */}
               <Adorned mark={<span className="flex text-accent"><Icon name="instance" size={11} /></span>}>
               <select aria-label={named(`Property ${prop.name}`)} className="ev-field min-w-0 flex-1 !pl-7" value={typeof value === 'string' ? value : ''} onChange={(event) => set(event.currentTarget.value)}>
                 {typeof value !== 'string' && <option value="">None</option>}
                 {listComponents(doc)
                   .filter((entry) => !getAncestorIds(doc, instance.id).includes(entry.id))
+                  // Preferred values first.
+                  .sort((a, b) => Number(isPreferred(doc, prop, b.id)) - Number(isPreferred(doc, prop, a.id)))
                   .map((entry) => (
                     <option key={entry.id} value={entry.id}>
+                      {isPreferred(doc, prop, entry.id) ? '★ ' : ''}
                       {setOf(doc, entry.id) ? `${setOf(doc, entry.id)?.name} / ${entry.name}` : entry.name}
                     </option>
                   ))}
               </select>
               </Adorned>
+              <button type="button" className="ev-icon-button !h-6 !w-6" aria-label={named(`Search for ${prop.name}`)} title="Search components" onClick={() => setPicking(prop)}>
+                <SearchMark />
+              </button>
+              </>
             )}
           </Row>
         );
       })}
+      {picking && <ComponentPicker mode="swap" prop={picking} onPick={(id) => apply('Change property', (d) => setInstanceProp(d, [instance.id], picking.id, id))} onClose={() => setPicking(null)} />}
     </div>
   );
 }
 
-/** The instances directly inside an instance: their properties are offered on the outer one. */
+/**
+ * The instances inside an instance whose properties are offered on the outer
+ * one: those directly inside, unless the component's author turned that off
+ * for one (`exposeProps: false`); one turned on explicitly also offers the
+ * instances inside it, a level deeper (Figma's "expose nested instances").
+ */
 function innerInstances(doc: Document, instanceId: NodeId): FrameNode[] {
   const out: FrameNode[] = [];
   const walk = (parentId: NodeId): void => {
     for (const id of getChildIds(doc, parentId)) {
       const node = doc.nodes[id];
       if (!isLayer(node)) continue;
-      if (isInstance(node)) out.push(node);
-      else walk(id);
+      if (isInstance(node)) {
+        if (node.exposeProps !== false) out.push(node);
+        if (node.exposeProps === true) walk(id);
+      } else walk(id);
     }
   };
   walk(instanceId);
@@ -309,6 +374,8 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
             Add variant
           </button>
         </div>
+        <SetTools store={store} doc={doc} set={only as FrameNode} />
+        <LinksEditor store={store} owner={only as FrameNode} />
         <PropertiesEditor store={store} owner={only as FrameNode} />
       </Section>
     );
@@ -346,6 +413,10 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
           </span>
           <CommandButton id="object.createInstance" />
         </Row>
+        <div className={KEYS}>
+          <CommandButton id="object.selectInstances" />
+        </div>
+        {!set && <LinksEditor store={store} owner={only} />}
         {set ? (
           // A variant: its value for each of the set's properties. The properties themselves are the set's.
           variantOptions(doc, set.id).map((option) => (
@@ -404,6 +475,11 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
           </select>
           </Adorned>
         </Row>
+        <div className={KEYS}>
+          <CommandButton id="object.swapInstance" />
+          <CommandButton id="object.selectInstances" />
+        </div>
+        {single && <ShownLinks doc={doc} instance={single} />}
         {single && <InstanceControls store={store} doc={doc} instance={single} />}
         {single &&
           // What the instances inside this one can set is offered here too, under their names.
@@ -412,7 +488,9 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
           <CommandButton id="object.goToMain" />
           <CommandButton id="object.resetInstance" />
         </div>
+        {single && <InstanceOverrides store={store} doc={doc} instance={single} />}
         <div className={KEYS}>
+          <CommandButton id="object.pushToMain" />
           <CommandButton id="object.detachInstance" />
         </div>
       </Section>
@@ -428,6 +506,7 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
           This layer belongs to an instance of “{component?.name ?? 'a component'}”. What it shows can be changed here and is kept for this instance; where it is and how big
           are the component’s.
         </p>
+        <InstanceOverrides store={store} doc={doc} instance={owner} layerId={only.id} />
       </Section>
     );
   }
@@ -438,9 +517,26 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
   if (only && definedOn && inside && only.id !== definedOn.id && only.id !== inside.id) {
     const properties = propsOf(doc, inside.id);
     const offered = BINDINGS.filter(([type]) => canBind(only, type) && properties.some((prop) => prop.type === type));
-    if (offered.length === 0) return null;
+    const onlyId = only.id;
+    const nested = isInstance(only);
+    if (offered.length === 0 && !nested) return null;
     return (
       <Section title="Component properties">
+        {nested && (
+          <label className={CHECK_ROW} title="Whether instances of the outer component offer this instance’s properties; turned on, the instances inside it are offered too.">
+            <input
+              type="checkbox"
+              className={CHECKBOX}
+              aria-label="Show its properties on instances"
+              checked={(only as FrameNode).exposeProps !== false}
+              onChange={(event) => {
+                const on = event.currentTarget.checked;
+                apply('Expose nested instance', (d) => patchNodes(d, { [onlyId]: { exposeProps: on } }));
+              }}
+            />
+            Show its properties on instances
+          </label>
+        )}
         {offered.map(([type, key, label]) => (
           <Row key={type}>
             <span className="w-20 flex-none text-dim">{TYPE_NAMES[type]}</span>
@@ -543,6 +639,12 @@ export function ComponentsPanel() {
               {members.map((component) => (
                 <li
                   key={component.id}
+                  draggable
+                  // Dragged onto the canvas, it places an instance there (with Alt, it swaps the instance it is dropped on).
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(COMPONENT_DRAG_TYPE, component.id);
+                    event.dataTransfer.effectAllowed = 'copy';
+                  }}
                   className="ev-row mx-1.5 flex h-7 items-center gap-1 rounded-md pl-2 pr-0.5 hover:bg-hover"
                   title={[component.description, libraryOf(doc, component.id) ? `From the library “${libraryOf(doc, component.id)?.name}”. It is edited in that file.` : ''].filter(Boolean).join('\n') || undefined}
                 >

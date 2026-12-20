@@ -23,6 +23,7 @@ import { imageTypeOf, importImageFiles, placeImages, placeSvgLayers } from '../.
 import { createEditorStore, getSession, type EditorStore } from '../../state/editorStore';
 import { Dialog } from '../components/Dialog';
 import { LibrariesDialog } from './LibrariesDialog';
+import { ComponentPicker } from '../components/ComponentPicker';
 import { LibraryUpdatesContext, LibraryUpdatesNotice, useLibraryUpdateChecks } from './LibraryUpdates';
 import { ExportDialog } from '../panels/ExportSection';
 import { downloadBytes, exportEnvironment } from './exporting';
@@ -295,6 +296,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
   const saver = useRef<Autosaver | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [librariesOpen, setLibrariesOpen] = useState(false);
+  const [pickerMode, setPickerMode] = useState<'insert' | 'swap' | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [saveAsOpen, setSaveAsOpen] = useState(false);
   const [notice, setNotice] = useState<{ title: string; lines: string[] } | null>(
@@ -439,6 +441,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       cancelInteraction: () => controller.current?.cancel() ?? false,
       openShortcuts: () => setShortcutsOpen(true),
       openLibraries: () => setLibrariesOpen(true),
+      openComponentPicker: (mode) => setPickerMode(mode),
       openExport: () => setExportOpen(true),
       copyAs: (kind) => {
         const { doc, selection } = store.getState();
@@ -802,6 +805,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       <PluginsMount />
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {librariesOpen && <LibrariesDialog onClose={() => setLibrariesOpen(false)} />}
+      {pickerMode && <ComponentPicker mode={pickerMode} onClose={() => setPickerMode(null)} />}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
       {saveAsOpen && (
         <SaveCopyDialog

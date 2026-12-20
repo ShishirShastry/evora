@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
-import { hasUnpublishedChanges, listLibraries, publishContent, publishCounts, publishLibrary, removeLibrary, unpublishLibrary } from '../../core';
+import { hasUnpublishedChanges, listLibraries, publishContent, publishCounts, removeLibrary, unpublishLibrary } from '../../core';
+import { PublishControls } from './PublishControls';
 import { createLibraryUpdates, librariesApi, teamLibraryProblem, type LibrariesApi, type LibraryUpdates, type TeamLibrarySummary } from '../../collab/libraries';
 import { listPublishedLibraries, type LibrarySummary } from '../../persistence/libraries';
 import { AccountDialog } from '../collab/AccountDialog';
@@ -194,20 +195,18 @@ function LibrariesContent({ onClose, api, updates, onSignIn }: { onClose: () => 
                 </span>
               </p>
             </div>
-            <div className="flex gap-2 pl-12">
-              <button
-                type="button"
-                className="ev-button ev-button-primary !px-4"
-                data-autofocus
+            <div className="flex flex-col gap-2 pl-12">
+              <PublishControls
+                doc={doc}
                 disabled={nothing || (doc.publication !== null && !changed)}
-                onClick={() => {
-                  store.getState().apply('Publish library', (d) => publishLibrary(d, new Date().toISOString()));
+                label={doc.publication ? 'Publish changes' : 'Publish'}
+                onPublish={(change) => {
+                  store.getState().apply('Publish library', change);
                   // Written at once, so that other files find the new version.
                   app.saveNow();
                 }}
-              >
-                {doc.publication ? 'Publish changes' : 'Publish'}
-              </button>
+              />
+              {doc.publication?.notes && <p className={NOTE}>Notes of version {doc.publication.version}: {doc.publication.notes}</p>}
               {doc.publication && (
                 <button
                   type="button"

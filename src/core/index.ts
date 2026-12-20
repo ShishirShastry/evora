@@ -40,6 +40,7 @@ export * from './ops/components';
 export * from './ops/variants';
 export * from './ops/variantTools';
 export * from './ops/componentProps';
+export * from './ops/componentSearch';
 export * from './tokens/tokens';
 export * from './ops/tokens';
 export * from './ops/libraries';

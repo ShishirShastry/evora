@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { COMPONENT_DRAG_TYPE, dropComponent } from '../../state/componentActions';
 import { InteractionController, type PointerInput } from '../../engine/input/controller';
 import { renderOverlay } from '../../engine/render/overlay';
 import { renderScene } from '../../engine/render/scene';
@@ -288,13 +289,27 @@ export function CanvasView() {
       setMenu({ x: event.clientX, y: event.clientY, items });
     };
 
-    // Image files dragged in from outside are placed where they are dropped.
+    // Image files dragged in from outside are placed where they are dropped; so is a component dragged from the Components list.
     const onDragOver = (event: DragEvent): void => {
+      if (event.dataTransfer && [...event.dataTransfer.types].includes(COMPONENT_DRAG_TYPE)) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        return;
+      }
       if (!event.dataTransfer || ![...event.dataTransfer.types].includes('Files')) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = 'copy';
     };
     const onDrop = (event: DragEvent): void => {
+      const componentId = event.dataTransfer?.getData(COMPONENT_DRAG_TYPE);
+      if (componentId) {
+        event.preventDefault();
+        const box = rectOf();
+        const point = screenToWorld(store.getState().viewport, { x: event.clientX - box.left, y: event.clientY - box.top });
+        // With Alt held, the instance under the pointer is swapped for it (Figma's Alt-drag).
+        dropComponent(store, componentId, point, event.altKey);
+        return;
+      }
       const files = [...(event.dataTransfer?.files ?? [])];
       if (files.length === 0) return;
       event.preventDefault();
