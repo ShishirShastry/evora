@@ -52,6 +52,8 @@ It is **free for everyone, for good**: no plans, no seats to count, no "upgrade 
 
 **🎨 Design anything.** Frames, shapes, pen and pencil, boolean shapes that stay editable, rich text with any font, gradients, image fills, shadows, blurs and blend modes, on an infinite canvas with smart guides, snapping and measurements.
 
+**✨ Glass, grain and shaders.** Liquid glass, progressive blur, noise and texture effects, pattern fills that repeat any layer, and GPU shader fills (built-in or your own GLSL) that can play in prototypes. The canvas redraws only what changed and blurs on the GPU, so large files stay smooth.
+
 **📐 Lay out like real code.** Responsive auto layout with wrapping rows and columns, padding, gaps, hug and fill sizing, constraints and nesting: designs that resize the way the finished product will.
 
 **🧩 Build design systems.** Components and variants with overrides, component properties, colour, text and effect styles, and variables with modes for themes such as light and dark. Publish a library and reuse it across files.
@@ -82,10 +84,10 @@ A native app that works fully offline, opens and saves files on disk, recovers y
 
 | Your system | Download |
 |---|---|
-| **Windows** 10 and 11 (64-bit) | [Installer (.exe)](https://github.com/ShishirShastry/evora/releases/download/v0.2.1/Evora-Setup-0.2.1.exe) · [Portable, no install (.exe)](https://github.com/ShishirShastry/evora/releases/download/v0.2.1/Evora-0.2.1-portable.exe) |
-| **macOS** 13 or later, Apple silicon (M1 and later) | [Disk image (.dmg)](https://github.com/ShishirShastry/evora/releases/download/v0.2.1/Evora-0.2.1-arm64.dmg) · [.zip](https://github.com/ShishirShastry/evora/releases/download/v0.2.1/Evora-0.2.1-mac-arm64.zip) |
-| **macOS** 13 or later, Intel | [Disk image (.dmg)](https://github.com/ShishirShastry/evora/releases/download/v0.2.1/Evora-0.2.1-x64.dmg) · [.zip](https://github.com/ShishirShastry/evora/releases/download/v0.2.1/Evora-0.2.1-mac-x64.zip) |
-| **Linux** (64-bit, x86-64) | [AppImage, any distribution](https://github.com/ShishirShastry/evora/releases/download/v0.2.1/Evora-0.2.1-x86_64.AppImage) · [Debian and Ubuntu (.deb)](https://github.com/ShishirShastry/evora/releases/download/v0.2.1/evora_0.2.1_amd64.deb) |
+| **Windows** 10 and 11 (64-bit) | [Installer (.exe)](https://github.com/ShishirShastry/evora/releases/download/v0.3.0/Evora-Setup-0.3.0.exe) · [Portable, no install (.exe)](https://github.com/ShishirShastry/evora/releases/download/v0.3.0/Evora-0.3.0-portable.exe) |
+| **macOS** 13 or later, Apple silicon (M1 and later) | [Disk image (.dmg)](https://github.com/ShishirShastry/evora/releases/download/v0.3.0/Evora-0.3.0-arm64.dmg) · [.zip](https://github.com/ShishirShastry/evora/releases/download/v0.3.0/Evora-0.3.0-mac-arm64.zip) |
+| **macOS** 13 or later, Intel | [Disk image (.dmg)](https://github.com/ShishirShastry/evora/releases/download/v0.3.0/Evora-0.3.0-x64.dmg) · [.zip](https://github.com/ShishirShastry/evora/releases/download/v0.3.0/Evora-0.3.0-mac-x64.zip) |
+| **Linux** (64-bit, x86-64) | [AppImage, any distribution](https://github.com/ShishirShastry/evora/releases/download/v0.3.0/Evora-0.3.0-x86_64.AppImage) · [Debian and Ubuntu (.deb)](https://github.com/ShishirShastry/evora/releases/download/v0.3.0/evora_0.3.0_amd64.deb) |
 
 Not sure which Mac you have? Apple menu → **About This Mac**: a **Chip** such as Apple M1–M4 means Apple silicon; an Intel **Processor** means Intel. Every version is on the **[Releases page](https://github.com/ShishirShastry/evora/releases/latest)**.
 
