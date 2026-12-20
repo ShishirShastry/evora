@@ -125,12 +125,19 @@ export function CanvasView() {
     // Pages that already have a viewport; a page seen for the first time is zoomed to fit.
     const visited = new Set(Object.keys(store.getState().viewports));
 
+    // The field for a padding or gap opens on the second press of a double-click, before the browser's
+    // mousedown that follows it would focus the canvas and so close the field at once: that one mousedown
+    // is told not to move the focus.
+    let keepFieldFocused = false;
     const controller = new InteractionController(store, {
       requestRender: () => schedule(),
       setCursor: (cursor) => {
         overlay.style.cursor = cursor;
       },
-      editSpacing: (request) => setSpacingEdit(request),
+      editSpacing: (request) => {
+        keepFieldFocused = true;
+        setSpacingEdit(request);
+      },
     });
     context.controller.current = controller;
 
@@ -292,6 +299,7 @@ export function CanvasView() {
     let lastPress = { time: -Infinity, x: 0, y: 0, button: -1, count: 0 };
 
     const onPointerDown = (event: PointerEvent): void => {
+      keepFieldFocused = false;
       if (event.button === 2) return;
       // Leave any focused text field so its value is committed before the edit.
       (document.activeElement as HTMLElement | null)?.blur?.();
@@ -324,6 +332,12 @@ export function CanvasView() {
       controller.pointerMove(input);
       hoverMedia(input);
     };
+    const onMouseDown = (event: MouseEvent): void => {
+      if (!keepFieldFocused) return;
+      keepFieldFocused = false;
+      event.preventDefault();
+    };
+    const onPointerMove = (event: PointerEvent): void => controller.pointerMove(toPointer(event, rectOf()));
     const onPointerUp = (event: PointerEvent): void => {
       if (overlay.hasPointerCapture(event.pointerId)) overlay.releasePointerCapture(event.pointerId);
       controller.pointerUp(toPointer(event, rectOf()));
@@ -391,6 +405,7 @@ export function CanvasView() {
     overlay.addEventListener('dragover', onDragOver);
     overlay.addEventListener('drop', onDrop);
     overlay.addEventListener('pointerdown', onPointerDown);
+    overlay.addEventListener('mousedown', onMouseDown);
     overlay.addEventListener('pointermove', onPointerMove);
     overlay.addEventListener('pointerup', onPointerUp);
     overlay.addEventListener('pointercancel', onPointerCancel);
@@ -415,6 +430,7 @@ export function CanvasView() {
       window.clearTimeout(settle);
       tiles.invalidateAll();
       overlay.removeEventListener('pointerdown', onPointerDown);
+      overlay.removeEventListener('mousedown', onMouseDown);
       overlay.removeEventListener('pointermove', onPointerMove);
       overlay.removeEventListener('pointerup', onPointerUp);
       overlay.removeEventListener('pointercancel', onPointerCancel);

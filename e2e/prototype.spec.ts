@@ -114,7 +114,8 @@ test('an interaction built in the panel and played: navigate, back, an overlay, 
   await tap(page, 50, 40);
   // The overlay covers the first frame, which is still the screen.
   await expect(screen(page)).toHaveText('Frame 1');
-  expect(await pixel(page, 50, 40)).toEqual(GREEN);
+  // The overlay can be drawn a frame after the screen's name is shown.
+  await expect.poll(() => pixel(page, 50, 40)).toEqual(GREEN);
   await button(page, 'Back').click();
   expect(await pixel(page, 50, 40)).toEqual(RED);
   // The flow is offered, and choosing it starts there.

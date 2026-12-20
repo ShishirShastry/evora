@@ -15,7 +15,8 @@ export function Dialog({ title, onClose, children, footer, width = 420 }: Dialog
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    const focusable = ref.current?.querySelector<HTMLElement>('[data-autofocus], button, input');
+    // A field marked data-autofocus wins over the Close button that comes before it in the header.
+    const focusable = ref.current?.querySelector<HTMLElement>('[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>('button, input');
     (focusable ?? ref.current)?.focus();
     return () => previous?.focus?.();
   }, []);

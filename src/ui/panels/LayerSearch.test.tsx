@@ -37,6 +37,8 @@ describe('LayerSearch', () => {
     expect(screen.getByRole('button', { name: 'Search layers' })).toBeTruthy();
     act(() => openLayerSearch());
     const field = screen.getByRole('textbox', { name: 'Find layers' });
+    // The field has the keyboard as soon as the search is drawn (Ctrl+Alt+F), not one animation frame later.
+    expect(document.activeElement).toBe(field);
     fireEvent.change(field, { target: { value: 'icon' } });
     const options = within(screen.getByRole('listbox')).getAllByRole('option');
     // Top-most layer first, as in the layers panel.
@@ -58,6 +60,8 @@ describe('BatchRenameDialog', () => {
     mount(store, <BatchRenameMount />);
     act(() => openBatchRename());
     const dialog = screen.getByRole('dialog', { name: 'Rename 3 layers' });
+    // The field marked to take the focus has it, not the Close button before it.
+    expect(document.activeElement).toBe(within(dialog).getByLabelText('Rename to'));
     fireEvent.change(within(dialog).getByLabelText('Rename to'), { target: { value: 'Layer $nn of $N' } });
     expect(within(dialog).getByRole('list', { name: 'Preview' }).textContent).toContain('Layer 01 of 3');
     const before = store.getState().undoStack.length;

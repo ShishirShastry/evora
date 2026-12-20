@@ -76,6 +76,15 @@ them together with Phase 10.
 ### Changed
 
 - The server's Docker image and bundle now carry the app's `src/` and three small packages (`fractional-indexing`, `@resvg/resvg-wasm`, Inter's TrueType files), which the developer API runs to build file JSON and draw pictures.
+### Fixed
+
+- The Actions menu (`Ctrl+K`) and the batch rename dialog put the keyboard in their search and "Rename to" fields: dialogs focused their Close button instead, so typing went nowhere.
+- `Ctrl+Alt+F` put the keyboard in the Layers panel's search field: the field was focused before it was drawn, so it opened without focus.
+- Double-clicking a padding or gap handle of an Auto Layout frame opens its value field and keeps it open: the canvas took the focus back at once, which closed it.
+
+### Added
+
+- Browser tests for the 1.1 features: slots, library update review and swap, device frames and the motion timeline in a prototype, brush, text on a path, shape builder and repeat, OpenType features and the font in PDF export, layer search and batch rename, padding and gap handles, aspect lock and frame presets, Back to home, the Actions menu and the contrast checker.
 
 ## [1.1.0] - 2026-12-20
 

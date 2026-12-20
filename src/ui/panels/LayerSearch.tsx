@@ -33,13 +33,19 @@ export function LayerSearch() {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
+  // Each request to open (the button, Ctrl+Alt+F) focuses the field once it is on screen: after
+  // React has drawn it, not in an animation frame that can come before the search is rendered.
+  const [focusRequest, setFocusRequest] = useState(0);
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    input.current?.focus();
+    input.current?.select();
+  }, [focusRequest]);
+
   useEffect(() => {
     const onOpen = (): void => {
       setOpen(true);
-      requestAnimationFrame(() => {
-        input.current?.focus();
-        input.current?.select();
-      });
+      setFocusRequest((count) => count + 1);
     };
     window.addEventListener(LAYER_SEARCH_EVENT, onOpen);
     return () => window.removeEventListener(LAYER_SEARCH_EVENT, onOpen);
@@ -72,7 +78,7 @@ export function LayerSearch() {
         title="Search layers (Ctrl+Alt+F)"
         onClick={() => {
           setOpen(true);
-          requestAnimationFrame(() => input.current?.focus());
+          setFocusRequest((count) => count + 1);
         }}
       >
         <SearchGlyph />
