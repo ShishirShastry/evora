@@ -643,8 +643,14 @@ export interface CodeConnect {
  * leaves the layer) and MOUSE_UP (the pointer is let go over it) happen once
  * and are kept.
  */
-export type TriggerType = 'ON_CLICK' | 'ON_DRAG' | 'MOUSE_ENTER' | 'ON_PRESS' | 'AFTER_DELAY' | 'ON_KEY' | 'MOUSE_LEAVE' | 'MOUSE_UP';
-export const TRIGGER_TYPES: readonly TriggerType[] = ['ON_CLICK', 'ON_DRAG', 'MOUSE_ENTER', 'ON_PRESS', 'AFTER_DELAY', 'ON_KEY', 'MOUSE_LEAVE', 'MOUSE_UP'];
+export type TriggerType = 'ON_CLICK' | 'ON_DRAG' | 'MOUSE_ENTER' | 'ON_PRESS' | 'AFTER_DELAY' | 'ON_KEY' | 'MOUSE_LEAVE' | 'MOUSE_UP' | 'MOUSE_ENTER_ONCE' | 'MOUSE_DOWN';
+/**
+ * MOUSE_ENTER_ONCE (Figma's one-way "Mouse enter") and MOUSE_DOWN (Figma's
+ * "Mouse down" / "Touch down") happen once and are kept, like MOUSE_LEAVE.
+ */
+export const TRIGGER_TYPES: readonly TriggerType[] = ['ON_CLICK', 'ON_DRAG', 'MOUSE_ENTER', 'ON_PRESS', 'AFTER_DELAY', 'ON_KEY', 'MOUSE_LEAVE', 'MOUSE_UP', 'MOUSE_ENTER_ONCE', 'MOUSE_DOWN'];
+/** The one-way pointer triggers, which can wait (`Trigger.wait`) before they run. */
+export const POINTER_DELAY_TRIGGERS: readonly TriggerType[] = ['MOUSE_ENTER_ONCE', 'MOUSE_LEAVE', 'MOUSE_DOWN', 'MOUSE_UP'];
 
 export interface Trigger {
   type: TriggerType;
@@ -656,6 +662,13 @@ export interface Trigger {
    * Shift, Meta ("Ctrl+K", "Shift+Enter", "Ctrl+Alt+S"): see `normalizeKeyCombo`.
    */
   key: string;
+  /**
+   * Mouse enter (one-way), mouse leave, mouse down and mouse up: how long, in
+   * milliseconds, to wait before running. A wait for mouse enter is called
+   * off when the pointer leaves first; one for mouse down when it is let go
+   * first. Optional: none.
+   */
+  wait?: number;
 }
 
 /** A key with the modifier keys held while it is pressed. */
@@ -723,8 +736,30 @@ export const TRANSITION_TYPES: readonly TransitionType[] = ['INSTANT', 'DISSOLVE
 /** The way things move in a transition. */
 export type TransitionDirection = 'LEFT' | 'RIGHT' | 'TOP' | 'BOTTOM';
 export const TRANSITION_DIRECTIONS: readonly TransitionDirection[] = ['LEFT', 'RIGHT', 'TOP', 'BOTTOM'];
-export type EasingType = 'LINEAR' | 'EASE_IN' | 'EASE_OUT' | 'EASE_IN_OUT' | 'CUSTOM';
-export const EASING_TYPES: readonly EasingType[] = ['LINEAR', 'EASE_IN', 'EASE_OUT', 'EASE_IN_OUT', 'CUSTOM'];
+export type EasingType =
+  | 'LINEAR'
+  | 'EASE_IN'
+  | 'EASE_OUT'
+  | 'EASE_IN_OUT'
+  | 'CUSTOM'
+  | 'EASE_IN_BACK'
+  | 'EASE_OUT_BACK'
+  | 'EASE_IN_OUT_BACK'
+  | 'GENTLE'
+  | 'QUICK'
+  | 'BOUNCY'
+  | 'SLOW'
+  | 'CUSTOM_SPRING';
+export const EASING_TYPES: readonly EasingType[] = ['LINEAR', 'EASE_IN', 'EASE_OUT', 'EASE_IN_OUT', 'EASE_IN_BACK', 'EASE_OUT_BACK', 'EASE_IN_OUT_BACK', 'CUSTOM', 'GENTLE', 'QUICK', 'BOUNCY', 'SLOW', 'CUSTOM_SPRING'];
+/** The easings that are springs: their time is how long the spring takes to settle. */
+export const SPRING_EASINGS: readonly EasingType[] = ['GENTLE', 'QUICK', 'BOUNCY', 'SLOW', 'CUSTOM_SPRING'];
+
+/** A damped spring, as Figma and the web's spring libraries describe one. */
+export interface Spring {
+  mass: number;
+  stiffness: number;
+  damping: number;
+}
 
 export interface Transition {
   type: TransitionType;
@@ -736,11 +771,20 @@ export interface Transition {
   easing: EasingType;
   /** CUSTOM: the two control points of a cubic Bézier curve, as in CSS. */
   bezier: [number, number, number, number];
+  /** CUSTOM_SPRING: the spring. Optional: a gentle one. */
+  spring?: Spring;
+  /**
+   * Move, push and slide: layers of the same name on both screens are
+   * Smart-Animated between them while the rest moves the transition's way.
+   * Optional: false.
+   */
+  matchLayers?: boolean;
 }
 
 /** OPEN_LINK opens the web address in `expression`. */
-export type ActionType = 'NAVIGATE' | 'OPEN_OVERLAY' | 'SWAP_OVERLAY' | 'CLOSE_OVERLAY' | 'SCROLL_TO' | 'BACK' | 'CHANGE_TO' | 'SET_VARIABLE' | 'CONDITIONAL' | 'INPUT' | 'OPEN_LINK';
-export const ACTION_TYPES: readonly ActionType[] = ['NAVIGATE', 'OPEN_OVERLAY', 'SWAP_OVERLAY', 'CLOSE_OVERLAY', 'SCROLL_TO', 'BACK', 'CHANGE_TO', 'SET_VARIABLE', 'CONDITIONAL', 'INPUT', 'OPEN_LINK'];
+export type ActionType = 'NAVIGATE' | 'OPEN_OVERLAY' | 'SWAP_OVERLAY' | 'CLOSE_OVERLAY' | 'SCROLL_TO' | 'BACK' | 'CHANGE_TO' | 'SET_VARIABLE' | 'CONDITIONAL' | 'INPUT' | 'OPEN_LINK' | 'SET_VARIABLE_MODE';
+/** SET_VARIABLE_MODE switches a variable collection (`collectionId`) to a mode (`modeId`), or to its next mode when none is named. */
+export const ACTION_TYPES: readonly ActionType[] = ['NAVIGATE', 'OPEN_OVERLAY', 'SWAP_OVERLAY', 'CLOSE_OVERLAY', 'SCROLL_TO', 'BACK', 'CHANGE_TO', 'SET_VARIABLE', 'CONDITIONAL', 'INPUT', 'OPEN_LINK', 'SET_VARIABLE_MODE'];
 
 /** The weight of a stroke on each side of a box. */
 export interface StrokeSides {
@@ -766,6 +810,21 @@ export interface Action {
   expression: string;
   then: Action[];
   otherwise: Action[];
+  /** SET_VARIABLE_MODE: the collection, and the mode to switch it to (none: the next one, round to the first). */
+  collectionId?: string;
+  modeId?: string;
+  /**
+   * OPEN_OVERLAY and SWAP_OVERLAY of a frame placed MANUAL: where its
+   * top-left corner goes, from the top-left of the layer that opened it
+   * (from the screen's, when no layer did). Optional: (0, 0).
+   */
+  overlayOffset?: { x: number; y: number };
+  /** NAVIGATE: frames of the same name on both screens keep how far they are scrolled. Optional: false. */
+  preserveScroll?: boolean;
+  /** NAVIGATE: instances on the destination go back to the variant they were designed as. Optional: false (they remember). */
+  resetComponents?: boolean;
+  /** OPEN_LINK: false opens it in place of the prototype. Optional: true, a new tab. */
+  newTab?: boolean;
 }
 
 /** An interaction on a layer: when the trigger happens, the actions run in order. */
@@ -780,6 +839,8 @@ export interface Flow {
   id: string;
   name: string;
   startId: NodeId;
+  /** What the flow is for, shown beside the prototype: a task for a usability test, say. Optional: none. */
+  description?: string;
 }
 
 /** Which way the content of a frame scrolls in a prototype when there is more of it than fits. */
@@ -789,8 +850,9 @@ export const OVERFLOWS: readonly Overflow[] = ['NONE', 'HORIZONTAL', 'VERTICAL',
 export type ScrollBehavior = 'SCROLLS' | 'FIXED' | 'STICKY';
 export const SCROLL_BEHAVIORS: readonly ScrollBehavior[] = ['SCROLLS', 'FIXED', 'STICKY'];
 /** Where a frame sits when it is opened as an overlay. */
-export type OverlayPosition = 'CENTER' | 'TOP_LEFT' | 'TOP_CENTER' | 'TOP_RIGHT' | 'BOTTOM_LEFT' | 'BOTTOM_CENTER' | 'BOTTOM_RIGHT';
-export const OVERLAY_POSITIONS: readonly OverlayPosition[] = ['CENTER', 'TOP_LEFT', 'TOP_CENTER', 'TOP_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_CENTER', 'BOTTOM_RIGHT'];
+export type OverlayPosition = 'CENTER' | 'TOP_LEFT' | 'TOP_CENTER' | 'TOP_RIGHT' | 'BOTTOM_LEFT' | 'BOTTOM_CENTER' | 'BOTTOM_RIGHT' | 'MANUAL';
+/** MANUAL: beside the layer that opened it, by the action's `overlayOffset`, kept on the screen. */
+export const OVERLAY_POSITIONS: readonly OverlayPosition[] = ['CENTER', 'TOP_LEFT', 'TOP_CENTER', 'TOP_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_CENTER', 'BOTTOM_RIGHT', 'MANUAL'];
 /** The screen a prototype is shown on. NONE: as big as the frame. */
 export type PrototypeDevice = 'NONE' | 'PHONE' | 'TABLET' | 'DESKTOP';
 export const PROTOTYPE_DEVICES: readonly PrototypeDevice[] = ['NONE', 'PHONE', 'TABLET', 'DESKTOP'];
@@ -990,7 +1052,7 @@ export interface FrameNode extends LayerBase {
   /** whether a click outside it closes it, */
   overlayCloseOutside: boolean;
   /** and what covers the screen behind it, if anything. */
-  overlayBackground: { color: RGB; opacity: number } | null;
+  overlayBackground: { color: RGB; opacity: number; /** Blurs the screen behind it, in pixels. Optional: 0. */ blur?: number } | null;
   cornerRadius: number;
   /** One radius per corner; when null, `cornerRadius` applies to all four. */
   cornerRadii: CornerRadii | null;
@@ -1407,7 +1469,7 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   overflow?: Overflow;
   overlayPosition?: OverlayPosition;
   overlayCloseOutside?: boolean;
-  overlayBackground?: { color: RGB; opacity: number } | null;
+  overlayBackground?: { color: RGB; opacity: number; blur?: number } | null;
   cornerRadius?: number;
   cornerRadii?: CornerRadii | null;
   layoutGrids?: LayoutGrid[];

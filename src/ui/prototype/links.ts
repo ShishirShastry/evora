@@ -19,6 +19,33 @@ export function presentHash(docId: string, startId?: string | null): string {
   return `#/doc/${encodeURIComponent(docId)}/present${startId ? `/${encodeURIComponent(startId)}` : ''}`;
 }
 
+/** How a presentation is shown, from its link: without the controls, and at which scale. */
+export interface PresentOptions {
+  hideUi: boolean;
+  scaling: 'FIT' | 'WIDTH' | 'ACTUAL' | null;
+}
+
+/** Reads `?hide-ui=1&scaling=fit|width|actual` after a presentation's address (Figma's link options). */
+export function presentOptions(hash: string): PresentOptions {
+  const query = hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '';
+  const params = new URLSearchParams(query);
+  const scaling = (params.get('scaling') ?? '').toLowerCase();
+  const hide = params.get('hide-ui');
+  return {
+    hideUi: hide === '1' || hide === 'true',
+    scaling: scaling === 'fit' || scaling === 'contain' ? 'FIT' : scaling === 'width' || scaling === 'scale-down-width' ? 'WIDTH' : scaling === 'actual' || scaling === 'min-zoom' ? 'ACTUAL' : null,
+  };
+}
+
+/** A presentation link with options added after it. */
+export function withPresentOptions(url: string, options: Partial<PresentOptions>): string {
+  const params = new URLSearchParams();
+  if (options.hideUi) params.set('hide-ui', '1');
+  if (options.scaling) params.set('scaling', options.scaling.toLowerCase());
+  const query = params.toString();
+  return query ? `${url.split('?')[0]}?${query}` : url;
+}
+
 /** The whole link that presents a shared file: `origin` is where links to this app start (`linkOrigin()`). */
 export function prototypeLinkUrl(origin: string, docId: string, startId?: string | null): string {
   return `${origin}${presentHash(docId, startId)}`;
@@ -26,7 +53,7 @@ export function prototypeLinkUrl(origin: string, docId: string, startId?: string
 
 /** Reads `#/doc/<id>/present` or `#/doc/<id>/present/<frame>`; null for any other address. */
 export function parsePresentHash(hash: string): { docId: string; startId?: string } | null {
-  const match = /^#\/doc\/([0-9A-Za-z_-]+)\/present(?:\/([^/?#]+))?$/.exec(hash);
+  const match = /^#\/doc\/([0-9A-Za-z_-]+)\/present(?:\/([^/?#]+))?(?:\?[^#]*)?$/.exec(hash);
   if (!match) return null;
   const docId = match[1] as string;
   if (match[2] === undefined) return { docId };

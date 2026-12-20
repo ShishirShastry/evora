@@ -1,5 +1,5 @@
 import { isInstance, setOf } from '../components/instances';
-import { isLayer, isPage, keyComboOf, keyCombosMatch, type Action, type Document, type FrameNode, type LayerNode, type NodeId, type Reaction, type RGB, type Transition, type TriggerType, type Variable, type VariableValue } from '../document/schema';
+import { isLayer, isPage, keyComboOf, keyCombosMatch, type Action, type DesignNode, type Document, type FrameNode, type LayerNode, type NodeId, type Reaction, type RGB, type Transition, type TriggerType, type Variable, type VariableValue } from '../document/schema';
 import { restoreLayout } from '../layout/restore';
 import type { Point, Rect } from '../math/geometry';
 import { swapInstances } from '../ops/components';
@@ -8,7 +8,9 @@ import { getAncestorIds, getChildIds, getDescendantIds, getPageIdOf, getWorldBou
 import type { TextMeasurer } from '../text/layout';
 import { modeFor, resolveVariable } from '../tokens/tokens';
 import { evaluate, ExpressionError, truthy, valueText, type Value } from './expression';
-import { buildStage, directionVector, ease, overlayOrigin, smartAnimate, STAGE_ID, type Size, type StagePart } from './stage';
+import { durationOf } from './easing';
+import { carryScroll, momentumStep, placeManualOverlay, resetComponentStates, scrollbarFor, type Scrollbar } from './navigation';
+import { buildStage, directionVector, ease, matchedLayers, overlayOrigin, smartAnimate, STAGE_ID, type Size, type StagePart } from './stage';
 
 /**
  * Plays a prototype. The player holds what is shown (which screen, which
@@ -24,6 +26,10 @@ export interface Scene {
   screenId: NodeId;
   overlays: readonly NodeId[];
   scroll: Readonly<Record<NodeId, Point>>;
+  /** Where overlays placed MANUAL were put when they opened, on the screen. */
+  placed?: Readonly<Record<NodeId, Point>>;
+  /** The transition each overlay opened with, for closing it the same way back. */
+  opened?: Readonly<Record<NodeId, Transition>>;
 }
 
 interface Snapshot {
@@ -44,6 +50,8 @@ interface Timer {
   rootId: NodeId;
   ownerId: NodeId;
   reactionId: string;
+  /** A wait of a pointer trigger, called off when the pointer leaves the layer, or is let go. */
+  cancel?: 'LEAVE' | 'UP';
 }
 
 /** Something that lasts while the pointer hovers or presses, and is undone after. */
@@ -77,7 +85,7 @@ const DRAG_THRESHOLD = 4;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 function timeOf(transition: Transition): number {
-  return transition.type === 'INSTANT' ? 0 : transition.delay + transition.duration;
+  return transition.type === 'INSTANT' ? 0 : transition.delay + durationOf(transition);
 }
 
 /** The transition that undoes one: the same, the other way. */
@@ -99,6 +107,8 @@ export class Player {
   private inputOwner: NodeId | null = null;
   /** Web addresses that interactions asked to open, oldest first, for the viewer to open and clear. */
   links: string[] = [];
+  /** A web address an interaction asked to open in place of the prototype (not in a new tab), for the viewer. */
+  openHere: string | null = null;
   now = 0;
 
   private readonly measurer: TextMeasurer;
@@ -110,7 +120,11 @@ export class Player {
   private tweens: ScrollTween[] = [];
   private hover: Held | null = null;
   private press: Held | null = null;
-  private down: { point: Point; last: Point; chain: NodeId[]; dragged: boolean; scrolling: boolean } | null = null;
+  private down: { point: Point; last: Point; chain: NodeId[]; dragged: boolean; scrolling: boolean; velocity: Point; at: number } | null = null;
+  /** Scrolling that carries on after a flick, slowing down. */
+  private momentum: { chain: NodeId[]; velocity: Point; at: number } | null = null;
+  /** When each frame last scrolled, for showing its scroll bar a moment. */
+  private scrolledAt: Record<NodeId, number> = {};
   /** What the pointer was over when it last moved, innermost first, for knowing what it has left. */
   private under: NodeId[] = [];
   private staged: Document | null = null;
@@ -146,7 +160,7 @@ export class Player {
 
   /** Whether something is moving, so that the viewer has to keep painting. */
   get busy(): boolean {
-    return this.running !== null || this.tweens.length > 0;
+    return this.running !== null || this.tweens.length > 0 || this.momentum !== null;
   }
 
   /** Whether there is a screen to go back to. */
@@ -171,8 +185,9 @@ export class Player {
 
   private progress(running: Running): number {
     const { transition } = running;
-    if (transition.duration <= 0) return 1;
-    return ease(transition, (this.now - running.start - transition.delay) / transition.duration);
+    const duration = durationOf(transition);
+    if (duration <= 0) return 1;
+    return ease(transition, (this.now - running.start - transition.delay) / duration);
   }
 
   private begin(kind: Running['kind'], from: Snapshot, transition: Transition, overlayId?: NodeId): void {
@@ -202,7 +217,20 @@ export class Player {
       const d = directionVector(running.transition.direction);
       const along = (factor: number): Point => ({ x: d.x * size.width * factor, y: d.y * size.height * factor });
       const type = running.transition.type;
-      if (type === 'SMART_ANIMATE') parts.push(screen(here, zero, 1, smartAnimate(running.from.doc, running.from.scene.screenId, this.doc, this.scene.screenId, p)));
+      const matched = running.transition.matchLayers && type !== 'SMART_ANIMATE' && type !== 'DISSOLVE' && type !== 'INSTANT' ? matchedLayers(running.from.doc, running.from.scene.screenId, this.doc, this.scene.screenId, p) : null;
+      if (matched) {
+        // Layers on both screens Smart-Animate where they are on the screen; the rest moves the transition's way.
+        const moving = (snapshot: Snapshot, factor: number, overrides: StagePart['overrides']): StagePart => screen(snapshot, along(factor), 1, overrides);
+        const fromAt = type === 'MOVE_IN' ? 0 : type === 'SLIDE_IN' ? p * 0.3 : type === 'MOVE_OUT' || type === 'PUSH' ? p : 0;
+        const toAt = type === 'MOVE_OUT' ? 0 : type === 'SLIDE_OUT' ? -(1 - p) * 0.3 : -(1 - p);
+        const shift = along(toAt);
+        const toOverrides: Record<NodeId, DesignNode> = {};
+        for (const [id, node] of Object.entries(matched.to)) toOverrides[id] = matched.top.includes(id) && isLayer(node) ? { ...node, x: node.x - shift.x, y: node.y - shift.y } : node;
+        const fromPart = moving(running.from, fromAt, matched.hidden);
+        const toPart = moving(here, toAt, toOverrides);
+        if (type === 'MOVE_OUT' || type === 'SLIDE_OUT') parts.push(toPart, fromPart);
+        else parts.push(fromPart, toPart);
+      } else if (type === 'SMART_ANIMATE') parts.push(screen(here, zero, 1, smartAnimate(running.from.doc, running.from.scene.screenId, this.doc, this.scene.screenId, p)));
       else if (type === 'DISSOLVE') parts.push(screen(running.from, zero, 1), screen(here, zero, p));
       else if (type === 'MOVE_IN') parts.push(screen(running.from, zero, 1), screen(here, along(-(1 - p)), 1));
       else if (type === 'MOVE_OUT') parts.push(screen(here, zero, 1), screen(running.from, along(p), 1));
@@ -218,7 +246,7 @@ export class Player {
     const overlay = (snapshot: Snapshot, frameId: NodeId, q: number, transition: Transition | null): StagePart | null => {
       const frame = snapshot.doc.nodes[frameId];
       if (!isLayer(frame) || frame.type !== 'FRAME') return null;
-      const origin = overlayOrigin(frame, size);
+      const origin = snapshot.scene.placed?.[frameId] ?? overlayOrigin(frame, size);
       let at = origin;
       let opacity = 1;
       if (transition && q < 1) {
@@ -229,7 +257,7 @@ export class Player {
         }
       }
       const state = running && running.kind === 'STATE' && p < 1 && running.from.scene.overlays.includes(frameId) ? smartAnimate(running.from.doc, frameId, snapshot.doc, frameId, p) : undefined;
-      return { doc: snapshot.doc, rootId: frameId, at, opacity, scroll: snapshot.scene.scroll, overrides: state, dim: frame.overlayBackground ? { color: frame.overlayBackground.color, opacity: frame.overlayBackground.opacity * q } : undefined };
+      return { doc: snapshot.doc, rootId: frameId, at, opacity, scroll: snapshot.scene.scroll, overrides: state, dim: frame.overlayBackground ? { color: frame.overlayBackground.color, opacity: frame.overlayBackground.opacity * q, blur: (frame.overlayBackground.blur ?? 0) * q } : undefined };
     };
     for (const frameId of this.scene.overlays) {
       const opening = running && running.kind === 'OVERLAY_IN' && running.overlayId === frameId && p < 1;
@@ -258,11 +286,18 @@ export class Player {
       this.staged = null;
       const scroll = { ...this.scene.scroll };
       this.tweens = this.tweens.filter((tween) => {
-        const t = tween.transition.duration <= 0 ? 1 : ease(tween.transition, (now - tween.start - tween.transition.delay) / tween.transition.duration);
+        const duration = durationOf(tween.transition);
+        const t = duration <= 0 ? 1 : ease(tween.transition, (now - tween.start - tween.transition.delay) / duration);
         scroll[tween.frameId] = { x: tween.from.x + (tween.to.x - tween.from.x) * t, y: tween.from.y + (tween.to.y - tween.from.y) * t };
-        return now < tween.start + tween.transition.delay + tween.transition.duration;
+        this.scrolledAt[tween.frameId] = now;
+        return now < tween.start + tween.transition.delay + duration;
       });
       this.scene = { ...this.scene, scroll };
+    }
+    if (this.momentum) {
+      const step = momentumStep(this.momentum.velocity, now - this.momentum.at);
+      const moved = this.scrollBy(this.momentum.chain, step.delta.x, step.delta.y);
+      this.momentum = moved && step.velocity ? { ...this.momentum, velocity: step.velocity, at: now } : null;
     }
     const due = this.timers.filter((timer) => timer.due <= now).sort((a, b) => a.due - b.due);
     for (const timer of due) {
@@ -341,26 +376,33 @@ export class Player {
         case 'NAVIGATE': {
           if (!isLayer(destination) || destination.type !== 'FRAME') break;
           if (destination.id === this.scene.screenId && this.scene.overlays.length === 0) break;
-          this.history.push({ scene: this.scene, transition: action.transition });
-          this.scene = { screenId: destination.id, overlays: [], scroll: {} };
-          this.timers = [];
-          this.tweens = [];
-          this.input = null;
-          // A screen inside the other cannot be on the stage twice.
-          const nested = getAncestorIds(this.doc, destination.id).includes(from.scene.screenId) || getAncestorIds(this.doc, from.scene.screenId).includes(destination.id);
-          this.begin('SCREEN', from, nested || destination.id === from.scene.screenId ? INSTANT : action.transition);
-          this.enter(destination.id, timeOf(action.transition));
+          this.navigate(destination.id, action, from, true);
           break;
         }
         case 'OPEN_OVERLAY':
         case 'SWAP_OVERLAY': {
           if (!isLayer(destination) || destination.type !== 'FRAME' || destination.id === this.scene.screenId || this.scene.overlays.includes(destination.id)) break;
+          // Swapping with no overlay open swaps the screen, as Figma does: it goes there without a step to come back to.
+          if (action.type === 'SWAP_OVERLAY' && this.scene.overlays.length === 0) {
+            this.navigate(destination.id, action, from, false);
+            break;
+          }
           const overlays = [...this.scene.overlays];
+          const placed = { ...(this.scene.placed ?? {}) };
+          const opened = { ...(this.scene.opened ?? {}) };
           if (action.type === 'SWAP_OVERLAY' && overlays.length > 0) {
             const old = overlays.pop() as NodeId;
             this.timers = this.timers.filter((timer) => timer.rootId !== old);
+            delete placed[old];
+            delete opened[old];
           }
-          this.scene = { ...this.scene, overlays: [...overlays, destination.id] };
+          if (destination.overlayPosition === 'MANUAL') {
+            const stage = this.stage();
+            const anchor = stage.nodes[ownerId] && this.onStage(ownerId) ? getWorldBounds(stage, ownerId) : null;
+            placed[destination.id] = placeManualOverlay(anchor, action.overlayOffset ?? { x: 0, y: 0 }, destination, this.size);
+          }
+          opened[destination.id] = action.transition;
+          this.scene = { ...this.scene, overlays: [...overlays, destination.id], placed, opened };
           this.begin('OVERLAY_IN', from, action.transition, destination.id);
           this.enter(destination.id, timeOf(action.transition));
           break;
@@ -419,12 +461,60 @@ export class Player {
           }
           break;
         case 'OPEN_LINK':
-          if (action.expression.trim() !== '') this.links.push(action.expression.trim());
+          if (action.expression.trim() === '') break;
+          if (action.newTab === false) this.openHere = action.expression.trim();
+          else this.links.push(action.expression.trim());
+          break;
+        case 'SET_VARIABLE_MODE':
+          this.setMode(action.collectionId ?? null, action.modeId ?? null);
           break;
       }
     }
     this.staged = null;
     return changed;
+  }
+
+  /**
+   * Shows another screen. `remember` keeps a step to come back to with Back.
+   * The action may keep how far frames of the same name are scrolled, and
+   * put the destination's instances back to the variants they were designed as.
+   */
+  private navigate(destinationId: NodeId, action: Action, from: Snapshot, remember: boolean): void {
+    if (remember) this.history.push({ scene: this.scene, transition: action.transition });
+    const scroll = action.preserveScroll ? carryScroll(this.doc, from.scene.screenId, from.scene.scroll, destinationId) : {};
+    if (action.resetComponents) this.doc = resetComponentStates(this.design, this.doc, destinationId, this.measurer);
+    this.scene = { screenId: destinationId, overlays: [], scroll };
+    this.timers = [];
+    this.tweens = [];
+    this.momentum = null;
+    this.input = null;
+    // A screen inside the other cannot be on the stage twice.
+    const nested = getAncestorIds(this.doc, destinationId).includes(from.scene.screenId) || getAncestorIds(this.doc, from.scene.screenId).includes(destinationId);
+    this.begin('SCREEN', from, nested || destinationId === from.scene.screenId ? INSTANT : action.transition);
+    this.enter(destinationId, timeOf(action.transition));
+  }
+
+  /**
+   * Switches a variable collection to a mode for the rest of the prototype,
+   * everywhere (the next mode, round to the first, when none is named).
+   */
+  private setMode(collectionId: string | null, modeId: string | null): void {
+    const collection = collectionId === null ? undefined : this.doc.variableCollections[collectionId];
+    if (!collection || collection.modes.length === 0) return;
+    let target = modeId !== null && collection.modes.some((mode) => mode.id === modeId) ? modeId : null;
+    if (target === null) {
+      const current = modeFor(this.doc, this.scene.screenId, collection.id);
+      const index = collection.modes.findIndex((mode) => mode.id === current);
+      target = (collection.modes[(index + 1) % collection.modes.length] as { id: string }).id;
+    }
+    const nodes = { ...this.doc.nodes };
+    for (const node of Object.values(this.doc.nodes)) {
+      // Pages, and the frames on them that chose a mode of their own, which would hide the page's.
+      const top = node.type === 'PAGE' || (node.parentId !== null && this.doc.nodes[node.parentId]?.type === 'PAGE' && node.variableModes[collection.id] !== undefined);
+      if (top) nodes[node.id] = { ...node, variableModes: { ...node.variableModes, [collection.id]: target } } as typeof node;
+    }
+    this.doc = restoreLayout(this.doc, { ...this.doc, nodes }, this.measurer);
+    this.staged = null;
   }
 
   /**
@@ -462,12 +552,16 @@ export class Player {
     this.timers = this.timers.filter((timer) => timer.rootId !== closing);
     this.scene = { ...this.scene, overlays };
     this.begin('OVERLAY_OUT', from, transition, closing);
+    // Kept in the snapshot it closes from, so it leaves from where it was.
   }
 
   /** Goes back: closes the top overlay, or shows the screen before this one, with the transition that led here the other way. */
   back(): void {
     if (this.scene.overlays.length > 0) {
-      this.closeOverlay(INSTANT);
+      // Closed the way it opened, back again.
+      const top = this.scene.overlays[this.scene.overlays.length - 1] as NodeId;
+      const opened = this.scene.opened?.[top];
+      this.closeOverlay(opened ? { ...opened, delay: 0 } : INSTANT);
       return;
     }
     const entry = this.history.pop();
@@ -481,6 +575,17 @@ export class Player {
     this.enter(this.scene.screenId, timeOf(entry.transition));
   }
 
+  /**
+   * Goes straight to a frame, as the presentation's next and previous keys do:
+   * no transition, with a step back. Returns whether it went.
+   */
+  goTo(frameId: NodeId): boolean {
+    const frame = this.doc.nodes[frameId];
+    if (!isLayer(frame) || frame.type !== 'FRAME' || (frameId === this.scene.screenId && this.scene.overlays.length === 0)) return false;
+    this.navigate(frameId, { type: 'NAVIGATE', destinationId: frameId, transition: INSTANT, variableId: null, expression: '', then: [], otherwise: [] }, this.snapshot(), true);
+    return true;
+  }
+
   /** Starts the prototype again, from a frame: as designed, with nothing changed. */
   restart(startId: NodeId = this.startId): void {
     this.doc = this.design;
@@ -489,6 +594,9 @@ export class Player {
     this.running = null;
     this.timers = [];
     this.tweens = [];
+    this.momentum = null;
+    this.scrolledAt = {};
+    this.openHere = null;
     this.hover = null;
     this.press = null;
     this.down = null;
@@ -543,6 +651,7 @@ export class Player {
         const next = clamp(current[axis] + delta, 0, max);
         if (next === current[axis]) continue;
         scroll[id] = { ...current, [axis]: next };
+        this.scrolledAt[id] = this.now;
         moved = true;
         break;
       }
@@ -576,9 +685,26 @@ export class Player {
     const from = this.scene.scroll[containerId] ?? { x: 0, y: 0 };
     const to = { x: clamp(x, 0, max.x), y: clamp(y, 0, max.y) };
     this.tweens = this.tweens.filter((tween) => tween.frameId !== containerId);
+    this.scrolledAt[containerId] = this.now;
     if (timeOf(transition) > 0) this.tweens.push({ frameId: containerId, from, to, start: this.now, transition });
     else this.scene = { ...this.scene, scroll: { ...this.scene.scroll, [containerId]: to } };
     this.staged = null;
+  }
+
+  /**
+   * The scroll bars to draw over the stage now: one for each frame that can
+   * scroll and has scrolled in the last moment, fading out after.
+   */
+  scrollbars(): Scrollbar[] {
+    const stage = this.stage();
+    const out: Scrollbar[] = [];
+    for (const [frameId, at] of Object.entries(this.scrolledAt)) {
+      if (!this.onStage(frameId) || !stage.nodes[frameId]) continue;
+      const max = this.extent(frameId);
+      const box = frameId === this.scene.screenId ? { x: 0, y: 0, ...this.size } : getWorldBounds(stage, frameId);
+      out.push(...scrollbarFor(box, this.scrollOf(frameId), max, this.now - at));
+    }
+    return out;
   }
 
   /** How far a frame is scrolled now. */
@@ -618,11 +744,30 @@ export class Player {
    */
   private track(chain: readonly NodeId[]): void {
     const left = this.under.filter((id) => !chain.includes(id));
+    const entered = chain.filter((id) => !this.under.includes(id));
     this.under = [...chain];
+    // A wait to run "mouse enter" is called off when the pointer leaves first.
+    if (left.length > 0) this.timers = this.timers.filter((timer) => timer.cancel !== 'LEAVE' || !left.includes(timer.ownerId));
+    const scene = this.scene;
     this.updateHover(chain);
     // A layer of a screen that has gone, or of a variant no longer shown, has not been left: it is not there.
     const owner = this.owner(left.filter((id) => this.onStage(id)), 'MOUSE_LEAVE');
-    if (owner) this.run(owner.reaction.actions, owner.id);
+    if (owner) this.fire(owner);
+    // The innermost layer just entered with a one-way "mouse enter" runs it once, if what is shown is still the same.
+    const enter = this.scene === scene ? this.owner(entered.filter((id) => this.doc.nodes[id] !== undefined), 'MOUSE_ENTER_ONCE') : null;
+    if (enter) this.fire(enter, 'LEAVE');
+  }
+
+  /** Runs a one-way pointer interaction now, or after its wait. */
+  private fire(owner: { id: NodeId; reaction: Reaction }, cancel?: Timer['cancel']): void {
+    const wait = owner.reaction.trigger.wait ?? 0;
+    if (wait <= 0) {
+      this.run(owner.reaction.actions, owner.id);
+      return;
+    }
+    const roots = this.roots();
+    const rootId = roots.find((id) => id === owner.id || getAncestorIds(this.doc, owner.id).includes(id)) ?? this.scene.screenId;
+    this.timers.push({ due: this.now + wait, rootId, ownerId: owner.id, reactionId: owner.reaction.id, cancel });
   }
 
   private updateHover(chain: readonly NodeId[]): void {
@@ -648,7 +793,14 @@ export class Player {
         else down.scrolling = true;
       }
       // Dragging what has no drag of its own scrolls, as a finger does.
-      if (down.scrolling) this.scrollBy(down.chain, down.last.x - point.x, down.last.y - point.y);
+      if (down.scrolling) {
+        this.scrollBy(down.chain, down.last.x - point.x, down.last.y - point.y);
+        // How fast the finger moves, smoothed, for the flick when it lets go.
+        const dt = Math.max(1, this.now - down.at);
+        const v = { x: (down.last.x - point.x) / dt, y: (down.last.y - point.y) / dt };
+        down.velocity = { x: down.velocity.x * 0.2 + v.x * 0.8, y: down.velocity.y * 0.2 + v.y * 0.8 };
+        down.at = this.now;
+      }
       down.last = point;
       return;
     }
@@ -663,7 +815,13 @@ export class Player {
 
   pointerDown(point: Point): void {
     const chain = this.chainAt(point);
-    this.down = { point, last: point, chain, dragged: false, scrolling: false };
+    // Touching scrolling content stops it.
+    this.momentum = null;
+    this.down = { point, last: point, chain, dragged: false, scrolling: false, velocity: { x: 0, y: 0 }, at: this.now };
+    const scene = this.scene;
+    const down = this.owner(chain, 'MOUSE_DOWN');
+    if (down) this.fire(down, 'UP');
+    if (this.scene !== scene) return;
     const owner = this.owner(chain, 'ON_PRESS');
     if (owner) this.press = this.hold(owner);
   }
@@ -676,7 +834,11 @@ export class Player {
     }
     const down = this.down;
     this.down = null;
+    // A wait to run "mouse down" is called off when the pointer is let go first.
+    this.timers = this.timers.filter((timer) => timer.cancel !== 'UP');
     if (!down) return false;
+    // A flick carries the scrolling on, slowing down; a finger that stopped before letting go does not.
+    if (down.scrolling && this.now - down.at < 100 && Math.hypot(down.velocity.x, down.velocity.y) > 0.05) this.momentum = { chain: down.chain, velocity: down.velocity, at: this.now };
     let done = false;
     if (!down.dragged) {
       const chain = this.chainAt(point);
@@ -692,7 +854,7 @@ export class Player {
         const scene = this.scene;
         const up = this.owner(chain, 'MOUSE_UP');
         if (up) {
-          this.run(up.reaction.actions, up.id);
+          this.fire(up);
           done = true;
         }
         // If that changed what is shown, what was pressed is no longer there to click.
@@ -749,6 +911,13 @@ export class Player {
         return true;
       }
     }
+    // Escape closes an overlay that a click outside would close, when nothing else wants it.
+    const top = this.scene.overlays[this.scene.overlays.length - 1];
+    const overlay = top === undefined ? undefined : this.doc.nodes[top];
+    if (pressed === 'Escape' && isLayer(overlay) && overlay.type === 'FRAME' && overlay.overlayCloseOutside) {
+      this.back();
+      return true;
+    }
     return false;
   }
 
@@ -759,7 +928,7 @@ export class Player {
     const top = roots[roots.length - 1] as NodeId;
     const out: Rect[] = [];
     for (const id of [top, ...getDescendantIds(stage, top)]) {
-      if (this.reactionsOf(id).some((reaction) => reaction.trigger.type === 'ON_CLICK' || reaction.trigger.type === 'MOUSE_UP')) out.push(getWorldBounds(stage, id));
+      if (this.reactionsOf(id).some((reaction) => reaction.trigger.type === 'ON_CLICK' || reaction.trigger.type === 'MOUSE_UP' || reaction.trigger.type === 'MOUSE_DOWN')) out.push(getWorldBounds(stage, id));
     }
     return out;
   }

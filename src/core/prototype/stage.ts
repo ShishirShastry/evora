@@ -1,6 +1,7 @@
 import { createLayer, solidPaint } from '../document/factory';
-import { isLayer, type DesignNode, type Document, type FrameNode, type LayerNode, type NodeId, type PageNode, type Paint, type PrototypeDevice, type RGB, type Transition } from '../document/schema';
+import { isLayer, type BlurEffect, type CornerRadii, type DesignNode, type Document, type Effect, type FrameNode, type GradientPaint, type GradientStop, type LayerNode, type NodeId, type PageNode, type Paint, type PrototypeDevice, type RGB, type ShadowEffect, type Transition } from '../document/schema';
 import type { Point } from '../math/geometry';
+import { EASING_CURVES, isSpring, springAt, springDuration, springOf } from './easing';
 import { getChildIds, getDescendantIds } from '../scene/tree';
 
 /**
@@ -28,12 +29,6 @@ export const DEVICE_SIZES: Record<Exclude<PrototypeDevice, 'NONE'>, Size> = {
 
 // ------------------------------------------------------------------- easing
 
-const CURVES: Record<Exclude<Transition['easing'], 'LINEAR' | 'CUSTOM'>, [number, number, number, number]> = {
-  EASE_IN: [0.42, 0, 1, 1],
-  EASE_OUT: [0, 0, 0.58, 1],
-  EASE_IN_OUT: [0.42, 0, 0.58, 1],
-};
-
 /** A cubic Bézier timing curve, as in CSS: how far along (0 to 1) at a fraction of the time. */
 export function cubicBezier(x1: number, y1: number, x2: number, y2: number, t: number): number {
   if (t <= 0) return 0;
@@ -51,10 +46,12 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number, t: n
 }
 
 /** How far along a transition is at a fraction of its time, by its easing. */
-export function ease(transition: Pick<Transition, 'easing' | 'bezier'>, t: number): number {
+export function ease(transition: Pick<Transition, 'easing' | 'bezier' | 'spring'>, t: number): number {
   const clamped = Math.min(1, Math.max(0, t));
   if (transition.easing === 'LINEAR') return clamped;
-  const curve = transition.easing === 'CUSTOM' ? transition.bezier : CURVES[transition.easing];
+  // A spring runs its own time: the fraction of its settling time.
+  if (isSpring(transition.easing)) return clamped >= 1 ? 1 : springAt(springOf(transition), (clamped * springDuration(springOf(transition))) / 1000);
+  const curve = transition.easing === 'CUSTOM' ? transition.bezier : (EASING_CURVES[transition.easing] ?? [0, 0, 0.58, 1]);
   return cubicBezier(curve[0], curve[1], curve[2], curve[3], clamped);
 }
 
@@ -68,19 +65,59 @@ export function directionVector(direction: Transition['direction']): Point {
 const lerp = (a: number, b: number, p: number): number => a + (b - a) * p;
 const NUMBERS = ['x', 'y', 'width', 'height', 'rotation', 'opacity', 'strokeWeight', 'cornerRadius', 'fontSize', 'letterSpacing', 'lineHeight'] as const;
 
+const lerpRGB = (a: RGB, b: RGB, p: number): RGB => ({ r: lerp(a.r, b.r, p), g: lerp(a.g, b.g, p), b: lerp(a.b, b.b, p) });
+
+/** A gradient part of the way to another of the same kind with as many stops: stops, colours and handles all move. */
+function lerpGradient(from: GradientPaint, to: GradientPaint, p: number): GradientPaint {
+  return {
+    ...to,
+    opacity: lerp(from.visible ? from.opacity : 0, to.visible ? to.opacity : 0, p),
+    visible: from.visible || to.visible,
+    from: { x: lerp(from.from.x, to.from.x, p), y: lerp(from.from.y, to.from.y, p) },
+    to: { x: lerp(from.to.x, to.to.x, p), y: lerp(from.to.y, to.to.y, p) },
+    stops: to.stops.map((stop, index) => {
+      const was = from.stops[index] as GradientStop;
+      return { position: lerp(was.position, stop.position, p), color: lerpRGB(was.color, stop.color, p), opacity: lerp(was.opacity, stop.opacity, p) };
+    }),
+  };
+}
+
+/** Shadows and blurs of the same kinds, in the same order, part of the way from one to the other; others change at once. */
+function lerpEffects(a: readonly Effect[], b: readonly Effect[], p: number): Effect[] {
+  if (a.length !== b.length || a.some((effect, index) => effect.type !== b[index]?.type)) return [...b];
+  return b.map((to, index) => {
+    const from = a[index] as Effect;
+    if ((to.type === 'DROP_SHADOW' || to.type === 'INNER_SHADOW') && from.type === to.type) {
+      const was = from as ShadowEffect;
+      return { ...to, color: lerpRGB(was.color, to.color, p), opacity: lerp(was.opacity, to.opacity, p), offsetX: lerp(was.offsetX, to.offsetX, p), offsetY: lerp(was.offsetY, to.offsetY, p), blur: Math.max(0, lerp(was.blur, to.blur, p)), spread: lerp(was.spread, to.spread, p) };
+    }
+    if ((to.type === 'LAYER_BLUR' || to.type === 'BACKGROUND_BLUR') && from.type === to.type) {
+      const was = from as BlurEffect;
+      return { ...to, radius: Math.max(0, lerp(was.radius, to.radius, p)), startRadius: Math.max(0, lerp(was.startRadius, to.startRadius, p)) };
+    }
+    return to;
+  });
+}
+
 function lerpPaints(a: readonly Paint[], b: readonly Paint[], p: number): Paint[] {
   if (a.length !== b.length) return [...b];
-  return b.map((to, index) => {
+  return b.flatMap((to, index): Paint[] => {
     const from = a[index] as Paint;
-    if (from.type !== 'SOLID' || to.type !== 'SOLID') return to;
-    return {
+    // Two different images cross-fade: the new one is laid over the old, more and more.
+    if (from.type === 'IMAGE' && to.type === 'IMAGE') return from.imageHash === to.imageHash || p >= 1 ? [to] : [from, { ...to, opacity: to.opacity * p }];
+    if (from.type !== 'SOLID' && from.type === to.type && 'stops' in from && 'stops' in to && from.stops.length === to.stops.length) return [lerpGradient(from, to, p)];
+    if (from.type !== 'SOLID' || to.type !== 'SOLID') return [to];
+    return [{
       ...to,
       opacity: lerp(from.visible ? from.opacity : 0, to.visible ? to.opacity : 0, p),
       visible: from.visible || to.visible,
       color: { r: lerp(from.color.r, to.color.r, p), g: lerp(from.color.g, to.color.g, p), b: lerp(from.color.b, to.color.b, p) },
-    };
+    }];
   });
 }
+
+/** What cannot be less than nothing, whatever a spring or back curve overshoots to. */
+const NOT_NEGATIVE = new Set(['width', 'height', 'opacity', 'strokeWeight', 'cornerRadius', 'fontSize']);
 
 /** A layer part of the way from what it was to what it becomes. */
 function between(a: LayerNode, b: LayerNode, p: number, placed: boolean): LayerNode {
@@ -90,8 +127,21 @@ function between(a: LayerNode, b: LayerNode, p: number, placed: boolean): LayerN
   for (const key of NUMBERS) {
     // Where the screen itself is and how big is the stage's business.
     if (placed && (key === 'x' || key === 'y' || key === 'width' || key === 'height' || key === 'rotation')) continue;
-    if (typeof from[key] === 'number' && typeof to[key] === 'number') out[key] = lerp(from[key] as number, to[key] as number, p);
+    if (typeof from[key] !== 'number' || typeof to[key] !== 'number') continue;
+    let a0 = from[key] as number;
+    const b0 = to[key] as number;
+    // A turn takes the short way round.
+    if (key === 'rotation') a0 = b0 - ((((b0 - a0) % 360) + 540) % 360 - 180);
+    let value = lerp(a0, b0, p);
+    if (NOT_NEGATIVE.has(key)) value = Math.max(0, value);
+    if (key === 'opacity') value = Math.min(1, value);
+    out[key] = value;
   }
+  const radii = (node: LayerNode): CornerRadii | null => ('cornerRadii' in node ? ((node as { cornerRadii: CornerRadii | null }).cornerRadii ?? null) : null);
+  const ra = radii(a);
+  const rb = radii(b);
+  if (ra && rb) out.cornerRadii = rb.map((radius, index) => Math.max(0, lerp(ra[index] as number, radius, p))) as CornerRadii;
+  if (Array.isArray(from.effects) && Array.isArray(to.effects)) out.effects = lerpEffects(from.effects as Effect[], to.effects as Effect[], p);
   // A layer that is hidden on one side fades.
   if (a.visible !== b.visible) {
     out.visible = true;
@@ -111,7 +161,7 @@ function between(a: LayerNode, b: LayerNode, p: number, placed: boolean): LayerN
  * fades in; one only the source had fades out, drawn in the destination
  * where it was. Returns the nodes to lay over the destination document.
  */
-export function smartAnimate(fromDoc: Document, fromId: NodeId, toDoc: Document, toId: NodeId, p: number): Record<NodeId, DesignNode> {
+export function smartAnimate(fromDoc: Document, fromId: NodeId, toDoc: Document, toId: NodeId, p: number, placed = true): Record<NodeId, DesignNode> {
   const out: Record<NodeId, DesignNode> = {};
   const pair = (aId: NodeId, bId: NodeId, placed: boolean): void => {
     const a = fromDoc.nodes[aId];
@@ -145,8 +195,35 @@ export function smartAnimate(fromDoc: Document, fromId: NodeId, toDoc: Document,
       }
     }
   };
-  pair(fromId, toId, true);
+  pair(fromId, toId, placed);
   return out;
+}
+
+/**
+ * Smart Animate of matching layers in a move, push or slide: the children of
+ * the two screens that match by name and type (`top`, in the destination),
+ * Smart-Animated where they are on their screens (`to`), and the source's
+ * matches hidden (`hidden`), as they are drawn by the destination's. The rest
+ * of both screens moves the transition's way. Null when nothing matches.
+ */
+export function matchedLayers(fromDoc: Document, fromId: NodeId, toDoc: Document, toId: NodeId, p: number): { to: Record<NodeId, DesignNode>; hidden: Record<NodeId, DesignNode>; top: NodeId[] } | null {
+  const to: Record<NodeId, DesignNode> = {};
+  const hidden: Record<NodeId, DesignNode> = {};
+  const top: NodeId[] = [];
+  const before = getChildIds(fromDoc, fromId);
+  const used = new Set<NodeId>();
+  for (const childId of getChildIds(toDoc, toId)) {
+    const child = toDoc.nodes[childId];
+    if (!isLayer(child)) continue;
+    const match = before.find((id) => !used.has(id) && fromDoc.nodes[id]?.name === child.name && fromDoc.nodes[id]?.type === child.type);
+    if (match === undefined) continue;
+    used.add(match);
+    top.push(childId);
+    Object.assign(to, smartAnimate(fromDoc, match, toDoc, childId, p, false));
+    const gone = fromDoc.nodes[match] as LayerNode;
+    hidden[match] = { ...gone, opacity: 0 };
+  }
+  return top.length > 0 ? { to, hidden, top } : null;
 }
 
 // -------------------------------------------------------------------- stage
@@ -166,7 +243,7 @@ export interface StagePart {
   /** Whether it is the screen, which is moved under the device when it is bigger than it. An overlay is not. */
   screen?: boolean;
   /** A colour laid over the stage under it: what is behind an overlay. */
-  dim?: { color: RGB; opacity: number };
+  dim?: { color: RGB; opacity: number; blur?: number };
 }
 
 /**
@@ -205,6 +282,8 @@ export function buildStage(base: Document, parts: readonly StagePart[], viewport
     if (part.overrides) Object.assign(nodes, part.overrides);
     if (part.dim && part.dim.opacity > 0) {
       const dim = createLayer('RECTANGLE', STAGE_ID, key(index, 'a'), { name: 'Overlay background', x: 0, y: 0, width: viewport.width, height: viewport.height, fills: [solidPaint(part.dim.color, part.dim.opacity)] });
+      // A blur of what is behind the overlay, which Figma does not have.
+      if (part.dim.blur && part.dim.blur > 0) (dim as LayerNode).effects = [{ type: 'BACKGROUND_BLUR', radius: part.dim.blur, blurType: 'NORMAL', startRadius: 0, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 }, visible: true }];
       nodes[`dim:${part.rootId}`] = { ...dim, id: `dim:${part.rootId}` };
     }
     const own = part.scroll[part.rootId] ?? { x: 0, y: 0 };

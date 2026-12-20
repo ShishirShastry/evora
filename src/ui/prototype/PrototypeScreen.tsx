@@ -8,8 +8,9 @@ import type { StoredAsset } from '../../persistence/storage';
 import { AccountDialog } from '../collab/AccountDialog';
 import { useAccount, useGuest } from '../collab/hooks';
 import { GuestPrompt } from '../collab/Screens';
-import { copyPrototypeLink, planPrototypeLink, refusalNotice, SHARE_FIRST_REASON } from './links';
+import { copyPrototypeLink, planPrototypeLink, presentOptions, refusalNotice, SHARE_FIRST_REASON } from './links';
 import {
+  adjacentFrame,
   approximateMeasurer,
   DEVICE_SIZES,
   FileFormatError,
@@ -27,6 +28,7 @@ import {
   type NodeId,
   type PrototypeDevice,
   type Rect,
+  type Scrollbar,
 } from '../../core';
 import { ImageCache } from '../../engine/images/imageCache';
 import { hasAnimatedFills, renderScene } from '../../engine/render/scene';
@@ -337,7 +339,11 @@ function Viewer({
     return isPage(page) ? page.prototypeDevice : 'NONE';
   };
   const [device, setDevice] = useState<PrototypeDevice>(() => pageOf(initial));
-  const [scaleMode, setScaleMode] = useState<Scale>('FIT');
+  // A link may ask for the controls to be hidden, and for a scale (`?hide-ui=1&scaling=width`).
+  const options = useMemo(() => presentOptions(typeof window === 'undefined' ? '' : window.location.hash), []);
+  const [scaleMode, setScaleMode] = useState<Scale>(options.scaling ?? 'FIT');
+  const [sidebar, setSidebar] = useState(false);
+  const [bars, setBars] = useState<Scrollbar[]>([]);
   // The screen's name is known before its first paint: the frame it starts on.
   const [screenName, setScreenName] = useState(() => (initial === null ? '' : (doc.nodes[initial]?.name ?? '')));
   const [canGoBack, setCanGoBack] = useState(false);
@@ -399,6 +405,15 @@ function Viewer({
       player.advance(performance.now());
       // Links the prototype asked to open, in a tab of their own; only addresses that go somewhere, nothing that runs.
       for (const url of player.links.splice(0)) if (/^(https?:\/\/|mailto:)/i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
+      // A link set not to open in a new tab takes the place of the prototype.
+      if (player.openHere !== null) {
+        const url = player.openHere;
+        player.openHere = null;
+        if (/^(https?:\/\/|mailto:)/i.test(url)) window.location.assign(url);
+      }
+      // Scroll bars show while something scrolls and fade after.
+      const scrollbars = player.scrollbars();
+      setBars((current) => (current.length === 0 && scrollbars.length === 0 ? current : scrollbars));
       for (const pad of navigator.getGamepads?.() ?? []) {
         if (!pad) continue;
         pad.buttons.forEach((padButton, index) => {
@@ -461,8 +476,20 @@ function Viewer({
       // A modifier key on its own is not a key press yet: it waits for the key it is held with.
       if (event.key === 'Control' || event.key === 'Alt' || event.key === 'Shift' || event.key === 'Meta' || event.key === 'AltGraph') return;
       // With modifiers held a key goes to the prototype ("Ctrl+K"); one it has no use for is left to the browser.
-      if (player.key(event.key, event)) event.preventDefault();
-      else if ((event.key === 'r' || event.key === 'R') && !event.ctrlKey && !event.metaKey && !event.altKey) player.restart();
+      if (player.key(event.key, event)) {
+        event.preventDefault();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === 'r' || event.key === 'R') player.restart();
+      // Next and previous frame, as in Figma's presentation: arrows, Space, N and Shift+N.
+      else if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'n' || event.key === 'ArrowLeft' || event.key === 'N') {
+        const back = event.key === 'ArrowLeft' || event.key === 'N';
+        const next = adjacentFrame(player.doc, player.screenId, back ? -1 : 1);
+        if (next && player.goTo(next)) event.preventDefault();
+      }
+      // Z goes round the scales.
+      else if (event.key === 'z' || event.key === 'Z') setScaleMode((mode) => (mode === 'FIT' ? 'WIDTH' : mode === 'WIDTH' ? 'ACTUAL' : 'FIT'));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -514,7 +541,7 @@ function Viewer({
 
   return (
     <div ref={root} className="flex h-full flex-col bg-bg">
-      {!fullScreen && (
+      {!fullScreen && !options.hideUi && (
         // A quiet bar floating above the stage: leaving on the left, where you are in the middle, the controls on the right.
         // On a narrow window the controls wrap onto a second line rather than run off the edge.
         <header className="ev-dock mx-3 mt-3 flex flex-none flex-wrap items-center justify-end gap-1 !p-2" aria-label="Prototype controls">
@@ -563,6 +590,11 @@ function Viewer({
               </option>
             ))}
           </select>
+          {flows.length > 0 && (
+            <button type="button" className="ev-button !h-7 flex-none !px-2.5" aria-pressed={sidebar} title="The flows, with their descriptions" onClick={() => setSidebar((open) => !open)}>
+              Flows
+            </button>
+          )}
           <Divider />
           <button type="button" className="ev-button !h-7 flex-none !gap-1 !pl-1.5 !pr-2.5" disabled={!canGoBack} onClick={() => player?.back()}>
             <Glyph name="arrowLeft" />
@@ -617,6 +649,27 @@ function Viewer({
           </button>
         </div>
       )}
+      <div className="flex min-h-0 flex-1">
+      {sidebar && !fullScreen && !options.hideUi && (
+        // The flows beside the prototype, each with what it is for: for walking through, or a usability test's tasks.
+        <nav aria-label="Flows" className="ev-dock my-3 ml-3 flex w-60 flex-none flex-col gap-1 overflow-y-auto !p-2">
+          {flows.map((flow) => (
+            <button
+              key={flow.id}
+              type="button"
+              aria-current={flow.startId === start ? 'true' : undefined}
+              className={`flex flex-col items-start gap-0.5 rounded-[8px] px-2 py-1.5 text-left hover:bg-hover ${flow.startId === start ? 'bg-selected' : ''}`}
+              onClick={() => {
+                if (flow.startId === start) player?.restart();
+                else setStart(flow.startId);
+              }}
+            >
+              <span className="font-semibold text-ink">{flow.name}</span>
+              {flow.description && <span className="whitespace-pre-wrap text-[11px] leading-[1.45] text-dim">{flow.description}</span>}
+            </button>
+          ))}
+        </nav>
+      )}
       {/* The stage: the prototype centred on the dark ground, under a faint pool of light. */}
       <div ref={area} className="flex min-h-0 flex-1 overflow-auto bg-[radial-gradient(ellipse_at_center,color-mix(in_srgb,var(--ev-panel)_75%,transparent),transparent_70%)] p-6">
         {player === null ? (
@@ -647,6 +700,15 @@ function Viewer({
                 onPointerLeave={() => player.pointerLeave()}
                 onWheel={(event) => player.wheel(at(event), event.deltaX / scaleRef.current, event.deltaY / scaleRef.current)}
               />
+              {bars.map((bar, index) => (
+                <div
+                  key={`bar${index}`}
+                  aria-hidden
+                  data-scrollbar
+                  className="pointer-events-none absolute rounded-full"
+                  style={{ left: bar.x * scale, top: bar.y * scale, width: bar.width * scale, height: bar.height * scale, opacity: bar.opacity * 0.55, background: 'rgba(0,0,0,0.6)', boxShadow: '0 0 0 1px rgba(255,255,255,0.35)' }}
+                />
+              ))}
               {hints.map((hint, index) => (
                 <div
                   key={index}
@@ -658,6 +720,7 @@ function Viewer({
             </div>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

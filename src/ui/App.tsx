@@ -51,7 +51,7 @@ export function parseRoute(full: string): Route {
   if (share) return { screen: 'file', id: share[1] as string, share: true };
   const present = parsePresentHash(hash);
   if (present) return { screen: 'present', id: present.docId, startId: present.startId };
-  const prototype = /^#\/proto\/([0-9A-Za-z-]+)(?:\/([0-9A-Za-z]+))?$/.exec(hash);
+  const prototype = /^#\/proto\/([0-9A-Za-z-]+)(?:\/([0-9A-Za-z]+))?(?:\?[^#]*)?$/.exec(hash);
   if (prototype) return { screen: 'prototype', id: prototype[1] as string, startId: prototype[2] };
   const doc = /^#\/doc\/([0-9A-Za-z_-]+)(?:\/comment\/([0-9A-Za-z_-]+))?$/.exec(hash);
   if (doc) return { screen: 'doc', id: doc[1] as string, threadId: doc[2] };

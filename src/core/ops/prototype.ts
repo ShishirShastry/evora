@@ -156,3 +156,38 @@ export function startFrame(doc: Document, pageId: NodeId, selected?: NodeId): No
   if (selected !== undefined && frames.some((frame) => frame.id === selected)) return selected;
   return frames[0]?.id ?? null;
 }
+
+/** Gives a flow a description (what it is for, a task for a test), or takes it away when empty. */
+export function describeFlow(doc: Document, pageId: NodeId, flowId: string, description: string): Document {
+  const page = doc.nodes[pageId];
+  if (!isPage(page) || !page.flows.some((flow) => flow.id === flowId)) return doc;
+  const text = description.trim();
+  return patchNodes(doc, {
+    [pageId]: {
+      flows: page.flows.map((flow) => {
+        if (flow.id !== flowId) return flow;
+        const { description: _old, ...rest } = flow;
+        return text ? { ...rest, description: text } : rest;
+      }),
+    },
+  });
+}
+
+/** A list with one item moved to another place: how actions are reordered. Out of range leaves it as it is. */
+export function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
+  if (from < 0 || from >= items.length || to < 0 || to >= items.length || from === to) return [...items];
+  const out = [...items];
+  const [item] = out.splice(from, 1);
+  out.splice(to, 0, item as T);
+  return out;
+}
+
+/**
+ * "Else if": a condition's actions for when it does not hold, with one more
+ * condition at the end of the chain of conditions in it.
+ */
+export function addElseIf(action: Action): Action {
+  const last = action.otherwise[action.otherwise.length - 1];
+  if (action.otherwise.length === 1 && last?.type === 'CONDITIONAL') return { ...action, otherwise: [addElseIf(last)] };
+  return { ...action, otherwise: [...action.otherwise, newAction('CONDITIONAL')] };
+}

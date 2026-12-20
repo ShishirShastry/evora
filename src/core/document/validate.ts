@@ -507,6 +507,9 @@ function transition(value: unknown): Transition {
     delay: finite(raw.delay, 0, 0, 10000),
     easing: oneOf(raw.easing, EASING_TYPES, 'EASE_OUT'),
     bezier: [finite(curve[0], 0.42, 0, 1), finite(curve[1], 0, -2, 3), finite(curve[2], 0.58, 0, 1), finite(curve[3], 1, -2, 3)],
+    // Optional (prototyping additions): kept only when given.
+    ...(isObject(raw.spring) ? { spring: { mass: finite(raw.spring.mass, 1, 0.01, 100), stiffness: finite(raw.spring.stiffness, 100, 0.01, 10000), damping: finite(raw.spring.damping, 15, 0, 1000) } } : {}),
+    ...(raw.matchLayers === true ? { matchLayers: true } : {}),
   };
 }
 
@@ -524,6 +527,13 @@ function actions(value: unknown, depth = 0): Action[] {
       expression: typeof item.expression === 'string' ? item.expression : '',
       then: actions(item.then, depth + 1),
       otherwise: actions(item.otherwise, depth + 1),
+      // Optional (prototyping additions): kept only when given.
+      ...(typeof item.collectionId === 'string' && item.collectionId ? { collectionId: item.collectionId } : {}),
+      ...(typeof item.modeId === 'string' && item.modeId ? { modeId: item.modeId } : {}),
+      ...(isObject(item.overlayOffset) ? { overlayOffset: { x: finite(item.overlayOffset.x, 0, -100000, 100000), y: finite(item.overlayOffset.y, 0, -100000, 100000) } } : {}),
+      ...(item.preserveScroll === true ? { preserveScroll: true } : {}),
+      ...(item.resetComponents === true ? { resetComponents: true } : {}),
+      ...(item.newTab === false ? { newTab: false } : {}),
     });
   }
   return out;
@@ -541,7 +551,12 @@ function reactions(value: unknown): Reaction[] {
     seen.add(item.id);
     out.push({
       id: item.id,
-      trigger: { type: trigger.type as Reaction['trigger']['type'], delay: finite(trigger.delay, 800, 0, 600000), key: typeof trigger.key === 'string' ? normalizeKeyCombo(trigger.key) : '' },
+      trigger: {
+        type: trigger.type as Reaction['trigger']['type'],
+        delay: finite(trigger.delay, 800, 0, 600000),
+        key: typeof trigger.key === 'string' ? normalizeKeyCombo(trigger.key) : '',
+        ...(typeof trigger.wait === 'number' && finite(trigger.wait, 0, 0, 600000) > 0 ? { wait: finite(trigger.wait, 0, 0, 600000) } : {}),
+      },
       actions: actions(item.actions),
     });
   }
@@ -556,7 +571,7 @@ function flows(value: unknown): Flow[] {
   for (const item of value) {
     if (!isObject(item) || typeof item.id !== 'string' || !item.id || seen.has(item.id) || typeof item.startId !== 'string' || !item.startId) continue;
     seen.add(item.id);
-    out.push({ id: item.id, name: typeof item.name === 'string' && item.name ? item.name : 'Flow', startId: item.startId });
+    out.push({ id: item.id, name: typeof item.name === 'string' && item.name ? item.name : 'Flow', startId: item.startId, ...(typeof item.description === 'string' && item.description ? { description: item.description.slice(0, 5000) } : {}) });
   }
   return out;
 }
@@ -896,7 +911,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.overflow = oneOf(raw.overflow, OVERFLOWS, 'NONE');
     layer.overlayPosition = oneOf(raw.overlayPosition, OVERLAY_POSITIONS, 'CENTER');
     layer.overlayCloseOutside = raw.overlayCloseOutside !== false;
-    layer.overlayBackground = isObject(raw.overlayBackground) ? { color: rgb(raw.overlayBackground.color, BLACK_RGB), opacity: finite(raw.overlayBackground.opacity, 0.5, 0, 1) } : null;
+    layer.overlayBackground = isObject(raw.overlayBackground) ? { color: rgb(raw.overlayBackground.color, BLACK_RGB), opacity: finite(raw.overlayBackground.opacity, 0.5, 0, 1), ...(typeof raw.overlayBackground.blur === 'number' && finite(raw.overlayBackground.blur, 0, 0, 200) > 0 ? { blur: finite(raw.overlayBackground.blur, 0, 0, 200) } : {}) } : null;
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);
     layer.layoutGrids = layoutGrids(raw.layoutGrids);

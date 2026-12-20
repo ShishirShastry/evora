@@ -62,6 +62,8 @@ export * from './import/pathData';
 export * from './import/svg';
 export * from './prototype/expression';
 export * from './prototype/stage';
+export * from './prototype/easing';
+export * from './prototype/navigation';
 export * from './prototype/player';
 export * from './ops/autoLayout';
 export * from './ops/autoLayoutTools';

@@ -45,6 +45,7 @@ import {
   type LayoutGrid,
   type ExportSetting,
   type OverlayPosition,
+  POINTER_DELAY_TRIGGERS,
 } from '../document/schema';
 import { networkFromSubpaths, type Subpath } from '../import/pathData';
 import { mirrorNetwork } from '../vector/shapes';
@@ -768,7 +769,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       if (interaction.isDeleted === true) continue;
       const event = obj(interaction.event);
       const kind = str(event.interactionType, 'ON_CLICK');
-      const trigger = ({ ON_CLICK: 'ON_CLICK', ON_HOVER: 'MOUSE_ENTER', MOUSE_ENTER: 'MOUSE_ENTER', ON_PRESS: 'ON_PRESS', MOUSE_DOWN: 'ON_PRESS', AFTER_TIMEOUT: 'AFTER_DELAY', DRAG: 'ON_DRAG', ON_KEY_DOWN: 'ON_KEY', MOUSE_LEAVE: 'MOUSE_LEAVE', MOUSE_OUT: 'MOUSE_LEAVE', MOUSE_UP: 'MOUSE_UP' } as Record<string, TriggerType>)[kind];
+      const trigger = ({ ON_CLICK: 'ON_CLICK', ON_HOVER: 'MOUSE_ENTER', MOUSE_ENTER: 'MOUSE_ENTER_ONCE', ON_PRESS: 'ON_PRESS', MOUSE_DOWN: 'MOUSE_DOWN', AFTER_TIMEOUT: 'AFTER_DELAY', DRAG: 'ON_DRAG', ON_KEY_DOWN: 'ON_KEY', MOUSE_LEAVE: 'MOUSE_LEAVE', MOUSE_OUT: 'MOUSE_LEAVE', MOUSE_UP: 'MOUSE_UP' } as Record<string, TriggerType>)[kind];
       const key = keyOf(list(obj(event.keyTrigger).keyCodes).map((code) => num(code)));
       if (!trigger) {
         miss(`Prototype triggers of the kind “${kind}”`);
@@ -776,7 +777,9 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       }
       const actions = actionsOf(interaction.actions, 0);
       if (actions.length === 0) continue;
-      out.push({ id: createId(), trigger: { type: trigger, delay: Math.round(num(event.transitionTimeout, 0.8) * 1000), key }, actions });
+      // The one-way pointer triggers wait as long as Figma's delay says.
+      const wait = POINTER_DELAY_TRIGGERS.includes(trigger) && kind !== 'MOUSE_OUT' ? Math.round(num(event.transitionTimeout, 0) * 1000) : 0;
+      out.push({ id: createId(), trigger: { type: trigger, delay: Math.round(num(event.transitionTimeout, 0.8) * 1000), key, ...(wait > 0 ? { wait } : {}) }, actions });
     }
     return out;
   };
@@ -837,6 +840,19 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           actions.push({ ...blank, type: 'SET_VARIABLE', variableId, expression });
           continue;
         }
+        if (connection === 'SET_VARIABLE_MODE') {
+          // A collection switched to a mode, by the IDs Figma gives them (best effort: older files name them otherwise).
+          const set = obj(action.targetVariableSetID).guid ?? action.targetVariableSetID;
+          const mode = obj(action.targetVariableModeID).guid ?? action.targetVariableModeID;
+          const collectionId = set ? idOf(guidKey(set)) : null;
+          const modeId = mode ? idOf(`mode:${guidKey(mode)}`) : null;
+          if (!collectionId || !collections[collectionId]) {
+            miss('Prototype “set variable mode” actions');
+            continue;
+          }
+          actions.push({ ...blank, type: 'SET_VARIABLE_MODE', collectionId, ...(modeId && collections[collectionId]?.modes.some((entry) => entry.id === modeId) ? { modeId } : {}) });
+          continue;
+        }
         if (connection === 'CONDITIONAL') {
           // "If … else if … else": each block a condition and its actions, the last without a condition.
           const blocks = list(action.conditionalActions).map(obj);
@@ -862,25 +878,62 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           if (connection !== 'NONE') miss(`Prototype actions of the kind “${connection === 'INTERNAL_NODE' ? navigation : connection}”`);
           continue;
         }
-        if (navigation === 'OVERLAY' && action.overlayRelativePosition) miss('Overlays placed beside the layer that opened them (shown at their own position)');
+        const relative = obj(action.overlayRelativePosition);
         const kind = str(action.transitionType, 'INSTANT_TRANSITION');
         const way = /(LEFT|RIGHT|TOP|BOTTOM)$/.exec(kind)?.[1] as 'LEFT' | 'RIGHT' | 'TOP' | 'BOTTOM' | undefined;
         // "From the left" moves things to the right; "out to the left" moves them to the left.
         const opposite = { LEFT: 'RIGHT', RIGHT: 'LEFT', TOP: 'BOTTOM', BOTTOM: 'TOP' } as const;
         const direction = way ? (kind.includes('_FROM_') ? opposite[way] : way) : 'LEFT';
-        const transitionType: Transition['type'] = kind.startsWith('SLIDE_FROM') ? 'SLIDE_IN' : kind.startsWith('SLIDE_OUT') ? 'SLIDE_OUT' : kind.startsWith('PUSH') ? 'PUSH' : kind.startsWith('MOVE_FROM') ? 'MOVE_IN' : kind.startsWith('MOVE_OUT') ? 'MOVE_OUT' : kind === 'SMART_ANIMATE' || kind === 'MAGIC_MOVE' || action.transitionShouldSmartAnimate === true ? 'SMART_ANIMATE' : kind === 'DISSOLVE' || kind === 'FADE' ? 'DISSOLVE' : 'INSTANT';
+        const directional = /^(SLIDE_FROM|SLIDE_OUT|PUSH|MOVE_FROM|MOVE_OUT)/.test(kind);
+        const transitionType: Transition['type'] = kind.startsWith('SLIDE_FROM') ? 'SLIDE_IN' : kind.startsWith('SLIDE_OUT') ? 'SLIDE_OUT' : kind.startsWith('PUSH') ? 'PUSH' : kind.startsWith('MOVE_FROM') ? 'MOVE_IN' : kind.startsWith('MOVE_OUT') ? 'MOVE_OUT' : kind === 'SMART_ANIMATE' || kind === 'MAGIC_MOVE' || (!directional && action.transitionShouldSmartAnimate === true) ? 'SMART_ANIMATE' : kind === 'DISSOLVE' || kind === 'FADE' ? 'DISSOLVE' : 'INSTANT';
         const easingType = str(action.easingType, 'OUT_CUBIC');
         const curve = list(action.easingFunction).map((part) => num(part));
-        const easing: Transition['easing'] = easingType === 'LINEAR' ? 'LINEAR' : easingType === 'IN_CUBIC' || easingType === 'EASE_IN' ? 'EASE_IN' : easingType === 'INOUT_CUBIC' ? 'EASE_IN_OUT' : easingType === 'CUSTOM_CUBIC' && curve.length === 4 ? 'CUSTOM' : 'EASE_OUT';
-        if (easingType.includes('SPRING') || easingType.includes('BACK')) miss('Spring and overshooting easings (shown as ease out)');
+        const named: Record<string, Transition['easing']> = {
+          LINEAR: 'LINEAR',
+          IN_CUBIC: 'EASE_IN',
+          EASE_IN: 'EASE_IN',
+          INOUT_CUBIC: 'EASE_IN_OUT',
+          IN_BACK_CUBIC: 'EASE_IN_BACK',
+          OUT_BACK_CUBIC: 'EASE_OUT_BACK',
+          INOUT_BACK_CUBIC: 'EASE_IN_OUT_BACK',
+          GENTLE_SPRING: 'GENTLE',
+          SPRING_PRESET_ONE: 'QUICK',
+          SPRING_PRESET_TWO: 'BOUNCY',
+          SPRING_PRESET_THREE: 'SLOW',
+          CUSTOM_SPRING: 'CUSTOM_SPRING',
+          // As the plugin API names them.
+          EASE_IN_BACK: 'EASE_IN_BACK',
+          EASE_OUT_BACK: 'EASE_OUT_BACK',
+          EASE_IN_AND_OUT_BACK: 'EASE_IN_OUT_BACK',
+          GENTLE: 'GENTLE',
+          QUICK: 'QUICK',
+          BOUNCY: 'BOUNCY',
+          SLOW: 'SLOW',
+        };
+        const easing: Transition['easing'] = easingType === 'CUSTOM_CUBIC' && curve.length === 4 ? 'CUSTOM' : (named[easingType] ?? 'EASE_OUT');
+        if (easing === 'EASE_OUT' && (easingType.includes('SPRING') || easingType.includes('BACK'))) miss('Spring and overshooting easings (shown as ease out)');
+        // A custom spring: Figma keeps mass, stiffness and damping as the curve's first three numbers.
+        const spring = easing === 'CUSTOM_SPRING' && curve.length >= 3 ? { spring: { mass: curve[0] as number, stiffness: curve[1] as number, damping: curve[2] as number } } : {};
         actions.push({
           type,
           destinationId: action.transitionNodeID ? idOf(guidKey(action.transitionNodeID)) : null,
-          transition: { type: transitionType, direction, duration: Math.round(num(action.transitionDuration, 0.3) * 1000), delay: 0, easing, bezier: curve.length === 4 ? (curve as [number, number, number, number]) : [0.42, 0, 0.58, 1] },
+          transition: {
+            type: transitionType,
+            direction,
+            duration: Math.round(num(action.transitionDuration, 0.3) * 1000),
+            delay: 0,
+            easing,
+            bezier: curve.length === 4 ? (curve as [number, number, number, number]) : [0.42, 0, 0.58, 1],
+            ...spring,
+            ...(directional && action.transitionShouldSmartAnimate === true ? { matchLayers: true } : {}),
+          },
           variableId: null,
           expression: '',
           then: [],
           otherwise: [],
+          ...(navigation === 'OVERLAY' && (relative.x !== undefined || relative.y !== undefined) ? { overlayOffset: { x: num(relative.x, 0), y: num(relative.y, 0) } } : {}),
+          ...(type === 'NAVIGATE' && (action.transitionPreserveScroll === true || action.preserveScroll === true || action.resetScrollPosition === false) ? { preserveScroll: true } : {}),
+          ...(type === 'NAVIGATE' && action.transitionResetInteractiveComponents === true ? { resetComponents: true } : {}),
         });
     }
     return actions;
@@ -1054,8 +1107,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     if (scroll === 'HORIZONTAL' || scroll === 'VERTICAL' || scroll === 'BOTH') props.overflow = scroll;
     if (change.overlayPositionType) {
       const position = str(change.overlayPositionType);
-      props.overlayPosition = (['TOP_LEFT', 'TOP_CENTER', 'TOP_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_CENTER', 'BOTTOM_RIGHT'].includes(position) ? position : 'CENTER') as OverlayPosition;
-      if (position === 'MANUAL') miss('Overlays at a position of their own (shown in the centre)');
+      props.overlayPosition = (['TOP_LEFT', 'TOP_CENTER', 'TOP_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_CENTER', 'BOTTOM_RIGHT', 'MANUAL'].includes(position) ? position : 'CENTER') as OverlayPosition;
     }
     if (change.overlayBackgroundInteraction !== undefined) props.overlayCloseOutside = str(change.overlayBackgroundInteraction) === 'CLOSE_ON_CLICK_OUTSIDE';
     const backdrop = obj(change.overlayBackgroundAppearance);
@@ -1128,7 +1180,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         if (along && props[horizontal ? 'layoutSizingHorizontal' : 'layoutSizingVertical'] === undefined) props[horizontal ? 'layoutSizingHorizontal' : 'layoutSizingVertical'] = 'HUG';
         if (across && props[horizontal ? 'layoutSizingVertical' : 'layoutSizingHorizontal'] === undefined) props[horizontal ? 'layoutSizingVertical' : 'layoutSizingHorizontal'] = 'HUG';
       }
-      if (change.prototypeStartingPoint) flows.set(pageId, [...(flows.get(pageId) ?? []), { id: createId(), name: str(obj(change.prototypeStartingPoint).name, str(change.name, 'Flow')), startId: id }]);
+      if (change.prototypeStartingPoint) flows.set(pageId, [...(flows.get(pageId) ?? []), { id: createId(), name: str(obj(change.prototypeStartingPoint).name, str(change.name, 'Flow')), startId: id, ...(str(obj(change.prototypeStartingPoint).description) ? { description: str(obj(change.prototypeStartingPoint).description) } : {}) }]);
       if (kind === 'INSTANCE') {
         instances.push({ id, symbol: guidKey(obj(change.symbolData).symbolID), overrides: list(obj(change.symbolData).symbolOverrides).map(obj), assignments: list(change.componentPropAssignments).map(obj) });
       }
