@@ -67,6 +67,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
         else if (opened.repairs.length > 0) setMessage({ title: 'This file had problems that were repaired when it was opened.', lines: opened.repairs });
       } catch (error) {
         const known = error instanceof FileFormatError || error instanceof FigError || error instanceof PdfImportError || (error instanceof Error && error.name === 'UnsupportedFileError');
+        const known = error instanceof FileFormatError || error instanceof FigError || (error instanceof Error && (error.name === 'UnsupportedFileError' || error.name === 'SketchError'));
         setMessage({ title: `${file.name} could not be opened.`, lines: [known ? (error as Error).message : `That did not work. ${error instanceof Error ? error.message : ''}`] });
       }
     };
@@ -95,12 +96,13 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
           return;
         case 'desktop.save':
         case 'desktop.saveAs':
-        case 'desktop.saveFig': {
+        case 'desktop.saveFig':
+        case 'desktop.saveSketch': {
           if (!editor) {
             setMessage({ title: 'Open a file to save it.', lines: [] });
             return;
           }
-          void editor.save(id === 'desktop.save' ? 'save' : id === 'desktop.saveAs' ? 'saveAs' : 'fig');
+          void editor.save(id === 'desktop.save' ? 'save' : id === 'desktop.saveAs' ? 'saveAs' : id === 'desktop.saveSketch' ? 'sketch' : 'fig');
           return;
         }
         case 'desktop.settings':
@@ -135,7 +137,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       onMenu(id);
     };
 
-    // Evora and Figma files dropped on the window are opened; images and SVGs are left to the canvas.
+    // Evora, Figma and Sketch files dropped on the window are opened; images and SVGs are left to the canvas.
     const opensFile = (event: DragEvent): boolean => {
       const items = [...(event.dataTransfer?.items ?? [])];
       if (items.length === 0) return false;
@@ -144,7 +146,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       if (files.length === 0) return items.some((item) => item.kind === 'file');
       return files.some((file) => {
         const kind = diskFileKind(file.name);
-        return kind === 'evora' || kind === 'fig' || (kind === 'svg' && currentDesktopEditor() === null);
+        return kind === 'evora' || kind === 'fig' || kind === 'sketch' || (kind === 'svg' && currentDesktopEditor() === null);
       });
     };
     const onDragOver = (event: DragEvent): void => {
@@ -154,7 +156,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
     const onDrop = (event: DragEvent): void => {
       const files = [...(event.dataTransfer?.files ?? [])].filter((file) => {
         const kind = diskFileKind(file.name);
-        return kind === 'evora' || kind === 'fig' || (kind === 'svg' && currentDesktopEditor() === null);
+        return kind === 'evora' || kind === 'fig' || kind === 'sketch' || (kind === 'svg' && currentDesktopEditor() === null);
       });
       if (files.length === 0) {
         // Nothing for the desktop app; outside the editor a drop must not navigate the window to the file.

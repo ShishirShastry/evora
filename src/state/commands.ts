@@ -978,6 +978,10 @@ export interface AppActions {
   saveAs(): void;
   /** Lets the user choose image files and places them on the canvas. */
   placeImage(): void;
+  /** Lets the user choose a design file (Sketch, Figma, PDF, Evora) and opens it as a new file. */
+  importFile?(): void;
+  /** Saves a copy of the file as a Sketch file. */
+  saveSketch?(): void;
   goHome(): void;
   /**
    * Puts what was just copied on the system clipboard as well, where the
@@ -1150,6 +1154,8 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyK', ctrl: true, shift: true }],
     run: ({ app }) => app.placeImage(),
   },
+  { id: 'file.import', label: 'Import file…', group: 'File', run: ({ app }) => app.importFile?.() },
+  { id: 'file.saveSketch', label: 'Save a copy as .sketch…', group: 'File', run: ({ app }) => app.saveSketch?.() },
   { id: 'file.home', label: 'Back to files', group: 'File', run: ({ app }) => app.goHome() },
   { id: 'file.backHome', label: 'Back to home', group: 'File', run: ({ app }) => app.goHome() },
   { id: 'file.share', label: 'Share…', group: 'File', run: ({ app }) => app.share?.() },

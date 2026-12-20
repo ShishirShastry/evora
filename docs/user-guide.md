@@ -124,11 +124,13 @@ In the desktop app, **Ctrl+S** saves to a file on your disk and **Ctrl+O** opens
 
 ### Importing
 
-**From the file browser:** choose **Import file…**. It takes:
+**From the file browser:** choose **Import file…**, or drop the file on the file browser. In an open file, **File ▸ Import file…** does the same, and so does dropping a `.sketch`, `.fig` or `.evora` file on the canvas: the file opens as a new file. It takes:
 
 - **Evora files** (`.evora`, and `.opendesign` files from before the rename).
 - **Figma files** (`.fig`). The file becomes a new file on this device with its layers, components, instances, styles, variables, Auto Layout, constraints and prototype interactions. If anything in it could not be brought over, a **Figma file opened** dialog lists it before the file opens. Large files can take a few seconds.
 - **PDF files** (`.pdf`). The PDF becomes a new file with one white frame per page, side by side, named "*file* — Page *N*". Inside each page, every vector path is an editable vector layer (or a rectangle when it is one), with its fill, stroke, stroke width, caps, joins, dashes and opacity; every line of text is a text layer with its font (family, weight, italic), size, colour and angle; every picture is a rectangle with an image fill; gradients become linear or radial gradient fills; what was clipped to a box is in a frame that clips. Soft masks become mask layers (by luminosity or alpha) grouped with what they fade; blend modes (Multiply, Screen…) become the layers' blend modes; tiling patterns become an image fill of the pattern's cell, tiled; form fields and other annotations with an appearance (a filled-in field, a checkbox, a stamp, a highlight) are drawn as they look, each as a group named after the field ("Field “Name”"). A file protected by a password asks for it (**Password needed**); a wrong one asks again, **Cancel** stops. If anything was left out or simplified, a dialog lists it before the file opens.
+- **Sketch files** (`.sketch`, from Sketch 43 or later). Pages, artboards (frames), groups, shapes (rectangles with their corners, ovals, polygons, stars, triangles), paths, combined shapes (boolean groups: union, subtract, intersect, difference), text with its styled parts, fills (colour, gradient, picture), borders, shadows, inner shadows, blurs, bitmaps, masks, constraints, export settings, symbols (components) and their instances with text, symbol, picture and style overrides, shared layer and text styles (styles), colour variables and document colours (variables in the collection "Colour variables", bound where they are used), smart layout (Auto Layout where the layers sit in an even row or column) and prototype links (click → go to an artboard or back, with slides) come through. Symbols from libraries go to a page "Library symbols". A **Sketch file opened** dialog lists what was left out or simplified (slices, noise fills, stack layouts of newer Sketch versions, smart layouts whose layers are uneven or overlap, and so on).
+- **PDF files** (`.pdf`). The PDF becomes a new file with one white frame per page, side by side, named "*file* — Page *N*". Inside each page, every vector path is an editable vector layer (or a rectangle when it is one), with its fill, stroke, stroke width, caps, joins, dashes and opacity; every line of text is a text layer with its font (family, weight, italic), size, colour and angle; every picture is a rectangle with an image fill; gradients become linear or radial gradient fills; what was clipped to a box is in a frame that clips. If anything was left out or simplified, a dialog lists it before the file opens.
 
 **Into an open file:** choose **File ▸ Place image…** (**Ctrl+Shift+K**), drop files on the canvas, or paste from the clipboard. Evora takes PNG, JPEG, WebP, GIF, SVG and PDF.
 
@@ -955,7 +957,7 @@ Deleting a file **on this device** is permanent. There is no trash for local fil
 
 ### Open and save
 
-The desktop app adds a native **File** menu with **New design file**, **New window** (**Ctrl+Shift+N**), **Open…** (**Ctrl+O**), **Open recent**, **Save** (**Ctrl+S**), **Save as…** (**Ctrl+Shift+S**) and **Save a copy as .fig…**.
+The desktop app adds a native **File** menu with **New design file**, **New window** (**Ctrl+Shift+N**), **Open…** (**Ctrl+O**), **Open recent**, **Save** (**Ctrl+S**), **Save as…** (**Ctrl+Shift+S**), **Save a copy as .fig…**, **Save a copy as .sketch…** and **Import file…**. **Open…** also opens `.sketch` files.
 
 **Open…** lists Evora, Figma, SVG and PDF files. A PDF opens as a new file, one frame a page (asking for its password if it has one). Files can also reach the app by double-click (the installers register `.evora`, `.opendesign` and `.fig`), by dropping them on the window, or from the system's recent documents.
 
@@ -964,7 +966,11 @@ How saving works:
 - The editor always works on a file in the app's library and saves it there automatically.
 - A `.evora` file opened from disk is **linked** to its path. **Save** writes it back there. The window title shows **•** while the file on disk is behind.
 - `.opendesign`, `.fig`, `.svg` and `.pdf` files open as new, unlinked files. **Save** asks where to write a `.evora` file.
+- `.opendesign`, `.fig`, `.sketch` and `.svg` files open as new, unlinked files. **Save** asks where to write a `.evora` file.
 - **Save a copy as .fig…** writes a Figma file and lists what it cannot hold.
+- **Save a copy as .sketch…** writes a Sketch file and lists what it cannot hold. In a browser the same is **File ▸ Save a copy as .sketch…**, **Sketch (.sketch)** in **Save a copy to disk**, and **Save as .sketch** in **File ▸ Export…**.
+
+**Saving as .sketch.** The file follows Sketch's published open file format (document version 146). Top-level frames become artboards; components become symbols (components inside other frames, and the variants of a component set, named "Set/Variant", are written beside the page's content, with an instance where a nested one was); instances keep their text, swap and picture overrides; a frame inside a frame becomes a group with a "Background" rectangle that clips; Auto Layout rows and columns become smart layout; paint and effect styles become layer styles, text styles become text styles, colour variables become colour variables (swatches) with their first mode's value; vectors with several paths become combined shapes. What Sketch cannot hold (noise, texture and glass effects, pattern and shader fills, grid layouts, variable modes, interactions other than click-to-navigate and back, and so on) is listed. Not yet checked by opening the result in Sketch itself.
 
 When you close a window with unsaved changes to a linked file, the app asks: **Save**, **Don't save** (the changes stay in the app's library, and the file on disk keeps its last saved version) or **Cancel**.
 

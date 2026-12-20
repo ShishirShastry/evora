@@ -15,7 +15,9 @@ import type { InteractionController } from '../../engine/input/controller';
 import { bundledFonts, fontsUsedBy, loadFonts, onFontsLoaded } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
 import { createAutosaver, type Autosaver } from '../../persistence/autosave';
-import { pickImageFiles, saveTextToDisk } from '../../persistence/diskIO';
+import { pickFile, pickImageFiles, saveTextToDisk } from '../../persistence/diskIO';
+import { IMPORT_ACCEPT, importDesignFile, opensAsFile, setImportReport, takeImportReport } from '../../persistence/importDesign';
+import { exportSketchBytes } from '../../persistence/sketch';
 import { exportFileName, exportFileText, openFile } from '../../persistence/files';
 import { DEFAULT_PREFERENCES, loadPreferences, PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, savePreferences } from '../../persistence/prefs';
 import { loadSession, saveSession } from '../../persistence/session';
@@ -322,7 +324,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
   const [exportOpen, setExportOpen] = useState(false);
   const [saveAsOpen, setSaveAsOpen] = useState(false);
   const [notice, setNotice] = useState<{ title: string; lines: string[] } | null>(
-    repairs.length > 0 ? { title: 'This file had problems that were repaired when it was opened.', lines: repairs } : null,
+    () => (repairs.length > 0 ? { title: 'This file had problems that were repaired when it was opened.', lines: repairs } : takeImportReport(store.getState().doc.id)),
   );
   // The live connection of a shared file, while it is open.
   const liveRef = useRef<LiveDocument | null>(null);
@@ -413,8 +415,29 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
     };
   }, [session, store]);
 
+  /** A design file (Sketch, Figma, PDF, Evora) opened as a new file of its own, with what it left out said there. */
+  const openImported = useCallback(
+    async (file: File): Promise<void> => {
+      try {
+        const { id, notConverted } = await importDesignFile(storage, { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, getBrowserMeasurer() ?? undefined);
+        if (notConverted.length > 0) setImportReport(id, { title: `${file.name} was opened as a new file. These parts of it could not be brought over, so they are missing or simplified:`, lines: notConverted });
+        await saver.current?.flush();
+        window.location.hash = `#/file/${id}`;
+      } catch (error) {
+        setNotice({ title: `${file.name} could not be opened.`, lines: [error instanceof Error ? error.message : String(error)] });
+      }
+    },
+    [storage],
+  );
+
   const placeFiles = useCallback(
     async (files: readonly File[], at?: Point): Promise<void> => {
+      // Sketch, Figma and Evora files dropped here are opened as files of their own (the first of them).
+      const opened = files.find((file) => opensAsFile(file.name));
+      if (opened) {
+        await openImported(opened);
+        files = files.filter((file) => !opensAsFile(file.name));
+      }
       // An SVG file comes in as layers that can be edited; one that cannot be read that way is placed as a picture.
       const pictures: File[] = [];
       const notes: string[] = [];
@@ -468,7 +491,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
         });
       }
     },
-    [storage, images, store],
+    [storage, images, store, openImported],
   );
 
   const pickImage = useCallback(async (): Promise<string | null> => {
@@ -607,6 +630,15 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       commentTool: () => toggleCommentTool(session),
       setThumbnail: (nodeId) => void setThumbnailFrame(sharedId ?? store.getState().doc.id, nodeId, thumbnails.current),
       saveAs: () => setSaveAsOpen(true),
+      importFile: () => {
+        void pickFile(IMPORT_ACCEPT).then((file) => (file ? openImported(file) : undefined));
+      },
+      saveSketch: () => {
+        void exportSketchBytes(storage, store.getState().doc).then((out) => {
+          downloadBytes(`${safeFileName(store.getState().doc.name)}.sketch`, 'application/octet-stream', out.bytes);
+          if (out.notWritten.length > 0) setNotice({ title: 'Saved as a Sketch file. A .sketch file cannot hold everything in this file:', lines: out.notWritten });
+        });
+      },
       placeImage: () => {
         void pickImageFiles().then((files) => (files.length > 0 ? placeFiles(files) : undefined));
       },
@@ -627,7 +659,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
         void pending.then(() => exit.current());
       },
     }),
-    [store, meta, storage, placeFiles, images, session, sharedId],
+    [store, meta, storage, placeFiles, images, session, sharedId, openImported],
   );
 
   // The desktop app (Phase 10): Save to a file on disk, unsaved-changes and recovery, its menus. Nothing in a browser.
@@ -938,6 +970,12 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
             downloadBytes(`${safeFileName(state.doc.name)}.fig`, 'application/octet-stream', out.bytes);
             return out.notWritten;
           }}
+          saveSketch={async () => {
+            const state = store.getState();
+            const out = await exportSketchBytes(storage, state.doc);
+            downloadBytes(`${safeFileName(state.doc.name)}.sketch`, 'application/octet-stream', out.bytes);
+            return out.notWritten;
+          }}
         />
       )}
       <CollabDialogs storage={storage} />
@@ -948,8 +986,9 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
 }
 
 /** "Save a copy to disk": as an Evora file, or as a Figma file, with what a Figma file cannot hold said. */
-function SaveCopyDialog({ onClose, saveEvora, saveFig }: { onClose: () => void; saveEvora: () => void; saveFig: () => Promise<string[]> }) {
+function SaveCopyDialog({ onClose, saveEvora, saveFig, saveSketch }: { onClose: () => void; saveEvora: () => void; saveFig: () => Promise<string[]>; saveSketch: () => Promise<string[]> }) {
   const [figResult, setFigResult] = useState<string[] | null>(null);
+  const [sketchResult, setSketchResult] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   return (
     <Dialog title="Save a copy to disk" onClose={onClose} width={520}>
@@ -984,6 +1023,34 @@ function SaveCopyDialog({ onClose, saveEvora, saveFig }: { onClose: () => void; 
           </button>
           <p className="m-0 text-dim">For opening in Figma. Not yet checked in Figma itself: the format is Figma’s own and unpublished, and what is written follows what can be worked out of its files.</p>
         </div>
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            className="ev-button flex-none"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void saveSketch()
+                .then(setSketchResult)
+                .finally(() => setBusy(false));
+            }}
+          >
+            {busy ? 'Saving…' : 'Sketch (.sketch)'}
+          </button>
+          <p className="m-0 text-dim">For opening in Sketch: written in Sketch’s published open file format. Not yet checked in Sketch itself.</p>
+        </div>
+        {sketchResult && (
+          <div role="status" aria-label="Sketch file saved" className="text-dim">
+            <p className="m-0">Saved as a Sketch file.{sketchResult.length > 0 ? ' These parts are not in it:' : ''}</p>
+            {sketchResult.length > 0 && (
+              <ul className="m-0 pl-4">
+                {sketchResult.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         {figResult && (
           <div role="status" aria-label="Figma file saved" className="text-dim">
             <p className="m-0">Saved as a Figma file.{figResult.length > 0 ? ' These parts are not in it:' : ''}</p>

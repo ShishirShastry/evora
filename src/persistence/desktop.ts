@@ -2,6 +2,7 @@ import { diffDocuments, FileFormatError, nameFromFile, type Document, type FileM
 import { canSaveInPlace, diskFileKind, type DiskFile, type DiskLink, type EvoraDesktop } from './desktopContract';
 import { exportFigBytes, importFigBytes } from './fig';
 import { importPdfBytes, type ReadPdfOptions } from './pdf';
+import { exportSketchBytes, importSketchBytes } from './sketch';
 import { createFile, exportFileName, exportFileText, importFileText, openFile } from './files';
 import type { DocumentStorage } from './storage';
 
@@ -41,7 +42,7 @@ export interface OpenedDiskFile {
 
 export class UnsupportedFileError extends Error {
   constructor(name: string) {
-    super(`“${name}” is not a file Evora opens. Evora opens .evora, .opendesign, .fig and .svg files.`);
+    super(`“${name}” is not a file Evora opens. Evora opens .evora, .opendesign, .fig, .sketch and .svg files.`);
     this.name = 'UnsupportedFileError';
   }
 }
@@ -58,6 +59,10 @@ export async function openDiskFile(storage: DocumentStorage, links: LinkStore, f
   }
   if (kind === 'fig') {
     const { id, notConverted } = await importFigBytes(storage, file.bytes, file.name, measurer);
+    return { id, notConverted, repairs: [], svg: null, reused: false };
+  }
+  if (kind === 'sketch') {
+    const { id, notConverted } = await importSketchBytes(storage, file.bytes, file.name, measurer);
     return { id, notConverted, repairs: [], svg: null, reused: false };
   }
   if (kind === 'svg') {
@@ -115,6 +120,14 @@ export async function saveToDisk(storage: DocumentStorage, bridge: SaveBridge, t
     await bridge.clearRecovery(target.fileId);
   }
   return saved.path;
+}
+
+/** "Save a copy as .sketch": asks where, and returns what a Sketch file cannot hold (null when cancelled). */
+export async function saveSketchToDisk(storage: DocumentStorage, bridge: Pick<EvoraDesktop, 'save'>, doc: Document): Promise<string[] | null> {
+  const out = await exportSketchBytes(storage, doc);
+  const name = exportFileName(doc.name).replace(/\.evora$/, '.sketch');
+  const saved = await bridge.save({ path: null, suggestedName: name, kind: 'sketch', data: out.bytes });
+  return saved ? out.notWritten : null;
 }
 
 /** "Save a copy as .fig": asks where, and returns what a Figma file cannot hold (null when cancelled). */

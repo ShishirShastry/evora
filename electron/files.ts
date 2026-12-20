@@ -69,8 +69,10 @@ export async function showOpenDialog(window: BrowserWindow | null): Promise<stri
     properties: ['openFile'],
     filters: [
       { name: 'Evora, Figma, SVG and PDF files', extensions: ['evora', 'opendesign', 'fig', 'svg', 'pdf'] },
+      { name: 'Evora, Figma, Sketch and SVG files', extensions: ['evora', 'opendesign', 'fig', 'sketch', 'svg'] },
       { name: 'Evora files', extensions: ['evora', 'opendesign'] },
       { name: 'Figma files', extensions: ['fig'] },
+      { name: 'Sketch files', extensions: ['sketch'] },
       { name: 'SVG files', extensions: ['svg'] },
       { name: 'PDF files', extensions: ['pdf'] },
     ],
@@ -121,7 +123,7 @@ function writeAtomically(path: string, data: string | Uint8Array): void {
 }
 
 export async function saveFile(window: BrowserWindow | null, request: SaveRequest): Promise<SavedFile | null> {
-  const extension = request.kind === 'fig' ? '.fig' : '.evora';
+  const extension = request.kind === 'fig' ? '.fig' : request.kind === 'sketch' ? '.sketch' : '.evora';
   const data = typeof request.data === 'string' ? request.data : Buffer.from(request.data.buffer, request.data.byteOffset, request.data.byteLength);
   const known = request.path && isGranted(request.path) ? resolve(request.path) : null;
 
@@ -129,7 +131,7 @@ export async function saveFile(window: BrowserWindow | null, request: SaveReques
     const options: Electron.SaveDialogOptions = {
       title,
       defaultPath: join(lastFolder(), basename(name)),
-      filters: request.kind === 'fig' ? [{ name: 'Figma file', extensions: ['fig'] }] : [{ name: 'Evora file', extensions: ['evora'] }],
+      filters: request.kind === 'fig' ? [{ name: 'Figma file', extensions: ['fig'] }] : request.kind === 'sketch' ? [{ name: 'Sketch file', extensions: ['sketch'] }] : [{ name: 'Evora file', extensions: ['evora'] }],
       properties: ['createDirectory', 'showOverwriteConfirmation'],
     };
     const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
@@ -157,7 +159,7 @@ export async function saveFile(window: BrowserWindow | null, request: SaveReques
       }
     }
   } else {
-    path = await ask(request.kind === 'fig' ? 'Save a copy as a Figma file' : 'Save', request.suggestedName);
+    path = await ask(request.kind === 'fig' ? 'Save a copy as a Figma file' : request.kind === 'sketch' ? 'Save a copy as a Sketch file' : 'Save', request.suggestedName);
     if (path === null) return null;
     try {
       writeAtomically(path, data);

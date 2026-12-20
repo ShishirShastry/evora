@@ -10,12 +10,11 @@ import { FileTable, FileToolbar, Glyph, useFilesStore, useListPrefs, useLocalFil
 import { useAccount } from '../collab/hooks';
 import { NotificationsBell } from '../collab/NotificationsBell';
 import { VerifyEmailNotice } from '../collab/Email';
-import { FigError, FileFormatError, FILE_EXTENSION, LEGACY_FILE_EXTENSIONS, PdfImportError } from '../../core';
+import { FigError, FileFormatError, PdfImportError, SketchError } from '../../core';
 import { pickFile } from '../../persistence/diskIO';
-import { importFigBytes, looksLikeFig } from '../../persistence/fig';
-import { importPdfBytes, looksLikePdf } from '../../persistence/pdf';
+import { IMPORT_ACCEPT, IMPORT_TITLES, importDesignFile } from '../../persistence/importDesign';
 import { getBrowserMeasurer } from '../../engine/text/measure';
-import { createFile, deleteFile, duplicateFile, importFileText, listFiles, renameFile } from '../../persistence/files';
+import { createFile, deleteFile, duplicateFile, listFiles, renameFile } from '../../persistence/files';
 import { clearSession } from '../../persistence/session';
 import type { DocumentStorage, FileSummary } from '../../persistence/storage';
 import { Dialog } from '../components/Dialog';
@@ -108,7 +107,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<FileSummary | null>(null);
-  const [figReport, setFigReport] = useState<{ id: string; name: string; lines: string[] } | null>(null);
+  const [figReport, setFigReport] = useState<{ id: string; name: string; lines: string[]; title: string } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [publishing, setPublishing] = useState<PublishSource | null>(null);
   const [renamingDialog, setRenamingDialog] = useState<FileSummary | null>(null);
@@ -150,7 +149,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
       await action();
     } catch (cause) {
       setError(
-        cause instanceof FileFormatError || cause instanceof FigError || cause instanceof PdfImportError
+        cause instanceof FileFormatError || cause instanceof FigError || cause instanceof PdfImportError || cause instanceof SketchError
           ? cause.message
           : `That did not work. ${cause instanceof Error ? cause.message : ''}`,
       );
@@ -163,7 +162,15 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
       openLocal(file.id);
     });
 
-  // An Evora file, a Figma file or a PDF, told apart by its name and its first bytes.
+  // An Evora, Sketch or Figma file or a PDF, told apart by its name and its first bytes.
+  const importOne = async (file: File): Promise<void> => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const { id, notConverted, kind } = await importDesignFile(storage, { name: file.name, type: file.type, bytes }, getBrowserMeasurer() ?? undefined);
+    await refresh();
+    // What the file had that could not be brought over is said before it is opened.
+    if (notConverted.length > 0) setFigReport({ id, name: file.name, lines: notConverted, title: IMPORT_TITLES[kind] });
+    else openLocal(id);
+  };
   const importFile = (): Promise<void> =>
     attempt(async () => {
       const file = await pickFile([FILE_EXTENSION, ...LEGACY_FILE_EXTENSIONS, '.fig', '.pdf', 'application/pdf', 'application/json'].join(','));
@@ -187,6 +194,13 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
       }
       const { id } = await importFileText(storage, new TextDecoder().decode(bytes));
       openLocal(id);
+      const file = await pickFile(IMPORT_ACCEPT);
+      if (file) await importOne(file);
+    });
+  // A design file dropped on the file browser is imported as Import file… does.
+  const dropFiles = (files: readonly File[]): Promise<void> =>
+    attempt(async () => {
+      for (const file of files) await importOne(file);
     });
 
   const menuItems = (file: FileSummary): MenuItem[] => {
@@ -215,7 +229,18 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
 
   return (
     // Figma's file browser on Framer's ground: a floating bar like the editor's panels, and the files as cards beneath it.
-    <main className="flex h-full flex-col gap-1.5 overflow-hidden bg-bg p-1.5">
+    <main
+      className="flex h-full flex-col gap-1.5 overflow-hidden bg-bg p-1.5"
+      onDragOver={(event) => {
+        if ([...event.dataTransfer.items].some((item) => item.kind === 'file')) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        const files = [...event.dataTransfer.files];
+        if (files.length === 0) return;
+        event.preventDefault();
+        void dropFiles(files);
+      }}
+    >
       <header className="ev-panel flex h-12 flex-none items-center gap-2 pl-3.5 pr-2">
         <h1 className="m-0 flex items-center text-[15px] leading-none">
           <Wordmark size={24} />
@@ -475,7 +500,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
       )}
       {figReport && (
         <Dialog
-          title="Figma file opened"
+          title={figReport.title}
           onClose={() => setFigReport(null)}
           width={520}
           footer={

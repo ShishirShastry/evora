@@ -318,6 +318,7 @@ export function PageExportSection() {
 /** Everything in the file that has export settings, to export together. */
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const doc = useEditor((s) => s.doc);
+  const context = useEditorContext();
   const exporter = useExporter();
   const targets = allExportTargets(doc);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
@@ -371,6 +372,12 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         </ul>
         {targets.length > 1 && <p className="m-0 text-[11px] text-faint">More than one file is saved as one ZIP archive.</p>}
         <Result result={exporter.result} />
+        <div className="flex items-center gap-2 border-t border-line pt-3">
+          <span className="min-w-0 flex-1 text-dim">The whole file, for Sketch</span>
+          <button type="button" className="ev-button" onClick={() => context.app.saveSketch?.()}>
+            Save as .sketch
+          </button>
+        </div>
       </div>
     </Dialog>
   );

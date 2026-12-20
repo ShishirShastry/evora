@@ -2,7 +2,7 @@ import { useEffect, useRef, type MutableRefObject } from 'react';
 import type { Document, FileMeta, Point } from '../../core';
 import type { Autosaver } from '../../persistence/autosave';
 import type { CloseAction, DiskLink, EvoraDesktop, McpRequest } from '../../persistence/desktopContract';
-import { desktopBridge, diskBaseline, isDiskDirty, saveFigToDisk, saveToDisk, type SaveMode } from '../../persistence/desktop';
+import { desktopBridge, diskBaseline, isDiskDirty, saveFigToDisk, saveSketchToDisk, saveToDisk, type SaveMode } from '../../persistence/desktop';
 import { exportFileText } from '../../persistence/files';
 import type { DocumentStorage } from '../../persistence/storage';
 import { getCommand, runCommand, type AppActions } from '../../state/commands';
@@ -21,7 +21,7 @@ import { createMcpHandler } from './mcpHandler';
 export interface DesktopEditor {
   /** Runs an app command (src/state/commands.ts) on this editor. False when there is no such command or it is unavailable. */
   run(id: string): boolean;
-  save(mode: SaveMode | 'fig'): Promise<void>;
+  save(mode: SaveMode | 'fig' | 'sketch'): Promise<void>;
   prepareClose(action: CloseAction): Promise<boolean>;
 }
 
@@ -116,7 +116,7 @@ export function useDesktopEditor(options: Options): void {
       recoveryTimer = setTimeout(() => void writeRecovery(), RECOVERY_DELAY);
     };
 
-    const save = async (mode: SaveMode | 'fig'): Promise<boolean> => {
+    const save = async (mode: SaveMode | 'fig' | 'sketch'): Promise<boolean> => {
       try {
         if (shared) {
           // A shared file lives on its server; a copy of it is saved with the editor's own dialog.
@@ -125,6 +125,11 @@ export function useDesktopEditor(options: Options): void {
           return true;
         }
         const target = await settled();
+        if (mode === 'sketch') {
+          const notWritten = await saveSketchToDisk(storage, bridge, target.doc);
+          if (notWritten && notWritten.length > 0) notify('Saved as a Sketch file. A .sketch file cannot hold everything in this file:', notWritten);
+          return notWritten !== null;
+        }
         if (mode === 'fig') {
           const notWritten = await saveFigToDisk(storage, bridge, target.doc);
           if (notWritten && notWritten.length > 0) notify('Saved as a Figma file. A .fig file cannot hold everything in this file:', notWritten);

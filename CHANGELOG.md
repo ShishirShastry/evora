@@ -19,6 +19,8 @@ them together with Phase 10.
 - **Restore component** keeps components whose copy is larger than 2 MB (as a compressed asset of the file), and **Deleted components** under the Components list restores a deleted main component even when every instance of it was deleted too.
 - SwiftUI and Compose code writes text styled in stretches: an `AttributedString` built part by part, and `buildAnnotatedString` with a `SpanStyle` (and `withLink`) per part.
 - PDF import keeps soft masks (as mask layers), blend modes, tiling patterns (as tiled image fills) and the appearance of form fields and other annotations, and asks for the password of a protected PDF. The desktop app's **Open…** lists `.pdf` files.
+- Sketch files: **Import file…** (home and editor File menu), drag and drop, and the desktop Open dialog read `.sketch` files (pages, artboards, groups, shapes, boolean groups, text, fills, borders, shadows, blurs, images, symbols with overrides, shared styles, colour variables, smart layout, prototype links); what is left out is listed.
+- Save a copy as `.sketch` (File menu, Save a copy to disk, the Export dialog, and the desktop app's File menu), with what a Sketch file cannot hold listed.
 
 ## [1.2.0] - 2026-12-21
 

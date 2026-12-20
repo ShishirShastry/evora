@@ -112,3 +112,5 @@ export * from './tokens/paths';
 export * from './tokens/publishing';
 export * from './ops/variableManager';
 export * from './tokens/dtcg';
+export * from './import/sketch';
+export * from './import/sketchWrite';
