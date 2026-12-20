@@ -2,7 +2,7 @@
 
 Evora comes with an [MCP](https://modelcontextprotocol.io) server, so AI agents such as **Claude Code, Cursor, Claude Desktop, VS Code and Windsurf** can create and edit Evora designs. Ask your agent for a screen, a component or a whole flow, then open the file in Evora to refine it yourself.
 
-Everything stays on your computer: the server reads and writes `.evora` files in one folder you choose, and talks to nothing on the internet.
+Everything stays on your computer: the server works in the design open in the Evora app, or in `.evora` files in one folder you choose. It goes online only to download an image the agent asks for by web address.
 
 ## Get it
 
@@ -58,25 +58,54 @@ Without `--root`, the server uses the `EVORA_MCP_ROOT` environment variable, the
 
 Then open the file in Evora (**File → Open**). If it is already open, open it again to see the agent's changes.
 
+## Live in the open app
+
+While the Evora desktop app is running, the agent works **in the design you have open**: each change appears on the canvas at once, the new layers are selected, and every call is one step you can undo with Ctrl+Z (⌘Z). Just leave out `path`. The agent can also open a file for you (`open_in_app`, or `create_file` with `"open": true`).
+
+How it connects: the app listens on `127.0.0.1` only, on a port it picks, and writes the port and a random secret to `mcp-bridge.json` in its data folder (`%APPDATA%\Evora` on Windows, `~/Library/Application Support/Evora` on macOS, `~/.config/Evora` on Linux), readable only by you. The MCP server reads that file and sends the secret with every call; nothing on your network, and no web page, can use it. The file is removed when the app quits. If you start the app with `EVORA_USER_DATA`, start the server with the same variable (or `EVORA_BRIDGE_FILE` pointing at the file).
+
+When the app is closed, the agent works on `.evora` files in the workspace folder instead, and you open them in Evora.
+
+## Connect it to Claude Desktop, step by step
+
+1. Install [Node.js](https://nodejs.org/) 20 or later.
+2. Download `evora-mcp.mjs` from the [latest release](https://github.com/ShishirShastry/evora/releases/latest) and keep it somewhere, e.g. `C:\Evora\evora-mcp.mjs`.
+3. In Claude Desktop open **Settings → Developer → Edit Config** and add, with your own paths (on Windows, double the backslashes):
+
+```json
+{
+  "mcpServers": {
+    "evora": {
+      "command": "node",
+      "args": ["C:\\Evora\\evora-mcp.mjs", "--root", "C:\\Users\\you\\Designs"]
+    }
+  }
+}
+```
+
+4. Restart Claude Desktop, open Evora with a design, and ask: "Design a pricing page with three plans in Evora."
+
 ## What the agent can do
 
 | Tool | What it does |
 |---|---|
-| `list_files` | Lists the `.evora` files in the folder. |
-| `create_file` | Starts a new design with one page. |
-| `read_file` | Shows a page's layers as a tree: ids, positions, sizes, colours, text and auto layout. |
-| `add_layers` | Adds frames, rectangles, ellipses, lines and text, nested as deep as needed, with fills, strokes, corner radius, shadows, text styles and auto layout (direction, gap, padding, alignment, hug and fill sizing). |
-| `update_layers` | Changes any of those settings on existing layers. |
-| `delete_layers` | Deletes layers and what is inside them. |
-| `add_page` | Adds a page. |
-| `export_svg` | Draws a layer as SVG, so the agent can check its work, and can save it as a `.svg` file. |
+| `status` | Whether Evora is open, which design, what is selected; the workspace folder. |
+| `list_files`, `create_file`, `open_in_app` | Files in the workspace; a new design; opening one in the app. |
+| `read_file`, `get_nodes`, `find_nodes` | A page's layers as a tree; every property of chosen layers (or the selection); finding layers by name, type, text or component kind. |
+| `get_design_system` | The design's components (variants, properties), styles, and variables with their modes. |
+| `add_layers` | Whole screens in one call: every layer type (frames, rectangles, ellipses and arcs, polygons, stars, lines, text, vectors from SVG paths, groups, boolean shapes, component instances), nested as deep as needed. Fills (solid, all gradients, images from a web address or file, patterns, shaders), strokes (dashes, caps, sides), every effect (shadows, blurs including progressive, noise, texture, glass), corner radii, blend modes, masks, constraints, auto layout (wrap, gaps, padding, alignment, hug, fill, min and max sizes), and text with styled ranges, lists and OpenType-free typography. Any property can be given by its schema name. |
+| `update_layers`, `delete_layers`, `add_page` | Changes, deletions, pages. |
+| `edit_design` | Many operations as one undoable step: move, reorder, duplicate, group, booleans, flatten, outline stroke, align, distribute, flip, wrap in auto layout, import SVG; components, component sets and variants, component properties, instances, swaps; variable collections, modes, variables (with aliases), binding and modes on layers; styles; prototype interactions, connections and flows; dev status, notes, links, Code Connect, export settings; pages. |
+| `render` | A PNG of a frame or page, for the agent to look at and correct. Drawn by the app itself when it is open (exact), otherwise by the server (GPU effects simplified). |
+| `export_svg`, `export_code` | SVG of a layer; CSS, SwiftUI or Jetpack Compose. |
+| `get_design_guide` | Spacing and type scales, colour, layout recipes and complete examples, so designs come out polished. |
+| `get_capabilities` | Every layer property with its default, every paint and effect, every operation with its arguments. |
 
 ## Good to know
 
-- The agent edits files, not the open app: changes show up when the file is next opened in Evora. Live editing alongside you is planned.
-- Text sizes are estimated for the Inter font; Evora measures text exactly when you next edit it.
-- Not yet available to agents: images, components and variants, styles and variables, and prototype connections. Make those in Evora itself.
-- `export_svg` draws fills, strokes, corners, shadows and text, but not blur effects.
-- The server only touches `.evora` and `.svg` files inside the folder you gave it.
+- Text is measured with Inter's own metrics (the font is inside `evora-mcp.mjs`), so text and auto layout come out at the sizes Evora draws.
+- Every change is checked the way Evora checks a file it opens; a change that would leave the design invalid is refused with what was wrong, and nothing is changed.
+- If you edit the design while the agent works, its change is made again on top of yours.
+- The server only touches `.evora`, `.svg` and image files inside the folder you gave it, and the app's open design.
 
-The server's code is in [`mcp/`](../mcp).
+The server's code is in [`mcp/`](../mcp); the app's side is `electron/mcpBridge.ts` and `src/ui/desktop/mcpHandler.ts`.

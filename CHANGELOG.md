@@ -41,6 +41,9 @@ them together with Phase 10.
 - Text: underline styles (dotted, dashed, wavy, double), thickness, offset, colour and skip ink; balance and pretty wrapping; vertical trim; Ctrl+Shift+X strikethrough.
 - Text: find and replace (Ctrl+F) across the file with case, whole-word and regex options; spell check while editing (desktop suggestions in the context menu).
 - Text: grapheme-safe line breaking (emoji, Indic), CJK breaking with kinsoku, basic right-to-left paragraphs; the editor no longer shifts text when editing starts.
+- **AI agents design live in the open app.** Evora's MCP server now works in the design open in the desktop app through a local, secret-protected bridge: changes appear at once, are selected, and each is one step you can undo. Without the app it works on `.evora` files as before.
+- **Every Evora feature for agents.** All layer types and every property (by its schema name), all paints and effects, images from web addresses or files, styled text ranges, vectors from SVG paths, groups and booleans; and `edit_design`, many operations as one step: components, variants and properties, instances, variables with modes and aliases, styles, prototypes and flows, alignment, SVG import, handoff notes and Code Connect.
+- **Agents see their work.** `render` gives a PNG of a frame or page (drawn by the app when it is open), with Inter bundled so text is measured and drawn exactly. New `status`, `get_nodes`, `find_nodes`, `get_design_system`, `export_code`, `get_design_guide` and `get_capabilities` tools.
 
 ## [0.3.0] - 2026-12-10
 

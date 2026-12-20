@@ -1,5 +1,6 @@
 // evora-mcp: lets AI agents (Claude Code, Cursor, Claude Desktop and any
-// other MCP client) design in Evora. It edits .evora files in one folder:
+// other MCP client) design in Evora: live in the open Evora app (through
+// its local bridge, electron/mcpBridge.ts), or in .evora files in one folder:
 //
 //   node evora-mcp.mjs --root ~/Designs
 //
@@ -41,9 +42,9 @@ await serve(createTools(workspace), {
   name: 'evora',
   version,
   instructions:
-    `Evora is a free, open-source design tool. These tools create and edit Evora design files (.evora) in ${root}. ` +
-    'Start with list_files, or create_file for a new design. read_file shows the layer ids. Build screens as a FRAME on the page ' +
-    '(for example 390 x 844 for a phone or 1440 x 1024 for a desktop) and nest frames with "layout" (auto layout) for rows, columns, cards and buttons. ' +
-    'Check the result with export_svg. The person opens the file in the Evora app (File > Open) to see and refine it; ' +
-    'if it is already open there, they reopen it to see your changes.',
+    `Evora is a free, open-source design tool. These tools design in Evora: in the design open in the Evora desktop app (live: the person sees each change at once and can undo it), or in .evora files in ${root}. ` +
+    'Start with status. Without "path", tools work on the design open in the app; with "path", on a file (open_in_app shows it in Evora). ' +
+    'Read get_design_guide before building something big. Build whole screens in one add_layers call: a FRAME per screen (1440 x 1024 desktop, 390 x 844 phone) with nested auto-layout frames ("layout"), real copy, images ("image": "<url>"), icons (VECTOR "path"). ' +
+    'Use edit_design for components and variants, variables with modes, styles, prototypes, grouping, booleans and alignment, as one undoable step. Every layer property can be set by its schema name (get_capabilities lists them). ' +
+    'Always check your work with render (a PNG you can see) and fix what looks wrong.',
 });

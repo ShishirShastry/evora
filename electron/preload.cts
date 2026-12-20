@@ -22,6 +22,8 @@ const CHANNELS = {
   clearRecovery: 'evora:clear-recovery',
   docState: 'evora:doc-state',
   nativeEdit: 'evora:native-edit',
+  mcpRequest: 'evora:mcp-request',
+  mcpReply: 'evora:mcp-reply',
   settings: 'evora:settings',
   setSettings: 'evora:set-settings',
   checkServer: 'evora:check-server',
@@ -101,6 +103,20 @@ const bridge: EvoraDesktop = {
   onRecover: (callback) => listen(CHANNELS.recover, callback),
   onHostStatus: (callback) => listen(CHANNELS.hostChanged, callback),
   onUpdateStatus: (callback) => listen(CHANNELS.updateChanged, callback),
+  // A call from Evora's MCP server (electron/mcpBridge.ts); the answer goes back to the main process.
+  onMcpRequest: (callback) =>
+    listen<{ requestId: number; method: string; params: Record<string, unknown> }>(CHANNELS.mcpRequest, ({ requestId, method, params }) => {
+      void callback({ method, params }).then(
+        (result) => ipcRenderer.send(CHANNELS.mcpReply, { requestId, ok: true, result }),
+        (error: unknown) =>
+          ipcRenderer.send(CHANNELS.mcpReply, {
+            requestId,
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+            conflict: error instanceof Error && error.name === 'McpConflict',
+          }),
+      );
+    }),
 };
 
 contextBridge.exposeInMainWorld('evoraDesktop', bridge);

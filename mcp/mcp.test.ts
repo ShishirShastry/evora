@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseFileText } from '../src/core';
 import { handleMessage, serve } from './protocol.ts';
+import { AppLink } from './live.ts';
 import { createTools, interMeasurer, Workspace, type Tool } from './tools.ts';
 
 let root: string;
@@ -12,7 +13,7 @@ let tools: Tool[];
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'evora-mcp-'));
-  tools = createTools(new Workspace(root));
+  tools = createTools(new Workspace(root), new AppLink([path.join(root, 'no-app.json')]));
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -21,7 +22,10 @@ async function call(name: string, args: Record<string, unknown> = {}) {
   return tool.run(args);
 }
 async function json(name: string, args: Record<string, unknown> = {}) {
-  return JSON.parse((await call(name, args)).content[0]!.text);
+  return JSON.parse(textOf(await call(name, args)));
+}
+function textOf(result: { content: { type: string; text?: string }[] }): string {
+  return result.content.find((c) => c.type === 'text')?.text ?? '';
 }
 const info = { name: 'evora', version: 'test', instructions: 'test' };
 
@@ -81,7 +85,7 @@ describe('Evora MCP tools', () => {
     let read = await json('read_file', { path: 'a.evora' });
     expect(read.layers[0]).toMatchObject({ fill: '#123456', cornerRadius: 16 });
 
-    const svg = (await call('export_svg', { path: 'a.evora', id: card, saveTo: 'out/card.svg' })).content[0]!.text;
+    const svg = textOf(await call('export_svg', { path: 'a.evora', id: card, saveTo: 'out/card.svg' }));
     expect(svg).toContain('Saved to out/card.svg');
     expect(svg).toContain('<svg');
     expect(readFileSync(path.join(root, 'out/card.svg'), 'utf8')).toContain('#ff9d5c'.toLowerCase().slice(1));
@@ -100,7 +104,7 @@ describe('Evora MCP tools', () => {
     await expect(call('create_file', { path: '../escape.evora' })).rejects.toThrow(/outside the workspace/);
     await expect(call('create_file', { path: 'notes.txt' })).rejects.toThrow(/must end in \.evora/);
     const { pages } = await json('create_file', { path: 'b.evora' });
-    await expect(call('add_layers', { path: 'b.evora', parentId: pages[0].id, layers: [{ type: 'RECTANGLE', fill: 'purple' }] })).rejects.toThrow(/not a colour/);
+    await expect(call('add_layers', { path: 'b.evora', parentId: pages[0].id, layers: [{ type: 'RECTANGLE', fill: 'purplish' }] })).rejects.toThrow(/not a colour/);
     await expect(call('add_layers', { path: 'b.evora', parentId: pages[0].id, layers: [{ type: 'ELLIPSE', text: 'Hi' }] })).rejects.toThrow(/only to TEXT/);
     await expect(call('read_file', { path: 'missing.evora' })).rejects.toThrow(/no file/);
   });
@@ -126,7 +130,7 @@ describe('MCP protocol', () => {
     expect(await handleMessage(tools, info, { jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull();
 
     const list = (await handleMessage(tools, info, { jsonrpc: '2.0', id: 2, method: 'tools/list' })) as { result: { tools: { name: string }[] } };
-    expect(list.result.tools.map((t) => t.name)).toEqual(['list_files', 'create_file', 'read_file', 'add_layers', 'update_layers', 'delete_layers', 'add_page', 'export_svg']);
+    expect(list.result.tools.map((t) => t.name)).toEqual(expect.arrayContaining(['status', 'list_files', 'create_file', 'open_in_app', 'read_file', 'get_nodes', 'find_nodes', 'get_design_system', 'add_layers', 'update_layers', 'delete_layers', 'add_page', 'edit_design', 'render', 'export_svg', 'export_code', 'get_design_guide', 'get_capabilities']));
 
     const bad = (await handleMessage(tools, info, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'read_file', arguments: { path: 'nope.evora' } } })) as { result: { isError: boolean } };
     expect(bad.result.isError).toBe(true);

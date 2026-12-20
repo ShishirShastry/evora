@@ -7,6 +7,9 @@ import { exportFileText } from '../../persistence/files';
 import type { DocumentStorage } from '../../persistence/storage';
 import { getCommand, runCommand, type AppActions } from '../../state/commands';
 import type { EditorStore } from '../../state/editorStore';
+import type { ImageCache } from '../../engine/images/imageCache';
+import type { McpRequest } from '../../persistence/desktopContract';
+import { createMcpHandler } from './mcpHandler';
 
 /**
  * The editor's part in the desktop app: Save and Save As to files on disk,
@@ -28,6 +31,13 @@ let current: DesktopEditor | null = null;
 /** The editor open in this window, if any. */
 export function currentDesktopEditor(): DesktopEditor | null {
   return current;
+}
+
+let currentMcp: ((request: McpRequest) => Promise<unknown>) | null = null;
+
+/** What answers an AI agent's calls (Evora's MCP server) for the editor open in this window, if any. */
+export function currentMcpHandler(): ((request: McpRequest) => Promise<unknown>) | null {
+  return currentMcp;
 }
 
 /** SVG files to place in a file once its editor is open (a `.svg` opened from disk becomes a new file with it in it). */
@@ -54,6 +64,8 @@ interface Options {
   /** Set for a shared document (on a collaboration server), which is not saved to disk from here. */
   sharedId: string | null;
   placeFiles: (files: readonly File[], at?: Point) => Promise<void>;
+  /** The open file's images, for pictures an AI agent asks for. */
+  images?: ImageCache;
 }
 
 export function useDesktopEditor(options: Options): void {
@@ -156,6 +168,10 @@ export function useDesktopEditor(options: Options): void {
       },
     };
     current = editor;
+    const mcp = latest.current.images
+      ? createMcpHandler({ store, storage, images: latest.current.images, meta: () => latest.current.saver.current?.meta() ?? latest.current.meta })
+      : null;
+    currentMcp = mcp;
 
     void bridge.linkFor(fileId).then((found) => {
       if (disposed) return;
@@ -202,6 +218,7 @@ export function useDesktopEditor(options: Options): void {
       stopWaiting?.();
       if (recoveryTimer !== null) clearTimeout(recoveryTimer);
       if (current === editor) current = null;
+      if (currentMcp === mcp) currentMcp = null;
       // Leaving the file is not a crash: its changes are in the library, and the recovery copy is not needed.
       void bridge.clearRecovery(fileId);
       bridge.setDocState({ editor: false, fileId: null, title: null, path: null, dirty: false, shared: false });

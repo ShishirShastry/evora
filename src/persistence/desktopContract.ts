@@ -206,7 +206,23 @@ export interface EvoraDesktop {
   onRecover(callback: (entry: RecoveryEntry) => void): () => void;
   onHostStatus(callback: (status: HostStatus) => void): () => void;
   onUpdateStatus(callback: (status: UpdateStatus) => void): () => void;
+  /**
+   * A call from Evora's MCP server (an AI agent), passed on by the main process from its local bridge
+   * (electron/mcpBridge.ts): read the open design, change it as one undoable step, draw a picture of it.
+   * The callback's result goes back to the agent; a thrown error is its message (`McpConflict` when the
+   * design changed since the agent read it).
+   */
+  onMcpRequest(callback: (request: McpRequest) => Promise<unknown>): () => void;
 }
+
+/** A call from the MCP server, for the window's open design. */
+export interface McpRequest {
+  method: string;
+  params: Record<string, unknown>;
+}
+
+/** What the page answers to an MCP call. */
+export type McpReply = { requestId: number; ok: true; result: unknown } | { requestId: number; ok: false; error: string; conflict: boolean };
 
 /** The IPC channels (main ⇄ preload). */
 export const CHANNELS = {
@@ -223,6 +239,8 @@ export const CHANNELS = {
   clearRecovery: 'evora:clear-recovery',
   docState: 'evora:doc-state',
   nativeEdit: 'evora:native-edit',
+  mcpRequest: 'evora:mcp-request',
+  mcpReply: 'evora:mcp-reply',
   settings: 'evora:settings',
   setSettings: 'evora:set-settings',
   checkServer: 'evora:check-server',

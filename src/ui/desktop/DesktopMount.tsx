@@ -8,7 +8,7 @@ import { diskFileKind, type DiskFile, type EvoraDesktop, type NativeEdit } from 
 import type { DocumentStorage } from '../../persistence/storage';
 import { Dialog } from '../components/Dialog';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
-import { currentDesktopEditor, placeWhenOpened, setDesktopNotifier } from './useDesktopEditor';
+import { currentDesktopEditor, currentMcpHandler, placeWhenOpened, setDesktopNotifier } from './useDesktopEditor';
 
 /**
  * What the desktop app adds to the window, beside the app itself: files
@@ -176,6 +176,13 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       bridge.onPrepareClose(async (action) => {
         const editor = currentDesktopEditor();
         return editor ? editor.prepareClose(action) : true;
+      }),
+      // An AI agent (Evora's MCP server) working on the open design.
+      bridge.onMcpRequest(async (request) => {
+        const handler = currentMcpHandler();
+        if (handler) return handler(request);
+        if (request.method === 'status') return { editor: false, fileId: null, name: null, pageId: null, selection: [] };
+        throw new Error('No design is open in Evora.');
       }),
       bridge.onRecover((entry) => {
         void (async () => {

@@ -25,7 +25,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell, type
 import { existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHANNELS, desktopCsp, normalizeServerUrl, type CloseAction, type DesktopInfo, type DiskLink, type DocState, type GoogleSignInResult, type NativeEdit, type RecoveryEntry, type SaveRequest, type ServerCheck } from '../src/persistence/desktopContract.js';
+import { CHANNELS, desktopCsp, normalizeServerUrl, type CloseAction, type DesktopInfo, type DiskLink, type DocState, type GoogleSignInResult, type McpReply, type NativeEdit, type RecoveryEntry, type SaveRequest, type ServerCheck } from '../src/persistence/desktopContract.js';
 import { APP_ORIGIN, APP_URL, hasBuiltApp, registerAppScheme, serveApp } from './appProtocol.js';
 import {
   AUTH_SCHEME,
@@ -66,6 +66,7 @@ import {
 import { hostStatus, killHost, startHost, stopHost, watchHost } from './hostServer.js';
 import { buildMenu, openProjectPage } from './menu.js';
 import type { SpecialItem } from './menuSpec.js';
+import { startMcpBridge } from './mcpBridge.js';
 import { loadSettings, rememberWindow, saveSettings, savedWindowState } from './settings.js';
 import { SMOKE_TEST, prepareSmokeTest, runSmokeTest } from './smoke.js';
 import { checkForUpdates, installUpdate, watchUpdates } from './updates.js';
@@ -361,6 +362,63 @@ function openPath(path: string, target: WindowRecord | null = mainWindow()): voi
   send(record, CHANNELS.openFile, file);
 }
 
+// ------------------------------------------------------------------ AI agents (MCP)
+
+const mcpWaiting = new Map<number, (reply: McpReply) => void>();
+
+/** The window an agent works in: the focused one with a design open, else any with one, else the main window. */
+function mcpWindow(): WindowRecord | null {
+  const main = mainWindow();
+  if (main?.doc?.editor) return main;
+  for (const record of records.values()) if (!record.window.isDestroyed() && record.doc?.editor) return record;
+  return main;
+}
+
+function askMcp(record: WindowRecord, method: string, params: Record<string, unknown>): Promise<unknown> {
+  if (!record.ready || record.window.isDestroyed()) return Promise.reject(new Error('The Evora window is not ready yet.'));
+  const requestId = nextRequest++;
+  return new Promise((resolvePromise, rejectPromise) => {
+    const timer = setTimeout(() => finish({ requestId, ok: false, error: 'The Evora window did not answer in time.', conflict: false }), 120_000);
+    function finish(reply: McpReply): void {
+      clearTimeout(timer);
+      mcpWaiting.delete(requestId);
+      if (reply.ok) resolvePromise(reply.result);
+      else {
+        const error = new Error(reply.error);
+        if (reply.conflict) error.name = 'McpConflict';
+        rejectPromise(error);
+      }
+    }
+    mcpWaiting.set(requestId, finish);
+    record.window.webContents.send(CHANNELS.mcpRequest, { requestId, method, params });
+  });
+}
+
+/** A call from Evora's MCP server (electron/mcpBridge.ts). */
+async function handleMcp(method: string, params: Record<string, unknown>): Promise<unknown> {
+  if (method === 'openPath') {
+    const path = resolve(String(params.path ?? ''));
+    if (!/\.evora$/i.test(path) || !existsSync(path)) throw new Error('There is no such .evora file.');
+    openPath(path, mcpWindow());
+    // Answers once the file is open in a window.
+    for (let waited = 0; waited < 15_000; waited += 100) {
+      for (const record of records.values()) if (record.doc?.editor && record.doc.path && resolve(record.doc.path) === path) return { opened: true };
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return { opened: false };
+  }
+  const record = mcpWindow();
+  if (!record?.doc?.editor) {
+    if (method === 'status') return { editor: false, fileId: null, name: null, path: null, pageId: null, selection: [], version: app.getVersion() };
+    throw new Error('No design is open in Evora.');
+  }
+  if (method === 'status' || method === 'getDocument' || method === 'commit' || method === 'render') {
+    const result = await askMcp(record, method, params);
+    return method === 'status' || method === 'getDocument' ? { ...(result as object), path: record.doc.path, version: app.getVersion() } : result;
+  }
+  throw new Error(`Evora has no "${method}" for agents.`);
+}
+
 // ------------------------------------------------------------------ menus
 
 function runSpecial(window: BrowserWindow | null, id: SpecialItem['id']): void {
@@ -514,6 +572,7 @@ function registerBridge(): void {
     };
     run[action]?.();
   });
+  on(CHANNELS.mcpReply, (_event, reply: McpReply) => mcpWaiting.get(reply.requestId)?.(reply));
   on(CHANNELS.prepareCloseDone, (_event, reply: { requestId: number; ok: boolean }) => waiting.get(reply.requestId)?.(reply.ok === true));
   handle(CHANNELS.settings, () => loadSettings());
   handle(CHANNELS.setSettings, async (_event, patch: Parameters<typeof saveSettings>[0]) => {
@@ -784,6 +843,11 @@ function start(): void {
     }
     grantKnownPaths();
     registerBridge();
+    // AI agents (Evora's MCP server) reach the open design through a local, secret-protected bridge.
+    void startMcpBridge({ dataDir: app.getPath('userData'), version: app.getVersion(), handle: handleMcp }).then(
+      (stop) => app.on('will-quit', stop),
+      () => undefined,
+    );
     watchRecent(rebuildMenu);
     rebuildMenu();
     watchHost((status) => {

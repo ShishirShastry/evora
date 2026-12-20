@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { embedBase64 } from './mcp/embed';
 
 /**
  * The collaboration server (Phase 8, `server/`): the app asks it on the same
@@ -10,7 +11,7 @@ import tailwindcss from '@tailwindcss/vite';
 const COLLAB = process.env.EVORA_SERVER ?? 'http://localhost:8787';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), embedBase64()],
   server: {
     port: 5173,
     strictPort: true,

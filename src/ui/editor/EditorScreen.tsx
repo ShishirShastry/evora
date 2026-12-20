@@ -537,7 +537,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
   );
 
   // The desktop app (Phase 10): Save to a file on disk, unsaved-changes and recovery, its menus. Nothing in a browser.
-  useDesktopEditor({ store, app, storage, saver, meta, sharedId, placeFiles });
+  useDesktopEditor({ store, app, storage, saver, meta, sharedId, placeFiles, images });
 
   const context = useMemo<EditorContextValue>(
     () => ({ store, app, controller, storage, images, placeFiles, pickImage }),
