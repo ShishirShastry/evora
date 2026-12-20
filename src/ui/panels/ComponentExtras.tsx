@@ -215,6 +215,8 @@ export function PropExtras({ store, owner, prop }: { store: EditorStore; owner: 
   const doc = store.getState().doc;
   return (
     <div className="flex flex-col gap-1 pl-2">
+      {/* A slot's default is the content of its frame in the main component. */}
+      {prop.type !== 'SLOT' && (
       <Row>
         <span className="w-14 flex-none text-[11px] text-dim">Default</span>
         {prop.type === 'BOOLEAN' ? (
@@ -257,6 +259,7 @@ export function PropExtras({ store, owner, prop }: { store: EditorStore; owner: 
           </select>
         )}
       </Row>
+      )}
       <input
         aria-label={`Description of ${prop.name}`}
         className="ev-field placeholder:text-faint"
@@ -269,7 +272,7 @@ export function PropExtras({ store, owner, prop }: { store: EditorStore; owner: 
         }}
         onKeyDown={(event) => event.stopPropagation()}
       />
-      {prop.type === 'INSTANCE_SWAP' && (
+      {(prop.type === 'INSTANCE_SWAP' || prop.type === 'SLOT') && (
         <input
           aria-label={`Preferred values of ${prop.name}`}
           className="ev-field placeholder:text-faint"

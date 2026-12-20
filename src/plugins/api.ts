@@ -25,6 +25,10 @@ import {
   groupNodes,
   isComponent,
   isContainer,
+  clearSlot,
+  listSlots,
+  makeSlot,
+  resetSlot,
   isLayer,
   jsonValue,
   listCollections,
@@ -115,6 +119,10 @@ export const METHOD_PERMISSIONS: Readonly<Record<string, Permission | null>> = {
   findAll: 'read',
   findOne: 'read',
   getComponents: 'read',
+  getSlots: 'read',
+  createSlot: 'write',
+  resetSlot: 'write',
+  clearSlot: 'write',
   getStyles: 'read',
   getVariableCollections: 'read',
   getVariables: 'read',
@@ -743,6 +751,39 @@ export class PluginApi {
       // ---- components, styles and variables
       case 'getComponents':
         return listComponents(this.doc()).map((node) => nodeInfo(this.doc(), node));
+      // ---- slots (components/slots.ts): of an instance or a main component; a slot is named by its property's ID or name
+      case 'getSlots':
+        return listSlots(this.doc(), this.layer(a).id).map((slot) => ({
+          propertyId: slot.prop.id,
+          name: slot.prop.name,
+          description: slot.prop.description ?? '',
+          preferred: [...(slot.prop.preferred ?? [])],
+          slotId: slot.frame?.id ?? null,
+          modified: slot.modified,
+          children: [...slot.childIds],
+        }));
+      case 'createSlot': {
+        const frameId = this.layer(a).id;
+        const options = isObject(b) ? b : {};
+        return this.change((doc) => {
+          const made = makeSlot(doc, frameId, {
+            name: typeof options.name === 'string' ? options.name.slice(0, 200) : undefined,
+            description: typeof options.description === 'string' ? options.description.slice(0, 10000) : undefined,
+            preferred: Array.isArray(options.preferred) ? options.preferred.filter((entry): entry is string => typeof entry === 'string').slice(0, 500) : undefined,
+          });
+          if (!made) throw new PluginApiError('Only a frame inside a main component (not the component itself, nor in an instance or another slot) can be made a slot.');
+          return { doc: made.doc, result: made.id };
+        });
+      }
+      case 'resetSlot':
+      case 'clearSlot': {
+        const instanceId = this.layer(a).id;
+        const slot = listSlots(this.doc(), instanceId).find((entry) => entry.prop.id === b || entry.prop.name === b);
+        if (!slot || this.doc().nodes[instanceId]?.type !== 'FRAME' || (this.doc().nodes[instanceId] as { kind: string }).kind !== 'INSTANCE') throw new PluginApiError('No slot of that name or ID on that instance.');
+        const propId = slot.prop.id;
+        this.change((doc) => ({ doc: method === 'resetSlot' ? resetSlot(doc, instanceId, propId) : clearSlot(doc, instanceId, propId), result: null }));
+        return null;
+      }
       case 'getStyles': {
         const type = a === undefined || a === null ? undefined : (a as StyleType);
         if (type !== undefined && !STYLE_TYPES.includes(type)) throw new PluginApiError(`A style type is one of ${STYLE_TYPES.join(', ')}.`);

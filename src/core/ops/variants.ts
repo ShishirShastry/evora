@@ -248,7 +248,7 @@ export function propertyOwner(doc: Document, id: NodeId): FrameNode | null {
 export function addComponentProp(doc: Document, ownerId: NodeId, type: ComponentPropType, name?: string): { doc: Document; id: string } | null {
   const owner = doc.nodes[ownerId];
   if (!isFrame(owner) || (owner.kind !== 'COMPONENT' && owner.kind !== 'COMPONENT_SET')) return null;
-  const labels = { BOOLEAN: 'Show', TEXT: 'Text', INSTANCE_SWAP: 'Instance' };
+  const labels = { BOOLEAN: 'Show', TEXT: 'Text', INSTANCE_SWAP: 'Instance', SLOT: 'Slot' };
   const taken = new Set(owner.componentProps.map((prop) => prop.name));
   let label = name?.trim() || labels[type];
   for (let n = 2; taken.has(label); n++) label = `${name?.trim() || labels[type]} ${n}`;
@@ -275,7 +275,7 @@ export function removeComponentProp(doc: Document, ownerId: NodeId, propId: stri
     const patch: LayerPatch = {};
     if (Object.values(node.propRefs).includes(propId)) {
       const propRefs: PropRefs = {};
-      for (const key of ['visible', 'characters', 'componentId'] as const) if (node.propRefs[key] && node.propRefs[key] !== propId) propRefs[key] = node.propRefs[key];
+      for (const key of ['visible', 'characters', 'componentId', 'slot'] as const) if (node.propRefs[key] && node.propRefs[key] !== propId) propRefs[key] = node.propRefs[key];
       patch.propRefs = propRefs;
     }
     if (isFrame(node) && propId in node.propValues) {
@@ -289,12 +289,14 @@ export function removeComponentProp(doc: Document, ownerId: NodeId, propId: stri
 }
 
 /** What about a layer a property of each type decides. */
-const TARGETS: Record<ComponentPropType, keyof PropRefs> = { BOOLEAN: 'visible', TEXT: 'characters', INSTANCE_SWAP: 'componentId' };
+const TARGETS: Record<ComponentPropType, keyof PropRefs> = { BOOLEAN: 'visible', TEXT: 'characters', INSTANCE_SWAP: 'componentId', SLOT: 'slot' };
 
 /** Whether a property of a type can decide something about a layer: any layer can be shown or hidden, a text has text, an instance a component. */
 export function canBind(node: LayerNode, type: ComponentPropType): boolean {
   if (type === 'TEXT') return node.type === 'TEXT';
   if (type === 'INSTANCE_SWAP') return isInstance(node);
+  // A slot is a frame (not an instance) inside a component.
+  if (type === 'SLOT') return node.type === 'FRAME' && node.kind === 'FRAME';
   return true;
 }
 
@@ -324,7 +326,7 @@ export function setInstanceProp(doc: Document, ids: readonly NodeId[], propId: s
     const instance = doc.nodes[id];
     if (!isInstance(instance) || instance.componentId === null) continue;
     const prop = propsOf(doc, instance.componentId).find((entry) => entry.id === propId);
-    if (!prop || (prop.type === 'BOOLEAN' ? typeof value !== 'boolean' : typeof value !== 'string')) continue;
+    if (!prop || prop.type === 'SLOT' || (prop.type === 'BOOLEAN' ? typeof value !== 'boolean' : typeof value !== 'string')) continue;
     patches[id] = { propValues: { ...instance.propValues, [propId]: value } };
   }
   return patchNodes(doc, patches);

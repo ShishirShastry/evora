@@ -458,6 +458,12 @@ A component (or a set) can have **Boolean** (whether a layer shows), **Text** (w
 
 Each property can have a **default** (written to the bound layers and shown by new instances), a **description** (shown on hover on instances) and, for instance swap, **preferred values**: component names or patterns such as `Icons/*`, so new icons qualify by themselves. Preferred values are listed first (with a ★) and the search button beside the menu opens the picker. The ↑ button reorders properties. Property values are carried over a swap to a property of the same name and type. For an instance inside a component, **Show its properties on instances** decides whether instances of the outer component offer its properties; turned on explicitly, the instances inside it are offered too. `.fig` import keeps property defaults and descriptions.
 
+### Slots
+
+A **slot** is a frame inside a component whose content each instance chooses for itself (a card's body, a list's items). Select a frame inside a main component and click **Convert to slot** in **Component properties** (or add a **Slot** property and bind a frame to it). The slot property has a name, a description and **preferred instances** (names or patterns such as `Icons/*`).
+
+In an instance, the slot first shows the main component's content. Add, remove, reorder and edit any layers in it: drop or draw layers on the slot, or pick a preferred instance under **Add instance…** in the instance's properties. These layers belong to the instance (they are not overrides) and the slot is marked **Modified**. Auto Layout on the slot lays them out. They stay through changes to the main component, variant switches and swaps to a component with a slot of the same name. **Reset slot** brings back the main's content; **Delete contents** empties the slot. Detaching keeps what is in it. The Layers panel tags slots with **Slot**, and Inspect and Code Connect snippets (`{SlotName}`) include what a slot holds.
+
 ### Styles
 
 With a layer selected, the **Styles** section has a menu for each kind of style that fits: fill, stroke, text, effect and grid. Choose a style, **None** to detach, **New style from this layer**, or update a style to match the layer.

@@ -370,6 +370,12 @@ export function LayersPanel() {
               ) : (
                 <span className="min-w-0 flex-1 truncate">{node.name}</span>
               )}
+              {/* A slot (slots.ts): in an instance, what is in it is the instance's own to edit. */}
+              {node.type === 'FRAME' && typeof node.propRefs.slot === 'string' && (
+                <span className="ml-1 flex-none text-[10px] text-accent" aria-label="Slot" title="Slot: layers in it can be added, removed and reordered in each instance">
+                  Slot
+                </span>
+              )}
               <ModeTag doc={doc} modes={node.variableModes} />
               {/* Lock and visibility: quiet until the row is hovered or a key reaches them; always shown while they are on. */}
               <span

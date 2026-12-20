@@ -27,7 +27,7 @@ const KEY = { BOOLEAN: 'visible', TEXT: 'characters', INSTANCE_SWAP: 'componentI
 export function setPropDefault(doc: Document, ownerId: NodeId, propId: string, value: boolean | string): Document {
   const owner = doc.nodes[ownerId];
   const prop = isFrame(owner) ? owner.componentProps.find((entry) => entry.id === propId) : undefined;
-  if (!prop || (prop.type === 'BOOLEAN' ? typeof value !== 'boolean' : typeof value !== 'string')) return doc;
+  if (!prop || prop.type === 'SLOT' || (prop.type === 'BOOLEAN' ? typeof value !== 'boolean' : typeof value !== 'string')) return doc;
   if (prop.type === 'INSTANCE_SWAP' && !isComponent(doc.nodes[value as string])) return doc;
   let next = update(doc, ownerId, propId, (entry) => ({ ...entry, defaultValue: value }));
   const key = KEY[prop.type];
@@ -52,7 +52,7 @@ export function setPropDescription(doc: Document, ownerId: NodeId, propId: strin
 export function setPropPreferred(doc: Document, ownerId: NodeId, propId: string, preferred: readonly string[]): Document {
   const list = [...new Set(preferred.map((entry) => entry.trim()).filter(Boolean))];
   return update(doc, ownerId, propId, (prop) => {
-    if (prop.type !== 'INSTANCE_SWAP') return prop;
+    if (prop.type !== 'INSTANCE_SWAP' && prop.type !== 'SLOT') return prop;
     const { preferred: _old, ...rest } = prop;
     return list.length > 0 ? { ...rest, preferred: list } : rest;
   });

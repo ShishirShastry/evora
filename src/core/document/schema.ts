@@ -1107,10 +1107,12 @@ export interface PropRefs {
   visible?: string;
   characters?: string;
   componentId?: string;
+  /** Optional (1.1): on a frame inside a component, the SLOT property that makes it a slot (see components/slots.ts). */
+  slot?: string;
 }
 
-export type ComponentPropType = 'BOOLEAN' | 'TEXT' | 'INSTANCE_SWAP';
-export const COMPONENT_PROP_TYPES: readonly ComponentPropType[] = ['BOOLEAN', 'TEXT', 'INSTANCE_SWAP'];
+export type ComponentPropType = 'BOOLEAN' | 'TEXT' | 'INSTANCE_SWAP' | 'SLOT';
+export const COMPONENT_PROP_TYPES: readonly ComponentPropType[] = ['BOOLEAN', 'TEXT', 'INSTANCE_SWAP', 'SLOT'];
 
 /**
  * A property of a component that every instance can set for itself: a
@@ -1125,7 +1127,7 @@ export interface ComponentProp {
   defaultValue?: boolean | string;
   /** Optional: what the property is for, shown beside it on instances. */
   description?: string;
-  /** Optional, instance swap only: the components offered first, by ID, or by name pattern ("Icons/*"). */
+  /** Optional, instance swap and slot: the components offered first, by ID, or by name pattern ("Icons/*"). */
   preferred?: string[];
 }
 

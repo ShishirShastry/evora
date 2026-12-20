@@ -1156,7 +1156,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       for (const value of list(change.componentPropDefs)) {
         const definition = obj(value);
         if (definition.isDeleted === true || !definition.name) continue;
-        const propType = ({ BOOL: 'BOOLEAN', TEXT: 'TEXT', INSTANCE_SWAP: 'INSTANCE_SWAP' } as Record<string, ComponentProp['type']>)[str(definition.type)];
+        const propType = ({ BOOL: 'BOOLEAN', TEXT: 'TEXT', INSTANCE_SWAP: 'INSTANCE_SWAP', SLOT: 'SLOT' } as Record<string, ComponentProp['type']>)[str(definition.type)];
         if (propType) defined.push(figPropExtras({ id: idOf(`prop:${guidKey(definition.id)}`), name: str(definition.name), type: propType }, definition, miss));
         else if (str(definition.type) !== 'VARIANT') miss(`Component properties of the kind “${str(definition.type)}”`);
       }
@@ -1197,7 +1197,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       const reference = obj(value);
       if (reference.isDeleted === true) continue;
       const field = str(reference.componentPropNodeField);
-      const key = field === 'TEXT_DATA' ? 'characters' : field === 'VISIBLE' ? 'visible' : field === 'OVERRIDDEN_SYMBOL_ID' ? 'componentId' : null;
+      // Slots (best effort: the field's name is not documented; any field naming a slot binds the frame).
+      const key = field === 'TEXT_DATA' ? 'characters' : field === 'VISIBLE' ? 'visible' : field === 'OVERRIDDEN_SYMBOL_ID' ? 'componentId' : field.includes('SLOT') && type === 'FRAME' ? 'slot' : null;
       if (key) references[key] = idOf(`prop:${guidKey(reference.defID)}`);
       else miss(`Component property bindings to “${field}”`);
     }

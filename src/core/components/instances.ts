@@ -3,6 +3,7 @@ import { isFrame, isLayer, type ComponentProp, type DesignNode, type Document, t
 import { getAncestorIds, getChildIds } from '../scene/tree';
 import { refsBeside, tokenControlled } from '../tokens/tokens';
 import { scaleNetwork } from '../vector/network';
+import { prepareSlots, slotSkips } from './slots';
 
 /**
  * Components and instances. A component is a frame that is the original of a
@@ -402,7 +403,10 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
   const expected = new Set<NodeId>();
   const inner: NodeId[] = [];
   const properties = propsOf(doc, component.id);
+  // What is in a slot the instance holds its own content in is not mirrored (slots.ts).
+  const skipped = slotSkips(doc, component.id, instance);
   for (const source of sourcesOf(doc, component.id)) {
+    if (skipped?.has(source.id)) continue;
     const id = mirrorId(instanceId, source.id);
     expected.add(id);
     const existing = doc.nodes[id];
@@ -502,7 +506,9 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
   }
   if (!any) return doc;
 
-  let next = capture ? captureOverrides(since, doc) : doc;
+  // Slots first: content an instance holds in a slot is its own, and follows it to another variant (slots.ts).
+  const slotted = prepareSlots(since, doc, capture);
+  let next = capture ? captureOverrides(since, slotted) : slotted;
 
   // A layer that mirrors another but is in no instance (it was copied out of one) is an ordinary layer.
   const loose: Record<NodeId, DesignNode> = {};

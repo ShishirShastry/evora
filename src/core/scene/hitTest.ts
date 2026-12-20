@@ -15,6 +15,7 @@ import { outlineNetwork } from '../vector/shapes';
 import { effectiveRadii, hasArc, hasVisiblePaint, outlinePoints } from './shapes';
 import { getAncestorIds, getChildIds, getWorldBounds, getWorldCorners, getWorldMatrix } from './tree';
 import { paintOrderChildIds } from '../layout/stacking';
+import { acceptsSlotContent } from '../components/slots';
 
 function inBox(p: Point, width: number, height: number, grow: number): boolean {
   return p.x >= -grow && p.y >= -grow && p.x <= width + grow && p.y <= height + grow;
@@ -332,7 +333,12 @@ export function containerAt(
     for (let i = children.length - 1; i >= 0; i--) {
       const id = children[i] as NodeId;
       const node = doc.nodes[id];
-      // What is in an instance is its component's: nothing is put into one.
+      // What is in an instance is its component's: nothing is put into one, except into its slots (slots.ts).
+      if (isFrame(node) && node.kind === 'INSTANCE' && node.visible && !node.locked && !exclude.has(id)) {
+        const inner = search(id);
+        if (inner !== null && acceptsSlotContent(doc, inner)) return inner;
+        continue;
+      }
       if (!isFrame(node) || node.kind === 'INSTANCE' || node.widget || !node.visible || node.locked || exclude.has(id)) continue;
       const local = applyToPoint(invert(getWorldMatrix(doc, id)), point);
       if (!inBox(local, node.width, node.height, 0)) continue;

@@ -18,6 +18,7 @@ them together with Phase 10.
 - Padding and gap handles on the canvas for Auto Layout frames: hover to see them, drag to change (Shift: all sides, Alt: opposite sides), double-click to type a value.
 - Aspect-ratio lock beside W and H: typed sizes, resize handles and Fill container keep a locked layer's proportions.
 - Frame presets: the Frame tool lists Phone, Tablet, Desktop, Presentation, Watch, Paper and Social media sizes; frames get a **Resize to preset** menu and Portrait/Landscape buttons.
+- Slots: make a frame in a component a slot (name, description, preferred instances); instances add, remove, reorder and edit their own layers there, kept through component updates, variant switches and swaps; Reset slot, Delete contents, plugin API, Inspect and Code Connect support.
 
 ## [1.0.1] - 2026-12-20
 

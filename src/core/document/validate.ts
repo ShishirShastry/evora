@@ -422,10 +422,10 @@ function vectorNetwork(value: unknown): VectorNetwork {
 }
 
 /** Which component properties a layer is bound to: names of properties, as strings. */
-function propRefs(value: unknown): { visible?: string; characters?: string; componentId?: string } {
-  const out: { visible?: string; characters?: string; componentId?: string } = {};
+function propRefs(value: unknown): { visible?: string; characters?: string; componentId?: string; slot?: string } {
+  const out: { visible?: string; characters?: string; componentId?: string; slot?: string } = {};
   if (!isObject(value)) return out;
-  for (const key of ['visible', 'characters', 'componentId'] as const) {
+  for (const key of ['visible', 'characters', 'componentId', 'slot'] as const) {
     const ref = value[key];
     if (typeof ref === 'string' && ref) out[key] = ref;
   }
@@ -787,7 +787,7 @@ function componentProps(value: unknown): ComponentProp[] {
     // Optional parts (no schema change: absent in older files).
     if (prop.type === 'BOOLEAN' ? typeof item.defaultValue === 'boolean' : typeof item.defaultValue === 'string') prop.defaultValue = item.defaultValue as boolean | string;
     if (typeof item.description === 'string' && item.description) prop.description = item.description.slice(0, 10000);
-    if (prop.type === 'INSTANCE_SWAP' && Array.isArray(item.preferred)) prop.preferred = item.preferred.filter((entry): entry is string => typeof entry === 'string' && entry !== '').slice(0, 500);
+    if ((prop.type === 'INSTANCE_SWAP' || prop.type === 'SLOT') && Array.isArray(item.preferred)) prop.preferred = item.preferred.filter((entry): entry is string => typeof entry === 'string' && entry !== '').slice(0, 500);
     out.push(prop);
   }
   return out;

@@ -1,4 +1,5 @@
 import { instanceOf, isInstance, propsOf, setOf } from '../components/instances';
+import { slotSummary } from '../components/slots';
 import { isFrame, isLayer, type AnnotationProperty, type BlurEffect, type Document, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
 import type { Rect } from '../math/geometry';
 import { getChildIds, getWorldBounds } from '../scene/tree';
@@ -221,6 +222,10 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
     const rows: InspectRow[] = [{ label: instance ? 'Instance of' : 'Component', value: set ? set.name : component.name }];
     for (const name in component.variantProps) rows.push({ label: name, value: component.variantProps[name] as string });
     for (const prop of propsOf(doc, component.id)) {
+      if (prop.type === 'SLOT') {
+        rows.push({ label: prop.name, value: slotSummary(doc, instance?.id ?? component.id, prop.id) });
+        continue;
+      }
       const value = instance?.propValues[prop.id];
       if (value !== undefined) rows.push({ label: prop.name, value: prop.type === 'INSTANCE_SWAP' ? (doc.nodes[String(value)]?.name ?? '') : String(value) });
     }

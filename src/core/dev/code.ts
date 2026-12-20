@@ -1,5 +1,6 @@
 import { spreads } from '../layout/flow';
 import { instanceOf, isInstance, propsOf, setOf } from '../components/instances';
+import { slotCode } from '../components/slots';
 import { isFrame, isGradient, isLayer, type CodeConnect, type CodePlatform, type Document, type FrameNode, type GradientPaint, type LayerNode, type NodeId, type Paint, type RGB, type Variable } from '../document/schema';
 import { getChildIds } from '../scene/tree';
 import { interactionCss } from './interactions';
@@ -395,6 +396,11 @@ export function codeConnectFor(doc: Document, id: NodeId): { connect: CodeConnec
   if (!connect) return null;
   const values: Record<string, string> = { ...component.variantProps };
   for (const prop of propsOf(doc, componentId)) {
+    if (prop.type === 'SLOT') {
+      // A slot gives the code of what it holds (slots.ts).
+      if (instance) values[prop.name] = slotCode(doc, instance.id, prop.id, (layerId) => codeConnectFor(doc, layerId)?.code ?? null);
+      continue;
+    }
     const value = (instance as FrameNode | null)?.propValues[prop.id];
     if (value !== undefined) values[prop.name] = prop.type === 'INSTANCE_SWAP' ? (doc.nodes[String(value)]?.name ?? '') : String(value);
   }

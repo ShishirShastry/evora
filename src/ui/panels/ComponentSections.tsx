@@ -8,6 +8,7 @@ import {
   addVariantProperty,
   bindProp,
   canBind,
+  canMakeSlot,
   getAncestorIds,
   getChildIds,
   getPageIdOf,
@@ -33,6 +34,7 @@ import {
   setInstanceVariant,
   setOf,
   setVariantValue,
+  slotOf as slotOfLayer,
   swapInstances,
   variantOptions,
   type ComponentProp,
@@ -48,6 +50,7 @@ import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
 import { Row, Section } from './panelParts';
 import { Adorned } from './TokenSections';
+import { MakeSlotButton, SlotControl, SlotLayerSection } from './SlotControls';
 
 /** Display only: a short caption over a group of fields. */
 const CAPTION = 'text-[11px] font-medium text-dim';
@@ -109,7 +112,7 @@ function TextCommit({ label, value, onCommit, placeholder }: { label: string; va
   );
 }
 
-const TYPE_NAMES: Record<ComponentPropType, string> = { BOOLEAN: 'Boolean', TEXT: 'Text', INSTANCE_SWAP: 'Instance swap' };
+const TYPE_NAMES: Record<ComponentPropType, string> = { BOOLEAN: 'Boolean', TEXT: 'Text', INSTANCE_SWAP: 'Instance swap', SLOT: 'Slot' };
 
 /** The properties defined on a component or a component set: each can be renamed or removed, and new ones added. */
 function PropertiesEditor({ store, owner }: { store: EditorStore; owner: FrameNode }) {
@@ -147,7 +150,7 @@ function PropertiesEditor({ store, owner }: { store: EditorStore; owner: FrameNo
         </div>
       ))}
       <div className="flex flex-wrap gap-1.5">
-        {(['BOOLEAN', 'TEXT', 'INSTANCE_SWAP'] as const).map((type) => (
+        {(['BOOLEAN', 'TEXT', 'INSTANCE_SWAP', 'SLOT'] as const).map((type) => (
           <button
             key={type}
             type="button"
@@ -236,6 +239,7 @@ function InstanceControls({ store, doc, instance, heading }: { store: EditorStor
       {properties.map((prop: ComponentProp) => {
         const value = instancePropValue(doc, instance.id, prop.id);
         const set = (next: boolean | string): void => apply('Change property', (d) => setInstanceProp(d, [instance.id], prop.id, next));
+        if (prop.type === 'SLOT') return instance.sourceId === null ? <SlotControl key={prop.id} store={store} doc={doc} instance={instance} prop={prop} label={named(prop.name)} /> : null;
         if (prop.type === 'BOOLEAN') {
           return (
             <label key={prop.id} className={CHECK_ROW} title={prop.description}>
@@ -310,10 +314,11 @@ function innerInstances(doc: Document, instanceId: NodeId): FrameNode[] {
   return out;
 }
 
-const BINDINGS: readonly (readonly [ComponentPropType, 'visible' | 'characters' | 'componentId', string])[] = [
+const BINDINGS: readonly (readonly [ComponentPropType, 'visible' | 'characters' | 'componentId' | 'slot', string])[] = [
   ['BOOLEAN', 'visible', 'Visibility property'],
   ['TEXT', 'characters', 'Text property'],
   ['INSTANCE_SWAP', 'componentId', 'Instance swap property'],
+  ['SLOT', 'slot', 'Slot property'],
 ];
 
 /**
@@ -497,6 +502,8 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
     );
   }
 
+  // A slot of an instance, or a layer in one: the instance's own (slots.ts).
+  if (only && slotOfLayer(doc, only.id)) return <SlotLayerSection store={store} doc={doc} layerId={only.id} />;
   const owner = only ? instanceOf(doc, only.id) : null;
   if (only && owner) {
     const component = owner.componentId ? doc.nodes[owner.componentId] : undefined;
@@ -519,9 +526,11 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
     const offered = BINDINGS.filter(([type]) => canBind(only, type) && properties.some((prop) => prop.type === type));
     const onlyId = only.id;
     const nested = isInstance(only);
-    if (offered.length === 0 && !nested) return null;
+    const slotButton = <MakeSlotButton store={store} doc={doc} frameId={onlyId} />;
+    if (offered.length === 0 && !nested && !canMakeSlot(doc, onlyId) && only.propRefs.slot === undefined) return null;
     return (
       <Section title="Component properties">
+        {slotButton}
         {nested && (
           <label className={CHECK_ROW} title="Whether instances of the outer component offer this instance’s properties; turned on, the instances inside it are offered too.">
             <input
