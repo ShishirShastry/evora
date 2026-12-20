@@ -58,7 +58,24 @@ function componentsNamed(doc: Document, value: unknown, into: Set<NodeId>): void
  * the components those use (wherever they are from, so that what is
  * published is complete), and all its styles and variables.
  */
-export function publishContent(doc: Document): Content {
+export interface PublishOptions {
+  /** Components and sets to leave out this time (Figma's unticked items); what was published of them before is kept. */
+  exclude?: readonly NodeId[];
+  /** What the publisher writes about this version. */
+  notes?: string;
+}
+
+/**
+ * Whether a component or set is never published: hidden with
+ * `hiddenFromPublishing`, or named with a leading "." or "_" (Figma's rule).
+ * It is still published where a published component uses it.
+ */
+export function isHiddenFromPublishing(doc: Document, id: NodeId): boolean {
+  const node = doc.nodes[id];
+  return isFrame(node) && (node.hiddenFromPublishing === true || /^[._]/.test(node.name.trim()));
+}
+
+export function publishContent(doc: Document, options: PublishOptions = {}): Content {
   const roots: NodeId[] = [];
   const seen = new Set<NodeId>();
   const add = (id: NodeId): void => {
@@ -69,6 +86,7 @@ export function publishContent(doc: Document): Content {
   for (const id in doc.nodes) {
     const node = doc.nodes[id];
     if (!isFrame(node) || libraryOf(doc, id)) continue;
+    if (isHiddenFromPublishing(doc, id) || options.exclude?.includes(id)) continue;
     if (node.kind === 'COMPONENT_SET' || (node.kind === 'COMPONENT' && !setOf(doc, id))) add(id);
   }
   const nodes: Record<NodeId, LayerNode> = {};
@@ -85,8 +103,67 @@ export function publishContent(doc: Document): Content {
     }
     for (const id of named) add(rootOf(doc, id));
   }
+  // What was left out this time keeps what was published of it before.
+  const previous = doc.publication;
+  if (previous && options.exclude) {
+    for (const id of options.exclude) {
+      if (!previous.roots.includes(id) || roots.includes(id)) continue;
+      roots.push(id);
+      for (const nodeId in previous.nodes) if (rootIn(previous.nodes, nodeId) === id) nodes[nodeId] = previous.nodes[nodeId] as LayerNode;
+    }
+  }
   roots.sort();
   return { roots, nodes, styles: doc.styles, variables: doc.variables, variableCollections: doc.variableCollections, assets: doc.assets };
+}
+
+/** The root a node of a publication is under. */
+function rootIn(nodes: Readonly<Record<NodeId, LayerNode>>, id: NodeId): NodeId {
+  let current = id;
+  for (let step = 0; step < 1000; step++) {
+    const parent = nodes[current]?.parentId;
+    if (!parent || !nodes[parent]) return current;
+    current = parent;
+  }
+  return current;
+}
+
+/**
+ * What changed between two publications (or since nothing), by component and
+ * set name: added, modified and removed. Each root is compared with
+ * everything in it. Shown before publishing and kept with the version, so
+ * users of the library see what an update brings.
+ */
+export function diffPublication(previous: Pick<Publication, 'roots' | 'nodes'> | null, next: Pick<Publication, 'roots' | 'nodes'>): { added: string[]; modified: string[]; removed: string[] } {
+  const subtree = (pub: Pick<Publication, 'nodes'>, rootId: NodeId): string => {
+    const parts: string[] = [];
+    for (const id of Object.keys(pub.nodes).sort()) if (rootIn(pub.nodes, id) === rootId) parts.push(JSON.stringify(pub.nodes[id]));
+    return parts.join('\n');
+  };
+  const nameOf = (pub: Pick<Publication, 'nodes'>, id: NodeId): string => pub.nodes[id]?.name ?? id;
+  const added: string[] = [];
+  const modified: string[] = [];
+  const removed: string[] = [];
+  for (const id of next.roots) {
+    if (!previous || !previous.roots.includes(id)) added.push(nameOf(next, id));
+    else if (subtree(previous, id) !== subtree(next, id)) modified.push(nameOf(next, id));
+  }
+  for (const id of previous?.roots ?? []) if (!next.roots.includes(id)) removed.push(nameOf(previous as Publication, id));
+  const sort = (list: string[]): string[] => list.sort((a, b) => a.localeCompare(b));
+  return { added: sort(added), modified: sort(modified), removed: sort(removed) };
+}
+
+/** The changes publishing now would bring, by root ID with names, for the publish dialog's checklist. */
+export function pendingPublishChanges(doc: Document): { id: NodeId; name: string; change: 'added' | 'modified' | 'removed' }[] {
+  const content = publishContent(doc);
+  const previous = doc.publication;
+  const out: { id: NodeId; name: string; change: 'added' | 'modified' | 'removed' }[] = [];
+  for (const id of content.roots) {
+    const name = content.nodes[id]?.name ?? id;
+    if (!previous || !previous.roots.includes(id)) out.push({ id, name, change: 'added' });
+    else if (diffPublication({ roots: [id], nodes: previous.nodes }, { roots: [id], nodes: content.nodes }).modified.length > 0) out.push({ id, name, change: 'modified' });
+  }
+  for (const id of previous?.roots ?? []) if (!content.roots.includes(id)) out.push({ id, name: previous?.nodes[id]?.name ?? id, change: 'removed' });
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** How much a document would publish, for saying so before it does. */
@@ -148,14 +225,16 @@ export function hasUnpublishedChanges(doc: Document): boolean {
  * dates, like versions, only go up (see `isNewerVersion`). A document with
  * no component, style or variable has nothing to publish.
  */
-export function publishLibrary(doc: Document, at: string): Document {
-  const content = publishContent(doc);
+export function publishLibrary(doc: Document, at: string, options: PublishOptions = {}): Document {
+  const content = publishContent(doc, options);
   const counts = publishCounts(content);
   if (counts.components + counts.styles + counts.variables === 0) return doc;
-  if (doc.publication && !hasUnpublishedChanges(doc)) return doc;
+  if (doc.publication && !hasUnpublishedChanges(doc) && !options.exclude) return doc;
   const previous = doc.publication ? Date.parse(doc.publication.publishedAt) : NaN;
   const publishedAt = Number.isFinite(previous) && !(Date.parse(at) > previous) ? new Date(previous + 1).toISOString() : at;
-  return { ...doc, publication: { version: (doc.publication?.version ?? 0) + 1, publishedAt, ...content } };
+  const changes = diffPublication(doc.publication, content);
+  const notes = options.notes?.trim();
+  return { ...doc, publication: { version: (doc.publication?.version ?? 0) + 1, publishedAt, ...content, ...(notes ? { notes } : {}), changes } };
 }
 
 /** Stops offering the document as a library. Documents that have it keep what they have. */
@@ -180,7 +259,7 @@ const NOT_IDS = new Set(['characters', 'name', 'description', 'fontFamily']);
  * become ordinary frames, and layers keep the look a removed style or
  * variable gave them. A document cannot add itself.
  */
-export function importLibrary(doc: Document, source: { id: string; name: string; publication: Publication }): Document {
+export function importLibrary(doc: Document, source: { id: string; name: string; publication: Publication }, only?: readonly NodeId[]): Document {
   if (source.id === doc.id) return doc;
   const published = source.publication;
   const pageId = libraryPageId(source.id);
@@ -238,8 +317,31 @@ export function importLibrary(doc: Document, source: { id: string; name: string;
     // Only what is on the library's page: checking adds nothing else, but nothing else is taken either.
     if (id === pageId || getPageIdOf(clean, id) === pageId) changes[id] = node;
   }
+  // A per-asset update: only the chosen components and sets (by their ID in the library) change; the rest stay as held.
+  const partial = only !== undefined && isPage(existing);
+  if (partial) {
+    const chosen = new Set([...only.map((id) => mirrorId(source.id, id)), ...only]);
+    const topOf = (d: Document, id: NodeId): NodeId | null => {
+      let current: NodeId = id;
+      for (let step = 0; step < 1000; step++) {
+        const parent = d.nodes[current]?.parentId ?? null;
+        if (parent === null) return null;
+        if (parent === pageId) return current;
+        current = parent;
+      }
+      return null;
+    };
+    for (const id of Object.keys(changes)) {
+      if (id === pageId) {
+        changes[id] = existing;
+        continue;
+      }
+      const top = changes[id] === null ? topOf(doc, id) : (topOf(clean, id) ?? topOf(doc, id));
+      if (top === null || !chosen.has(top)) delete changes[id];
+    }
+  }
   let next = setNodes(doc, changes);
-  for (const table of ['styles', 'variables', 'variableCollections'] as const) {
+  for (const table of partial ? ([] as const) : (['styles', 'variables', 'variableCollections'] as const)) {
     const rows: Record<string, Document[typeof table][string] | null> = {};
     for (const id in next[table]) if ((next[table][id] as { remote: string | null }).remote === source.id && !clean[table][id]) rows[id] = null;
     for (const id in clean[table]) rows[id] = clean[table][id] as Document[typeof table][string];
@@ -254,6 +356,32 @@ export function importLibrary(doc: Document, source: { id: string; name: string;
     added = true;
   }
   return added ? { ...next, assets } : next;
+}
+
+/**
+ * What updating to a published version would change in this document, per
+ * component or set, by its ID in the library: for the per-asset Updates list
+ * ("Update" one, or "Update all").
+ */
+export function libraryUpdateItems(doc: Document, source: { id: string; name: string; publication: Publication }): { id: NodeId; name: string; change: 'added' | 'modified' | 'removed' }[] {
+  const pageId = libraryPageId(source.id);
+  const updated = importLibrary(doc, source);
+  const subtree = (d: Document, rootId: NodeId): string =>
+    [rootId, ...getDescendantIds(d, rootId)]
+      .sort()
+      .map((id) => JSON.stringify(d.nodes[id] ?? null))
+      .join('\n');
+  const out: { id: NodeId; name: string; change: 'added' | 'modified' | 'removed' }[] = [];
+  const back = new Map(source.publication.roots.map((id) => [mirrorId(source.id, id), id]));
+  const held = isPage(doc.nodes[pageId]) ? getChildIds(doc, pageId) : [];
+  for (const id of getChildIds(updated, pageId)) {
+    const libraryId = back.get(id) ?? id;
+    const name = (updated.nodes[id] as LayerNode).name;
+    if (!held.includes(id)) out.push({ id: libraryId, name, change: 'added' });
+    else if (subtree(doc, id) !== subtree(updated, id)) out.push({ id: libraryId, name, change: 'modified' });
+  }
+  for (const id of held) if (!updated.nodes[id]) out.push({ id, name: (doc.nodes[id] as LayerNode).name, change: 'removed' });
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
