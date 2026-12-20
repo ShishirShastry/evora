@@ -73,6 +73,8 @@ If your team runs an Evora server, open its address instead (for example `https:
 
 **The file browser** is the first screen. It lists the files on this device as cards (or as a list). From here you can create, open, rename, duplicate, favourite, publish and delete files, and import files. When you are signed in to a server, a rail on the left adds your workspaces, files shared with you and the Community.
 
+**Tabs.** Every file you open gets a tab in a bar above the editor, as in Figma. The home tab (the Evora logo) is always first and brings back the file browser. See [Tabs](#tabs).
+
 **The editor** has four parts:
 
 - **The left sidebar.** At the top is the file header: the **Main menu** (the logo), the file's name (click it to rename the file) and its save status. The clock button beside it opens **Version history**. Below that are **Pages**, the **Components** list and the **Layers** panel.
@@ -102,6 +104,20 @@ Some things to know:
 - **Clearing your browser's site data deletes your files.** For anything that matters, keep a copy on disk with **File ▸ Save a copy to disk…** (**Ctrl+Shift+S**).
 - Deleting a file from the file browser removes it from this device for good. There is no trash for files on this device. (Shared files go to a trash first; see [Trash](#trash).)
 - When a file is opened, it is checked and repaired if needed. If something was repaired, a message lists it. A file saved by a newer version of Evora is refused, with a message asking you to update.
+
+### Tabs
+
+Opening a file, a shared file or a new file puts it in a tab of its own; opening a file that already has a tab goes to that tab. The tab bar appears above the editor once a file is open; the home tab, first, goes back to the file browser (and the Community).
+
+- A tab shows the file's name, a **dot** while it has changes not yet saved (and, in the desktop app, while its linked file on disk is behind), and **×** to close it. A **middle click** closes a tab too.
+- **Drag** a tab to change the order. When the tabs do not fit, the row scrolls (also with the mouse wheel).
+- **+** at the end of the bar, or **Ctrl+T**, makes a new file in a new tab. **Ctrl+W** closes the active tab, and the tab to its right (or else to its left, or else home) takes its place.
+- **Ctrl+Tab** and **Ctrl+Shift+Tab** go to the next and previous tab (also **Ctrl+Page Down** and **Ctrl+Page Up**), round the end through home. **Ctrl+1** is home, **Ctrl+2** to **Ctrl+8** the file tabs in order, and **Ctrl+9** the last tab.
+- In the file browser, right-click a file and choose **Open in new tab** to add its tab without leaving the browser.
+- Each tab keeps its own editor while another is in front: the undo history, the selection, the page and the view are as you left them. Only the tab in front is drawn; the others use no drawing time. Changes are saved as usual when you switch away.
+- The open tabs come back after a reload and when the app starts again.
+
+In a browser, the browser keeps some of these keys for its own tabs (usually Ctrl+T, Ctrl+W, Ctrl+Tab and Ctrl+1…9); use the tab bar with the mouse there. The desktop app has all of them, also in its menus.
 
 ### Autosave
 
@@ -1049,6 +1065,7 @@ Deleting a file **on this device** is permanent. There is no trash for local fil
 ### Open and save
 
 The desktop app adds a native **File** menu with **New design file**, **New window** (**Ctrl+Shift+N**), **Open…** (**Ctrl+O**), **Open recent**, **Save** (**Ctrl+S**), **Save as…** (**Ctrl+Shift+S**), **Save a copy as .fig…**, **Save a copy as .sketch…** and **Import file…**. **Open…** also opens `.sketch` files.
+The desktop app adds a native **File** menu with **New design file**, **New file in a tab** (**Ctrl+T**), **Close tab** (**Ctrl+W**), **Close window** (**Ctrl+Shift+W**), **New window** (**Ctrl+Shift+N**), **Open…** (**Ctrl+O**), **Open recent**, **Save** (**Ctrl+S**), **Save as…** (**Ctrl+Shift+S**) and **Save a copy as .fig…**.
 
 **Open…** lists Evora, Figma, SVG and PDF files. A PDF opens as a new file, one frame a page (asking for its password if it has one). Files can also reach the app by double-click (the installers register `.evora`, `.opendesign` and `.fig`), by dropping them on the window, or from the system's recent documents.
 
@@ -1062,6 +1079,10 @@ How saving works:
 - **Save a copy as .sketch…** writes a Sketch file and lists what it cannot hold. In a browser the same is **File ▸ Save a copy as .sketch…**, **Sketch (.sketch)** in **Save a copy to disk**, and **Save as .sketch** in **File ▸ Export…**.
 
 **Saving as .sketch.** The file follows Sketch's published open file format (document version 146). Top-level frames become artboards; components become symbols (components inside other frames, and the variants of a component set, named "Set/Variant", are written beside the page's content, with an instance where a nested one was); instances keep their text, swap and picture overrides; a frame inside a frame becomes a group with a "Background" rectangle that clips; Auto Layout rows and columns become smart layout; paint and effect styles become layer styles, text styles become text styles, colour variables become colour variables (swatches) with their first mode's value; vectors with several paths become combined shapes. What Sketch cannot hold (noise, texture and glass effects, pattern and shader fills, grid layouts, variable modes, interactions other than click-to-navigate and back, and so on) is listed. Not yet checked by opening the result in Sketch itself.
+
+The **Window** menu lists the window's tabs (the active one ticked, **Ctrl+1** to **Ctrl+9**), with **Next tab** (**Ctrl+Tab**) and **Previous tab** (**Ctrl+Shift+Tab**). The window's title, the menus' commands and an AI agent working through Evora's MCP server all follow the active tab; with the home tab in front, no design is open for them. The first window restores the tabs open when the app was last closed; a new window starts with only the home tab.
+
+When you close the active tab and its linked file has unsaved changes, the app asks the same as when closing a window. A tab in the background is closed without asking: its changes stay in the app's library.
 
 When you close a window with unsaved changes to a linked file, the app asks: **Save**, **Don't save** (the changes stay in the app's library, and the file on disk keeps its last saved version) or **Cancel**.
 
@@ -1239,7 +1260,11 @@ These are handled outside the command table, so they are listed by hand.
 | Desktop app | Ctrl+O | Open… |
 | Desktop app | Ctrl+S / Ctrl+Shift+S | Save / Save as… (to disk) |
 | Desktop app | Ctrl+Shift+N | New window |
-| Desktop app | Ctrl+W | Close window |
+| Tabs | Ctrl+T | New file in a new tab |
+| Tabs | Ctrl+W | Close tab |
+| Tabs | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
+| Tabs | Ctrl+1 … Ctrl+8, Ctrl+9 | Home and the tabs by place, the last tab |
+| Desktop app | Ctrl+Shift+W | Close window |
 | Desktop app | F11 (Ctrl+Cmd+F on macOS) | Full screen |
 
 ---

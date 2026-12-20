@@ -9,6 +9,7 @@ import { getCommand, runCommand, type AppActions } from '../../state/commands';
 import type { EditorStore } from '../../state/editorStore';
 import type { ImageCache } from '../../engine/images/imageCache';
 import { createMcpHandler } from './mcpHandler';
+import { sendDocState } from './docState';
 
 /**
  * The editor's part in the desktop app: Save and Save As to files on disk,
@@ -92,7 +93,7 @@ export function useDesktopEditor(options: Options): void {
       const key = JSON.stringify(state);
       if (key === lastSent) return;
       lastSent = key;
-      bridge.setDocState(state);
+      sendDocState(bridge, state);
     };
 
     /** The document as stored: text being typed is made part of it and the autosave is written first. */
@@ -225,7 +226,7 @@ export function useDesktopEditor(options: Options): void {
       if (currentMcp === mcp) currentMcp = null;
       // Leaving the file is not a crash: its changes are in the library, and the recovery copy is not needed.
       void bridge.clearRecovery(fileId);
-      bridge.setDocState({ editor: false, fileId: null, title: null, path: null, dirty: false, shared: false });
+      sendDocState(bridge, { editor: false, fileId: null, title: null, path: null, dirty: false, shared: false });
     };
   }, [store, storage, meta, sharedId]);
 }

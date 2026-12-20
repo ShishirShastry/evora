@@ -73,6 +73,9 @@ import { useStore } from 'zustand';
 import { viewModes } from '../../state/viewModes';
 import { replaceWithImage } from '../../state/rasterize';
 import { getRenderBounds } from '../../engine/render/scene';
+import { keepEditor, keptEditor, useKeepOnSuspend } from '../tabs/editorCache';
+import { useTabReport } from '../tabs/useTabReport';
+import { tabKey } from '../../state/tabs';
 
 interface EditorScreenProps {
   storage: DocumentStorage;
@@ -105,10 +108,24 @@ export function EditorScreen({ storage, fileId, onExit, source = 'local', thread
 
 /** A file on this device. */
 function LocalEditorScreen({ storage, fileId, onExit, openShare }: { storage: DocumentStorage; fileId: string; onExit: () => void; openShare?: boolean }) {
-  const [load, setLoad] = useState<LoadState>({ status: 'loading' });
+  const key = tabKey('file', fileId);
+  // A tab brought back from the background has its editor as it was left (src/ui/tabs/editorCache.ts).
+  const [load, setLoad] = useState<LoadState>(() => {
+    const kept = keptEditor(key);
+    return kept && !kept.pending ? { status: 'ready', store: kept.store, meta: kept.meta, repairs: [] } : { status: 'loading' };
+  });
 
   useEffect(() => {
     let cancelled = false;
+    const kept = keptEditor(key);
+    if (kept) {
+      void kept.settled.then(() => {
+        if (!cancelled) setLoad((current) => (current.status === 'ready' && current.store === kept.store ? current : { status: 'ready', store: kept.store, meta: kept.meta, repairs: [] }));
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     setLoad({ status: 'loading' });
     openFile(storage, fileId)
       .then(async (opened) => {
@@ -126,6 +143,7 @@ function LocalEditorScreen({ storage, fileId, onExit, openShare }: { storage: Do
           measurer: getBrowserMeasurer() ?? undefined,
           ...loadPreferences(),
         });
+        keepEditor(key, { store, meta: opened.meta, seq: 0 });
         setLoad({ status: 'ready', store, meta: opened.meta, repairs: opened.repairs });
       })
       .catch((error: unknown) => {
@@ -139,10 +157,10 @@ function LocalEditorScreen({ storage, fileId, onExit, openShare }: { storage: Do
     return () => {
       cancelled = true;
     };
-  }, [storage, fileId]);
+  }, [storage, fileId, key]);
 
   if (load.status === 'ready') {
-    return <Editor key={fileId} storage={storage} store={load.store} meta={load.meta} repairs={load.repairs} onExit={onExit} openShare={openShare} />;
+    return <Editor key={fileId} tabKey={key} storage={storage} store={load.store} meta={load.meta} repairs={load.repairs} onExit={onExit} openShare={openShare} />;
   }
   return (
     <main className="flex h-full flex-col items-center justify-center gap-4 text-center">
@@ -245,6 +263,7 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
   const [load, setLoad] = useState<SharedLoadState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [meta] = useState<FileMeta>(() => ({ createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
+  const key = tabKey('doc', docId);
 
   useEffect(() => {
     if (identity === null) {
@@ -252,6 +271,12 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
       return;
     }
     let cancelled = false;
+    // A tab brought back from the background: the same store, and the live connection takes up where it left off.
+    const kept = keptEditor(key);
+    if (kept && attempt === 0) {
+      setLoad({ status: 'ready', store: kept.store, seq: kept.seq });
+      return;
+    }
     setLoad({ status: 'loading' });
     loadSharedDocument(docId, currentAuth())
       .then(async ({ doc, seq }) => {
@@ -260,6 +285,7 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
         if (cancelled) return;
         resetTextMeasurements();
         const store = createEditorStore(doc, loadSession(docId), { measurer: getBrowserMeasurer() ?? undefined, ...loadPreferences() });
+        keepEditor(key, { store, meta, seq });
         setLoad({ status: 'ready', store, seq });
       })
       .catch((error: unknown) => {
@@ -270,7 +296,7 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
     return () => {
       cancelled = true;
     };
-  }, [docId, identity, attempt]);
+  }, [docId, identity, attempt, key, meta]);
 
   if (load.status === 'identify') return <GuestPrompt onReady={() => setAttempt((count) => count + 1)} onBack={onExit} />;
   if (load.status === 'ready') {
@@ -280,6 +306,7 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
         <Editor key={docId} storage={storage} store={load.store} meta={meta} repairs={[]} onExit={onExit} shared={{ docId, seq: load.seq, threadId }} />
       </>
     );
+    return <Editor key={docId} tabKey={key} storage={storage} store={load.store} meta={meta} repairs={[]} onExit={onExit} shared={{ docId, seq: load.seq, threadId }} />;
   }
   return (
     <main className="flex h-full flex-col items-center justify-center gap-4 text-center">
@@ -309,6 +336,8 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
 }
 
 interface EditorProps {
+  /** The editor's tab (src/state/tabs.ts). */
+  tabKey: string;
   storage: DocumentStorage;
   store: EditorStore;
   meta: FileMeta;
@@ -320,10 +349,12 @@ interface EditorProps {
   openShare?: boolean;
 }
 
-function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: EditorProps) {
+function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, openShare }: EditorProps) {
   const sharedId = shared?.docId ?? null;
   const controller = useRef<InteractionController | null>(null);
   const saver = useRef<Autosaver | null>(null);
+  // Put in the background (another tab chosen): its pending changes are written and the store kept for the tab.
+  useKeepOnSuspend(key, store, saver);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const hideUI = useStore(viewModes, (modes) => modes.hideUI);
@@ -680,6 +711,8 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
 
   // The desktop app (Phase 10): Save to a file on disk, unsaved-changes and recovery, its menus. Nothing in a browser.
   useDesktopEditor({ store, app, storage, saver, meta, sharedId, placeFiles, images });
+  // The tab's name and unsaved mark follow the file.
+  useTabReport(key, store, session);
 
   const context = useMemo<EditorContextValue>(
     () => ({ store, app, controller, storage, images, placeFiles, pickImage }),

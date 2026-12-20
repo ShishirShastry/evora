@@ -10,6 +10,9 @@ import { Dialog } from '../components/Dialog';
 import { askPdfPassword } from '../components/PdfPasswordPrompt';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
 import { currentDesktopEditor, currentMcpHandler, placeWhenOpened, setDesktopNotifier } from './useDesktopEditor';
+import { menuTabs, sendDocState } from './docState';
+import { restoreSavedTabs, tabs, tabsStore } from '../../state/tabs';
+import { activateTab, runTabCommand } from '../tabs/TabBar';
 
 /**
  * What the desktop app adds to the window, beside the app itself: files
@@ -84,8 +87,25 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       }
     };
 
+    /** The Tabs commands of the menus (src/ui/tabs/TabBar.tsx). */
+    const TAB_COMMANDS: Record<string, string> = { 'desktop.newTab': 'tabs.new', 'desktop.closeTab': 'tabs.close', 'desktop.nextTab': 'tabs.next', 'desktop.previousTab': 'tabs.previous' };
+
     const onMenu = (id: string): void => {
       const editor = currentDesktopEditor();
+      const tabCommand = TAB_COMMANDS[id];
+      if (tabCommand) {
+        runTabCommand(tabCommand, storage);
+        return;
+      }
+      // A tab chosen in the Window menu: 0 is home.
+      const chosen = /^desktop\.tab\.(\d+)$/.exec(id);
+      if (chosen) {
+        const index = Number(chosen[1]);
+        const list = tabsStore.getState().tabs;
+        if (index === 0) activateTab(null);
+        else if (list[index - 1]) activateTab((list[index - 1] as { key: string }).key);
+        return;
+      }
       switch (id) {
         case 'desktop.open':
           void openFromDialog();
@@ -205,7 +225,23 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       }),
     ];
     // Tells the desktop app this page listens now: files and recoveries waiting for it are sent.
-    void bridge.info();
+    // The first window brings back the tabs open when the app was last closed, and the one that was active.
+    void bridge.info().then((info) => {
+      if (!info.firstWindow) return;
+      const active = restoreSavedTabs();
+      const atHome = window.location.hash === '' || window.location.hash === '#/' || window.location.hash === '#';
+      if (active && atHome && tabs.isOpen(active)) activateTab(active);
+    });
+    // The Window menu lists the tabs: sent again when their names, order or the active one change.
+    let sentTabs = JSON.stringify(menuTabs());
+    stops.push(
+      tabsStore.subscribe(() => {
+        const now = JSON.stringify(menuTabs());
+        if (now === sentTabs) return;
+        sentTabs = now;
+        sendDocState(bridge);
+      }),
+    );
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('dragover', onDragOver);
     window.addEventListener('drop', onDrop, true);

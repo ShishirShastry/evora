@@ -1,3 +1,4 @@
+import { openInNewTab } from '../../state/tabs';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { errorMessage, type EvoraApi } from '../../collab/api';
 import { filterFiles, localFavorites, localRecents, setLocalFavorite, sortFiles, type BranchFields, type FileInfo, type FilesApi, type Project, type TrashedFile } from '../../collab/files';
@@ -203,6 +204,7 @@ export function QuickPage({ kind, query = '', storage, files, signedIn, onOpenLo
       onOpen: () => onOpenLocal(file.id),
       menu: () => [
         { label: 'Open', onSelect: () => onOpenLocal(file.id) },
+        { label: 'Open in new tab', onSelect: () => openInNewTab({ kind: 'file', id: file.id, title: file.name }) },
         { label: favorite ? 'Remove from favorites' : 'Add to favorites', onSelect: () => setLocalFavorite(file.id, !favorite) },
       ],
     };
@@ -221,6 +223,7 @@ export function QuickPage({ kind, query = '', storage, files, signedIn, onOpenLo
     onOpen: () => onOpenDoc(file),
     menu: () => [
       { label: 'Open', onSelect: () => onOpenDoc(file) },
+      { label: 'Open in new tab', onSelect: () => openInNewTab({ kind: 'doc', id: file.id, title: file.name }) },
       {
         label: file.favorite ? 'Remove from favorites' : 'Add to favorites',
         onSelect: () =>

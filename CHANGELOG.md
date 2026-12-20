@@ -46,6 +46,12 @@ them together with Phase 10.
 - Codegen plugins, as in Figma: a plugin with the `codegen` capability, `codegenLanguages` and `codegenPreferences` adds its languages to Dev Mode's Inspect (under **Plugins**); its `evora.codegen.on('generate', …)` returns code sections for the selected layer (3-second limit, read-only), with its unit, choice and action preferences under the code. A sample plugin, `plugins/examples/jsx-codegen`.
 - A VS Code extension (`vscode/`, not published): browse files on a self-hosted server or the desktop app's server with an access token, and `.evora` files in the workspace; Inspect data and Evora's code for a layer; insert or copy code; design tokens on hover; open a layer in Evora.
 - Developer API: `GET /api/v1/files` lists the files the token's account can open.
+- Tabs: several files open at once in tabs above the editor, home first (name, unsaved dot, close, middle-click close, drag to reorder, scrolling row). Ctrl+T new file, Ctrl+W close tab, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+1…9. Each tab keeps its undo history, selection and view; background tabs are not drawn. Tabs are restored after a reload or restart. "Open in new tab" in the file browser.
+- Desktop app: New file in a tab, Close tab, Next / Previous tab and the list of tabs in the menus; the window title, menus and MCP live bridge follow the active tab.
+
+### Changed
+
+- Desktop app: Close window is now Ctrl+Shift+W (Ctrl+W closes the tab).
 
 ## [1.2.0] - 2026-12-21
 

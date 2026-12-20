@@ -242,6 +242,7 @@ describe('the native menus', () => {
     expect(menuSpec('darwin').map((menu) => menu.label)).toEqual(['Evora', 'File', 'Edit', 'View', 'Window', 'Help']);
     const desktop = commandItems('win32').filter((item) => item.id.startsWith('desktop.')).map((item) => item.id);
     expect(desktop).toEqual(['desktop.new', 'desktop.open', 'desktop.save', 'desktop.saveAs', 'desktop.saveFig', 'desktop.saveSketch', 'desktop.settings']);
+    expect(desktop).toEqual(['desktop.new', 'desktop.newTab', 'desktop.open', 'desktop.save', 'desktop.saveAs', 'desktop.saveFig', 'desktop.settings', 'desktop.closeTab', 'desktop.nextTab', 'desktop.previousTab']);
   });
 });
 

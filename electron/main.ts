@@ -221,6 +221,8 @@ function createWindow(): WindowRecord {
     if (record.doc?.editor) event.preventDefault();
   });
 
+  // The Window menu shows the focused window's tabs.
+  window.on('focus', () => rebuildMenu());
   window.on('resize', () => rememberWindow(window));
   window.on('move', () => rememberWindow(window));
   window.on('close', (event) => onClose(record, event));
@@ -484,6 +486,11 @@ function rebuildMenu(): void {
     },
     special: runSpecial,
     openRecent: (path) => openPath(path),
+    tabs: () => {
+      const focused = BrowserWindow.getFocusedWindow();
+      const record = focused ? records.get(focused.id) : mainWindow();
+      return record?.doc?.tabs ?? [];
+    },
   });
 }
 
@@ -525,7 +532,7 @@ function registerBridge(): void {
       record.ready = true;
       for (const action of record.queue.splice(0)) action();
     }
-    return { platform: process.platform, version: app.getVersion(), packaged: app.isPackaged };
+    return { platform: process.platform, version: app.getVersion(), packaged: app.isPackaged, firstWindow: records.size === 1 };
   });
   handle(CHANNELS.openDialog, async (event) => {
     const path = await showOpenDialog(windowOf(event));
@@ -550,7 +557,10 @@ function registerBridge(): void {
   on(CHANNELS.docState, (event, state: DocState) => {
     const record = recordOf(event.sender);
     if (!record) return;
+    // The Window menu lists the window's tabs (electron/menu.ts): it is made again when they change.
+    const tabsChanged = JSON.stringify(record.doc?.tabs ?? []) !== JSON.stringify(state.tabs ?? []);
     record.doc = state;
+    if (tabsChanged) rebuildMenu();
     const window = record.window;
     const name = state.editor && state.title ? state.title : null;
     window.setTitle(name ? `${state.dirty ? '• ' : ''}${name} — Evora` : 'Evora');

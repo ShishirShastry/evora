@@ -1,3 +1,4 @@
+import { openInNewTab } from '../../state/tabs';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { clearAccount } from '../../collab/account';
 import { ApiError, documentLink, errorMessage, inviteLink, type EvoraApi, type MembersResult } from '../../collab/api';
@@ -259,6 +260,7 @@ function useDocActions({ api, files, canAddHere, onOpen, onChanged, onError, onN
     const favorite = info.favorite === true;
     const items: MenuItem[] = [
       { label: 'Open', onSelect: () => onOpen(doc) },
+      { label: 'Open in new tab', onSelect: () => openInNewTab({ kind: 'doc', id: doc.id, title: doc.name }) },
       { label: 'Copy link', onSelect: () => void copyText(documentLink(doc.id)) },
     ];
     if (editor) items.push({ label: 'Rename', onSelect: rename ?? (() => setRenaming(doc)) });

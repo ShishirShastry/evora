@@ -16,6 +16,8 @@ export interface MenuActions {
   command(window: BrowserWindow | null, id: string): void;
   special(window: BrowserWindow | null, id: SpecialItem['id']): void;
   openRecent(path: string): void;
+  /** The focused window's tabs, home first. */
+  tabs(): { title: string; active: boolean }[];
 }
 
 export function buildMenu(actions: MenuActions): void {
@@ -28,6 +30,21 @@ export function buildMenu(actions: MenuActions): void {
     items.push({ type: 'separator' }, { label: 'Clear the list', enabled: list.length > 0, click: () => clearRecent() });
     return items;
   };
+
+  // The window's tabs: Ctrl+1 … Ctrl+8 go to the first eight, Ctrl+9 to the last (the window handles the keys).
+  const tabItems = (): MenuItemConstructorOptions[] => {
+    const list = actions.tabs();
+    return list.map((tab, index) => ({
+      label: index === 0 ? 'Home' : tab.title,
+      type: 'checkbox',
+      checked: tab.active,
+      accelerator: index < 8 ? `CmdOrCtrl+${index + 1}` : index === list.length - 1 ? 'CmdOrCtrl+9' : undefined,
+      registerAccelerator: false,
+      click: () => actions.command(focused(), `desktop.tab.${index}`),
+    }));
+  };
+
+  const items = (spec: SpecItem): MenuItemConstructorOptions[] => (spec.kind === 'special' && spec.id === 'tabs' ? tabItems() : [item(spec)]);
 
   const item = (spec: SpecItem): MenuItemConstructorOptions => {
     switch (spec.kind) {
@@ -52,7 +69,7 @@ export function buildMenu(actions: MenuActions): void {
   const template: MenuItemConstructorOptions[] = menuSpec(process.platform).map((menu) => ({
     label: menu.label,
     role: menu.role,
-    submenu: menu.items.map(item),
+    submenu: menu.items.flatMap(items),
   }));
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

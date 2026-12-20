@@ -30,7 +30,9 @@ export interface SpecialItem {
     | 'website'
     | 'issues'
     | 'dataFolder'
-    | 'fullscreen';
+    | 'fullscreen'
+    /** The window's tabs, one item each (electron/menu.ts). */
+    | 'tabs';
   label: string;
   accelerator?: string;
 }
@@ -101,6 +103,7 @@ export function menuSpec(platform: string): SpecMenu[] {
     label: 'File',
     items: [
       command('desktop.new', 'New design file'),
+      command('desktop.newTab', 'New file in a tab', 'Ctrl+T'),
       { kind: 'special', id: 'newWindow', label: 'New window', accelerator: 'CmdOrCtrl+Shift+N' },
       separator,
       command('desktop.open', 'Open…', 'Ctrl+O'),
@@ -123,7 +126,8 @@ export function menuSpec(platform: string): SpecMenu[] {
       ...(mac ? [] : [command('desktop.settings', 'Collaboration…'), separator]),
       command('file.home', 'Back to files'),
       command('file.backHome', 'Back to home'),
-      { kind: 'special', id: 'closeWindow', label: mac ? 'Close window' : 'Close window', accelerator: mac ? 'Cmd+W' : 'Ctrl+W' },
+      command('desktop.closeTab', 'Close tab', 'Ctrl+W'),
+      { kind: 'special', id: 'closeWindow', label: 'Close window', accelerator: mac ? 'Cmd+Shift+W' : 'Ctrl+Shift+W' },
       ...(mac ? [] : [{ kind: 'special', id: 'quit', label: 'Exit', accelerator: 'Alt+F4' } as SpecialItem]),
     ],
   });
@@ -181,9 +185,17 @@ export function menuSpec(platform: string): SpecMenu[] {
   menus.push({
     label: 'Window',
     role: mac ? 'windowMenu' : undefined,
-    items: mac
-      ? [{ kind: 'role', role: 'minimize' }, { kind: 'role', role: 'zoom' }, separator, { kind: 'special', id: 'newWindow', label: 'New window' }, separator, { kind: 'role', role: 'front' }]
-      : [{ kind: 'role', role: 'minimize' }, { kind: 'special', id: 'newWindow', label: 'New window' }, { kind: 'role', role: 'close', label: 'Close window' }],
+    items: [
+      ...(mac
+        ? [{ kind: 'role', role: 'minimize' }, { kind: 'role', role: 'zoom' }, separator, { kind: 'special', id: 'newWindow', label: 'New window' }, separator, { kind: 'role', role: 'front' }]
+        : [{ kind: 'role', role: 'minimize' }, { kind: 'special', id: 'newWindow', label: 'New window' }, { kind: 'role', role: 'close', label: 'Close window' }]) as SpecItem[],
+      separator,
+      // Ctrl+Tab on macOS too (Cmd+Tab is the system's).
+      { kind: 'command', id: 'desktop.nextTab', label: 'Next tab', accelerator: 'Ctrl+Tab' },
+      { kind: 'command', id: 'desktop.previousTab', label: 'Previous tab', accelerator: 'Ctrl+Shift+Tab' },
+      separator,
+      { kind: 'special', id: 'tabs', label: 'Tabs' },
+    ],
   });
   menus.push({
     label: 'Help',

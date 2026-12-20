@@ -80,6 +80,8 @@ export interface DocState {
   dirty: boolean;
   /** Whether the open file is a shared one (on a collaboration server). */
   shared: boolean;
+  /** The window's tabs, home first, for the Window menu (src/state/tabs.ts). */
+  tabs?: { title: string; active: boolean }[];
 }
 
 export interface DesktopSettings {
@@ -116,6 +118,8 @@ export interface DesktopInfo {
   version: string;
   /** Whether this is an installed (packaged) build; automatic updates work only there. */
   packaged: boolean;
+  /** Whether this is the only window: it restores the tabs open when the app was last closed. */
+  firstWindow?: boolean;
 }
 
 export type CloseAction = 'flush' | 'save' | 'discard';

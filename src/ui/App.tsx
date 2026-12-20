@@ -12,6 +12,9 @@ import { PrototypeScreen } from './prototype/PrototypeScreen';
 import { parseFileLink } from '../state/fileLinks';
 import { parseEmbedPath } from '../collab/sharing';
 import { EmbedScreen } from './collab/EmbedScreen';
+import { tabs, tabsStore } from '../state/tabs';
+import { TabsHost } from './tabs/TabBar';
+import { useStore } from 'zustand';
 
 type Route =
   | { screen: 'home'; view: HomeView }
@@ -99,6 +102,27 @@ export function App({ storage }: { storage: DocumentStorage }) {
   };
 
   if (embed) return <EmbedScreen storage={storage} docId={embed.docId} mode={embed.mode} />;
+  // Files open in tabs (src/state/tabs.ts): the address says which is active.
+  useEffect(() => {
+    if (route.screen === 'file') tabs.open({ kind: 'file', id: route.id });
+    else if (route.screen === 'doc') tabs.open({ kind: 'doc', id: route.id });
+    else if (route.screen === 'home' || route.screen === 'community') tabs.showHome(window.location.hash || '#/');
+  }, [route]);
+  const tabCount = useStore(tabsStore, (state) => state.tabs.length);
+  const tabbed = route.screen === 'file' || route.screen === 'doc' || route.screen === 'home' || route.screen === 'community';
+  const screen = renderScreen(route, storage, go, setRoute);
+  if (!tabbed) return screen;
+  // The tab bar sits above the screen once a file is open in a tab.
+  return (
+    <div data-tabs-host className="flex h-full flex-col">
+      <TabsHost storage={storage} showBar={tabCount > 0} />
+      <div className="relative min-h-0 flex-1">{screen}</div>
+    </div>
+  );
+}
+
+function renderScreen(route: Route, storage: DocumentStorage, go: (hash: string) => void, setRoute: (route: Route) => void) {
+
   if (route.screen === 'prototype') {
     return <PrototypeScreen key={`${route.id}/${route.startId ?? ''}`} storage={storage} fileId={route.id} startId={route.startId} onExit={() => go(`#/file/${route.id}`)} onShare={() => go(`#/file/${route.id}/share`)} />;
   }

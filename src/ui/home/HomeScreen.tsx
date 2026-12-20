@@ -16,6 +16,9 @@ import { IMPORT_ACCEPT, IMPORT_TITLES, importDesignFile } from '../../persistenc
 import { FormatImportError } from '../../core/formats';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import { createFile, deleteFile, duplicateFile, listFiles, renameFile } from '../../persistence/files';
+import { deletedOutside, renamedOutside } from '../tabs/editorCache';
+import { openInNewTab, tabKey } from '../../state/tabs';
+import { createFile, deleteFile, duplicateFile, importFileText, listFiles, renameFile } from '../../persistence/files';
 import { clearSession } from '../../persistence/session';
 import type { DocumentStorage, FileSummary } from '../../persistence/storage';
 import { Dialog } from '../components/Dialog';
@@ -187,6 +190,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
     const favorite = marks.favorites.includes(file.id);
     return [
       { label: 'Open', onSelect: () => openLocal(file.id) },
+      { label: 'Open in new tab', onSelect: () => openInNewTab({ kind: 'file', id: file.id, title: file.name }) },
       { label: 'Rename', onSelect: () => setRenaming(file.id) },
       {
         label: 'Duplicate',
@@ -397,6 +401,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
                             setRenaming(null);
                             void attempt(async () => {
                               await renameFile(storage, file.id, name);
+                              renamedOutside(tabKey('file', file.id), name);
                               await refresh();
                             });
                           }}
@@ -472,6 +477,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
               setRenamingDialog(null);
               void attempt(async () => {
                 await renameFile(storage, target.id, name);
+                renamedOutside(tabKey('file', target.id), name);
                 await refresh();
               });
             }}
@@ -529,6 +535,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
                   setDeleting(null);
                   void attempt(async () => {
                     await deleteFile(storage, target.id);
+                    deletedOutside(tabKey('file', target.id));
                     clearSession(target.id);
                     forgetLocalFile(target.id);
                     await refresh();
