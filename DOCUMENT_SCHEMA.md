@@ -718,6 +718,8 @@ interface Transition {
 
 **Smart Animate** matches layers of the two screens (or of the two states of a component) by name and type at the same place in the tree, and moves, sizes, turns and colours each between the two; a layer on one side only fades.
 
+**Optional additions (no version change; absent means the default).** `Trigger.wait` (ms before `MOUSE_ENTER_ONCE`, `MOUSE_LEAVE`, `MOUSE_DOWN`, `MOUSE_UP` run; mouse enter's is called off on leaving, mouse down's on letting go). Triggers `MOUSE_ENTER_ONCE` (one-way mouse enter) and `MOUSE_DOWN` (one-way, kept). Easings `EASE_IN_BACK`, `EASE_OUT_BACK`, `EASE_IN_OUT_BACK` and springs `GENTLE`, `QUICK`, `BOUNCY`, `SLOW`, `CUSTOM_SPRING` (with `Transition.spring` `{mass, stiffness, damping}`); a spring's time is its settling time, not `duration`. `Transition.matchLayers`: on move, push and slide, the screens' children of the same name and type Smart-Animate. `OverlayPosition` `MANUAL` with `Action.overlayOffset` from the opening layer's top-left; `overlayBackground.blur` in px. `Action.preserveScroll`, `resetComponents` (NAVIGATE), `newTab` (OPEN_LINK; `false` opens in place). `SET_VARIABLE_MODE` with `collectionId` and `modeId` (none: the next mode). `Flow.description`.
+
 **Dangling references.** A destination or variable that no longer exists is kept as it is; the action then does nothing when played, and the editor shows it as missing. A flow whose frame is gone is not listed.
 
 ### 5.12 Export settings and handoff (version 23)
