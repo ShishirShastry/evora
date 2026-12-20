@@ -78,7 +78,8 @@ export interface VersionInfo {
   createdAt: string;
 }
 
-export type BranchStatus = 'open' | 'merged';
+/** A branch is open, merged into main (read-only), or archived without merging (read-only until restored). */
+export type BranchStatus = 'open' | 'merged' | 'archived';
 
 export interface BranchInfo {
   /** The branch's own document ID. */
@@ -93,6 +94,8 @@ export interface BranchInfo {
   createdAt: string;
   mergedAt: string | null;
   mergedBy: UserRef | null;
+  /** Main's sequence number now: more than baseSeq when main has changes the branch has not taken in. */
+  mainSeq?: number;
 }
 
 /** A register changed on both sides since the base, to different values. `undefined` is written as null. */
@@ -348,6 +351,7 @@ function branchDto(store: Store, row: BranchRow): BranchInfo {
     createdAt: row.created_at,
     mergedAt: row.merged_at,
     mergedBy: row.merged_by ? store.ref(row.merged_by) : null,
+    mainSeq: main ? Number(main.seq) : undefined,
   };
 }
 
@@ -455,8 +459,9 @@ function branchRowOf(store: Store, docId: string): BranchRow | undefined {
 /** Why a branch may not be changed: it has been merged. Null for any other document. */
 export function mergedReason(store: Store, docId: string): string | null {
   const row = store.one<{ main_id: string; main_name: string; status: BranchStatus }>(`SELECT main_id, main_name, status FROM branches WHERE doc_id = ?`, docId);
-  if (!row || row.status !== 'merged') return null;
+  if (!row || row.status === 'open') return null;
   const mainName = store.docById(row.main_id)?.name ?? row.main_name;
+  if (row.status === 'archived') return `This branch of ${mainName} is archived; restore it to change it`;
   return `This branch has been merged into ${mainName}; it can be viewed but not changed`;
 }
 
@@ -497,6 +502,13 @@ export function setup(store: Store): void {
     // an automatic version is made first when one is due, in the same transaction.
     beforeApply: (docId) => {
       checkpointIfDue(store, docId);
+    },
+    // Publishing a library records a named version, so what each library version held can be looked at and restored.
+    afterApply: (docId, kept) => {
+      const publication = kept.find((register) => register.k === 'd:publication')?.v as { version?: unknown } | null | undefined;
+      if (!publication || typeof publication !== 'object' || typeof publication.version !== 'number') return;
+      const doc = store.docById(docId);
+      if (doc) recordVersion(store, doc, 'named', `Published library version ${publication.version}`, 'Recorded when the library was published.', null);
     },
     // A merged branch can be viewed, not changed: the store refuses its changes, the hub joins everyone to it as a viewer.
     lockReason: (docId) => mergedReason(store, docId),
@@ -572,7 +584,31 @@ export const extension: ApiExtension = (kit) => {
 
     route('GET', '/api/documents/:id/versions', (ctx, params) => {
       const { doc } = docOf(ctx, params.id as string);
-      return store.all<VersionRow>(`SELECT ${VERSION_COLUMNS} FROM versions WHERE doc_id = ? ORDER BY created_ms DESC, rowid DESC`, doc.id).map((row) => versionDto(store, row));
+      // "Show older": ?limit=N&before=<ms> gives a page, newest first; without them, every version (as before).
+      const query = new URL(ctx.req.url ?? '/', 'http://x').searchParams;
+      const limit = query.has('limit') ? Math.max(1, Math.min(500, Math.floor(Number(query.get('limit')) || 50))) : -1;
+      const before = query.has('before') ? Number(query.get('before')) : Number.POSITIVE_INFINITY;
+      if (query.has('before') && !Number.isFinite(before)) throw new HttpError(400, 'before must be a time in milliseconds');
+      const rows =
+        limit > 0
+          ? store.all<VersionRow>(`SELECT ${VERSION_COLUMNS} FROM versions WHERE doc_id = ? AND created_ms < ? ORDER BY created_ms DESC, rowid DESC LIMIT ?`, doc.id, Number.isFinite(before) ? before : Number.MAX_SAFE_INTEGER, limit)
+          : store.all<VersionRow>(`SELECT ${VERSION_COLUMNS} FROM versions WHERE doc_id = ? ORDER BY created_ms DESC, rowid DESC`, doc.id);
+      return rows.map((row) => versionDto(store, row));
+    }),
+
+    // Duplicate a version as a new file, in the same workspace.
+    route('POST', '/api/documents/:id/versions/:versionId/duplicate', async (ctx, params) => {
+      const { doc, row } = versionOf(ctx, params.id as string, params.versionId as string);
+      // A new file goes in the workspace: only its members may add one.
+      const { workspace, user } = workspaceOf(ctx, doc.workspace_id, 'editor');
+      const body = await ctx.json();
+      const name = body.name === undefined ? `${doc.name} (${row.name || new Date(row.created_at).toISOString().slice(0, 16).replace('T', ' ')})`.slice(0, 200) : text(body, 'name', 200);
+      const clock = store.serverClock();
+      const values = contentOf(row.id);
+      values.set('d:name', name);
+      const made = store.createDoc(workspace.id, name, user.id, [...values].map(([k, v]) => ({ k, v, c: clock })));
+      copyAssets(store, doc.id, made.id);
+      return new Reply(201, kit.info(made, ctx.who));
     }),
 
     route('POST', '/api/documents/:id/versions', async (ctx, params) => {
@@ -759,6 +795,24 @@ export const extension: ApiExtension = (kit) => {
         changes: changesSince(base, branchValues),
         conflicts: asConflictList(conflictsBetween(base, mainValues, branchValues)),
       };
+    }),
+
+    // Archive a branch without merging it (read-only, kept), and restore it.
+    route('POST', '/api/documents/:id/archive', (ctx, params) => {
+      const { doc, role, row } = branchOf(ctx, params.id as string);
+      if (!canEdit(role)) throw new HttpError(403, 'Only editors can archive a branch');
+      if (row.status !== 'open') throw new HttpError(409, row.status === 'merged' ? 'This branch has already been merged' : 'This branch is already archived');
+      store.run(`UPDATE branches SET status = 'archived' WHERE doc_id = ?`, doc.id);
+      kit.hub.recheck([doc.id]);
+      return branchDto(store, branchRow(doc.id) as BranchRow);
+    }),
+    route('POST', '/api/documents/:id/unarchive', (ctx, params) => {
+      const { doc, role, row } = branchOf(ctx, params.id as string);
+      if (!canEdit(role)) throw new HttpError(403, 'Only editors can restore a branch');
+      if (row.status !== 'archived') throw new HttpError(409, 'This branch is not archived');
+      store.run(`UPDATE branches SET status = 'open' WHERE doc_id = ?`, doc.id);
+      kit.hub.recheck([doc.id]);
+      return branchDto(store, branchRow(doc.id) as BranchRow);
     }),
 
     route('POST', '/api/documents/:id/merge', async (ctx, params) => {

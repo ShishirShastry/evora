@@ -3,6 +3,7 @@ import type { Document } from '../../core';
 import { errorMessage } from '../../collab/api';
 import {
   diffList,
+  mainHasUpdates,
   documentFromVersion,
   groupConflicts,
   nodesIn,
@@ -17,6 +18,7 @@ import {
 } from '../../collab/versions';
 import { Dialog } from '../components/Dialog';
 import { ConflictIcon } from './icons';
+import { useAccount } from '../collab/hooks';
 import { DiffListView } from './CompareView';
 
 /**
@@ -90,9 +92,26 @@ export function CreateBranchDialog({ api, mainId, mainName, onClose, open = open
   );
 }
 
+export type BranchTab = 'active' | 'archived' | 'yours';
+const BRANCH_TABS: { value: BranchTab; label: string }[] = [
+  { value: 'active', label: 'Active' },
+  { value: 'archived', label: 'Archived' },
+  { value: 'yours', label: 'Yours' },
+];
+
+/** The branches on a tab of the list: open ones, merged or archived ones, or those this person made. */
+export function branchesOnTab(branches: readonly BranchInfo[], tab: BranchTab, meId: string | null): BranchInfo[] {
+  if (tab === 'active') return branches.filter((branch) => branch.status === 'open');
+  if (tab === 'archived') return branches.filter((branch) => branch.status !== 'open');
+  return branches.filter((branch) => branch.createdBy.id === meId);
+}
+
 export function BranchListDialog({ api, mainId, onClose, onCreate, open = openSharedDocument }: { api: VersionsApi; mainId: string; onClose: () => void; onCreate?: () => void; open?: (docId: string) => void }) {
   const [branches, setBranches] = useState<BranchInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<BranchTab>('active');
+  const account = useAccount();
+  const shown = branches ? branchesOnTab(branches, tab, account?.user.id ?? null) : null;
   useEffect(() => {
     let live = true;
     api.listBranches(mainId).then(
@@ -124,8 +143,18 @@ export function BranchListDialog({ api, mainId, onClose, onCreate, open = openSh
       {branches === null && !error && <p className="m-0 text-dim">Reading…</p>}
       {branches?.length === 0 && <p className="m-0 text-dim">This file has no branches yet.</p>}
       {branches && branches.length > 0 && (
+        <div role="tablist" aria-label="Which branches" className="ev-segmented mb-2">
+          {BRANCH_TABS.map((option) => (
+            <button key={option.value} type="button" role="tab" aria-selected={tab === option.value} className="ev-segment text-[11.5px]" onClick={() => setTab(option.value)}>
+              {option.label} ({branchesOnTab(branches, option.value, account?.user.id ?? null).length})
+            </button>
+          ))}
+        </div>
+      )}
+      {shown && branches && branches.length > 0 && shown.length === 0 && <p className="m-0 text-dim">No branches here.</p>}
+      {shown && shown.length > 0 && (
         <ul aria-label="Branches of this file" className="m-0 flex list-none flex-col gap-1 p-0">
-          {branches.map((branch) => (
+          {shown.map((branch) => (
             <li key={branch.id} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-hover">
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{branch.name}</span>
@@ -133,7 +162,8 @@ export function BranchListDialog({ api, mainId, onClose, onCreate, open = openSh
                   {branch.status === 'merged' ? `Merged ${branch.mergedAt ? versionTime(branch.mergedAt) : ''}` : `By ${branch.createdBy.name}, ${versionTime(branch.createdAt)}`}
                 </span>
               </span>
-              {branch.status === 'merged' && <span className="rounded-md bg-field px-1.5 py-0.5 text-[11px] text-dim">Archived</span>}
+              {branch.status !== 'open' && <span className="rounded-md bg-field px-1.5 py-0.5 text-[11px] text-dim">{branch.status === 'merged' ? 'Merged' : 'Archived'}</span>}
+              {mainHasUpdates(branch) && <span className="rounded-md bg-field px-1.5 py-0.5 text-[11px] text-dim" title="Main has changed since this branch last took it in">Main updated</span>}
               <button
                 type="button"
                 className="ev-button"

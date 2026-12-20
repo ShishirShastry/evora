@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../../collab/api';
-import { versionLabel, versionsApi, type VersionsApi } from '../../collab/versions';
+import { mainHasUpdates, versionLabel, versionsApi, type VersionsApi } from '../../collab/versions';
 import { AUTO_VERSION_INTERVAL_MS, localVersions, type LocalVersionStore } from '../../persistence/versions';
 import { useOptionalCollab } from '../collab/CollabContext';
 import { useAccount } from '../collab/hooks';
@@ -217,6 +217,13 @@ export function VersionsMount({ api = versionsApi, local = localVersions() }: { 
           <span className="min-w-0 max-w-72 truncate">
             Branch of <strong>{branch.mainName}</strong>
             {branch.status === 'merged' ? <span className="text-dim" title={mergedBranchReason(branch)}> · merged, view only</span> : null}
+            {branch.status === 'archived' ? <span className="text-dim"> · archived, view only</span> : null}
+            {mainHasUpdates(branch) ? (
+              <span className="text-dim" title="Main has changed since this branch last took it in: Update from main brings those changes here">
+                {' '}
+                · main has updates
+              </span>
+            ) : null}
           </span>
           {branch.status === 'open' && !readOnly && (
             <>
@@ -226,7 +233,40 @@ export function VersionsMount({ api = versionsApi, local = localVersions() }: { 
               <button type="button" className="ev-button ev-button-primary h-7 flex-none" onClick={() => versionsActions.openBranchDialog('merge')}>
                 Merge into main
               </button>
+              <button
+                type="button"
+                className="ev-button h-7 flex-none"
+                title="Archive this branch without merging: it is kept, view only, and can be restored"
+                onClick={() =>
+                  void api.archiveBranch(branch.id).then(
+                    (next) => {
+                      versionsActions.setContext({ branch: next });
+                      say('Branch archived. Restore it to work on it again.');
+                    },
+                    (reason: unknown) => say(errorMessage(reason)),
+                  )
+                }
+              >
+                Archive
+              </button>
             </>
+          )}
+          {branch.status === 'archived' && (
+            <button
+              type="button"
+              className="ev-button h-7 flex-none"
+              onClick={() =>
+                void api.unarchiveBranch(branch.id).then(
+                  (next) => {
+                    versionsActions.setContext({ branch: next });
+                    say('Branch restored.');
+                  },
+                  (reason: unknown) => say(errorMessage(reason)),
+                )
+              }
+            >
+              Restore branch
+            </button>
           )}
           {branch.status === 'merged' && (
             <a className="ev-button h-7 flex-none no-underline" href={`#/doc/${branch.mainId}`}>

@@ -148,6 +148,8 @@ export interface BranchFields {
 export interface DocHooks {
   /** Runs inside the transaction of every change to a document, before the change is merged. */
   beforeApply?(docId: string): void;
+  /** Runs inside the same transaction after changes were kept (only when some were): `kept` is the last change of each key. */
+  afterApply?(docId: string, kept: readonly StoredRegister[]): void;
   /** Why the document may not be changed now, or null when it may. */
   lockReason?(docId: string): string | null;
   /** Whether the document is left out of file lists (a branch, which is listed with its main file). */
@@ -1008,6 +1010,7 @@ export class Store {
         const name = kept.get('d:name');
         if (name && typeof name.v === 'string' && name.v.trim()) this.run(`UPDATE documents SET name = ? WHERE id = ?`, name.v.trim().slice(0, 200), docId);
         this.run(`UPDATE documents SET seq = ?, updated_at = ? WHERE id = ?`, seq, now(), docId);
+        for (const hook of this.hooks) hook.afterApply?.(docId, [...kept.values()]);
       }
       return { seq, kept: [...kept.values()].sort((a, b) => a.s - b.s) };
     });

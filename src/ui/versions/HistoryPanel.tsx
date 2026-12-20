@@ -6,7 +6,7 @@ import type { ImageSource } from '../../engine/images/imageCache';
 import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
-import type { VersionEntry, VersionSource } from './source';
+import { VERSION_PAGE, type VersionEntry, type VersionSource } from './source';
 import { CURRENT, versionsActions } from './state';
 import { VersionCanvas } from './VersionCanvas';
 
@@ -41,6 +41,7 @@ export function HistoryPanel({ source, canEdit, revision, viewingId, onView, onC
   const [editing, setEditing] = useState<VersionEntry | null>(null);
   const [deleting, setDeleting] = useState<VersionEntry | null>(null);
   const [busy, setBusy] = useState(false);
+  const [moreToShow, setMoreToShow] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -48,6 +49,7 @@ export function HistoryPanel({ source, canEdit, revision, viewingId, onView, onC
       (list) => {
         if (!current) return;
         setVersions(list);
+        setMoreToShow(!!source.older && list.length >= VERSION_PAGE);
         setError(null);
       },
       (reason: unknown) => {
@@ -76,10 +78,38 @@ export function HistoryPanel({ source, canEdit, revision, viewingId, onView, onC
       .finally(() => setBusy(false));
   };
 
+  const showOlder = (): void => {
+    const oldest = versions?.[versions.length - 1];
+    if (!oldest || !source.older) return;
+    setBusy(true);
+    source
+      .older(oldest)
+      .then((more) => {
+        setVersions((list) => [...(list ?? []), ...more.filter((entry) => !(list ?? []).some((known) => known.id === entry.id))]);
+        setMoreToShow(more.length >= VERSION_PAGE);
+      })
+      .catch((reason: unknown) => setMessage(errorMessage(reason)))
+      .finally(() => setBusy(false));
+  };
+
+  const duplicate = (entry: VersionEntry): void => {
+    if (!source.duplicate) return;
+    setBusy(true);
+    source
+      .duplicate(entry)
+      .then(({ message: said, href }) => {
+        setMessage(said);
+        window.open(`${location.pathname}${location.search}${href}`, '_blank', 'noopener');
+      })
+      .catch((reason: unknown) => setMessage(errorMessage(reason)))
+      .finally(() => setBusy(false));
+  };
+
   const menuItems = (entry: VersionEntry): MenuItem[] => [
     { label: entry.kind === 'auto' ? 'Name this version…' : 'Edit version info…', disabled: !canEdit, onSelect: () => setEditing(entry) },
     { label: 'Compare with current', onSelect: () => versionsActions.openCompare(entry.id, CURRENT) },
     { label: 'Restore this version', disabled: !canEdit || busy, onSelect: () => restore(entry) },
+    ...(source.duplicate ? [{ label: 'Duplicate as new file', disabled: busy, onSelect: () => duplicate(entry) }] : []),
     { type: 'separator' },
     { label: 'Delete version', danger: true, disabled: !canEdit, onSelect: () => setDeleting(entry) },
   ];
@@ -176,6 +206,11 @@ export function HistoryPanel({ source, canEdit, revision, viewingId, onView, onC
             );
           })}
         </ul>
+        {moreToShow && (
+          <button type="button" className="ev-button mx-3 my-2 w-[calc(100%-24px)]" disabled={busy} onClick={showOlder}>
+            Show older versions
+          </button>
+        )}
         {versions === null && !error && <p className="m-0 px-3 py-2 text-dim">Reading the history…</p>}
         {versions !== null && versions.length === 0 && (
           <p className="m-0 px-3 py-2 text-dim">

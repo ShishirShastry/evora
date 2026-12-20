@@ -30,7 +30,14 @@ export interface VersionSource {
   remove(id: string): Promise<void>;
   /** Makes the file equal to the version again. Resolves with what to tell the person. */
   restore(entry: VersionEntry): Promise<string>;
+  /** "Show older": the versions older than the oldest one listed (missing where the whole list is read at once). */
+  older?(oldest: VersionEntry): Promise<VersionEntry[]>;
+  /** Makes a new file from a version. Resolves with what to tell the person and the new file's address. */
+  duplicate?(entry: VersionEntry): Promise<{ message: string; href: string }>;
 }
+
+/** How many versions of a shared file are read at a time. */
+export const VERSION_PAGE = 100;
 
 /**
  * The document a local version is restored as: the version's layers, styles
@@ -94,7 +101,19 @@ export function sharedSource(docId: string, api: VersionsApi, docName: () => str
   });
   return {
     kind: 'shared',
-    list: async () => (await api.listVersions(docId)).map(entry),
+    // A page at a time when the server can, so a long history opens quickly; "Show older" reads the next.
+    list: async () => (typeof api.listVersionsPage === 'function' ? await api.listVersionsPage(docId, VERSION_PAGE) : await api.listVersions(docId)).map(entry),
+    ...(typeof api.listVersionsPage === 'function'
+      ? { older: async (oldest: VersionEntry) => (await api.listVersionsPage(docId, VERSION_PAGE, Date.parse(oldest.createdAt))).map(entry) }
+      : {}),
+    ...(typeof api.duplicateVersion === 'function'
+      ? {
+          duplicate: async (version: VersionEntry) => {
+            const made = await api.duplicateVersion(docId, version.id);
+            return { message: `Made “${made.name}” from ${versionLabel(version)}.`, href: `#/doc/${made.id}` };
+          },
+        }
+      : {}),
     async content(version) {
       const { registers } = await api.getVersion(docId, version.id);
       return documentFromVersion(registers, { id: docId, name: docName() });

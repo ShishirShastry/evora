@@ -50,14 +50,24 @@ export interface BranchInfo {
   name: string;
   mainId: string;
   mainName: string;
-  status: 'open' | 'merged';
+  status: BranchStatus;
   baseSeq: number;
   createdBy: UserRef;
   createdAt: string;
   mergedAt: string | null;
   mergedBy: UserRef | null;
+  /** Main's sequence number now (newer servers): more than baseSeq when main has changes not taken in. */
+  mainSeq?: number;
   /** In a list of a file's branches: the role of the person asking. */
   role?: Role | null;
+}
+
+/** Open, merged into main, or archived without merging; merged and archived branches are read-only. */
+export type BranchStatus = 'open' | 'merged' | 'archived';
+
+/** Whether main has changed since the branch last took it in. */
+export function mainHasUpdates(branch: Pick<BranchInfo, 'status' | 'baseSeq' | 'mainSeq'>): boolean {
+  return branch.status === 'open' && typeof branch.mainSeq === 'number' && branch.mainSeq > branch.baseSeq;
 }
 
 export interface Conflict {
@@ -84,7 +94,7 @@ export interface UpdatePreview {
 
 export interface MergePreview extends UpdatePreview {
   mainId: string;
-  status: 'open' | 'merged';
+  status: BranchStatus;
   canMerge: boolean;
 }
 
@@ -146,6 +156,13 @@ export function createVersionsApi(options: VersionsApiOptions = {}) {
 
   return {
     listVersions: (docId: string) => json<VersionInfo[]>('GET', `/documents/${enc(docId)}/versions`),
+    /** One page of versions, newest first, older than `beforeMs` when given ("Show older"). */
+    listVersionsPage: (docId: string, limit: number, beforeMs?: number) =>
+      json<VersionInfo[]>('GET', `/documents/${enc(docId)}/versions?limit=${Math.floor(limit)}${beforeMs === undefined ? '' : `&before=${Math.floor(beforeMs)}`}`),
+    /** Makes a new file in the workspace from a version. */
+    duplicateVersion: (docId: string, versionId: string, name?: string) => json<DocInfo>('POST', `/documents/${enc(docId)}/versions/${enc(versionId)}/duplicate`, name === undefined ? {} : { name }),
+    archiveBranch: (branchId: string) => json<BranchInfo>('POST', `/documents/${enc(branchId)}/archive`),
+    unarchiveBranch: (branchId: string) => json<BranchInfo>('POST', `/documents/${enc(branchId)}/unarchive`),
     createVersion: (docId: string, name: string, description = '') => json<VersionInfo>('POST', `/documents/${enc(docId)}/versions`, { name, description }),
     getVersion: (docId: string, versionId: string) => json<{ version: VersionInfo; registers: Register[] }>('GET', `/documents/${enc(docId)}/versions/${enc(versionId)}`),
     updateVersion: (docId: string, versionId: string, changes: { name?: string; description?: string }) =>
