@@ -32,8 +32,7 @@ export interface DiskLink {
   mtimeMs: number;
 }
 
-export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'pdf';
-export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'sketch';
+export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'pdf' | 'sketch';
 
 export interface SaveRequest {
   /** Where to write; null asks with the system's Save dialog. A path is written only if it was opened or chosen in this app. */

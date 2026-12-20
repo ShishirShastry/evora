@@ -1,7 +1,7 @@
 import { FILE_EXTENSION, LEGACY_FILE_EXTENSIONS, type TextMeasurer } from '../core';
 import { importFigBytes, looksLikeFig } from './fig';
 import { importFileText } from './files';
-import { importPdfBytes, looksLikePdf } from './pdf';
+import { importPdfBytes, looksLikePdf, type ReadPdfOptions } from './pdf';
 import { importSketchBytes, looksLikeSketch } from './sketch';
 import type { DocumentStorage } from './storage';
 
@@ -25,10 +25,10 @@ export function opensAsFile(name: string, bytes?: Uint8Array): boolean {
   return looksLikeSketch(name) || /\.(fig|jam|evora|opendesign)$/i.test(name) || (bytes !== undefined && looksLikeFig(name, bytes));
 }
 
-export async function importDesignFile(storage: DocumentStorage, file: { name: string; type?: string; bytes: Uint8Array }, measurer?: TextMeasurer): Promise<{ id: string; notConverted: string[]; kind: ImportedKind }> {
+export async function importDesignFile(storage: DocumentStorage, file: { name: string; type?: string; bytes: Uint8Array }, measurer?: TextMeasurer, pdf: ReadPdfOptions = {}): Promise<{ id: string; notConverted: string[]; kind: ImportedKind }> {
   const { name, bytes } = file;
   if (looksLikeSketch(name)) return { ...(await importSketchBytes(storage, bytes, name, measurer)), kind: 'sketch' };
-  if (looksLikePdf(name, file.type ?? '', bytes)) return { ...(await importPdfBytes(storage, bytes, name, measurer)), kind: 'pdf' };
+  if (looksLikePdf(name, file.type ?? '', bytes)) return { ...(await importPdfBytes(storage, bytes, name, measurer, pdf)), kind: 'pdf' };
   if (looksLikeFig(name, bytes)) return { ...(await importFigBytes(storage, bytes, name, measurer)), kind: 'fig' };
   const { id } = await importFileText(storage, new TextDecoder().decode(bytes));
   return { id, notConverted: [], kind: 'evora' };

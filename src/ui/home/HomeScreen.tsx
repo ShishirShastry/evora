@@ -165,7 +165,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
   // An Evora, Sketch or Figma file or a PDF, told apart by its name and its first bytes.
   const importOne = async (file: File): Promise<void> => {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const { id, notConverted, kind } = await importDesignFile(storage, { name: file.name, type: file.type, bytes }, getBrowserMeasurer() ?? undefined);
+    const { id, notConverted, kind } = await importDesignFile(storage, { name: file.name, type: file.type, bytes }, getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) });
     await refresh();
     // What the file had that could not be brought over is said before it is opened.
     if (notConverted.length > 0) setFigReport({ id, name: file.name, lines: notConverted, title: IMPORT_TITLES[kind] });
@@ -173,27 +173,6 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
   };
   const importFile = (): Promise<void> =>
     attempt(async () => {
-      const file = await pickFile([FILE_EXTENSION, ...LEGACY_FILE_EXTENSIONS, '.fig', '.pdf', 'application/pdf', 'application/json'].join(','));
-      if (!file) return;
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      // A PDF: one frame a page, with its paths, text and pictures as layers.
-      if (looksLikePdf(file.name, file.type, bytes)) {
-        const { id, notConverted } = await importPdfBytes(storage, bytes, file.name, getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) });
-        await refresh();
-        if (notConverted.length > 0) setFigReport({ id, name: file.name, lines: notConverted });
-        else openLocal(id);
-        return;
-      }
-      if (looksLikeFig(file.name, bytes)) {
-        const { id, notConverted } = await importFigBytes(storage, bytes, file.name, getBrowserMeasurer() ?? undefined);
-        await refresh();
-        // What the file had that could not be brought over is said before it is opened.
-        if (notConverted.length > 0) setFigReport({ id, name: file.name, lines: notConverted });
-        else openLocal(id);
-        return;
-      }
-      const { id } = await importFileText(storage, new TextDecoder().decode(bytes));
-      openLocal(id);
       const file = await pickFile(IMPORT_ACCEPT);
       if (file) await importOne(file);
     });

@@ -419,7 +419,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
   const openImported = useCallback(
     async (file: File): Promise<void> => {
       try {
-        const { id, notConverted } = await importDesignFile(storage, { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, getBrowserMeasurer() ?? undefined);
+        const { id, notConverted } = await importDesignFile(storage, { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) });
         if (notConverted.length > 0) setImportReport(id, { title: `${file.name} was opened as a new file. These parts of it could not be brought over, so they are missing or simplified:`, lines: notConverted });
         await saver.current?.flush();
         window.location.hash = `#/file/${id}`;
