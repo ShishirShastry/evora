@@ -195,3 +195,77 @@ describe('wrapping, trim and scripts', () => {
     expect((line?.runs[0]?.x ?? 0) > (line?.runs[1]?.x ?? 0)).toBe(true);
   });
 });
+
+describe('paragraph commands', () => {
+  it('finds the paragraphs a selection touches', async () => {
+    const { paragraphSpan, paragraphStarts } = await import('./core');
+    expect(paragraphSpan('ab\ncd\nef', 4, 4)).toEqual({ start: 3, end: 6 });
+    expect(paragraphSpan('ab\ncd\nef', 1, 4)).toEqual({ start: 0, end: 6 });
+    expect(paragraphStarts('ab\ncd\nef', 1, 7)).toEqual([0, 3, 6]);
+  });
+
+  it('toggles lists and nests paragraphs; Enter continues the list', async () => {
+    const { toggleParagraphList, nestParagraphs, paragraphStyleAt } = await import('./core');
+    const { doc, id } = text({ characters: 'a\nb' });
+    let next = toggleParagraphList(doc, id, 0, 0, 'BULLETED');
+    expect(paragraphStyleAt(nodeOf(next, id), 0).listType).toBe('BULLETED');
+    expect(paragraphStyleAt(nodeOf(next, id), 2).listType).toBe('NONE');
+    next = nestParagraphs(next, id, 0, 3, 1);
+    expect(paragraphStyleAt(nodeOf(next, id), 2).indentLevel).toBe(1);
+    next = nestParagraphs(next, id, 0, 3, -1);
+    expect(paragraphStyleAt(nodeOf(next, id), 0).indentLevel).toBe(0);
+    next = toggleParagraphList(next, id, 0, 0, 'BULLETED');
+    expect(nodeOf(next, id).styleRanges).toEqual([]);
+    const listed = toggleParagraphList(doc, id, 0, 0, 'NUMBERED');
+    const entered = replaceText(listed, id, 1, 1, '\nx');
+    expect(paragraphStyleAt(nodeOf(entered, id), 2).listType).toBe('NUMBERED');
+  });
+
+  it('turns "- " and "1. " at the start of a paragraph into list items', async () => {
+    const { markdownList, paragraphStyleAt } = await import('./core');
+    const { doc, id } = text({ characters: 'x\n- ' });
+    const out = markdownList(doc, id, 4);
+    expect(out?.caret).toBe(2);
+    expect(nodeOf(out!.doc, id).characters).toBe('x\n');
+    const numbered = text({ characters: '1. ' });
+    const result = markdownList(numbered.doc, numbered.id, 3);
+    expect(paragraphStyleAt(nodeOf(result!.doc, numbered.id), 0).listType).toBe('NUMBERED');
+    expect(markdownList(text({ characters: 'a- ' }).doc, text({ characters: 'a- ' }).id, 3)).toBeNull();
+  });
+});
+
+describe('find and replace, fonts used', () => {
+  it('finds across layers with case, whole-word and regex options, and replaces keeping styles', async () => {
+    const { findText, replaceMatches } = await import('./core');
+    const first = text({ characters: 'Cat cat category' });
+    const pageId = (getPages(first.doc)[0] as { id: NodeId }).id;
+    const second = addLayer(first.doc, 'TEXT', pageId, { characters: 'one cat' });
+    let doc = styleTextRange(second.doc, first.id, 4, 7, { fontWeight: 700 });
+    expect(findText(doc, 'cat').length).toBe(4);
+    expect(findText(doc, 'cat', { matchCase: true }).length).toBe(3);
+    expect(findText(doc, 'cat', { wholeWord: true }).length).toBe(3);
+    expect(findText(doc, 'c(a)t', { regex: true, matchCase: true }).length).toBe(3);
+    expect(findText(doc, '(', { regex: true })).toEqual([]);
+    expect(findText(doc, 'cat', { within: [second.id] }).length).toBe(1);
+    const found = findText(doc, 'cat', { wholeWord: true });
+    const replaced = replaceMatches(doc, found, 'dog', 'cat', { wholeWord: true });
+    expect(replaced.count).toBe(3);
+    doc = replaced.doc;
+    expect(nodeOf(doc, first.id).characters).toBe('dog dog category');
+    expect(nodeOf(doc, first.id).styleRanges).toEqual([{ start: 4, end: 7, fontWeight: 700 }]);
+    const swapped = replaceMatches(doc, findText(doc, '(d)og', { regex: true }), '$1ig', '(d)og', { regex: true });
+    expect(nodeOf(swapped.doc, first.id).characters).toBe('dig dig category');
+    const locked = { ...doc, nodes: { ...doc.nodes, [second.id]: { ...nodeOf(doc, second.id), locked: true } } };
+    expect(replaceMatches(locked, findText(locked, 'dog'), 'x', 'dog').count).toBe(2);
+  });
+
+  it('lists font families and replaces one everywhere', async () => {
+    const { fontFamiliesUsed, replaceFontFamily } = await import('./core');
+    const { doc, id } = text({ characters: 'abc', fontFamily: 'Gone Sans' });
+    const styled = styleTextRange(doc, id, 0, 1, { fontFamily: 'Inter' });
+    expect([...fontFamiliesUsed(styled)].sort()).toEqual([['Gone Sans', 1], ['Inter', 1]]);
+    const replaced = replaceFontFamily(styled, 'Gone Sans', 'Inter');
+    expect(nodeOf(replaced, id).fontFamily).toBe('Inter');
+    expect(nodeOf(replaced, id).styleRanges).toEqual([]);
+  });
+});

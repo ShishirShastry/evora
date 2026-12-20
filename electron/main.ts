@@ -21,7 +21,7 @@
  * data folder; the tests give each run its own). `--smoke-test` checks that an
  * installed copy works and quits (electron/smoke.ts).
  */
-import { app, BrowserWindow, dialog, ipcMain, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,7 +185,8 @@ function createWindow(): WindowRecord {
       webSecurity: true,
       allowRunningInsecureContent: false,
       navigateOnDragDrop: false,
-      spellcheck: false,
+      // Text being edited is spell-checked; suggestions are in its context menu.
+      spellcheck: true,
       // A test run's window is behind the person's own (QUIET): it must not be slowed down as hidden.
       backgroundThrottling: !QUIET,
     },
@@ -202,6 +203,14 @@ function createWindow(): WindowRecord {
     else window.show();
   };
   window.once('ready-to-show', reveal);
+  // Spelling suggestions, and adding a word to the dictionary, on a right-click in text being edited.
+  window.webContents.on('context-menu', (_event, params) => {
+    if (!params.isEditable || !params.misspelledWord) return;
+    const items: Electron.MenuItemConstructorOptions[] = params.dictionarySuggestions.slice(0, 6).map((word) => ({ label: word, click: () => window.webContents.replaceMisspelling(word) }));
+    if (items.length === 0) items.push({ label: 'No suggestions', enabled: false });
+    items.push({ type: 'separator' }, { label: 'Add to dictionary', click: () => window.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord) });
+    Menu.buildFromTemplate(items).popup({ window });
+  });
   window.webContents.once('did-finish-load', reveal);
   setTimeout(reveal, 3000).unref?.();
 
@@ -665,8 +674,8 @@ function handleAuthUrl(value: string): void {
 
 // ------------------------------------------------------------------ security of every page
 
-/** Permissions the app's pages use: writing to the clipboard (Copy as PNG/SVG/CSS) and full screen. Everything else is refused. */
-const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen']);
+/** Permissions the app's pages use: writing to the clipboard (Copy as PNG/SVG/CSS), full screen, and reading the installed fonts for the font menu. Everything else is refused. */
+const ALLOWED_PERMISSIONS = new Set<string>(['clipboard-sanitized-write', 'fullscreen', 'local-fonts']);
 
 function secure(): void {
   const appSession = session.defaultSession;
