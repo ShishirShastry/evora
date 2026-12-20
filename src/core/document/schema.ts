@@ -1055,6 +1055,17 @@ export interface VariableCollection {
   variableOrder?: string[];
   /** Optional: kept out of the library (with its variables) when the document is published. */
   hiddenFromPublishing?: boolean;
+  /**
+   * Optional (1.1): an extended collection (multi-brand theming). It has the
+   * variables of the collection it extends, which stay linked to it (and to
+   * the library it may come from), with values of its own where it overrides
+   * them. Each of its modes stands for a mode of that collection (`modes`:
+   * its mode ID to the parent's). A frame chooses one of its modes under the
+   * parent collection's ID in `variableModes`.
+   */
+  extends?: { collectionId: string; modes: Record<string, string> };
+  /** Optional (1.1), for an extended collection: values it overrides, by variable ID, then by its own mode ID. */
+  overrides?: Record<string, Record<string, VariableValue>>;
 }
 
 /** Which library a page holds, and which published version of it. */

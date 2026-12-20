@@ -19,6 +19,10 @@ them together with Phase 10.
 - Aspect-ratio lock beside W and H: typed sizes, resize handles and Fill container keep a locked layer's proportions.
 - Frame presets: the Frame tool lists Phone, Tablet, Desktop, Presentation, Watch, Paper and Social media sizes; frames get a **Resize to preset** menu and Portrait/Landscape buttons.
 - Slots: make a frame in a component a slot (name, description, preferred instances); instances add, remove, reorder and edit their own layers there, kept through component updates, variant switches and swaps; Reset slot, Delete contents, plugin API, Inspect and Code Connect support.
+- Library updates item by item: Review lists each changed component, style, variable and collection with before and after, Update one, selected or all, side-by-side or overlay review, and "Update instance only" on right-click.
+- Swap library: move every use of one library to another by name matching, with a review of unmatched items, in one undo step.
+- Copy styles and variable collections between files (clipboard, or "Import from file…").
+- Extended collections (multi-brand theming): override a collection's values per mode while staying linked to its library updates.
 
 ## [1.0.1] - 2026-12-20
 

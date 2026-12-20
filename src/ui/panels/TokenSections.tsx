@@ -51,6 +51,7 @@ import {
   CODE_PLATFORMS,
   setVariableCodeSyntax,
   variableCodeName,
+  extensionsOf,
 } from '../../core';
 import { ColorField } from '../components/ColorField';
 import { Dialog } from '../components/Dialog';
@@ -252,14 +253,15 @@ function ModeRows({ nodeId }: { nodeId: NodeId }) {
   const { store } = useEditorContext();
   const doc = useEditor((s) => s.doc);
   const node = doc.nodes[nodeId];
-  const collections = listCollections(doc).filter((collection) => collection.modes.length > 1);
+  // Extended collections (1.1) are chosen under the collection they extend.
+  const collections = listCollections(doc).filter((collection) => !collection.extends && (collection.modes.length > 1 || extensionsOf(doc, collection.id).length > 0));
   if (!node || collections.length === 0) return null;
   return (
     <>
       {collections.map((collection) => {
         const inherited = modeFor(doc, node.parentId ?? nodeId, collection.id);
         const fallback = node.parentId === null ? (collection.modes[0] as { id: string }).id : inherited;
-        const name = collection.modes.find((mode) => mode.id === fallback)?.name ?? '';
+        const name = collection.modes.find((mode) => mode.id === fallback)?.name ?? extensionsOf(doc, collection.id).flatMap((extension) => extension.modes).find((mode) => mode.id === fallback)?.name ?? '';
         return (
           <Row key={collection.id}>
             <span className="w-20 flex-none truncate text-dim" title={`${collection.name} mode`}>
@@ -280,6 +282,13 @@ function ModeRows({ nodeId }: { nodeId: NodeId }) {
                   {mode.name}
                 </option>
               ))}
+              {extensionsOf(doc, collection.id).flatMap((extension) =>
+                extension.modes.map((mode) => (
+                  <option key={mode.id} value={mode.id}>
+                    {`${extension.name} / ${mode.name}`}
+                  </option>
+                )),
+              )}
             </select>
           </Row>
         );

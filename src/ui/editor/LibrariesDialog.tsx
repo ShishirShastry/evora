@@ -10,6 +10,7 @@ import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from './EditorContext';
 import { LibraryUpdatesNotice, useLibraryUpdateList, useOptionalLibraryUpdates } from './LibraryUpdates';
+import { LibraryToolHost, type LibraryTool } from './LibraryWorkflows';
 
 /** A rounded well pressed into the dialog: what this file's card and the lists of libraries sit in. */
 const WELL = 'rounded-[12px] bg-bg/50 shadow-[var(--ev-sunk)]';
@@ -110,6 +111,7 @@ function LibrariesContent({ onClose, api, updates, onSignIn }: { onClose: () => 
   const [team, setTeam] = useState<TeamState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [problem, setProblem] = useState('');
+  const [tool, setTool] = useState<LibraryTool | null>(null);
   const busy = useStore(updates.store, (s) => s.busy);
   const latest = useStore(updates.store, (s) => s.latest);
   const { all: newer } = useLibraryUpdateList(updates);
@@ -174,6 +176,12 @@ function LibrariesContent({ onClose, api, updates, onSignIn }: { onClose: () => 
   };
 
   const teamGroups = team.status === 'ready' ? groupByWorkspace(team.libraries.filter((entry) => entry.id !== docId && !isUsed(entry.id))) : [];
+
+  if (tool) return <LibraryToolHost tool={tool} updates={updates} onClose={() => setTool(null)} />;
+  const candidates = [
+    ...(available ?? []).map((entry) => ({ id: entry.id, name: entry.name, source: 'device' as const })),
+    ...(team.status === 'ready' ? team.libraries.filter((entry) => entry.id !== docId).map((entry) => ({ id: entry.id, name: entry.name, source: 'team' as const })) : []),
+  ];
 
   return (
     <Dialog title="Libraries" onClose={onClose} width={560}>
@@ -252,6 +260,16 @@ function LibrariesContent({ onClose, api, updates, onSignIn }: { onClose: () => 
                   {update && !readOnly && (
                     <button type="button" className="ev-button ev-button-primary !h-7 flex-none !px-3" disabled={busy} aria-label={`Update ${library.name}`} onClick={() => take(library.id, update.latest.source, update.name, 'Update library')}>
                       Update
+                    </button>
+                  )}
+                  {update && !readOnly && (
+                    <button type="button" className="ev-button !h-7 flex-none !px-3" disabled={busy} aria-label={`Review updates of ${library.name}`} onClick={() => setTool({ kind: 'review', libraryId: library.id })}>
+                      Review
+                    </button>
+                  )}
+                  {!readOnly && (
+                    <button type="button" className="ev-button !h-7 flex-none !px-3" aria-label={`Swap ${library.name}`} onClick={() => setTool({ kind: 'swap', libraryId: library.id, candidates })}>
+                      Swap…
                     </button>
                   )}
                   <button type="button" className="ev-button ev-button-danger !h-7 flex-none !px-3" disabled={readOnly} aria-label={`Remove ${library.name}`} onClick={() => store.getState().apply('Remove library', (d) => removeLibrary(d, library.id))}>

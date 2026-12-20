@@ -1,3 +1,4 @@
+import { extensionOf } from '../tokens/extendedValidate';
 import { readLayerExtras, readRangeExtras } from '../text/details';
 import { createId } from '../ids';
 import { cleanProfile } from '../vector/widthProfile';
@@ -719,6 +720,7 @@ function variableCollections(value: unknown): Record<string, VariableCollection>
     if (modes.length === 0) continue;
     out[id] = { id, name: typeof item.name === 'string' && item.name ? item.name : 'Collection', modes, remote: remoteOf(item.remote), ...tokenExtras(item) };
     if (Array.isArray(item.variableOrder)) out[id].variableOrder = item.variableOrder.filter((entry): entry is string => typeof entry === 'string');
+    Object.assign(out[id], extensionOf(item, modes));
   }
   return out;
 }

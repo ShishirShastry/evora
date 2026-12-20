@@ -1,3 +1,4 @@
+import { modeFitsCollection, variableValueIn } from './extended';
 import { patchNodes } from '../document/mutate';
 import {
   isLayer,
@@ -264,7 +265,7 @@ export function modeFor(doc: Document, nodeId: NodeId, collectionId: string): st
     const node: DesignNode | undefined = doc.nodes[current];
     if (!node) break;
     const chosen = node.variableModes[collectionId];
-    if (chosen && collection.modes.some((mode) => mode.id === chosen)) return chosen;
+    if (chosen && (collection.modes.some((mode) => mode.id === chosen) || modeFitsCollection(doc, collectionId, chosen))) return chosen;
     current = node.parentId;
   }
   return (collection.modes[0] as { id: string }).id;
@@ -279,7 +280,7 @@ export function resolveVariable(doc: Document, variableId: string, nodeId: NodeI
   let variable: Variable | undefined = doc.variables[variableId];
   for (let step = 0; variable && step < 30; step++) {
     const mode = modeFor(doc, nodeId, variable.collectionId);
-    const value: VariableValue | undefined = mode === null ? undefined : variable.valuesByMode[mode];
+    const value: VariableValue | undefined = mode === null ? undefined : variableValueIn(doc, variable, mode);
     if (value === undefined) return null;
     if (typeof value === 'object' && value !== null && 'alias' in value) {
       const next: Variable | undefined = doc.variables[value.alias];
@@ -303,9 +304,9 @@ export function resolveVariable(doc: Document, variableId: string, nodeId: NodeI
 export function resolveVariableInMode(doc: Document, variableId: string, mode: string, nodeId: NodeId): Resolved | null {
   const variable = doc.variables[variableId];
   const collection = variable ? doc.variableCollections[variable.collectionId] : undefined;
-  const chosen = collection?.modes.find((entry) => entry.id === mode) ?? collection?.modes.find((entry) => entry.name.toLowerCase() === mode.toLowerCase());
+  const chosen = collection?.modes.find((entry) => entry.id === mode) ?? collection?.modes.find((entry) => entry.name.toLowerCase() === mode.toLowerCase()) ?? (variable && modeFitsCollection(doc, variable.collectionId, mode) ? { id: mode } : undefined);
   if (!variable || !chosen) return null;
-  const value = variable.valuesByMode[chosen.id];
+  const value = variableValueIn(doc, variable, chosen.id);
   if (value === undefined) return null;
   if (typeof value === 'object' && value !== null && 'alias' in value) {
     const next = doc.variables[value.alias];

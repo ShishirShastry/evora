@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { findLibraryUpdates, importLibrary, isNewerVersion, listLibraries, publicationImageHashes, updatesToOffer, type LibraryUpdate, type Publication } from '../core';
+import { applyLibraryUpdate, findLibraryUpdates, isNewerVersion, listLibraries, publicationImageHashes, updatesToOffer, type Document, type LibraryUpdate, type Publication } from '../core';
 import { loadDeclinedUpdates, loadLibrary, saveDeclinedUpdates, type SmallStore } from '../persistence/libraries';
 import type { DocumentStorage, StoredAsset } from '../persistence/storage';
 import type { EditorStore } from '../state/editorStore';
@@ -406,7 +406,7 @@ export function createLibraryUpdates(options: LibraryUpdatesOptions) {
       return false;
     }
     if (taken.length > 0) {
-      editor.getState().apply(taken.length === 1 ? 'Update library' : 'Update libraries', (doc) => taken.reduce((next, library) => importLibrary(next, library), doc));
+      editor.getState().apply(taken.length === 1 ? 'Update library' : 'Update libraries', (doc) => taken.reduce((next, library) => applyLibraryUpdate(next, library), doc));
       upload(fetched);
     }
     store.setState({ busy: false, problem: notes.join(' ') });
@@ -433,7 +433,7 @@ export function createLibraryUpdates(options: LibraryUpdatesOptions) {
         learnOne(source, library.id, versionOf(library));
         problem = `“${library.name}” has no newer version than the one this file has.`;
       } else {
-        editor.getState().apply(label, (doc) => importLibrary(doc, library));
+        editor.getState().apply(label, (doc) => applyLibraryUpdate(doc, library));
         learnOne(source, library.id, versionOf(library));
         upload(fetched);
       }
@@ -454,7 +454,20 @@ export function createLibraryUpdates(options: LibraryUpdatesOptions) {
   /** Whether updates can be taken in this file now (someone who may only view it is never offered any). */
   const canTake = (): boolean => !editor.getState().readOnly;
 
-  return { store, check, learn, accept, take, decline, canTake };
+  /**
+   * For the per-item Updates list and Swap library (1.1): fetches a library
+   * without taking it, then `change` applies what was chosen as one undo
+   * step and sends the images it brought to a shared file's copy.
+   */
+  const fetchSource = (libraryId: string, source: LibrarySource, name: string) => fetchLibrary(libraryId, source, name);
+  const change = (label: string, fn: (doc: Document) => Document, fetched: readonly string[] = []): boolean => {
+    if (editor.getState().readOnly) return false;
+    editor.getState().apply(label, fn);
+    upload(fetched);
+    return true;
+  };
+
+  return { store, check, learn, accept, take, decline, canTake, fetchSource, change };
 }
 
 export type LibraryUpdates = ReturnType<typeof createLibraryUpdates>;

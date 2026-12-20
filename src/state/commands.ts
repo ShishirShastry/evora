@@ -909,6 +909,8 @@ export interface AppActions {
   openShortcuts(): void;
   /** Opens the dialog for publishing this file and for the libraries it uses. */
   openLibraries?(): void;
+  /** Opens a library tool of 1.1: copying styles and variables, extended collections, or updating the selected instance only. */
+  openLibraryTool?(tool: 'tokens' | 'extended' | 'updateInstance'): void;
   /** Opens the dialog that exports everything in the file that has export settings. */
   openExport?(): void;
   /** Copies the selection to the system clipboard as a picture, as SVG text or as CSS. */
@@ -1103,6 +1105,8 @@ export const COMMANDS: readonly Command[] = [
   { id: 'file.backHome', label: 'Back to home', group: 'File', run: ({ app }) => app.goHome() },
   { id: 'file.share', label: 'Share…', group: 'File', run: ({ app }) => app.share?.() },
   { id: 'file.libraries', label: 'Libraries…', group: 'File', run: ({ app }) => app.openLibraries?.() },
+  { id: 'file.tokens', label: 'Copy styles and variables…', group: 'File', run: ({ app }) => app.openLibraryTool?.('tokens') },
+  { id: 'file.extendedCollections', label: 'Extended collections…', group: 'File', run: ({ app }) => app.openLibraryTool?.('extended') },
   { id: 'file.export', label: 'Export…', group: 'File', shortcut: 'Ctrl+Shift+E', keys: [{ code: 'KeyE', ctrl: true, shift: true }], run: ({ app }) => app.openExport?.() },
 
   {
@@ -1569,6 +1573,13 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store }) => resetSelection(store),
   },
   {
+    id: 'object.updateInstanceOnly',
+    label: 'Update instance only',
+    group: 'Object',
+    enabled: (state) => state.selection.length === 1 && isLibraryInstance(state.doc, state.selection[0] as NodeId),
+    run: ({ app }) => app.openLibraryTool?.('updateInstance'),
+  },
+  {
     id: 'object.detachInstance',
     label: 'Detach instance',
     group: 'Object',
@@ -1934,4 +1945,10 @@ export function runCommand(command: Command, env: CommandEnv): boolean {
   if (command.enabled && !command.enabled(env.store.getState())) return false;
   command.run(env);
   return true;
+}
+
+/** Whether a layer is an instance of a component from a library (for "Update instance only"). */
+function isLibraryInstance(doc: Document, id: NodeId): boolean {
+  const node = doc.nodes[id];
+  return isInstance(node) && node.componentId !== null && libraryOf(doc, node.componentId) !== null;
 }

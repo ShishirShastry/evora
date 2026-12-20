@@ -24,6 +24,7 @@ import { createEditorStore, getSession, type EditorStore } from '../../state/edi
 import { Dialog } from '../components/Dialog';
 import { LibrariesDialog } from './LibrariesDialog';
 import { BatchRenameMount } from './BatchRenameDialog';
+import { LibraryToolHost, type LibraryTool } from './LibraryWorkflows';
 import { ComponentPicker } from '../components/ComponentPicker';
 import { LibraryUpdatesContext, LibraryUpdatesNotice, useLibraryUpdateChecks } from './LibraryUpdates';
 import { ExportDialog } from '../panels/ExportSection';
@@ -308,6 +309,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
   const hideUI = useStore(viewModes, (modes) => modes.hideUI);
   useAppearance(store);
   const [librariesOpen, setLibrariesOpen] = useState(false);
+  const [libraryTool, setLibraryTool] = useState<LibraryTool | null>(null);
   const [pickerMode, setPickerMode] = useState<'insert' | 'swap' | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [saveAsOpen, setSaveAsOpen] = useState(false);
@@ -491,6 +493,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
         }, () => setNotice({ title: 'The selection could not be rasterized.', lines: [] }));
       },
       openLibraries: () => setLibrariesOpen(true),
+      openLibraryTool: (tool) => setLibraryTool(tool === 'updateInstance' ? { kind: tool, instanceId: store.getState().selection[0] ?? '' } : { kind: tool }),
       openComponentPicker: (mode) => setPickerMode(mode),
       openExport: () => setExportOpen(true),
       copyAs: (kind) => {
@@ -858,6 +861,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       {actionsOpen && <ActionsPalette onClose={() => setActionsOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {librariesOpen && <LibrariesDialog onClose={() => setLibrariesOpen(false)} />}
+      {libraryTool && <LibraryToolHost tool={libraryTool} updates={libraryUpdates} onClose={() => setLibraryTool(null)} />}
       {pickerMode && <ComponentPicker mode={pickerMode} onClose={() => setPickerMode(null)} />}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
       {saveAsOpen && (

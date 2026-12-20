@@ -1,3 +1,4 @@
+import { modeFitsCollection } from '../tokens/extended';
 import { patchNodes, setTable } from '../document/mutate';
 import {
   isLayer,
@@ -370,7 +371,7 @@ export function setVariableMode(doc: Document, nodeId: NodeId, collectionId: str
   const variableModes = { ...node.variableModes };
   if (modeId === null) delete variableModes[collectionId];
   else {
-    if (!collection.modes.some((mode) => mode.id === modeId)) return doc;
+    if (!collection.modes.some((mode) => mode.id === modeId) && !modeFitsCollection(doc, collectionId, modeId)) return doc;
     variableModes[collectionId] = modeId;
   }
   return patchNodes(doc, { [nodeId]: { variableModes } });
