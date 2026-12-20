@@ -24,6 +24,7 @@ import { useVersionsUi, versionsActions } from '../versions/state';
 const TOOL_GROUPS: { tool: ToolId; icon: IconName }[][] = [
   [
     { tool: 'move', icon: 'move' },
+    { tool: 'scale', icon: 'scale' },
     { tool: 'hand', icon: 'hand' },
   ],
   [{ tool: 'frame', icon: 'frame' }],

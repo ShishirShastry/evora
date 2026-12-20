@@ -49,8 +49,8 @@ function keyOf(doc: Document, layer: LayerNode, property: SameProperty): string 
       return null;
     }
     case 'style': {
-      const styles = (layer as { styles?: unknown }).styles;
-      const vars = (layer as { boundVariables?: unknown }).boundVariables;
+      const styles = layer.styleRefs;
+      const vars = layer.boundVariables;
       const hasAny = (o: unknown): boolean => o != null && typeof o === 'object' && Object.keys(o as object).length > 0;
       if (!hasAny(styles) && !hasAny(vars)) return null;
       return json([styles ?? null, vars ?? null]);

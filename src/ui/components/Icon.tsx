@@ -50,6 +50,7 @@ export type IconName =
   | 'vector'
   | 'pen'
   | 'pencil'
+  | 'scale'
   | 'union'
   | 'subtract'
   | 'intersect'
@@ -142,6 +143,7 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   pen: <path {...s} d="M8 2l3.4 6.6-1.6 3.4H6.2L4.6 8.6zM8 2v5.6M5.5 14h5" />,
+  scale: <path {...s} d="M2.5 13.5h6v-6h-6zM8.5 7.5l5-5M9.5 2.5h4v4" />,
   pencil: <path {...s} d="M2.8 13.2l.8-3.2 7.2-7.2 2.4 2.4L6 12.4zM9.4 4.2l2.4 2.4" />,
   union: <path {...s} d="M2.5 2.5h7V6h4v7.5H6V10H2.5z" />,
   subtract: (

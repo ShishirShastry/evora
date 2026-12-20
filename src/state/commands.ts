@@ -1037,6 +1037,7 @@ export const BIG_NUDGE = 10;
 
 export const COMMANDS: readonly Command[] = [
   toolCommand('move', 'Move', 'KeyV'),
+  toolCommand('scale', 'Scale', 'KeyK'),
   toolCommand('hand', 'Hand', 'KeyH'),
   toolCommand('frame', 'Frame', 'KeyF'),
   toolCommand('rectangle', 'Rectangle', 'KeyR'),

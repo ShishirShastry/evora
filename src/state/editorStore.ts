@@ -20,7 +20,7 @@ import {
 import { DEFAULT_VIEWPORT, type Size, type Viewport } from '../engine/viewport';
 import type { Theme } from '../persistence/prefs';
 
-export type ToolId = 'move' | 'hand' | 'frame' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil';
+export type ToolId = 'move' | 'hand' | 'frame' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale';
 
 /** Point-level editing of one vector layer: which layer, and which of its points are selected. */
 /** A fill or stroke that is being edited on the canvas: which layer's, and which of its paints. */
@@ -520,8 +520,8 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       setTool(tool) {
         if (get().tool === tool) return;
         // Picking up a drawing tool other than the pen ends point editing.
-        const keepsEditing = tool === 'move' || tool === 'hand' || tool === 'pen';
-        const keepsPaint = tool === 'move' || tool === 'hand';
+        const keepsEditing = tool === 'move' || tool === 'scale' || tool === 'hand' || tool === 'pen';
+        const keepsPaint = tool === 'move' || tool === 'scale' || tool === 'hand';
         set({ tool, vectorEdit: keepsEditing ? get().vectorEdit : null, paintEdit: keepsPaint ? get().paintEdit : null });
       },
 

@@ -1,8 +1,8 @@
 import { patchNodes } from '../document/mutate';
-import { isLayer, type ConstraintType, type Document, type LayerPatch, type NodeId } from '../document/schema';
+import { isLayer, type ConstraintType, type Document, type LayerNode, type LayerPatch, type NodeId } from '../document/schema';
 import { normalizeAngle, rotatePoint, type Point, type Rect } from '../math/geometry';
-import { applyToPoint, applyToVector, invert } from '../math/matrix';
-import { getChildIds, getWorldMatrix, getWorldRotation, topLevelIds } from '../scene/tree';
+import { applyToPoint, applyToVector, invert, multiply } from '../math/matrix';
+import { getChildIds, getLocalMatrix, getWorldMatrix, getWorldRotation, topLevelIds } from '../scene/tree';
 import { scaleNetwork } from '../vector/network';
 
 export const MIN_SIZE = 1;
@@ -245,7 +245,7 @@ function scaleChildren(doc: Document, groupId: NodeId, sx: number, sy: number): 
  * it scales the curves, for the same reason; a frame's children follow their
  * constraints; for every other layer it is a plain property change.
  */
-export function setLayerBox(doc: Document, id: NodeId, box: Partial<Box>): Document {
+export function setLayerBox(doc: Document, id: NodeId, box: Partial<Box>, options: { ignoreConstraints?: boolean } = {}): Document {
   const node = doc.nodes[id];
   if (!isLayer(node)) return doc;
   if (node.type === 'VECTOR') {
@@ -264,9 +264,27 @@ export function setLayerBox(doc: Document, id: NodeId, box: Partial<Box>): Docum
     const sy = box.height !== undefined && node.height > 0 ? box.height / node.height : 1;
     next = scaleChildren(next, id, sx, sy);
   } else if (node.type === 'FRAME') {
-    next = applyConstraints(next, id, node.width, node.height, box.width ?? node.width, box.height ?? node.height);
+    if (options.ignoreConstraints) next = keepChildrenInPlace(next, node, next.nodes[id] as LayerNode);
+    else next = applyConstraints(next, id, node.width, node.height, box.width ?? node.width, box.height ?? node.height);
   }
   return next;
+}
+
+/**
+ * After a frame's box changed with Ctrl held: its children stay where they
+ * are on the canvas, whatever their constraints, so only a move of the
+ * frame's origin (resizing from the left or top) is undone for them.
+ */
+function keepChildrenInPlace(doc: Document, before: LayerNode, after: LayerNode): Document {
+  const toNew = multiply(invert(getLocalMatrix(after)), getLocalMatrix(before));
+  const patches: Record<NodeId, LayerPatch> = {};
+  for (const childId of getChildIds(doc, after.id)) {
+    const child = doc.nodes[childId];
+    if (!isLayer(child)) continue;
+    const at = applyToPoint(toNew, { x: child.x, y: child.y });
+    if (Math.abs(at.x - child.x) > 1e-9 || Math.abs(at.y - child.y) > 1e-9) patches[childId] = { x: clean(at.x), y: clean(at.y) };
+  }
+  return Object.keys(patches).length ? patchNodes(doc, patches) : doc;
 }
 
 /** New position and size along one axis for a child, given how its frame's length changed. */

@@ -14,6 +14,7 @@ export * from './scene/tree';
 export * from './scene/shapes';
 export * from './scene/hitTest';
 export * from './scene/select';
+export * from './ops/rescale';
 export * from './scene/snap';
 export * from './scene/spacing';
 export * from './scene/guides';

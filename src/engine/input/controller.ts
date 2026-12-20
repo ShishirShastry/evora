@@ -41,6 +41,8 @@ import {
   moveNodesBy,
   nodesInRect,
   deepNodesInRect,
+  rescaleNodes,
+  rescaleNodesInBounds,
   getChildIds,
   patchNode,
   connect,
@@ -704,7 +706,7 @@ export class InteractionController {
       this.vector.hover(e);
       return;
     }
-    if (this.spaceDown || state.tool !== 'move') {
+    if (this.spaceDown || (state.tool !== 'move' && state.tool !== 'scale')) {
       state.setHovered(null);
       this.host.setCursor(this.idleCursor());
       return;
@@ -1000,6 +1002,15 @@ export class InteractionController {
     if (firstParent && frame.rotation === 0 && !e.shiftKey && !e.altKey) {
       world = this.snapWorldPoint(world, base, [firstParent], new Set(mode.ids), { x: handle.hx !== 0, y: handle.hy !== 0 });
     } else this.guides = [];
+    // The Scale tool (K) resizes proportionally and scales everything inside: strokes, effects, text, children.
+    const scaling = this.state.tool === 'scale';
+    if (single && scaling) {
+      const pointer = this.toParent(base, single.parentId, world);
+      const box = resizeBox(single, handle, pointer, { keepAspect: true, fromCenter: e.altKey, snap: false });
+      const factor = single.width > 0 ? (box.width ?? single.width) / single.width : single.height > 0 ? (box.height ?? single.height) / single.height : 1;
+      this.state.updateGesture(() => patchNode(rescaleNodes(base, [single.id], factor), single.id, { x: box.x, y: box.y }));
+      return;
+    }
     if (single) {
       const pointer = this.toParent(base, single.parentId, world);
       const options = {
@@ -1016,7 +1027,8 @@ export class InteractionController {
           ? { textAutoResize: handle.hy !== 0 || single.textAutoResize === 'NONE' ? ('NONE' as const) : ('HEIGHT' as const) }
           : null;
       this.state.updateGesture(() => {
-        let resized = setLayerBox(base, single.id, box);
+        // Ctrl keeps the children of a frame where they are, whatever their constraints (as in Figma).
+        let resized = setLayerBox(base, single.id, box, { ignoreConstraints: e.ctrlKey });
         if (crossed.x) resized = mirrorInPlace(resized, [single.id], 'horizontal');
         if (crossed.y) resized = mirrorInPlace(resized, [single.id], 'vertical');
         // A size dragged out by hand stands: the layer no longer hugs or fills in the directions that were dragged.
@@ -1026,6 +1038,11 @@ export class InteractionController {
       return;
     }
     const from = frame.bounds;
+    if (scaling) {
+      const to = resizeBox({ ...from, rotation: 0 }, handle, world, { keepAspect: true, fromCenter: e.altKey, snap: false });
+      this.state.updateGesture(() => rescaleNodesInBounds(base, mode.ids, from, { x: to.x ?? from.x, y: to.y ?? from.y, width: to.width ?? from.width, height: to.height ?? from.height }));
+      return;
+    }
     const options = { keepAspect: e.shiftKey, fromCenter: e.altKey, snap: this.state.pixelSnap };
     const to = resizeBox({ ...from, rotation: 0 }, handle, world, options);
     const crossed = resizeFlips({ ...from, rotation: 0 }, handle, world, options);
