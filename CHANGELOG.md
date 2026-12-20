@@ -21,6 +21,7 @@ them together with Phase 10.
 - PDF import keeps soft masks (as mask layers), blend modes, tiling patterns (as tiled image fills) and the appearance of form fields and other annotations, and asks for the password of a protected PDF. The desktop app's **Open…** lists `.pdf` files.
 - Sketch files: **Import file…** (home and editor File menu), drag and drop, and the desktop Open dialog read `.sketch` files (pages, artboards, groups, shapes, boolean groups, text, fills, borders, shadows, blurs, images, symbols with overrides, shared styles, colour variables, smart layout, prototype links); what is left out is listed.
 - Save a copy as `.sketch` (File menu, Save a copy to disk, the Export dialog, and the desktop app's File menu), with what a Sketch file cannot hold listed.
+- Animation export as MP4, WebM and GIF (**File ▸ Export animation…**, and **Export animation…** in a frame's Export section): a frame's Motion timeline with its playing shader fills and videos, a prototype flow played from a frame with its interactions clicked in turn, or a session recorded in the prototype viewer (**Record**). Frames are drawn deterministically by the renderer at a chosen size, frame rate and duration, encoded with WebCodecs into MP4 (H.264, or VP9/AV1) or WebM (VP9, VP8, AV1) by built-in writers, or into a GIF (median-cut palette, optional dithering, only changed areas written) in a worker; with a progress bar and Cancel.
 
 ## [1.2.0] - 2026-12-21
 

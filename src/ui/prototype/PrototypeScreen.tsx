@@ -43,6 +43,7 @@ import { bundledFonts, fontsUsedBy, loadFonts } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
 import { openFile } from '../../persistence/files';
 import { Icon, Logo } from '../components/Icon';
+import { useSessionRecorder } from './sessionRecorder';
 
 /**
  * Presentation: plays the prototype of a file in the browser. The player
@@ -383,6 +384,8 @@ function Viewer({
     made.restart();
     return made;
   }, [doc, start, viewportKey, measurer]);
+  // Recording a session to export as a video (File › Export animation…).
+  const recorder = useSessionRecorder(player, start, viewportKey ? (viewport ?? null) : null);
 
   const root = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -505,6 +508,7 @@ function Viewer({
       // A modifier key on its own is not a key press yet: it waits for the key it is held with.
       if (event.key === 'Control' || event.key === 'Alt' || event.key === 'Shift' || event.key === 'Meta' || event.key === 'AltGraph') return;
       // With modifiers held a key goes to the prototype ("Ctrl+K"); one it has no use for is left to the browser.
+      recorder.record({ type: 'key', key: event.key, ctrlKey: event.ctrlKey, altKey: event.altKey, shiftKey: event.shiftKey, metaKey: event.metaKey });
       if (player.key(event.key, event)) {
         event.preventDefault();
         return;
@@ -634,6 +638,17 @@ function Viewer({
             <Glyph name="restart" />
             Restart
           </button>
+          <button
+            type="button"
+            className="ev-button !h-7 flex-none !gap-1.5 !pl-2 !pr-2.5"
+            aria-pressed={recorder.recording}
+            disabled={!player}
+            title={recorder.recording ? 'Stop recording and keep the session for File › Export animation…' : recorder.saved ? `Record a new session from the start (the last one, ${Math.round(recorder.saved.duration / 1000)} s, is kept for File › Export animation…)` : 'Start again and record what you do, to export it as a video (File › Export animation…)'}
+            onClick={recorder.toggle}
+          >
+            <span aria-hidden className={`inline-block h-2.5 w-2.5 rounded-full ${recorder.recording ? 'animate-pulse bg-[#e5484d]' : 'bg-[#e5484d]/70'}`} />
+            {recorder.recording ? 'Stop' : 'Record'}
+          </button>
           <Divider />
           <button
             type="button"
@@ -714,11 +729,16 @@ function Viewer({
                 className="block touch-none outline-none"
                 onPointerDown={(event) => {
                   event.currentTarget.setPointerCapture(event.pointerId);
+                  recorder.record({ type: 'down', ...at(event) });
                   player.pointerDown(at(event));
                 }}
-                onPointerMove={(event) => player.pointerMove(at(event))}
+                onPointerMove={(event) => {
+                  recorder.record({ type: 'move', ...at(event) });
+                  player.pointerMove(at(event));
+                }}
                 onPointerUp={(event) => {
                   const before = player.missedAt;
+                  recorder.record({ type: 'up', ...at(event) });
                   player.pointerUp(at(event));
                   // A click that found nothing to do shows, for a moment, where a click does something.
                   if (player.missedAt !== before) {
@@ -726,8 +746,14 @@ function Viewer({
                     window.setTimeout(() => setHints([]), 500);
                   }
                 }}
-                onPointerLeave={() => player.pointerLeave()}
-                onWheel={(event) => player.wheel(at(event), event.deltaX / scaleRef.current, event.deltaY / scaleRef.current)}
+                onPointerLeave={() => {
+                  recorder.record({ type: 'leave' });
+                  player.pointerLeave();
+                }}
+                onWheel={(event) => {
+                  recorder.record({ type: 'wheel', ...at(event), dx: event.deltaX / scaleRef.current, dy: event.deltaY / scaleRef.current });
+                  player.wheel(at(event), event.deltaX / scaleRef.current, event.deltaY / scaleRef.current);
+                }}
               />
               {bars.map((bar, index) => (
                 <div

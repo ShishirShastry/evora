@@ -25,6 +25,7 @@ import { exportOne } from '../../engine/export/export';
 import { formatBytes } from './exportPreview';
 import { Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
+import { AnimationExportButton } from '../editor/AnimationExportDialog';
 
 /**
  * Export: the ways the selected layers (or the page) are exported, kept on
@@ -303,6 +304,7 @@ export function ExportSection({ ids, name }: { ids: readonly NodeId[]; name: str
           <span className="min-w-0 truncate">{exporter.busy ? 'Exporting…' : `Export ${name}`}</span>
         </button>
       )}
+      {ids.length === 1 && doc.nodes[ids[0] as NodeId]?.type === 'FRAME' && <AnimationExportButton frameId={ids[0] as NodeId} />}
       <Result result={exporter.result} />
     </Section>
   );

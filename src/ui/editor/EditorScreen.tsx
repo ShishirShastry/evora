@@ -36,6 +36,7 @@ import { LibraryToolHost, type LibraryTool } from './LibraryWorkflows';
 import { ComponentPicker } from '../components/ComponentPicker';
 import { LibraryUpdatesContext, LibraryUpdatesNotice, useLibraryUpdateChecks } from './LibraryUpdates';
 import { ExportDialog } from '../panels/ExportSection';
+import { AnimationExportHost } from './AnimationExportDialog';
 import { downloadBytes, exportEnvironment } from './exporting';
 import { exportFigBytes } from '../../persistence/fig';
 import { exportOne, pngOfLayers, svgOf } from '../../engine/export/export';
@@ -956,6 +957,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       {libraryTool && <LibraryToolHost tool={libraryTool} updates={libraryUpdates} onClose={() => setLibraryTool(null)} />}
       {pickerMode && <ComponentPicker mode={pickerMode} onClose={() => setPickerMode(null)} />}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
+      <AnimationExportHost />
       {saveAsOpen && (
         <SaveCopyDialog
           onClose={() => setSaveAsOpen(false)}

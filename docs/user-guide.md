@@ -149,7 +149,7 @@ Limits: From SVG files, clipping paths (other than a plain rectangle around a gr
 - **Evora** (`.evora`): the whole file, with its images bundled in. Import it again with **Import file…**.
 - **Figma** (`.fig`): the dialog says what a `.fig` file cannot hold. Whether files saved this way open in Figma has not been verified yet. The file is written with the names and numbers of Figma's own file format. It keeps grid Auto Layout, the prototype device and background, OpenType features, variable font axes, links in text, line height and letter spacing in %, lists in single paragraphs, parts of text with a style of their own, the aspect-ratio lock, sections, layout grids, styles, variables and the layers bound to them. Figma has no spacing "around" and no width profile on strokes, so they are written as the nearest thing Figma has, and Evora's own value is kept in the file: Evora reads it back unchanged. A device is written at its screen size, without the device's frame, because Figma's names for its device frames are not known.
 
-To export pictures, SVG or PDF, see [Export settings](#export-settings).
+To export pictures, SVG or PDF, see [Export settings](#export-settings); for videos and GIFs, [Exporting animations](#exporting-animations-mp4-webm-gif).
 
 ### Version history
 
@@ -743,6 +743,17 @@ At the end of the **Design** tab, the **Export** section exports the selected la
 **File ▸ Export…** (**Ctrl+Shift+E**) lists everything in the file that has export settings, to export together. More than one file is saved as one ZIP archive.
 
 Limits: a picture is at most 16,384 pixels on a side. Vector PDFs embed a subset of each font used (copying the text gives the design's text); text whose font file Evora cannot read uses Helvetica, Times or Courier, or a picture where those lack its characters. SVG and PDF have no background blur or glass; SVG has no noise or texture, and writes a progressive blur as an even one (choose a PNG, or a PDF “As a picture”, to keep them). Pattern and shader fills are written to SVG and PDF as pictures. 
+
+### Exporting animations (MP4, WebM, GIF)
+
+**File ▸ Export animation…**, or **Export animation…** in the Export section of a selected frame, makes a video or an animated GIF. Choose:
+
+- **What to export.** **Frame animation**: the frame's Motion timeline (looping if it is set to loop), with its playing shader fills, videos and GIFs. **Prototype flow**: the prototype played from the frame, each of its click interactions clicked in turn (top layer first, each once) with their transitions, pausing on each screen. **Recorded session**: what you did in the prototype viewer: present from the frame, choose **Record** in the viewer's bar (the prototype starts again), click, scroll and type, then **Stop**. The last session recorded from each start frame is kept in this browser (at most two minutes).
+- **Format** (**MP4**, **WebM** or **GIF**), **Frame rate**, **Size** (a scale of the frame or the prototype's screen), **Duration** (it starts at the source's own length), **Quality** for video, **Dither colours** and **Loop** for GIF, and **Show taps** (a mark where the pointer went down) for prototypes.
+
+Every frame is drawn by the same renderer as the canvas at its own moment, so an export does not depend on how fast the computer is, and the same file always gives the same video. A progress bar counts the frames; **Cancel** stops the export. MP4 is H.264 where the browser can encode it (VP9 or AV1 in MP4 otherwise); WebM is VP9 (or VP8, AV1). Video needs WebCodecs (Chrome, Edge, the desktop app, recent Safari and Firefox); where it is missing only GIF is offered. GIFs are made in the background with a palette of up to 256 colours per frame.
+
+Limits: at most 3,840 pixels on a side and two minutes; no sound; video sizes are rounded up to even numbers; GIF frame rates stop at 50.
 
 ---
 

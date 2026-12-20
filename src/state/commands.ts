@@ -1,4 +1,5 @@
 import { DRAW_COMMANDS } from './drawCommands';
+import { openAnimationExport } from './animationExport';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
 import {
@@ -1163,6 +1164,7 @@ export const COMMANDS: readonly Command[] = [
   { id: 'file.tokens', label: 'Copy styles and variables…', group: 'File', run: ({ app }) => app.openLibraryTool?.('tokens') },
   { id: 'file.extendedCollections', label: 'Extended collections…', group: 'File', run: ({ app }) => app.openLibraryTool?.('extended') },
   { id: 'file.export', label: 'Export…', group: 'File', shortcut: 'Ctrl+Shift+E', keys: [{ code: 'KeyE', ctrl: true, shift: true }], run: ({ app }) => app.openExport?.() },
+  { id: 'file.exportAnimation', label: 'Export animation…', group: 'File', run: () => openAnimationExport() },
 
   {
     id: 'edit.undo',
