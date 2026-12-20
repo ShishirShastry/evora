@@ -11,9 +11,13 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-21
+
+Evora 1.2 finishes what 1.1 started: videos play on the canvas, grids are edited directly, Figma files keep the new features, PDFs open as designs, Dev Mode gets measurements and a focus view, and the server gets a developer API with webhooks.
+
 ### Added
 
-- Videos and animated GIFs play on the editing canvas: a play / pause button over each selected video or GIF layer, **View ▸ Play videos on canvas** (every video and GIF on the page) and **View ▸ Preview videos on hover**. Playback is driven by the canvas's own animation loop and redraws only the tiles under playing layers; videos are muted and loop on the canvas, and everything pauses while memory is very high.
+- Videos and animated GIFs play on the editing canvas: a play / pause button over each selected video or GIF layer, **View ▸ Videos ▸ Play videos on canvas** (every video and GIF on the page) and **View ▸ Videos ▸ Preview videos on hover**. Playback is driven by the canvas's own animation loop and redraws only the tiles under playing layers; videos are muted and loop on the canvas, and everything pauses while memory is very high.
 - A browser test with a real WebM video (`e2e/media.spec.ts`, fixture `e2e/fixtures/rgb-thirds.webm`): placing, the poster frame, playing on the canvas, and a prototype that plays it, pauses it and jumps back with Video actions.
 
 ### Changed
@@ -38,7 +42,7 @@ them together with Phase 10.
 ### Fixed
 
 - Image saturation was written to `.fig` in the place Figma's schema gives to brightness; it is now left out and listed.
-- Developer Mode: **measurements kept in the file** (Shift+M in Inspect, View ▸ Measure). Drag from an edge of a layer to a parallel edge of another; the distance stays live as layers move, is drawn on the canvas and listed in Inspect, and can have its own text, be moved off the middle, or be deleted (Delete). Kept on the page (`PageNode.measurements`, optional).
+- Developer Mode: **measurements kept in the file** (Shift+M in Inspect, View ▸ Annotations and measurements ▸ Measure). Drag from an edge of a layer to a parallel edge of another; the distance stays live as layers move, is drawn on the canvas and listed in Inspect, and can have its own text, be moved off the middle, or be deleted (Delete). Kept on the page (`PageNode.measurements`, optional).
 - Developer Mode: **focus view** (Open in focus view, or the arrow in the ready-for-development list): one frame with its status, notes, changes since ready and code, tried at other widths and in other variable modes (light and dark) without changing the file.
 - Developer Mode: **Compare changes** for one frame: the version comparison scoped to that frame, side by side or as an overlay, against the frame as it was when marked ready or any version.
 - Developer Mode: **custom annotation categories**: create, rename, recolour and delete categories (built-in ones included). Kept with the file (`PageNode.annotationCategories`, optional, the same on every page); a note's category may be any category ID.

@@ -42,10 +42,13 @@ async function drag(page: Page, from: [number, number], to: [number, number]): P
   await page.mouse.up();
 }
 
-async function menu(page: Page, group: string, item: string | RegExp, checkbox = false): Promise<void> {
+async function menu(page: Page, group: string, item: string | RegExp, checkbox = false, submenu?: string): Promise<void> {
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('menuitem', { name: group, exact: true }).click();
-  await page.getByRole('menu', { name: group, exact: true }).getByRole(checkbox ? 'menuitemcheckbox' : 'menuitem', { name: item }).first().click();
+  // Some items sit one level further down, in a submenu of the group (View → Videos).
+  const inner = submenu ?? group;
+  if (submenu) await page.getByRole('menu', { name: group, exact: true }).getByRole('menuitem', { name: submenu, exact: true }).click();
+  await page.getByRole('menu', { name: inner, exact: true }).getByRole(checkbox ? 'menuitemcheckbox' : 'menuitem', { name: item }).first().click();
 }
 
 /** The colour of a pixel of the first canvas on the page (the design canvas, or the prototype's stage). */
@@ -123,19 +126,19 @@ test('a real video: placed with its poster frame, played on the canvas, and play
   await canvas(page).focus();
   await page.keyboard.press('Escape');
   await expect(button(page, 'Play video on canvas')).toHaveCount(0);
-  await menu(page, 'View', 'Play videos on canvas', true);
+  await menu(page, 'View', 'Play videos on canvas', true, 'Videos');
   await expect.poll(async () => (await hue(page, cx, cy)) !== held, { timeout: 10_000 }).toBe(true);
-  await menu(page, 'View', 'Play videos on canvas', true);
+  await menu(page, 'View', 'Play videos on canvas', true, 'Videos');
   await expect.poll(() => hue(page, cx, cy), { timeout: 5_000 }).toBe('red');
   expect(await expectStill(page, cx, cy, 1200)).toBe('red');
 
   // View → Preview videos on hover: the video plays while the pointer is over it, and shows its poster when it leaves.
-  await menu(page, 'View', 'Preview videos on hover', true);
+  await menu(page, 'View', 'Preview videos on hover', true, 'Videos');
   await page.mouse.move(box.x + cx + 40, box.y + cy + 20);
   await expect.poll(() => hue(page, cx, cy), { timeout: 10_000 }).toBe('blue');
   await page.mouse.move(box.x + 20, box.y + 20);
   await expect.poll(() => hue(page, cx, cy), { timeout: 5_000 }).toBe('red');
-  await menu(page, 'View', 'Preview videos on hover', true);
+  await menu(page, 'View', 'Preview videos on hover', true, 'Videos');
 
   // Two black buttons in the frame: one pauses the video, one takes it back to the start.
   await canvas(page).focus();
