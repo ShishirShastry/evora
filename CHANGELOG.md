@@ -62,6 +62,13 @@ them together with Phase 10.
 - Variable manager: search and filters (type, unused, broken alias), duplicate variables, modes and collections, reorder, groups (rename, regroup), regex bulk rename, choose the default mode, hide variables, collections and styles from publishing.
 - Modes: choose a mode on any layer; mode tag in the layers panel; `{name:Mode}` in expressions; "Preview all modes" puts a copy of a frame in each mode side by side; "Create variables from selection" turns raw colours, radii and spacings into bound variables.
 - Plugin API: `setBoundVariable`, `setVariableMode`, `addMode`/`renameMode`/`removeMode`, `updateVariable`, `deleteVariable`, `resolveVariable`, `applyStyle`, `setStyleBoundVariable`, `importTokens`, `exportTokens`.
+- Developer Mode code settings, kept per person: CSS in px or rem (root size, rem for type only), iOS in pt or px with a scale, Android in dp or px with text in sp/dp/px and a scale, colours as Hex, RGB, HSL or OKLCH, and variables named or not. The chosen language stays from one selection to the next.
+- Variable code syntax for Web, Android and iOS (Variables ▸ details). CSS, SwiftUI and Compose name variables by it.
+- Built-in code targets: Tailwind, React (Tailwind or CSS), Vue, UIKit, Android XML and Flutter, beside CSS, SwiftUI and Compose.
+- "Changed since ready" status, set on its own when a layer marked ready (or anything in it) is edited; status notes with when and by whom; "Compare changes since ready" with each property's old and new value and a diff of the code.
+- Structured annotations: categories with colours, pinned properties with live values, Markdown, a filter by category, View ▸ Show annotations, and Shift+T (Annotate selection). Instances show their component's notes and links.
+- Inspect: text ranges, prototype interactions (and `cursor`/`transition` in CSS), a box model, selection colours, alias chains of variables, click-to-copy on every value and token, and inspection of several selected layers.
+- The ready-for-development view counts, filters (All, Ready, Changed, Completed) and sorts (page, name, most recent) what is marked; status tags on the canvas are clickable.
 
 ## [0.3.0] - 2026-12-10
 

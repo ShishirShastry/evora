@@ -551,16 +551,33 @@ Open the **Inspect** tab (**Shift+D**). While it is open, a click selects the de
 
 With a layer selected, Inspect shows:
 
-- Its **status**: Not marked, **Ready for development** or **Completed**.
-- What it is, in sections: layout, spacing, Auto Layout, typography, colours, borders, effects, component, variables and styles.
+- Its **status**: Not marked, **Ready for development**, **Changed since ready** or **Completed**, with a **Status note** (for example "Done with changes: the button is now 48 high") and when it was marked.
+- What it is, in sections: layout, spacing, Auto Layout, typography, **text ranges** (stretches of a text styled differently), colours, borders, effects, **interactions** (trigger, action, destination and motion), component, variables and styles (with the chain of variables an alias goes through), and, for a frame, its **selection colours**.
+- A **box model**: the space round the layer in its parent, its border, its padding and its content size.
 - Its code (see below), and PNG and SVG assets.
-- Annotations and links.
+- Annotations and links, including those of the component an instance comes from.
 
-With nothing selected, it lists what is marked for development in the file, and the page's annotations.
+**Click any value to copy it**; click a token name beside a value to copy the token's name.
+
+With several layers selected, Inspect shows what they share (or "Mixed") and their code one after another.
+
+With nothing selected, it is the **ready-for-development view**: how many layers are Ready, Changed and Completed, a filter for each, and sorting by page, by name or by most recently marked. Below it are the page's annotations, which you can filter by category and show or hide on the canvas.
+
+### Statuses and changes
+
+Mark a frame (or any layer) **Ready for development**. Evora keeps a snapshot of it then. If anyone edits it, or anything in it, afterwards, its status becomes **Changed since ready** on its own (notes, links and statuses do not count). Choose **Compare changes since ready** to see, layer by layer, each property's old and new value, and a diff of its code in the language you chose. **Mark ready again** or **Mark completed** when you are done. On the canvas, the status tags are clickable: a click selects the layer.
+
+### Annotations
+
+Select a layer and press **Shift+T** (**View ▸ Annotate selection**) to write a note. Notes may use Markdown: `**bold**`, `*italic*`, `` `code` ``, links and lists. Give a note a **category** (Development, Interaction, Accessibility, Content), which sets its colour on the canvas, and pin properties to it with **+ Property** (width, fill, font size, padding…): a pinned property always shows the layer's current value. Notes and links on a component show on all its instances. **View ▸ Show annotations** hides or shows the pins.
 
 ### Code
 
-Inspect writes code as **CSS**, **iOS (SwiftUI)** or **Android (Compose)**, with **Copy**. Under **Code for**, choose **This layer** or **Whole frame**. For a whole frame, CSS comes out as HTML and CSS with Auto Layout as flexbox.
+Inspect writes code as **CSS**, **Tailwind**, **React** (with Tailwind or with CSS), **Vue**, **iOS (SwiftUI)**, **iOS (UIKit)**, **Android (Compose)**, **Android (XML)** or **Flutter**, with **Copy**: all built in, no plugins. Under **Code for**, choose **This layer** or **Whole frame**. For a whole frame, CSS comes out as HTML and CSS with Auto Layout as flexbox. React, Vue, Android XML and Flutter always write the layer with everything in it.
+
+**Code settings** (under the language) choose CSS units (**px** or **rem**, with the root size, and rem for type only), iOS units (**pt** or **px**, with a scale), Android units (**dp** or **px**, text in **sp**, **dp** or **px**, with a scale), the colour format (**Hex**, **RGB**, **HSL** or **OKLCH**) and whether variables are named. The language and the settings are kept for you on this device, from one selection and one visit to the next.
+
+Variables are named in code by their **code syntax**: in **Variables**, open a variable's details and fill in its Web, Android and iOS names (`--brand-500`, `AppTheme.colors.brand500`, `Color.brand500`). CSS writes `var(--name, value)`; SwiftUI and Compose use a variable's name when it has a code syntax for that platform, and its value otherwise.
 
 You can also use **Edit ▸ Copy as CSS**, **Copy as SVG** and **Copy as PNG** (**Ctrl+Shift+C**), which copies everything selected as one picture at twice its size.
 
@@ -900,6 +917,7 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | View | Present prototype | `Ctrl+Alt+Enter` | Main menu ▸ View |
 | View | Prototype panel | `Shift+E` | Main menu ▸ View |
 | View | Developer mode (Inspect) | `Shift+D` | Main menu ▸ View |
+| View | Annotate selection | `Shift+T` | Main menu ▸ View |
 | View | Rulers and guides | `Shift+R` | Main menu ▸ View |
 | View | Show layout grids | `Shift+G` | Main menu ▸ View |
 | View | Show / hide UI | `Ctrl+\` | Main menu ▸ View |

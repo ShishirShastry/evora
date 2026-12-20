@@ -196,8 +196,9 @@ interface LayerBase extends NodeBase {
 
   // Version 23: export and handoff (see §5.12)
   exportSettings: ExportSetting[];           // the ways this layer is exported
-  devStatus: 'NONE' | 'READY' | 'COMPLETED'; // where it stands in being handed to developers
-  annotations: { id: string; text: string }[];              // notes on it for developers
+  devStatus: 'NONE' | 'READY' | 'CHANGED' | 'COMPLETED'; // where it stands in being handed to developers; CHANGED is set by the editor
+  devHandoff?: { note: string; markedAt: string; markedBy?: string; snapshot?: string }; // optional: status note, when/by whom, and the layer's subtree as JSON when marked ready
+  annotations: { id: string; text: string; category?: 'DEVELOPMENT' | 'INTERACTION' | 'ACCESSIBILITY' | 'CONTENT'; properties?: AnnotationProperty[] }[]; // notes (Markdown); optional category and pinned properties ('width', 'fills', 'fontSize', 'padding', …)
   devResources: { id: string; name: string; url: string }[];   // links that go with it
   codeConnect: { component: string; source: string; snippet: string } | null;   // how it is known in code (components and sets)
 
@@ -636,6 +637,7 @@ interface Variable {
   type: 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN';
   scopes: string[];           // the kinds of property it is offered for (FILL, STROKE, SIZE, GAP, RADIUS, OPACITY, TEXT, VISIBILITY); [] for all
   valuesByMode: Record<string, RGB | number | string | boolean | { alias: string }>;   // one for each mode of its collection
+  codeSyntax?: { WEB?: string; ANDROID?: string; iOS?: string };   // optional: how code names it on each platform
 }
 ```
 
@@ -743,7 +745,7 @@ interface ExportSetting {       // every setting has every field; the format say
 
 **Not stored.** The files are not kept: an export is made from the document as it is when it is asked for, by `src/engine/export` (PNG and JPG with the editor's own renderer; SVG and PDF from one vector scene built by the renderer's rules, so the two agree with each other and with the canvas).
 
-**Handoff.** `devStatus`, `annotations`, `devResources` and `codeConnect` belong to the layer they are put on. They are not taken into the instances of a component (a note on a component is not a note on each of its instances). A link's address is `http`, `https` or `mailto` and nothing else. `codeConnect` is for a component or a component set; its `snippet` may name variant and component properties in braces (`{Type}`), which stand for the value an instance has. What the Inspect panel says about a layer, and the CSS, SwiftUI and Compose code it shows, are not stored: they are written from the layer when it is looked at (`src/core/dev`).
+**Handoff.** `devStatus`, `annotations`, `devResources` and `codeConnect` belong to the layer they are put on. They are not copied into the instances of a component; Inspect shows a component's notes and links on its instances when it reads them (`inheritedHandoff`). `devHandoff`, an annotation's `category` and `properties`, and a variable's `codeSyntax` are optional fields added without a version change: a file without them is read as before, and the reader drops unknown categories, properties and platforms. `devHandoff.snapshot` is read back through the node validator when compared, never trusted as is. A link's address is `http`, `https` or `mailto` and nothing else. `codeConnect` is for a component or a component set; its `snippet` may name variant and component properties in braces (`{Type}`), which stand for the value an instance has. What the Inspect panel says about a layer, and the CSS, SwiftUI and Compose code it shows, are not stored: they are written from the layer when it is looked at (`src/core/dev`).
 
 ### 5.13 Widgets (version 26)
 
