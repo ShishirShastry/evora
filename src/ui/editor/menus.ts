@@ -252,7 +252,32 @@ const MENU_ORDER: Record<Exclude<CommandGroup, 'Tools'>, string[]> = {
 
 /** The application's main menu: File, Edit, View, Object, Arrange, Help. */
 export function mainMenu(env: CommandEnv, state: EditorState, extra: { renameFile: () => void }): MenuItem[] {
-  const build = (ids: string[]): MenuItem[] => ids.map((id) => (id === '-' ? separator : commandItem(id, env, state)));
+  // Long runs of related commands go into a submenu, so no menu grows taller than the window.
+  const SUBMENUS: { label: string; test: (id: string) => boolean }[] = [
+    { label: 'Select all with same', test: (id) => id.startsWith('edit.selectSame.') },
+    { label: 'Colour vision', test: (id) => id.startsWith('view.simulate.') },
+    { label: 'Theme', test: (id) => id === 'view.lightTheme' || id === 'view.followSystemTheme' || id === 'view.enhancedContrast' },
+  ];
+  const build = (ids: string[]): MenuItem[] => {
+    const out: MenuItem[] = [];
+    const placed = new Set<string>();
+    for (const id of ids) {
+      if (id === '-') {
+        out.push(separator);
+        continue;
+      }
+      const group = SUBMENUS.find((sub) => sub.test(id));
+      if (!group) {
+        out.push(commandItem(id, env, state));
+        continue;
+      }
+      if (placed.has(group.label)) continue;
+      placed.add(group.label);
+      out.push({ type: 'submenu', label: group.label, items: ids.filter((other) => other !== '-' && group.test(other)).map((other) => commandItem(other, env, state)) });
+    }
+    // No separator twice in a row, first or last.
+    return out.filter((item, index, all) => !(item.type === 'separator' && (index === 0 || index === all.length - 1 || all[index - 1]?.type === 'separator')));
+  };
   const file = build(MENU_ORDER.File);
   file.splice(1, 0, { label: 'Rename file…', onSelect: extra.renameFile });
   // Phase 9's parts add their own submenus: version history, and plugins.

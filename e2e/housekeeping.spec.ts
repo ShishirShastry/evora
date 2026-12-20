@@ -66,6 +66,7 @@ test('side panels are resized by their edges and remembered; the light theme is 
   expect(await background()).toBe('rgb(20, 20, 21)');
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('menuitem', { name: 'View' }).click();
+  await page.getByRole('menuitem', { name: 'Theme' }).click();
   await page.getByRole('menuitemcheckbox', { name: /Light theme/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   expect(await background()).toBe('rgb(255, 255, 255)');
@@ -96,6 +97,7 @@ test('side panels are resized by their edges and remembered; the light theme is 
   await expect(canvas(page)).toBeVisible();
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('menuitem', { name: 'View' }).click();
+  await page.getByRole('menuitem', { name: 'Theme' }).click();
   await expect(page.getByRole('menuitemcheckbox', { name: /Light theme/ })).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('menuitemcheckbox', { name: /Light theme/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

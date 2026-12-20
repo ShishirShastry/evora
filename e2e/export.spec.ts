@@ -276,7 +276,7 @@ test('developer mode: what a layer is, its code, a status, a note, and copying a
   expect(copied.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"')).toBe(true);
   expect(copied).toContain('fill="#ff0000"');
   await menu('Copy as PNG');
-  await expect(page.getByRole('alert')).toContainText('Copied “Rectangle 1” as PNG.');
+  await expect(page.getByRole('alert')).toContainText('Copied “Rectangle 1” as PNG at 2x.');
   const kinds = await page.evaluate(async () => (await navigator.clipboard.read()).flatMap((item) => [...item.types]));
   expect(kinds).toContain('image/png');
   expect(errors).toEqual([]);
