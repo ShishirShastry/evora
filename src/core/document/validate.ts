@@ -430,6 +430,11 @@ function exportSettings(value: unknown): ExportSetting[] {
       svgIds: item.svgIds === true,
       pdfContent: oneOf(item.pdfContent, ['VECTOR', 'PICTURE'] as const, 'VECTOR'),
       pdfText: oneOf(item.pdfText, ['TEXT', 'PICTURE'] as const, 'TEXT'),
+      // The optional options, kept only when they differ from their defaults.
+      ...(item.contentsOnly === false ? { contentsOnly: false } : {}),
+      ...(item.useAbsoluteBounds === true ? { useAbsoluteBounds: true } : {}),
+      ...(item.colorProfile === 'DISPLAY_P3' ? { colorProfile: 'DISPLAY_P3' as const } : {}),
+      ...(item.resampling === 'BASIC' ? { resampling: 'BASIC' as const } : {}),
     });
   }
   return out;

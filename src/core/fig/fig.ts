@@ -1045,7 +1045,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       }
       const constraint = obj(setting.constraint);
       const kindOf = str(constraint.type, 'CONTENT_SCALE');
-      exports.push({ format, constraint: { type: kindOf === 'CONTENT_WIDTH' ? 'WIDTH' : kindOf === 'CONTENT_HEIGHT' ? 'HEIGHT' : 'SCALE', value: num(constraint.value, 1) }, suffix: str(setting.suffix), background: false, quality: num(setting.quality, 0.9) || 0.9, svgIds: setting.svgIDMode !== undefined && str(setting.svgIDMode) !== 'IF_NEEDED' ? true : setting.svgDataName === true, pdfContent: 'VECTOR', pdfText: setting.svgOutlineText === true ? 'PICTURE' : 'TEXT' });
+      exports.push({ format, constraint: { type: kindOf === 'CONTENT_WIDTH' ? 'WIDTH' : kindOf === 'CONTENT_HEIGHT' ? 'HEIGHT' : 'SCALE', value: num(constraint.value, 1) }, suffix: str(setting.suffix), background: false, quality: num(setting.quality, 0.9) || 0.9, svgIds: setting.svgIDMode !== undefined && str(setting.svgIDMode) !== 'IF_NEEDED' ? true : setting.svgDataName === true, pdfContent: 'VECTOR', pdfText: setting.svgOutlineText === true ? 'PICTURE' : 'TEXT', ...(setting.contentsOnly === false ? { contentsOnly: false } : {}), ...(setting.useAbsoluteBounds === true ? { useAbsoluteBounds: true } : {}), ...(str(setting.colorProfile).startsWith('DISPLAY_P3') ? { colorProfile: 'DISPLAY_P3' as const } : {}) });
     }
     if (exports.length > 0) props.exportSettings = exports;
     // In a prototype: which way it scrolls, and how it opens as an overlay.

@@ -7,6 +7,8 @@ import {
   type Paint,
   EXPORT_MIME_TYPES,
   exportScale,
+  getWorldBounds,
+  isPictureFormat,
   getChildIds,
   getDescendantIds,
   isLayer,
@@ -25,6 +27,7 @@ import {
 } from '../../core';
 import type { ImageSource } from '../images/imageCache';
 import { getRenderBounds, renderScene } from '../render/scene';
+import { imageSmoothing } from '../render/paint';
 import { separateShadow } from './effects';
 import { exportPdf, writableAsPdfText, type EffectPictures, type PdfImage, type PdfPage, type PlacedPicture } from './pdf';
 import { exportSvg, type SvgImage } from './svg';
@@ -47,6 +50,13 @@ export interface ExportedFile {
 }
 
 export type ExportCanvas = HTMLCanvasElement | OffscreenCanvas;
+export type PictureMimeType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/avif';
+
+/** How a picture is drawn: its colour space and how images in it are resampled. */
+export interface DrawOptions {
+  colorSpace?: 'srgb' | 'display-p3';
+  smoothing?: boolean;
+}
 
 export interface ExportEnvironment {
   /** Must be the measurer the editor lays text out with. */
@@ -56,8 +66,8 @@ export interface ExportEnvironment {
   createCanvas(width: number, height: number): ExportCanvas;
   /** The bytes of an image asset as it was imported. */
   loadAsset(hash: string): Promise<{ mimeType: string; bytes: ArrayBuffer } | null>;
-  /** The bytes of a canvas as a PNG or a JPEG. */
-  encode(canvas: ExportCanvas, mimeType: 'image/png' | 'image/jpeg', quality: number): Promise<Uint8Array>;
+  /** The bytes of a canvas as a PNG, a JPEG, a WebP or an AVIF. Rejects when the format cannot be written here. */
+  encode(canvas: ExportCanvas, mimeType: PictureMimeType, quality: number): Promise<Uint8Array>;
   /** Compresses bytes (zlib format), for PDF. Optional. */
   deflate?: (bytes: Uint8Array) => Promise<Uint8Array>;
 }
@@ -70,6 +80,18 @@ const WHITE: RGB = { r: 1, g: 1, b: 1 };
 export class ExportError extends Error {}
 
 /** What is exported for a layer or a page: the part of the page it covers, and the layers to draw (all of the page for a page). */
+/**
+ * What is exported for a setting: as `exportArea`, with the setting's choice
+ * of the layer's own box (absolute bounds) and of everything on the page
+ * that overlaps it (contents only off).
+ */
+export function exportAreaFor(doc: Document, nodeId: NodeId, setting: Pick<ExportSetting, 'contentsOnly' | 'useAbsoluteBounds'>): { pageId: NodeId; bounds: Rect; roots: NodeId[] | null; background: RGB } | null {
+  const area = exportArea(doc, nodeId);
+  if (!area || area.roots === null) return area;
+  const bounds = setting.useAbsoluteBounds ? getWorldBounds(doc, nodeId) : area.bounds;
+  return { ...area, bounds, roots: setting.contentsOnly === false ? null : area.roots };
+}
+
 export function exportArea(doc: Document, nodeId: NodeId): { pageId: NodeId; bounds: Rect; roots: NodeId[] | null; background: RGB } | null {
   const node = doc.nodes[nodeId];
   if (isPage(node)) {
@@ -94,15 +116,19 @@ export function exportArea(doc: Document, nodeId: NodeId): { pageId: NodeId; bou
 }
 
 /** Draws part of a page, or some of its layers, on a new canvas at a scale. Transparent where nothing is, unless given a colour to lie on. */
-function draw(doc: Document, area: { pageId: NodeId; bounds: Rect; roots: NodeId[] | null }, scale: number, background: RGB | null, env: ExportEnvironment, hiddenIds?: ReadonlySet<NodeId>): ExportCanvas {
+function draw(doc: Document, area: { pageId: NodeId; bounds: Rect; roots: NodeId[] | null }, scale: number, background: RGB | null, env: ExportEnvironment, hiddenIds?: ReadonlySet<NodeId>, options: DrawOptions = {}): ExportCanvas {
   const width = Math.max(1, Math.round(area.bounds.width * scale));
   const height = Math.max(1, Math.round(area.bounds.height * scale));
   if (width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) {
     throw new ExportError(`${width} × ${height} pixels is more than can be exported as one picture. Choose a smaller scale.`);
   }
+  const settings = options.colorSpace === 'display-p3' ? { colorSpace: 'display-p3' as const } : undefined;
   const canvas = env.createCanvas(width, height);
-  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  const ctx = canvas.getContext('2d', settings) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!ctx) throw new ExportError('This browser could not make a picture to draw on.');
+  const smoothing = imageSmoothing.enabled;
+  imageSmoothing.enabled = options.smoothing !== false;
+  try {
   renderScene(ctx, doc, area.pageId, {
     size: { width, height },
     dpr: 1,
@@ -114,10 +140,13 @@ function draw(doc: Document, area: { pageId: NodeId; bounds: Rect; roots: NodeId
     hiddenIds,
     createCanvas: (w, h) => env.createCanvas(w, h),
   });
+  } finally {
+    imageSmoothing.enabled = smoothing;
+  }
   if (!background) return canvas;
   // Laid on a colour: the drawing over a canvas filled with it.
   const backed = env.createCanvas(width, height);
-  const under = backed.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  const under = backed.getContext('2d', settings) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!under) throw new ExportError('This browser could not make a picture to draw on.');
   under.fillStyle = `rgb(${Math.round(background.r * 255)}, ${Math.round(background.g * 255)}, ${Math.round(background.b * 255)})`;
   under.fillRect(0, 0, width, height);
@@ -238,18 +267,18 @@ function drawnIds(doc: Document, nodeId: NodeId): NodeId[] {
  */
 export async function exportOne(doc: Document, target: ExportTarget, env: ExportEnvironment): Promise<{ file: ExportedFile; warnings: string[] }> {
   const { setting } = target;
-  const area = exportArea(doc, target.nodeId);
+  const area = exportAreaFor(doc, target.nodeId, setting);
   if (!area || area.bounds.width <= 0 || area.bounds.height <= 0) throw new ExportError(`“${doc.nodes[target.nodeId]?.name ?? 'This'}” has nothing in it to export.`);
   const scale = exportScale(setting.constraint, area.bounds.width, area.bounds.height);
   const mimeType = EXPORT_MIME_TYPES[setting.format];
   const warnings = new Set<string>();
   const origin = { x: area.bounds.x, y: area.bounds.y };
 
-  if (setting.format === 'PNG' || setting.format === 'JPG') {
+  if (isPictureFormat(setting.format)) {
     // A JPG has no transparency: it lies on the page's colour when asked, on white otherwise.
     const under = setting.background ? area.background : setting.format === 'JPG' ? WHITE : null;
-    const canvas = draw(doc, area, scale, under, env);
-    const bytes = await env.encode(canvas, setting.format === 'PNG' ? 'image/png' : 'image/jpeg', setting.quality);
+    const canvas = draw(doc, area, scale, under, env, undefined, { colorSpace: setting.colorProfile === 'DISPLAY_P3' ? 'display-p3' : 'srgb', smoothing: setting.resampling !== 'BASIC' });
+    const bytes = await env.encode(canvas, mimeType as PictureMimeType, setting.quality);
     return { file: { name: target.fileName, mimeType, bytes, width: canvas.width, height: canvas.height }, warnings: [] };
   }
 

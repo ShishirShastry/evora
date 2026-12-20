@@ -563,8 +563,8 @@ interface LayerBase extends NodeBase {
 
 // ------------------------------------------------------- export and handoff
 
-export type ExportFormat = 'PNG' | 'JPG' | 'SVG' | 'PDF';
-export const EXPORT_FORMATS: readonly ExportFormat[] = ['PNG', 'JPG', 'SVG', 'PDF'];
+export type ExportFormat = 'PNG' | 'JPG' | 'WEBP' | 'AVIF' | 'SVG' | 'PDF';
+export const EXPORT_FORMATS: readonly ExportFormat[] = ['PNG', 'JPG', 'WEBP', 'AVIF', 'SVG', 'PDF'];
 
 /**
  * One way a layer or a page is exported: a format, a size, and a suffix for
@@ -587,6 +587,17 @@ export interface ExportSetting {
   pdfContent: 'VECTOR' | 'PICTURE';
   /** Vector PDF: text as text in the nearest standard font (it can be selected), or as pictures of the text (it looks exactly as designed). */
   pdfText: 'TEXT' | 'PICTURE';
+  /**
+   * Optional, Figma's export options; absent means the default in brackets.
+   * Only the layer and what is in it (true), or everything that overlaps its area on the page.
+   */
+  contentsOnly?: boolean;
+  /** The layer's own box (true), or the area it paints, shadows and strokes included (false). */
+  useAbsoluteBounds?: boolean;
+  /** Pictures: the colour space they are made in (SRGB). */
+  colorProfile?: 'SRGB' | 'DISPLAY_P3';
+  /** Pictures: how images are resampled, smoothly or by nearest pixel (DETAILED). */
+  resampling?: 'DETAILED' | 'BASIC';
 }
 
 /** Where a layer stands in being handed to developers. */

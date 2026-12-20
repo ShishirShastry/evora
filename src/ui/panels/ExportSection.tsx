@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   addExportSetting,
   allExportTargets,
   EXPORT_FORMATS,
   exportTargetsOf,
   formatConstraint,
+  isPictureFormat,
   newExportSetting,
   parseConstraint,
   removeExportSetting,
@@ -19,6 +20,8 @@ import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { exportEnvironment, runExport } from '../editor/exporting';
+import { exportOne } from '../../engine/export/export';
+import { formatBytes } from './exportPreview';
 import { Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
 
@@ -83,8 +86,45 @@ function Result({ result }: { result: { count: number; warnings: string[] } | nu
   );
 }
 
+/** A preview of what one setting makes, with the file's size: made when asked, since a big export takes time. */
+function Preview({ ids, setting, label }: { ids: readonly NodeId[]; setting: ExportSetting; label: string }) {
+  const { store, storage, images } = useEditorContext();
+  const [preview, setPreview] = useState<{ url: string | null; size: number; width: number; height: number } | { error: string } | null>(null);
+  useEffect(() => () => {
+    if (preview && 'url' in preview && preview.url) URL.revokeObjectURL(preview.url);
+  }, [preview]);
+  const id = ids[0];
+  if (!id) return null;
+  const make = (): void => {
+    const doc = store.getState().doc;
+    exportOne(doc, { nodeId: id, setting, fileName: 'preview' }, exportEnvironment(storage, images))
+      .then(({ file }) => {
+        const shown = isPictureFormat(setting.format) || setting.format === 'SVG';
+        setPreview({ url: shown ? URL.createObjectURL(new Blob([file.bytes as unknown as BlobPart], { type: file.mimeType })) : null, size: file.bytes.length, width: Math.round(file.width), height: Math.round(file.height) });
+      })
+      .catch((error: unknown) => setPreview({ error: error instanceof Error ? error.message : 'The preview could not be made.' }));
+  };
+  return (
+    <div className="flex flex-col gap-1 text-[11px] text-dim">
+      <button type="button" className="ev-button !h-7 text-[11px]" aria-label={`${label} preview`} onClick={make}>
+        {preview ? 'Update preview' : 'Preview'}
+      </button>
+      {preview && 'error' in preview && <span role="alert">{preview.error}</span>}
+      {preview && 'size' in preview && (
+        <figure className="m-0 flex flex-col items-center gap-1" aria-label={`${label} preview image`}>
+          {preview.url && <img src={preview.url} alt="" className="max-h-32 max-w-full rounded-[6px] bg-[repeating-conic-gradient(#8883_0_25%,transparent_0_50%)] bg-[length:12px_12px]" />}
+          <figcaption>
+            {preview.width} × {preview.height} · {formatBytes(preview.size)}
+          </figcaption>
+        </figure>
+      )}
+    </div>
+  );
+}
+
 function SettingRow({ ids, setting, index }: { ids: readonly NodeId[]; setting: ExportSetting; index: number }) {
   const { store } = useEditorContext();
+  const doc = useEditor((s) => s.doc);
   const [more, setMore] = useState(false);
   const label = `Export ${index + 1}`;
   const change = (patch: Partial<ExportSetting>): void => store.getState().apply('Change export', (d) => updateExportSetting(d, ids, index, patch));
@@ -132,7 +172,7 @@ function SettingRow({ ids, setting, index }: { ids: readonly NodeId[]; setting: 
             </span>
             {setting.format === 'JPG' ? 'On the page’s colour (white otherwise)' : 'On the page’s colour (transparent otherwise)'}
           </label>
-          {setting.format === 'JPG' && (
+          {(setting.format === 'JPG' || setting.format === 'WEBP' || setting.format === 'AVIF') && (
             <Row>
               <span className={LABEL}>Quality</span>
               <select aria-label={`${label} quality`} className="ev-field min-w-0 flex-1" value={String(setting.quality)} onChange={(event) => change({ quality: Number(event.currentTarget.value) })}>
@@ -145,6 +185,43 @@ function SettingRow({ ids, setting, index }: { ids: readonly NodeId[]; setting: 
               </select>
             </Row>
           )}
+          {ids.length > 0 && doc.nodes[ids[0] as NodeId]?.parentId !== null && (
+            <>
+              <label className="flex min-h-6 cursor-pointer items-center gap-2 text-[11px]">
+                <span className="relative flex flex-none">
+                  <input type="checkbox" className={CHECKBOX} aria-label={`${label} ignore overlapping layers`} checked={setting.contentsOnly !== false} onChange={(event) => change({ contentsOnly: event.currentTarget.checked ? undefined : false })} />
+                  <Tick />
+                </span>
+                Ignore overlapping layers
+              </label>
+              <label className="flex min-h-6 cursor-pointer items-center gap-2 text-[11px]">
+                <span className="relative flex flex-none">
+                  <input type="checkbox" className={CHECKBOX} aria-label={`${label} absolute bounds`} checked={setting.useAbsoluteBounds === true} onChange={(event) => change({ useAbsoluteBounds: event.currentTarget.checked ? true : undefined })} />
+                  <Tick />
+                </span>
+                Use absolute bounds (the layer’s box, without shadows)
+              </label>
+            </>
+          )}
+          {isPictureFormat(setting.format) && (
+            <>
+              <Row>
+                <span className={LABEL}>Colour</span>
+                <select aria-label={`${label} colour profile`} className="ev-field min-w-0 flex-1" value={setting.colorProfile ?? 'SRGB'} onChange={(event) => change({ colorProfile: event.currentTarget.value === 'DISPLAY_P3' ? 'DISPLAY_P3' : undefined })}>
+                  <option value="SRGB">sRGB</option>
+                  <option value="DISPLAY_P3">Display P3</option>
+                </select>
+              </Row>
+              <Row>
+                <span className={LABEL}>Images</span>
+                <select aria-label={`${label} resampling`} className="ev-field min-w-0 flex-1" value={setting.resampling ?? 'DETAILED'} onChange={(event) => change({ resampling: event.currentTarget.value === 'BASIC' ? 'BASIC' : undefined })}>
+                  <option value="DETAILED">Detailed (smooth)</option>
+                  <option value="BASIC">Basic (nearest pixel)</option>
+                </select>
+              </Row>
+            </>
+          )}
+          <Preview ids={ids} setting={setting} label={label} />
           {setting.format === 'SVG' && (
             <label className="flex min-h-6 cursor-pointer items-center gap-2 text-[11px]">
               <span className="relative flex flex-none">

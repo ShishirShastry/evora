@@ -122,7 +122,7 @@ export interface ClientStorage {
   keys(): Promise<string[]>;
 }
 
-export type ExportFormat = 'PNG' | 'JPG' | 'SVG' | 'PDF';
+export type ExportFormat = 'PNG' | 'JPG' | 'WEBP' | 'AVIF' | 'SVG' | 'PDF';
 
 export interface UiOptions {
   width: number;
@@ -684,7 +684,7 @@ export class PluginApi {
         const node = this.layer(a);
         const options = isObject(b) ? b : {};
         const format = (typeof options.format === 'string' ? options.format.toUpperCase() : 'PNG') as ExportFormat;
-        if (!['PNG', 'JPG', 'SVG', 'PDF'].includes(format)) throw new PluginApiError('The export format is one of PNG, JPG, SVG and PDF.');
+        if (!['PNG', 'JPG', 'WEBP', 'AVIF', 'SVG', 'PDF'].includes(format)) throw new PluginApiError('The export format is one of PNG, JPG, WEBP, AVIF, SVG and PDF.');
         const scale = typeof options.scale === 'number' && Number.isFinite(options.scale) ? Math.max(0.01, Math.min(16, options.scale)) : 1;
         if (!this.env.exporter) throw new PluginApiError('Exporting is not available here.');
         return this.env.exporter(this.doc(), node.id, format, scale);

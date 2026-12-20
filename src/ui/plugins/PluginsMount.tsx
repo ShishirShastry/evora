@@ -47,7 +47,7 @@ export function PluginsMount() {
     const container = sandboxes.current;
     if (!container) return;
 
-    const exporter = async (doc: Parameters<typeof exportOne>[0], nodeId: string, format: 'PNG' | 'JPG' | 'SVG' | 'PDF', scale: number): Promise<Uint8Array> => {
+    const exporter = async (doc: Parameters<typeof exportOne>[0], nodeId: string, format: 'PNG' | 'JPG' | 'WEBP' | 'AVIF' | 'SVG' | 'PDF', scale: number): Promise<Uint8Array> => {
       const setting = newExportSetting({ format, constraint: { type: 'SCALE', value: scale } });
       const { file } = await exportOne(doc, { nodeId, setting, fileName: 'export' }, exportEnvironment(storage, images));
       return file.bytes;

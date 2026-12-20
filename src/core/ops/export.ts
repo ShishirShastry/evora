@@ -8,8 +8,13 @@ import { getLibraryPages, getPageIdOf } from '../scene/tree';
  * has settings. Making the files is the engine's work (`engine/export`).
  */
 
-export const EXPORT_EXTENSIONS: Record<ExportFormat, string> = { PNG: 'png', JPG: 'jpg', SVG: 'svg', PDF: 'pdf' };
-export const EXPORT_MIME_TYPES: Record<ExportFormat, string> = { PNG: 'image/png', JPG: 'image/jpeg', SVG: 'image/svg+xml', PDF: 'application/pdf' };
+export const EXPORT_EXTENSIONS: Record<ExportFormat, string> = { PNG: 'png', JPG: 'jpg', WEBP: 'webp', AVIF: 'avif', SVG: 'svg', PDF: 'pdf' };
+export const EXPORT_MIME_TYPES: Record<ExportFormat, string> = { PNG: 'image/png', JPG: 'image/jpeg', WEBP: 'image/webp', AVIF: 'image/avif', SVG: 'image/svg+xml', PDF: 'application/pdf' };
+
+/** Formats that are pictures, drawn by the renderer: everything but SVG and PDF. */
+export function isPictureFormat(format: ExportFormat): format is 'PNG' | 'JPG' | 'WEBP' | 'AVIF' {
+  return format !== 'SVG' && format !== 'PDF';
+}
 
 export function newExportSetting(patch: Partial<ExportSetting> = {}): ExportSetting {
   return { format: 'PNG', constraint: { type: 'SCALE', value: 1 }, suffix: '', background: false, quality: 0.9, svgIds: false, pdfContent: 'VECTOR', pdfText: 'TEXT', ...patch };

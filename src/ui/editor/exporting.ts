@@ -1,5 +1,5 @@
 import { writeZip, type Document, type ExportTarget } from '../../core';
-import { exportAll, type ExportCanvas, type ExportedFile, type ExportEnvironment } from '../../engine/export/export';
+import { ExportError, exportAll, type ExportCanvas, type ExportedFile, type ExportEnvironment } from '../../engine/export/export';
 import type { ImageCache } from '../../engine/images/imageCache';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import { approximateMeasurer } from '../../core';
@@ -27,6 +27,8 @@ export function exportEnvironment(storage: DocumentStorage, images: ImageCache):
       return new Promise<Uint8Array>((resolve, reject) => {
         const done = (blob: Blob | null): void => {
           if (!blob) reject(new Error('The picture could not be made.'));
+          // A browser that cannot write a format writes a PNG instead, without saying so.
+          else if (blob.type && blob.type !== mimeType) reject(new ExportError(`This browser cannot write ${mimeType.replace('image/', '').toUpperCase()} pictures. Choose PNG, JPG or WebP, or use another browser.`));
           else void blob.arrayBuffer().then((buffer) => resolve(new Uint8Array(buffer)), reject);
         };
         if ('toBlob' in canvas) canvas.toBlob(done, mimeType, quality);
