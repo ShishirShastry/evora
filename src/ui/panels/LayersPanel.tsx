@@ -342,6 +342,8 @@ export function LayersPanel() {
                           ? 'component'
                           : node.type === 'FRAME' && node.kind === 'INSTANCE'
                             ? 'instance'
+                            : node.type === 'FRAME' && node.kind === 'SECTION'
+                            ? 'group'
                             : // A frame that lays out its children shows which way.
                               node.type === 'FRAME' && node.layoutMode !== 'NONE'
                           ? node.layoutMode === 'VERTICAL'

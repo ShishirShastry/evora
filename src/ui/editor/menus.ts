@@ -81,6 +81,7 @@ export function layerMenu(env: CommandEnv, state: EditorState, under: readonly s
     separator,
     item('object.group'),
     item('object.ungroup'),
+    item('object.wrapInSection'),
     item('object.autoLayout'),
     item('object.removeAutoLayout'),
     item('object.suggestAutoLayout'),
@@ -191,6 +192,7 @@ const MENU_ORDER: Record<Exclude<CommandGroup, 'Tools'>, string[]> = {
   Object: [
     'object.group',
     'object.ungroup',
+    'object.wrapInSection',
     '-',
     'object.autoLayout',
     'object.removeAutoLayout',

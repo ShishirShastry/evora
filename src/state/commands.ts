@@ -91,6 +91,7 @@ import {
 import { copyProperties, pasteOverSelection, pasteProperties, pasteToReplace, type CopiedProperties } from '../core/ops/pasteSpecial';
 import { getSelectionFrame } from '../engine/input/selectionFrame';
 import { copyLinkToSelection } from './fileLinks';
+import { canWrapInSection, wrapSelectionInSection } from './sections';
 import { fitRect, nextZoomStep, visibleRect, zoomAt } from '../engine/viewport';
 import type { EditorState, EditorStore, ToolId } from './editorStore';
 import { canPushSelection, canSelectInstances, pushSelectionToMain, selectAllInstances } from './componentActions';
@@ -1502,6 +1503,15 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyG', ctrl: true, shift: true }],
     enabled: canUngroup,
     run: ({ store }) => ungroupSelection(store),
+  },
+  {
+    id: 'object.wrapInSection',
+    label: 'Wrap in section',
+    group: 'Object',
+    shortcut: 'Ctrl+Alt+S',
+    keys: [{ code: 'KeyS', ctrl: true, alt: true }],
+    enabled: (state) => canWrapInSection(state.doc, state.selection),
+    run: ({ store }) => void wrapSelectionInSection(store),
   },
   {
     id: 'object.createComponent',

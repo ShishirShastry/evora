@@ -242,6 +242,8 @@ export interface NodeInfo {
   component?: { kind: 'COMPONENT' | 'COMPONENT_SET' | 'INSTANCE'; componentId: NodeId | null; description: string };
   /** For a widget: which plugin and widget draw it. */
   widget?: { pluginId: string; widgetId: string };
+  /** A section (a frame that organises the canvas, as in Figma). */
+  section?: boolean;
 }
 
 /** The properties a plugin may set on a layer, and the types it must give them as. */
@@ -342,7 +344,8 @@ export function nodeInfo(doc: Document, node: DesignNode): NodeInfo {
     info.layoutMode = node.layoutMode;
     info.itemSpacing = node.itemSpacing;
     info.padding = { top: node.paddingTop, right: node.paddingRight, bottom: node.paddingBottom, left: node.paddingLeft };
-    if (node.kind !== 'FRAME') info.component = { kind: node.kind, componentId: node.componentId, description: node.description };
+    if (node.kind === 'SECTION') info.section = true;
+    else if (node.kind !== 'FRAME') info.component = { kind: node.kind, componentId: node.componentId, description: node.description };
     if (node.widget) info.widget = { pluginId: node.widget.pluginId, widgetId: node.widget.widgetId };
   }
   return info;

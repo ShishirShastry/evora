@@ -1140,7 +1140,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     if (type === 'FRAME') {
       props.clipsContent = kind === 'SECTION' || approximated ? change.frameMaskDisabled === false : change.frameMaskDisabled !== true;
       if (approximated && !change.fillPaints) props.fills = [];
-      props.kind = kind === 'SYMBOL' ? 'COMPONENT' : kind === 'INSTANCE' ? 'INSTANCE' : change.isStateGroup === true ? 'COMPONENT_SET' : 'FRAME';
+      props.kind = kind === 'SYMBOL' ? 'COMPONENT' : kind === 'INSTANCE' ? 'INSTANCE' : change.isStateGroup === true ? 'COMPONENT_SET' : kind === 'SECTION' ? 'SECTION' : 'FRAME';
       if (kind === 'SYMBOL' || change.isStateGroup === true) props.description = str(change.symbolDescription, str(change.description));
       // A variant's values are in its name: "Type=Primary, State=Hover".
       if (kind === 'SYMBOL' && obj(parentChange ?? undefined).isStateGroup === true) {

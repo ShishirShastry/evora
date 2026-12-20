@@ -1137,8 +1137,8 @@ export interface DocLink {
  * What a frame is, as far as components go: an ordinary frame, the original
  * of a component, or an instance that shows a component somewhere else.
  */
-export type FrameKind = 'FRAME' | 'COMPONENT' | 'COMPONENT_SET' | 'INSTANCE';
-export const FRAME_KINDS: readonly FrameKind[] = ['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'];
+export type FrameKind = 'FRAME' | 'COMPONENT' | 'COMPONENT_SET' | 'INSTANCE' | 'SECTION';
+export const FRAME_KINDS: readonly FrameKind[] = ['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'SECTION'];
 
 /**
  * What differs in an instance from its component: for a layer of the
