@@ -939,15 +939,12 @@ export interface Transition {
 }
 
 /** OPEN_LINK opens the web address in `expression`. */
-export type ActionType = 'NAVIGATE' | 'OPEN_OVERLAY' | 'SWAP_OVERLAY' | 'CLOSE_OVERLAY' | 'SCROLL_TO' | 'BACK' | 'CHANGE_TO' | 'SET_VARIABLE' | 'CONDITIONAL' | 'INPUT' | 'OPEN_LINK' | 'SET_VARIABLE_MODE' | 'VIDEO';
+export type ActionType = 'NAVIGATE' | 'OPEN_OVERLAY' | 'SWAP_OVERLAY' | 'CLOSE_OVERLAY' | 'SCROLL_TO' | 'BACK' | 'CHANGE_TO' | 'SET_VARIABLE' | 'CONDITIONAL' | 'INPUT' | 'OPEN_LINK' | 'SET_VARIABLE_MODE' | 'VIDEO' | 'PLAY_ANIMATION';
 /** SET_VARIABLE_MODE switches a variable collection (`collectionId`) to a mode (`modeId`), or to its next mode when none is named. */
-export const ACTION_TYPES: readonly ActionType[] = ['NAVIGATE', 'OPEN_OVERLAY', 'SWAP_OVERLAY', 'CLOSE_OVERLAY', 'SCROLL_TO', 'BACK', 'CHANGE_TO', 'SET_VARIABLE', 'CONDITIONAL', 'INPUT', 'OPEN_LINK', 'SET_VARIABLE_MODE', 'VIDEO'];
+export const ACTION_TYPES: readonly ActionType[] = ['NAVIGATE', 'OPEN_OVERLAY', 'SWAP_OVERLAY', 'CLOSE_OVERLAY', 'SCROLL_TO', 'BACK', 'CHANGE_TO', 'SET_VARIABLE', 'CONDITIONAL', 'INPUT', 'OPEN_LINK', 'SET_VARIABLE_MODE', 'VIDEO', 'PLAY_ANIMATION'];
 /** VIDEO: what is done to the video of the layer `destinationId` (none: the layer with the interaction). Figma's video actions. */
 export type VideoActionType = 'PLAY' | 'PAUSE' | 'TOGGLE_PLAY' | 'MUTE' | 'UNMUTE' | 'TOGGLE_MUTE' | 'JUMP_TO' | 'JUMP_FORWARD' | 'JUMP_BACKWARD';
 export const VIDEO_ACTION_TYPES: readonly VideoActionType[] = ['PLAY', 'PAUSE', 'TOGGLE_PLAY', 'MUTE', 'UNMUTE', 'TOGGLE_MUTE', 'JUMP_TO', 'JUMP_FORWARD', 'JUMP_BACKWARD'];
-export type ActionType = 'NAVIGATE' | 'OPEN_OVERLAY' | 'SWAP_OVERLAY' | 'CLOSE_OVERLAY' | 'SCROLL_TO' | 'BACK' | 'CHANGE_TO' | 'SET_VARIABLE' | 'CONDITIONAL' | 'INPUT' | 'OPEN_LINK' | 'SET_VARIABLE_MODE' | 'PLAY_ANIMATION';
-/** SET_VARIABLE_MODE switches a variable collection (`collectionId`) to a mode (`modeId`), or to its next mode when none is named. */
-export const ACTION_TYPES: readonly ActionType[] = ['NAVIGATE', 'OPEN_OVERLAY', 'SWAP_OVERLAY', 'CLOSE_OVERLAY', 'SCROLL_TO', 'BACK', 'CHANGE_TO', 'SET_VARIABLE', 'CONDITIONAL', 'INPUT', 'OPEN_LINK', 'SET_VARIABLE_MODE', 'PLAY_ANIMATION'];
 
 /** The weight of a stroke on each side of a box. */
 export interface StrokeSides {
