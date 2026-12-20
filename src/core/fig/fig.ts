@@ -57,6 +57,7 @@ import { freshKeys } from '../order';
 import { getChildIds, getPages, sortByPaintOrder } from '../scene/tree';
 import type { TextMeasurer } from '../text/layout';
 import { compileSchema, decodeBinarySchema, encodeBinarySchema, KiwiError, parseSchemaText, type KiwiObject, type KiwiValue } from './kiwi';
+import { figPropExtras } from './figComponentProps';
 import { sha1, toHex } from './sha1';
 import { figImageCrop, figImageFilters, figPaintFilter } from './imagePaint';
 import { isZstd, zstdDecompress, ZstdError } from './zstd';
@@ -1098,7 +1099,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         const definition = obj(value);
         if (definition.isDeleted === true || !definition.name) continue;
         const propType = ({ BOOL: 'BOOLEAN', TEXT: 'TEXT', INSTANCE_SWAP: 'INSTANCE_SWAP' } as Record<string, ComponentProp['type']>)[str(definition.type)];
-        if (propType) defined.push({ id: idOf(`prop:${guidKey(definition.id)}`), name: str(definition.name), type: propType });
+        if (propType) defined.push(figPropExtras({ id: idOf(`prop:${guidKey(definition.id)}`), name: str(definition.name), type: propType }, definition, miss));
         else if (str(definition.type) !== 'VARIANT') miss(`Component properties of the kind “${str(definition.type)}”`);
       }
       if (defined.length > 0) props.componentProps = defined;

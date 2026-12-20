@@ -405,3 +405,15 @@ describe('component property defaults, descriptions, preferred values and order'
     expect(isPreferred(now(c.store), prop, c.componentId)).toBe(false);
   });
 });
+
+describe('.fig import of component property extras', () => {
+  it('keeps defaults and descriptions, and reports preferred values', async () => {
+    const { figPropExtras } = await import('./core/fig/figComponentProps');
+    const missed: string[] = [];
+    const miss = (what: string): void => void missed.push(what);
+    expect(figPropExtras({ id: 'a', name: 'Show', type: 'BOOLEAN' }, { initialValue: { boolValue: false }, description: 'Icon on' }, miss)).toEqual({ id: 'a', name: 'Show', type: 'BOOLEAN', defaultValue: false, description: 'Icon on' });
+    expect(figPropExtras({ id: 'b', name: 'Label', type: 'TEXT' }, { initialValue: { textValue: { characters: 'OK' } } }, miss)).toMatchObject({ defaultValue: 'OK' });
+    expect(figPropExtras({ id: 'c', name: 'Icon', type: 'INSTANCE_SWAP' }, { preferredValues: { instanceSwapValues: [{ key: 'x' }] } }, miss)).toEqual({ id: 'c', name: 'Icon', type: 'INSTANCE_SWAP' });
+    expect(missed).toEqual(['Preferred values of instance swap properties']);
+  });
+});
