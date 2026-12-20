@@ -3,6 +3,7 @@ import { menuItems as versionMenuItems } from '../versions/menu';
 import { COMMANDS, getCommand, runCommand, type Command, type CommandEnv, type CommandGroup } from '../../state/commands';
 import type { EditorState } from '../../state/editorStore';
 import type { MenuItem } from '../components/Menu';
+import { contentPages, moveSelectionToPage } from '../../state/pageTools';
 
 /** Builds a menu item from a command, so menus and shortcuts can never disagree. */
 export function commandItem(id: string, env: CommandEnv, state: EditorState, label?: string): MenuItem {
@@ -68,6 +69,7 @@ export function layerMenu(env: CommandEnv, state: EditorState, under: readonly s
     item('edit.copyAsPng'),
     item('edit.copyAsSvg'),
     item('edit.copyAsCss'),
+    item('edit.copyLink'),
     item('edit.cut'),
     item('edit.paste'),
     item('edit.pasteToReplace'),
@@ -119,9 +121,17 @@ export function layerMenu(env: CommandEnv, state: EditorState, under: readonly s
     item('object.toggleLocked'),
     separator,
     item('view.zoomSelection'),
+    ...moveToPageItems(env, state),
     separator,
     { ...item('edit.delete'), danger: true } as MenuItem,
   ];
+}
+
+/** "Move to page", when there is another page to move the selection to. */
+function moveToPageItems(env: CommandEnv, state: EditorState): MenuItem[] {
+  const others = contentPages(state.doc).filter((page) => page.id !== state.pageId);
+  if (others.length === 0 || state.selection.length === 0) return [];
+  return [{ type: 'submenu', label: 'Move to page', items: others.map((page) => ({ label: page.name, onSelect: () => void moveSelectionToPage(env.store, page.id) })) }];
 }
 
 /** The menu shown when right-clicking empty canvas. */

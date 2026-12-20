@@ -90,6 +90,7 @@ import {
 } from '../core';
 import { copyProperties, pasteOverSelection, pasteProperties, pasteToReplace, type CopiedProperties } from '../core/ops/pasteSpecial';
 import { getSelectionFrame } from '../engine/input/selectionFrame';
+import { copyLinkToSelection } from './fileLinks';
 import { fitRect, nextZoomStep, visibleRect, zoomAt } from '../engine/viewport';
 import type { EditorState, EditorStore, ToolId } from './editorStore';
 import { canPushSelection, canSelectInstances, pushSelectionToMain, selectAllInstances } from './componentActions';
@@ -1139,6 +1140,14 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store, app }) => {
       if (copySelection(store)) app.copyToSystemClipboard?.();
     },
+  },
+  {
+    id: 'edit.copyLink',
+    label: 'Copy link to selection',
+    group: 'Edit',
+    shortcut: 'Ctrl+L',
+    keys: [{ code: 'KeyL', ctrl: true }],
+    run: ({ store }) => void copyLinkToSelection(store),
   },
   { id: 'edit.copyAsPng', label: 'Copy as PNG', group: 'Edit', shortcut: 'Ctrl+Shift+C', keys: [{ code: 'KeyC', ctrl: true, shift: true }], enabled: hasSelection, run: ({ app }) => app.copyAs?.('PNG') },
   { id: 'edit.copyAsSvg', label: 'Copy as SVG', group: 'Edit', enabled: hasSelection, run: ({ app }) => app.copyAs?.('SVG') },

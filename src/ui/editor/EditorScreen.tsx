@@ -32,6 +32,7 @@ import { exportOne, pngOfLayers, svgOf } from '../../engine/export/export';
 import { Logo } from '../components/Icon';
 import { CollabContext } from '../collab/CollabContext';
 import { goToThread } from '../collab/CommentsPanel';
+import { followFileLinks } from '../../state/fileLinks';
 import { CollabDialogs, toggleCommentTool } from '../collab/EditorChrome';
 import { useAccount, useGuest } from '../collab/hooks';
 import { GuestPrompt } from '../collab/Screens';
@@ -365,6 +366,8 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
     store.getState().setSelection(found);
     zoomToSelection(store);
   }, [store]);
+  // Opened by a link to layers or a page: go there once they are in (src/state/fileLinks.ts).
+  useEffect(() => followFileLinks(store), [store]);
   // Opened from a notification: once the comments are read, go to the one it is about.
   const threadToOpen = useRef(shared?.threadId ?? null);
   useEffect(() => {
