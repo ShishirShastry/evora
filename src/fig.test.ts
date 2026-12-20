@@ -117,7 +117,7 @@ describe('writing and reading .fig files', () => {
     const before = now(store);
 
     const { bytes, notWritten } = await writeFig(before, { [imageHash]: { bytes: PNG } }, env);
-    expect(notWritten).toEqual(['How layers in Auto Layout are sized (hug and fill): 1']);
+    expect(notWritten).toEqual([]);
     // It is an archive with the canvas, the image named by its SHA-1, and meta.json.
     const entries = await readZip(bytes, env.inflateRaw);
     expect(entries.map((entry) => entry.name).sort()).toEqual(['canvas.fig', `images/${toHex(sha1(PNG))}`, 'meta.json'].sort());
@@ -168,6 +168,23 @@ describe('writing and reading .fig files', () => {
     const read = await readFig(written.bytes, 'Sides', env);
     expect(byName(read.doc).get('Underlined')?.strokeSides).toEqual({ top: 0, right: 0, bottom: 2, left: 0 });
     expect(getLayer(now(store), box)?.strokeSides).toEqual({ top: 0, right: 0, bottom: 2, left: 0 });
+  });
+
+  it('writes Auto Layout sizing, wrapping, absolute children, limits, Evenly, strokes in layout, stacking and truncation, and reads them back', async () => {
+    const store = createEditorStore(createDocument('Layout'));
+    const pageId = (getPages(now(store))[0] as { id: NodeId }).id;
+    const row = add(store, 'FRAME', pageId, { width: 300, height: 100, name: 'Row', layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP', counterAxisSpacing: 6, primaryAxisAlignItems: 'SPACE_EVENLY', layoutSizingVertical: 'HUG', itemReverseZIndex: true, strokesIncludedInLayout: true, strokes: [solidPaint(BLUE)], strokeAlign: 'INSIDE', minWidth: 120 } as LayerPatch);
+    add(store, 'RECTANGLE', row, { width: 40, height: 40, name: 'Grow', layoutSizingHorizontal: 'FILL', maxWidth: 200 } as LayerPatch);
+    add(store, 'RECTANGLE', row, { width: 40, height: 40, name: 'Pinned', layoutPositioning: 'ABSOLUTE' } as LayerPatch);
+    add(store, 'TEXT', row, { characters: 'A long label', name: 'Label', textAutoResize: 'HEIGHT', width: 50, maxLines: 2, textTruncation: 'ENDING' } as LayerPatch);
+    const written = await writeFig(now(store), {}, env);
+    expect(written.notWritten).toEqual([]);
+    const read = await readFig(written.bytes, 'Layout', env);
+    const named = byName(read.doc);
+    expect(named.get('Row')).toMatchObject({ layoutWrap: 'WRAP', counterAxisSpacing: 6, primaryAxisAlignItems: 'SPACE_EVENLY', layoutSizingVertical: 'HUG', itemReverseZIndex: true, strokesIncludedInLayout: true, minWidth: 120 });
+    expect(named.get('Grow')).toMatchObject({ layoutSizingHorizontal: 'FILL', maxWidth: 200, maxHeight: null });
+    expect(named.get('Pinned')).toMatchObject({ layoutPositioning: 'ABSOLUTE' });
+    expect(named.get('Label')).toMatchObject({ maxLines: 2, textTruncation: 'ENDING' });
   });
 
   it('notes what it cannot write', async () => {

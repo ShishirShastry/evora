@@ -1,3 +1,4 @@
+import { figLayoutChildOut, figLayoutFrameOut, figTextOut } from './figLayout';
 import { mirrorId } from '../components/instances';
 import { applyConstraints, setLayerBox } from '../ops/transform';
 import { patchNodes, setNodes } from '../document/mutate';
@@ -156,7 +157,13 @@ enum TextAutoResize { NONE = 0; WIDTH_AND_HEIGHT = 1; HEIGHT = 2; }
 enum TextDecoration { NONE = 0; UNDERLINE = 1; STRIKETHROUGH = 2; }
 enum TextCase { ORIGINAL = 0; UPPER = 1; LOWER = 2; TITLE = 3; }
 enum StackMode { NONE = 0; HORIZONTAL = 1; VERTICAL = 2; }
-enum StackJustify { MIN = 0; CENTER = 1; MAX = 2; SPACE_EVENLY = 3; SPACE_BETWEEN = 4; }
+enum StackJustify { MIN = 0; CENTER = 1; MAX = 2; SPACE_EVENLY = 3; SPACE_BETWEEN = 4; SPACE_AROUND = 5; }
+enum StackSize { FIXED = 0; RESIZE_TO_FIT = 1; RESIZE_TO_FIT_WITH_IMPLICIT_SIZE = 2; }
+enum StackWrap { NO_WRAP = 0; WRAP = 1; }
+enum StackCounterAlignContent { AUTO = 0; SPACE_BETWEEN = 1; }
+enum StackPositioning { AUTO = 0; ABSOLUTE = 1; }
+enum StackCounterAlign { MIN = 0; CENTER = 1; MAX = 2; STRETCH = 3; AUTO = 4; BASELINE = 5; }
+enum TextTruncation { DISABLED = 0; ENDING = 1; }
 enum StackAlign { MIN = 0; CENTER = 1; MAX = 2; BASELINE = 3; }
 enum BooleanOperation { UNION = 0; INTERSECT = 1; SUBTRACT = 2; XOR = 3; }
 struct GUID { uint sessionID; uint localID; }
@@ -166,6 +173,7 @@ struct Matrix { float m00; float m01; float m02; float m10; float m11; float m12
 struct ColorStop { Color color; float position; }
 message ParentIndex { GUID guid = 1; string position = 2; }
 message Number { float value = 1; NumberUnits units = 2; }
+message OptionalVector { Vector value = 1; }
 message FontName { string family = 1; string style = 2; string postscript = 3; }
 message TextData { string characters = 1; }
 message Image { byte[] hash = 1; string name = 2; }
@@ -186,6 +194,9 @@ message NodeChange {
   SymbolData symbolData = 46; float starInnerScale = 47; uint count = 48; ArcData arcData = 49; VectorData vectorData = 50; BooleanOperation booleanOperation = 51; Color backgroundColor = 52; bool internalOnly = 53; bool resizeToFit = 54; bool isStateGroup = 55; string description = 56;
   bool borderStrokeWeightsIndependent = 57; float borderTopWeight = 58; float borderRightWeight = 59; float borderBottomWeight = 60; float borderLeftWeight = 61;
   float paragraphSpacing = 62;
+  StackSize stackPrimarySizing = 63; StackSize stackCounterSizing = 64; StackWrap stackWrap = 65; float stackCounterSpacing = 66; StackCounterAlignContent stackCounterAlignContent = 67;
+  bool stackReverseZIndex = 68; bool bordersTakeSpace = 69; StackPositioning stackPositioning = 70; float stackChildPrimaryGrow = 71; StackCounterAlign stackChildAlignSelf = 72;
+  OptionalVector minSize = 73; OptionalVector maxSize = 74; TextTruncation textTruncation = 75; int maxLines = 76;
 }
 message Message { MessageType type = 1; uint sessionID = 2; uint ackID = 3; NodeChange[] nodeChanges = 4; Blob[] blobs = 5; }
 `;
@@ -982,8 +993,9 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       if (minSize.y !== undefined) props.minHeight = num(minSize.y);
     }
     if (change.maxSize) {
-      if (maxSize.x !== undefined) props.maxWidth = num(maxSize.x);
-      if (maxSize.y !== undefined) props.maxHeight = num(maxSize.y);
+      // A side written without a limit carries a huge one.
+      if (maxSize.x !== undefined && num(maxSize.x) < 1e8) props.maxWidth = num(maxSize.x);
+      if (maxSize.y !== undefined && num(maxSize.y) < 1e8) props.maxHeight = num(maxSize.y);
     }
     // Bindings of other properties to variables: sizes, radius, spacing, padding, opacity, type, text, visibility.
     const FIELDS: Record<string, string> = { CORNER_RADIUS: 'cornerRadius', STROKE_WEIGHT: 'strokeWeight', STACK_SPACING: 'itemSpacing', STACK_PADDING_LEFT: 'paddingLeft', STACK_PADDING_TOP: 'paddingTop', STACK_PADDING_RIGHT: 'paddingRight', STACK_PADDING_BOTTOM: 'paddingBottom', VISIBLE: 'visible', TEXT_DATA: 'characters', WIDTH: 'width', HEIGHT: 'height', OPACITY: 'opacity', FONT_SIZE: 'fontSize', LETTER_SPACING: 'letterSpacing', LINE_HEIGHT: 'lineHeight', FONT_FAMILY: 'fontFamily' };
@@ -1084,12 +1096,12 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         props.paddingRight = num(change.stackPaddingRight, num(change.stackHorizontalPadding));
         props.paddingBottom = num(change.stackPaddingBottom, num(change.stackVerticalPadding));
         const justify = str(change.stackPrimaryAlignItems, 'MIN');
-        props.primaryAxisAlignItems = justify === 'CENTER' ? 'CENTER' : justify === 'MAX' ? 'MAX' : justify.startsWith('SPACE') ? 'SPACE_BETWEEN' : 'MIN';
-        if (justify === 'SPACE_EVENLY' || justify === 'SPACE_AROUND' || justify === 'SPACE_EVENLY_CSS') miss('Auto Layout spaced evenly or around (spaced between instead)');
+        props.primaryAxisAlignItems = justify === 'CENTER' ? 'CENTER' : justify === 'MAX' ? 'MAX' : justify === 'SPACE_AROUND' ? 'SPACE_AROUND' : justify === 'SPACE_EVENLY' || justify === 'SPACE_EVENLY_CSS' ? 'SPACE_EVENLY' : justify.startsWith('SPACE') ? 'SPACE_BETWEEN' : 'MIN';
         const align = str(change.stackCounterAlignItems, 'MIN');
         props.counterAxisAlignItems = align === 'CENTER' ? 'CENTER' : align === 'MAX' ? 'MAX' : align === 'STRETCH' ? 'STRETCH' : align === 'BASELINE' ? 'BASELINE' : 'MIN';
         if (str(change.stackCounterAlignContent) === 'SPACE_BETWEEN') props.counterAxisAlignContent = 'SPACE_BETWEEN';
-        if (change.stackReverseZIndex === true) miss('Auto Layout with the first item drawn on top (drawn with the last on top)');
+        if (change.stackReverseZIndex === true) props.itemReverseZIndex = true;
+        if (change.bordersTakeSpace === true) props.strokesIncludedInLayout = true;
         // Hugging what is in it, along and across: Figma's "resize to fit".
         const hugs = (value: KiwiValue | undefined): boolean => str(value).startsWith('RESIZE_TO_FIT');
         const along = hugs(change.stackPrimarySizing);
@@ -1142,6 +1154,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         textAutoResize: str(change.textAutoResize) === 'WIDTH_AND_HEIGHT' ? 'WIDTH_AND_HEIGHT' : str(change.textAutoResize) === 'HEIGHT' ? 'HEIGHT' : 'NONE',
         styleRanges: await styleRangesOf(change, characters),
       });
+      if (str(change.textTruncation) === 'ENDING') props.textTruncation = 'ENDING';
+      if (num(change.maxLines) >= 1) props.maxLines = Math.round(num(change.maxLines));
     }
     if (type === 'VECTOR') {
       const data = obj(change.vectorData);
@@ -1609,6 +1623,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       dashPattern: node.dashPattern,
       effects: node.effects.map(effectOut).filter((effect): effect is KiwiObject => effect !== null),
       mask: node.isMask,
+      ...figLayoutChildOut(doc, node),
     };
     const typeNames: Record<LayerType, string> = { FRAME: 'FRAME', GROUP: 'GROUP', RECTANGLE: 'ROUNDED_RECTANGLE', ELLIPSE: 'ELLIPSE', LINE: 'LINE', POLYGON: 'REGULAR_POLYGON', STAR: 'STAR', TEXT: 'TEXT', VECTOR: 'VECTOR', BOOLEAN_OPERATION: 'BOOLEAN_OPERATION' };
     change.type = typeNames[node.type];
@@ -1642,7 +1657,8 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
           stackPrimaryAlignItems: node.primaryAxisAlignItems,
           stackCounterAlignItems: node.counterAxisAlignItems === 'STRETCH' ? 'MIN' : node.counterAxisAlignItems,
         });
-        miss('How layers in Auto Layout are sized (hug and fill)');
+        Object.assign(change, figLayoutFrameOut(node));
+        if (node.counterAxisAlignContent === 'SPACE_EVENLY' || node.counterAxisAlignContent === 'SPACE_AROUND') miss('Lines of a wrapping layout spaced evenly or around (written as spaced between)');
       }
       if (node.layoutGrids.length > 0) miss('Layout grids');
       if (node.componentProps.length > 0) miss('Component properties');
@@ -1668,6 +1684,8 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       if (node.paragraphSpacing > 0) change.paragraphSpacing = node.paragraphSpacing;
       if (node.styleRanges.length > 0) miss('Parts of text in a style of their own');
       if (node.listType !== 'NONE') miss('Lists in text');
+      Object.assign(change, figTextOut(node));
+      if (node.textTruncation === 'MIDDLE') miss('Text cut short in the middle (written as cut at the end)');
     }
     if (node.type === 'VECTOR' || node.type === 'BOOLEAN_OPERATION') {
       if (node.type === 'BOOLEAN_OPERATION') change.booleanOperation = node.operation === 'EXCLUDE' ? 'XOR' : node.operation;
