@@ -35,6 +35,8 @@ import {
   moveVariables,
   parseColor,
   publishContent,
+  previewAllModes,
+  tokenizeSelection,
   addMode,
   renameGroup,
   repairDocument,
@@ -409,5 +411,46 @@ describe('design tokens (DTCG) and code', () => {
     expect(report.created.sort()).toEqual(['brand', 'font', 'gap']);
     const gap = listVariables(doc).find((entry) => entry.name === 'gap')!;
     expect(Object.values(gap.valuesByMode)[0]).toBe(8);
+  });
+});
+
+describe('canvas helpers', () => {
+  it('previews a frame in every mode side by side', () => {
+    const { store, pageId } = start();
+    const frame = add(store, 'FRAME', pageId, { x: 0, width: 100, height: 100, fills: [solidPaint(RED)] });
+    const bg = variable(store, 'COLOR', 'bg', RED);
+    const dark = make(store, (doc) => addMode(doc, bg.collection, 'Dark'));
+    act(store, (doc) => setVariableValue(doc, bg.id, dark, BLUE));
+    act(store, (doc) => bindVariable(doc, [frame], 'fills.0', bg.id));
+    let copies: NodeId[] = [];
+    act(store, (doc) => {
+      const out = previewAllModes(doc, frame, bg.collection);
+      copies = out.ids;
+      return out.doc;
+    });
+    expect(copies).toHaveLength(1);
+    const copy = layer(store, copies[0]!);
+    expect(copy).toMatchObject({ x: 140, name: 'Frame 1 – Dark', variableModes: { [bg.collection]: dark } });
+    expect((copy.fills[0] as SolidPaint).color).toEqual(BLUE);
+  });
+
+  it('turns the raw values of a selection into bound variables', () => {
+    const { store, pageId } = start();
+    const frame = add(store, 'FRAME', pageId, { width: 100, height: 100, fills: [solidPaint(RED)], cornerRadius: 8 });
+    const a = add(store, 'RECTANGLE', frame, { width: 10, height: 10, fills: [solidPaint(RED)], cornerRadius: 8 });
+    const b = add(store, 'RECTANGLE', frame, { width: 10, height: 10, fills: [solidPaint(BLUE)] });
+    let result = { collectionId: '', created: 0, bound: 0 };
+    act(store, (doc) => {
+      const out = tokenizeSelection(doc, [frame]);
+      result = out;
+      return out.doc;
+    });
+    expect(result).toMatchObject({ created: 3, bound: 5 });
+    expect(listVariables(now(store), result.collectionId).map((entry) => entry.name).sort()).toEqual(['color/0000ff', 'color/ff0000', 'radius/8']);
+    expect(layer(store, a).boundVariables['fills.0']).toBe(layer(store, frame).boundVariables['fills.0']);
+    expect(layer(store, b).boundVariables['fills.0']).toBeDefined();
+    // Changing the variable changes every layer that had that colour.
+    act(store, (doc) => setVariableValue(doc, layer(store, a).boundVariables['fills.0']!, now(store).variableCollections[result.collectionId]!.modes[0]!.id, BLUE));
+    expect((layer(store, frame).fills[0] as SolidPaint).color).toEqual(BLUE);
   });
 });

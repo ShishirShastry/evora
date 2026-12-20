@@ -1,9 +1,11 @@
-import { setTable } from '../document/mutate';
-import { isLayer, type Document, type NodeId, type Style, type StyleType, type Variable, type VariableCollection, type VariableType } from '../document/schema';
+import { patchNodes, setTable } from '../document/mutate';
+import { getDescendantIds } from '../scene/tree';
+import { duplicateNodes } from './nodes';
+import { isLayer, type Document, type NodeId, type Style, type StyleType, type Variable, type VariableCollection, type VariableType, type VariableValue } from '../document/schema';
 import { createId } from '../ids';
 import { typesFor } from '../tokens/paths';
-import { styleKeyToLayerKey, STYLE_TARGETS } from '../tokens/tokens';
-import { addMode, createCollection, listVariables } from './tokens';
+import { modeFor, styleKeyToLayerKey, STYLE_TARGETS } from '../tokens/tokens';
+import { addMode, createCollection, createVariable, listVariables, setVariableMode } from './tokens';
 
 /**
  * The variable and style manager: what Figma's variables table does
@@ -297,4 +299,96 @@ export function setStyleHidden(doc: Document, styleId: string, hidden: boolean):
   if (hidden) next.hiddenFromPublishing = true;
   else delete next.hiddenFromPublishing;
   return setTable(doc, 'styles', { [styleId]: next });
+}
+
+// ---------------------------------------------------------------- canvas helpers
+
+/**
+ * Previews a frame in every mode of a collection side by side: a copy of the
+ * frame for each other mode, set to that mode, in a row to its right. Figma
+ * has no such view. Returns the copies.
+ */
+export function previewAllModes(doc: Document, frameId: NodeId, collectionId: string, gap = 40): { doc: Document; ids: NodeId[] } {
+  const frame = doc.nodes[frameId];
+  const collection = doc.variableCollections[collectionId];
+  if (!isLayer(frame) || !collection) return { doc, ids: [] };
+  const current = modeFor(doc, frameId, collectionId);
+  let next = doc;
+  const ids: NodeId[] = [];
+  let x = frame.x + frame.width + gap;
+  for (const mode of collection.modes) {
+    if (mode.id === current) continue;
+    const made = duplicateNodes(next, [frameId]);
+    const copy = made.ids[0];
+    if (!copy) continue;
+    next = patchNodes(made.doc, { [copy]: { x, name: `${frame.name} – ${mode.name}` } });
+    next = setVariableMode(next, copy, collectionId, mode.id);
+    ids.push(copy);
+    x += frame.width + gap;
+  }
+  return { doc: next, ids };
+}
+
+const hexOf = (c: { r: number; g: number; b: number }): string => hex(c).slice(1);
+
+/**
+ * Turns the raw values of the selected layers (and what is in them) into
+ * variables and binds them: solid fill and stroke colours, corner radii,
+ * Auto Layout gaps and paddings. Equal values share one variable, so this
+ * is also a quick audit of how many colours and spacings a design uses.
+ * Figma has nothing like it.
+ */
+export function tokenizeSelection(doc: Document, ids: readonly NodeId[], collectionName = 'Scanned'): { doc: Document; collectionId: string; created: number; bound: number } {
+  const made = createCollection(doc, collectionName);
+  let next = made.doc;
+  const collectionId = made.id;
+  const byValue = new Map<string, string>();
+  let created = 0;
+  let bound = 0;
+  const all = new Set<NodeId>();
+  for (const id of ids) {
+    all.add(id);
+    for (const child of getDescendantIds(doc, id)) all.add(child);
+  }
+  const variableFor = (type: VariableType, name: string, value: VariableValue, key: string, scopes: string[]): string | null => {
+    const existing = byValue.get(key);
+    if (existing) return existing;
+    const out = createVariable(next, collectionId, type, name, value);
+    if (!out) return null;
+    next = scopes.length ? setTable(out.doc, 'variables', { [out.id]: { ...(out.doc.variables[out.id] as Variable), scopes } }) : out.doc;
+    byValue.set(key, out.id);
+    created++;
+    return out.id;
+  };
+  for (const id of all) {
+    const node = next.nodes[id];
+    if (!isLayer(node)) continue;
+    const bindings: Record<string, string> = {};
+    for (const prop of ['fills', 'strokes'] as const) {
+      node[prop].forEach((paint, index) => {
+        const key = `${prop}.${index}`;
+        if (paint.type !== 'SOLID' || node.boundVariables[key] || node.styleRefs[prop]) return;
+        const v = variableFor('COLOR', `color/${hexOf(paint.color)}`, { ...paint.color }, `c:${hexOf(paint.color)}`, []);
+        if (v) bindings[key] = v;
+      });
+    }
+    const numbers: [string, string, string][] = [];
+    if ((node.type === 'FRAME' || node.type === 'RECTANGLE') && node.cornerRadius > 0) numbers.push(['cornerRadius', 'radius', 'CORNER_RADIUS']);
+    if (node.type === 'FRAME' && node.layoutMode !== 'NONE') {
+      numbers.push(['itemSpacing', 'space', 'GAP']);
+      for (const side of ['Left', 'Right', 'Top', 'Bottom']) numbers.push([`padding${side}`, 'space', 'GAP']);
+    }
+    for (const [key, group, scope] of numbers) {
+      const value = (node as unknown as Record<string, number>)[key] as number;
+      if (node.boundVariables[key] || !(value > 0)) continue;
+      const v = variableFor('FLOAT', `${group}/${Math.round(value * 100) / 100}`, value, `${group}:${value}`, [scope]);
+      if (v) bindings[key] = v;
+    }
+    if (Object.keys(bindings).length) {
+      next = patchNodes(next, { [id]: { boundVariables: { ...node.boundVariables, ...bindings } } });
+      bound += Object.keys(bindings).length;
+    }
+  }
+  if (created === 0) return { doc, collectionId: '', created: 0, bound: 0 };
+  return { doc: next, collectionId, created, bound };
 }
