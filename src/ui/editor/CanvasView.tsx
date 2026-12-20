@@ -226,6 +226,7 @@ export function CanvasView() {
         inspect: state.rightTab === 'inspect',
         annotations: state.showAnnotations,
         annotationCategories: state.annotationCategories,
+        measure: state.rightTab === 'inspect' ? { selected: state.selectedMeasurement, hover: controller.measureHover, pending: controller.measuring } : null,
       });
       controller.labels = result.labels;
     };

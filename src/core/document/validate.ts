@@ -30,9 +30,13 @@ import {
   ACTION_TYPES,
   DEV_STATUSES,
   CODE_PLATFORMS,
-  ANNOTATION_CATEGORIES,
   ANNOTATION_PROPERTIES,
+  MEASUREMENT_SIDES,
   type AnnotationCategory,
+  type AnnotationCategoryDef,
+  type Measurement,
+  type MeasurementEnd,
+  type MeasurementSide,
   type AnnotationProperty,
   type DevHandoff,
   type VariableCodeSyntax,
@@ -499,12 +503,47 @@ function notes(value: unknown): Annotation[] {
     if (!isObject(item) || typeof item.id !== 'string' || !item.id || seen.has(item.id)) continue;
     seen.add(item.id);
     const note: Annotation = { id: item.id, text: typeof item.text === 'string' ? item.text : '' };
-    if ((ANNOTATION_CATEGORIES as readonly unknown[]).includes(item.category)) note.category = item.category as AnnotationCategory;
+    // One of the four built in, or the ID of one the file made (an unknown one reads as no category).
+    if (typeof item.category === 'string' && item.category.trim() && item.category.length <= 200) note.category = item.category as AnnotationCategory;
     if (Array.isArray(item.properties)) {
       const pinned = [...new Set(item.properties.filter((entry): entry is AnnotationProperty => (ANNOTATION_PROPERTIES as readonly unknown[]).includes(entry)))];
       if (pinned.length > 0) note.properties = pinned;
     }
     out.push(note);
+  }
+  return out;
+}
+
+/** A page's kept measurements: each with an ID, two edges of layers on the same axis, an offset and, maybe, its own text. */
+function measurementsOf(value: unknown): Measurement[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: Measurement[] = [];
+  const seen = new Set<string>();
+  const end = (raw: unknown): MeasurementEnd | null => (isObject(raw) && typeof raw.nodeId === 'string' && raw.nodeId && (MEASUREMENT_SIDES as readonly unknown[]).includes(raw.side) ? { nodeId: raw.nodeId, side: raw.side as MeasurementSide } : null);
+  const horizontal = (side: MeasurementSide): boolean => side === 'LEFT' || side === 'RIGHT';
+  for (const item of value) {
+    if (!isObject(item) || typeof item.id !== 'string' || !item.id || seen.has(item.id)) continue;
+    const start = end(item.start);
+    const finish = end(item.end);
+    if (!start || !finish || horizontal(start.side) !== horizontal(finish.side)) continue;
+    seen.add(item.id);
+    const measurement: Measurement = { id: item.id, start, end: finish, offset: finite(item.offset, 0, -1e6, 1e6) };
+    if (typeof item.freeText === 'string' && item.freeText) measurement.freeText = item.freeText.slice(0, 500);
+    out.push(measurement);
+  }
+  return out;
+}
+
+/** The file's annotation categories as kept on a page: an ID, a name and a #rrggbb colour each. */
+function annotationCategoriesOf(value: unknown): AnnotationCategoryDef[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: AnnotationCategoryDef[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!isObject(item) || typeof item.id !== 'string' || !item.id.trim() || item.id.length > 200 || seen.has(item.id)) continue;
+    seen.add(item.id);
+    const color = typeof item.color === 'string' && /^#[0-9a-f]{6}$/i.test(item.color) ? item.color.toLowerCase() : '#6b7280';
+    out.push({ id: item.id, label: typeof item.label === 'string' && item.label.trim() ? item.label.slice(0, 100) : 'Category', color });
   }
   return out;
 }
@@ -919,6 +958,10 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     };
     const settings = prototypeSettingsOf(raw.prototypeSettings);
     if (settings) page.prototypeSettings = settings;
+    const measurements = measurementsOf(raw.measurements);
+    if (measurements && measurements.length > 0) page.measurements = measurements;
+    const categories = annotationCategoriesOf(raw.annotationCategories);
+    if (categories) page.annotationCategories = categories;
     return page;
   }
   if (typeof type !== 'string' || !(LAYER_TYPES as readonly string[]).includes(type)) return null;

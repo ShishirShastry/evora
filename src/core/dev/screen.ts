@@ -1,7 +1,7 @@
-import { isFrame, isLayer, type Document, type FrameNode, type ImagePaint, type LayerNode, type NodeId, type Paint } from '../document/schema';
+import { isFrame, isLayer, type Document, type FrameNode, type ImagePaint, type LayerNode, type NodeId, type Paint, type TextNode, type TextRangeStyle } from '../document/schema';
 import { getChildIds } from '../scene/tree';
 import { composeLength, cssLength, iosNumber, withCodeOptions, type CodeOptions } from './options';
-import { composeColor, composeFor, cssFor, kotlinString, swiftColor, swiftFor, swiftString } from './code';
+import { composeColor, composeFor, cssFor, kotlinString, rangeCssFor, swiftColor, swiftFor, swiftString } from './code';
 
 /**
  * Code for a whole screen: a frame, or any layer that holds others, written
@@ -46,6 +46,51 @@ const pt = (value: number): number => iosNumber(value);
 const indent = (lines: readonly string[], by = '    '): string[] => lines.map((line) => (line === '' ? line : `${by}${line}`));
 
 const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** A stretch of a text's characters with one style: the CSS it adds to the text's own, and the link it is, if any. */
+export interface TextRun {
+  text: string;
+  declarations: string[];
+  href: string | null;
+}
+
+/** Where a link in a text goes, as an `href`: web, mail and phone addresses as they are, `#<layer id>` (a frame in the file) as an anchor; nothing else. */
+function linkHref(link: string | undefined): string | null {
+  if (!link) return null;
+  const trimmed = link.trim();
+  return /^(https?:\/\/|mailto:|tel:)[^\s]+$/i.test(trimmed) || /^#[^\s]+$/.test(trimmed) ? trimmed : null;
+}
+
+/**
+ * A text's characters cut where its style changes (`styleRanges`), each
+ * stretch with the CSS that differs from the text's own; neighbouring
+ * stretches that end up the same are joined. One run, with no CSS, for a
+ * text styled all alike.
+ */
+export function textRuns(node: TextNode): TextRun[] {
+  const length = node.characters.length;
+  const cuts = new Set<number>([0, length]);
+  for (const range of node.styleRanges) {
+    cuts.add(Math.max(0, Math.min(length, range.start)));
+    cuts.add(Math.max(0, Math.min(length, range.end)));
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  const runs: TextRun[] = [];
+  for (let index = 0; index + 1 < points.length; index++) {
+    const from = points[index] as number;
+    const to = points[index + 1] as number;
+    if (to <= from) continue;
+    // Later ranges win where ranges overlap, as they are applied in order.
+    const style: TextRangeStyle = {};
+    for (const range of node.styleRanges) if (range.start <= from && range.end >= to) Object.assign(style, range);
+    const declarations = rangeCssFor(node, style);
+    const href = linkHref(style.hyperlink);
+    const last = runs[runs.length - 1];
+    if (last && last.href === href && last.declarations.join('') === declarations.join('')) last.text += node.characters.slice(from, to);
+    else runs.push({ text: node.characters.slice(from, to), declarations, href });
+  }
+  return runs.length > 0 ? runs : [{ text: node.characters, declarations: [], href: null }];
+}
 
 /** The layers in a layer that are shown, bottom first: the order they are laid out in, and painted in. */
 function shownChildren(doc: Document, id: NodeId): LayerNode[] {
@@ -159,7 +204,32 @@ function htmlOf(doc: Document, id: NodeId, options: ScreenCodeOptions): ScreenHt
       return [`<div class="${cls}"><!-- ${escapeHtml(node.name).replace(/--/g, '- -')}: export this layer as an SVG asset --></div>`];
     }
     if (image) return [`<img class="${cls}" src="${escapeHtml(doc.assets[image.imageHash]?.name ?? 'image')}" alt="${escapeHtml(node.name)}">`];
-    if (node.type === 'TEXT') return [`<p class="${cls}">${escapeHtml(node.characters)}</p>`];
+    if (node.type === 'TEXT') {
+      // Stretches styled differently are spans (links are anchors), each with a class for what it changes.
+      const spanClasses = new Map<string, string>();
+      const inner = textRuns(node)
+        .map((run) => {
+          const text = escapeHtml(run.text);
+          let spanClass = '';
+          if (run.declarations.length > 0) {
+            const key = run.declarations.join('\n');
+            spanClass = spanClasses.get(key) ?? '';
+            if (!spanClass) {
+              if (options.tailwind) spanClass = options.tailwind(run.declarations);
+              else {
+                spanClass = className(`${cls} span`);
+                rules.push(`.${spanClass} {\n${run.declarations.map((line) => `  ${line}`).join('\n')}\n}`);
+              }
+              spanClasses.set(key, spanClass);
+            }
+          }
+          const classAttr = spanClass ? ` class="${spanClass}"` : '';
+          if (run.href) return `<a${classAttr} href="${escapeHtml(run.href)}">${text}</a>`;
+          return spanClass ? `<span${classAttr}>${text}</span>` : text;
+        })
+        .join('');
+      return [`<p class="${cls}">${inner}</p>`];
+    }
     if (children.length === 0) return [`<div class="${cls}"></div>`];
     const inner = children.flatMap((child) => write(child, className(child.name), false));
     return [`<div class="${cls}">`, ...indent(inner, '  '), '</div>'];

@@ -5,6 +5,7 @@ import {
   addReaction,
   aliasChain,
   androidXmlFor,
+  annotationCategoryOf,
   annotationPropertyValue,
   annotationsOn,
   bindVariable,
@@ -312,10 +313,15 @@ describe('structured annotations', () => {
     make(c.store, (doc) => addAnnotation(doc, c.label, 'Plain'));
     expect(annotationsOn(now(c.store), c.pageId, ['CONTENT']).map((entry) => entry.annotation.text)).toEqual(['**Tap** target']);
     expect(annotationsOn(now(c.store), c.pageId, ['DEVELOPMENT']).map((entry) => entry.annotation.text)).toEqual(['Plain']);
-    // Unknown categories and properties are dropped when a file is read.
+    // Unknown properties are dropped when a file is read; a category is kept as the ID of one the file may have made
+    // (one it does not have reads as no category), and one that is not text is dropped.
     const raw = JSON.parse(JSON.stringify(now(c.store)));
     raw.nodes[c.box].annotations[0].category = 'NOPE';
     raw.nodes[c.box].annotations[0].properties = ['width', 'bogus', 'width'];
+    const repaired = repairDocument(raw).doc;
+    expect(getLayer(repaired, c.box)?.annotations[0]).toEqual({ id: note, text: '**Tap** target', category: 'NOPE', properties: ['width'] });
+    expect(annotationCategoryOf(repaired, 'NOPE')).toBeNull();
+    raw.nodes[c.box].annotations[0].category = 42;
     expect(getLayer(repairDocument(raw).doc, c.box)?.annotations[0]).toEqual({ id: note, text: '**Tap** target', properties: ['width'] });
   });
 

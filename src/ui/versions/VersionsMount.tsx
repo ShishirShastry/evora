@@ -174,7 +174,7 @@ export function VersionsMount({ api = versionsApi, local = localVersions() }: { 
           }}
         />
       )}
-      {ui.compare && <CompareView source={source} current={doc} images={images} initial={ui.compare} onClose={() => versionsActions.closeCompare()} />}
+      {ui.compare && <CompareView key={ui.compare.scope ?? ''} source={source} current={doc} images={images} initial={ui.compare} onClose={() => versionsActions.closeCompare()} />}
 
       {docId && ui.branchDialog === 'create' && <CreateBranchDialog api={api} mainId={branch?.mainId ?? docId} mainName={branch?.mainName ?? mainName} onClose={() => versionsActions.openBranchDialog(null)} />}
       {docId && ui.branchDialog === 'list' && (

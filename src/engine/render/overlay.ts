@@ -1,9 +1,15 @@
 import {
   annotationsOn,
+  annotationColor,
   applyToPoint,
+  edgePosition,
+  isUprightSide,
+  measurementGeometry,
+  measurementsOn,
+  type MeasurementEnd,
+  type MeasurementGeometry,
   connectionsOn,
   devStatusList,
-  ANNOTATION_COLORS,
   type AnnotationCategory,
   flowsOf,
   getWorldBounds,
@@ -133,6 +139,142 @@ export interface OverlayInput {
   annotations?: boolean;
   /** With `inspect`: only the notes of these categories; all when absent. */
   annotationCategories?: readonly AnnotationCategory[] | null;
+  /**
+   * With `inspect`: the kept measurements are drawn; `selected` is lit, `hover` is
+   * the edge the measure tool would start or end on, `pending` one being dragged.
+   */
+  measure?: MeasureOverlay | null;
+}
+
+/** What the measure tool shows besides the kept measurements. */
+export interface MeasureOverlay {
+  selected: string | null;
+  hover: MeasurementEnd | null;
+  pending: { start: MeasurementEnd; end: MeasurementEnd | null; point: Point } | null;
+}
+
+/** The colour measurements are drawn in, as Figma draws them. */
+export const MEASUREMENT_COLOR = '#f24e9b';
+
+/** Where the label of a measurement is on screen: a pill on the middle of its line. The width is worked out from the text, so drawing and clicking agree. */
+export function measurementLabelRect(geometry: MeasurementGeometry, viewport: Viewport): Rect {
+  const middle = worldToScreen(viewport, geometry.middle);
+  const width = Math.round(geometry.label.length * 6.4) + 12;
+  return { x: middle.x - width / 2, y: middle.y - 9, width, height: 18 };
+}
+
+/** The kept measurement whose label or line is under a point on screen, if any: the last drawn first. */
+export function hitMeasurement(doc: Document, pageId: NodeId, viewport: Viewport, point: Point): string | null {
+  const all = measurementsOn(doc, pageId);
+  for (let index = all.length - 1; index >= 0; index--) {
+    const geometry = all[index] as MeasurementGeometry;
+    const rect = measurementLabelRect(geometry, viewport);
+    if (point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height) return geometry.measurement.id;
+    const a = worldToScreen(viewport, geometry.from);
+    const b = worldToScreen(viewport, geometry.to);
+    const near = geometry.axis === 'X' ? Math.abs(point.y - a.y) <= 4 && point.x >= Math.min(a.x, b.x) - 4 && point.x <= Math.max(a.x, b.x) + 4 : Math.abs(point.x - a.x) <= 4 && point.y >= Math.min(a.y, b.y) - 4 && point.y <= Math.max(a.y, b.y) + 4;
+    if (near) return geometry.measurement.id;
+  }
+  return null;
+}
+
+/** A measurement on screen: its line with a bar across each end, dashed lines carrying the edges to it, and its label. */
+function drawMeasurement(ctx: Ctx, viewport: Viewport, geometry: MeasurementGeometry, selected: boolean): void {
+  const a = worldToScreen(viewport, geometry.from);
+  const b = worldToScreen(viewport, geometry.to);
+  ctx.save();
+  ctx.strokeStyle = MEASUREMENT_COLOR;
+  ctx.fillStyle = MEASUREMENT_COLOR;
+  ctx.lineWidth = selected ? 2 : 1;
+  ctx.setLineDash([3, 3]);
+  for (const extension of geometry.extensions) {
+    const p = worldToScreen(viewport, extension.from);
+    const q = worldToScreen(viewport, extension.to);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(q.x, q.y);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  const tick = 4;
+  for (const end of [a, b]) {
+    if (geometry.axis === 'X') {
+      ctx.moveTo(end.x, end.y - tick);
+      ctx.lineTo(end.x, end.y + tick);
+    } else {
+      ctx.moveTo(end.x - tick, end.y);
+      ctx.lineTo(end.x + tick, end.y);
+    }
+  }
+  ctx.stroke();
+  const rect = measurementLabelRect(geometry, viewport);
+  ctx.beginPath();
+  ctx.roundRect?.(rect.x, rect.y, rect.width, rect.height, 4);
+  if (!ctx.roundRect) ctx.rect(rect.x, rect.y, rect.width, rect.height);
+  ctx.fill();
+  if (selected) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '600 11px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(geometry.label, rect.x + rect.width / 2, rect.y + rect.height / 2 + 0.5);
+  ctx.restore();
+}
+
+/** An edge of a layer lit on screen: where the measure tool would start or end. */
+function drawEdge(ctx: Ctx, doc: Document, viewport: Viewport, end: MeasurementEnd): void {
+  if (!isLayer(doc.nodes[end.nodeId])) return;
+  const box = getWorldBounds(doc, end.nodeId);
+  const at = edgePosition(box, end.side);
+  const a = worldToScreen(viewport, isUprightSide(end.side) ? { x: at, y: box.y } : { x: box.x, y: at });
+  const b = worldToScreen(viewport, isUprightSide(end.side) ? { x: at, y: box.y + box.height } : { x: box.x + box.width, y: at });
+  ctx.save();
+  ctx.strokeStyle = MEASUREMENT_COLOR;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The kept measurements of a page and what the measure tool is doing. */
+function drawMeasurements(ctx: Ctx, input: OverlayInput): void {
+  const { doc, pageId, viewport } = input;
+  const measure = input.measure ?? null;
+  for (const geometry of measurementsOn(doc, pageId)) drawMeasurement(ctx, viewport, geometry, geometry.measurement.id === measure?.selected);
+  if (!measure) return;
+  if (measure.hover) drawEdge(ctx, doc, viewport, measure.hover);
+  const pending = measure.pending;
+  if (!pending) return;
+  drawEdge(ctx, doc, viewport, pending.start);
+  if (pending.end) {
+    drawEdge(ctx, doc, viewport, pending.end);
+    const geometry = measurementGeometry(doc, { id: 'pending', start: pending.start, end: pending.end, offset: 0 });
+    if (geometry) drawMeasurement(ctx, viewport, geometry, true);
+    return;
+  }
+  // Not yet over another edge: a line from the edge to the pointer.
+  const box = getWorldBounds(doc, pending.start.nodeId);
+  const at = edgePosition(box, pending.start.side);
+  const from = worldToScreen(viewport, isUprightSide(pending.start.side) ? { x: at, y: pending.point.y } : { x: pending.point.x, y: at });
+  const to = worldToScreen(viewport, pending.point);
+  ctx.save();
+  ctx.strokeStyle = MEASUREMENT_COLOR;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x, to.y);
+  ctx.stroke();
+  ctx.restore();
 }
 
 const STATUS_TEXT: Record<string, string> = { READY: 'Ready for dev', CHANGED: 'Changed', COMPLETED: 'Completed' };
@@ -162,9 +304,20 @@ export function hitStatusChip(doc: Document, pageId: NodeId, viewport: Viewport,
   return null;
 }
 
+/** White or near-black, whichever reads better on a #rrggbb colour. */
+function readableOn(color: string): string {
+  const value = Number.parseInt(color.slice(1), 16);
+  if (!Number.isFinite(value)) return '#ffffff';
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? '#1a1a1a' : '#ffffff';
+}
+
 /** What Developer Mode shows on the canvas: a numbered pin for each note, at the top-right corner of its layer, coloured by its category, and the status of what is marked. */
 function drawInspect(ctx: Ctx, input: OverlayInput): void {
   const { doc, pageId, viewport } = input;
+  drawMeasurements(ctx, input);
   ctx.font = '600 11px Inter, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   for (const chip of statusChips(doc, pageId, viewport)) {
@@ -186,12 +339,13 @@ function drawInspect(ctx: Ctx, input: OverlayInput): void {
     const x = corner.x - index * 20;
     ctx.beginPath();
     ctx.arc(x, corner.y, 9, 0, Math.PI * 2);
-    ctx.fillStyle = placed.annotation.category ? ANNOTATION_COLORS[placed.annotation.category] : '#f59e0b';
+    const color = annotationColor(doc, placed.annotation);
+    ctx.fillStyle = color;
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    ctx.fillStyle = placed.annotation.category ? '#ffffff' : '#1a1a1a';
+    ctx.fillStyle = readableOn(color);
     ctx.fillText(String(placed.number), x, corner.y + 0.5);
   }
   ctx.textAlign = 'left';

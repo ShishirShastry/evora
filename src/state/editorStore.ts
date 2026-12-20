@@ -110,6 +110,12 @@ export interface EditorState {
   showAnnotations: boolean;
   /** Developer Mode: only the notes of these categories are drawn and listed; all when null. */
   annotationCategories: AnnotationCategory[] | null;
+  /** Developer Mode: the measure tool (Shift+M) is on: dragging from an edge of a layer to an edge of another keeps a measurement. */
+  measuring: boolean;
+  /** Developer Mode: the kept measurement that is selected (to edit or delete), by ID. */
+  selectedMeasurement: string | null;
+  /** Developer Mode: the layer open in the focus view, if any. */
+  focusId: NodeId | null;
   /** Developer Mode: a request from the canvas or a shortcut (Shift+T) to start a note on the selected layer; the Inspect panel takes it. */
   annotateRequest: number;
   /** Mask outlines view: masks are outlined on the canvas and can be clicked there. */
@@ -206,6 +212,11 @@ export interface EditorActions {
   setAnnotationCategories(categories: AnnotationCategory[] | null): void;
   /** Opens Developer Mode on the selection and asks the Inspect panel to start a note (Shift+T). */
   requestAnnotation(): void;
+  /** Turns the measure tool on or off; turning it on opens Developer Mode. */
+  setMeasuring(on: boolean): void;
+  setSelectedMeasurement(id: string | null): void;
+  /** Opens a layer in the focus view, or with null closes it. */
+  setFocus(id: NodeId | null): void;
   setRightTab(tab: 'design' | 'prototype' | 'inspect'): void;
   setTheme(theme: Theme): void;
   /** Renames the file. Not an undo step, like renaming a file anywhere else. */
@@ -376,6 +387,9 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       showRulers: options.showRulers ?? false,
       showAnnotations: true,
       annotationCategories: null,
+      measuring: false,
+      selectedMeasurement: null,
+      focusId: null,
       annotateRequest: 0,
       rightTab: 'design',
       theme: options.theme === 'light' ? 'light' : 'dark',
@@ -587,7 +601,22 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       },
 
       setAnnotationCategories(categories) {
-        set({ annotationCategories: categories && categories.length > 0 ? [...categories] : null });
+        // An empty list shows no category; null shows them all.
+        set({ annotationCategories: categories ? [...categories] : null });
+      },
+
+      setMeasuring(on) {
+        if (on) get().setRightTab('inspect');
+        if (get().measuring !== on) set({ measuring: on });
+      },
+
+      setSelectedMeasurement(id) {
+        if (get().selectedMeasurement !== id) set({ selectedMeasurement: id });
+      },
+
+      setFocus(id) {
+        if (id !== null && !isLayer(get().doc.nodes[id])) return;
+        if (get().focusId !== id) set({ focusId: id });
       },
 
       requestAnnotation() {
@@ -599,7 +628,8 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         if (get().rightTab === tab) return;
         // Looking, not drawing: a drawing tool is put down on the way into Developer Mode.
         if (tab === 'inspect' && get().tool !== 'move' && get().tool !== 'hand') get().setTool('move');
-        set({ rightTab: tab });
+        // The measure tool and a selected measurement belong to Developer Mode.
+        set(tab === 'inspect' ? { rightTab: tab } : { rightTab: tab, measuring: false, selectedMeasurement: null });
       },
 
       setTheme(theme) {

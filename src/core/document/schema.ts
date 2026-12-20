@@ -527,6 +527,49 @@ export interface PageNode extends NodeBase {
   prototypeSettings?: PrototypeSettings;
   /** The ways this page is exported as a whole. */
   exportSettings: ExportSetting[];
+  /** Optional (Developer Mode): measurements kept between edges of layers on this page, shown on the canvas and in Inspect. */
+  measurements?: Measurement[];
+  /**
+   * Optional (Developer Mode): the file's annotation categories, when they
+   * were changed from the four built in. Kept the same on every page (the
+   * first page that has the list is read); absent everywhere means the
+   * built-in four.
+   */
+  annotationCategories?: AnnotationCategoryDef[];
+}
+
+/** An edge of a layer, for a measurement. */
+export type MeasurementSide = 'TOP' | 'BOTTOM' | 'LEFT' | 'RIGHT';
+export const MEASUREMENT_SIDES: readonly MeasurementSide[] = ['TOP', 'BOTTOM', 'LEFT', 'RIGHT'];
+
+/** One end of a measurement: an edge of a layer. */
+export interface MeasurementEnd {
+  nodeId: NodeId;
+  side: MeasurementSide;
+}
+
+/**
+ * A measurement kept in the file (Figma's Dev Mode measurements, Shift+M):
+ * the distance between two parallel edges of layers (left or right with
+ * left or right, top or bottom with top or bottom), always worked out from
+ * where the layers are now, drawn as a line moved `offset` pixels off the
+ * middle, with its own text in place of the number when `freeText` is set.
+ */
+export interface Measurement {
+  id: string;
+  start: MeasurementEnd;
+  end: MeasurementEnd;
+  /** How far the line is moved across itself, in page pixels. */
+  offset: number;
+  /** Shown in place of the distance, when set. */
+  freeText?: string;
+}
+
+/** An annotation category of the file: its ID (one of the four built in, or made), its name and its colour as #rrggbb. */
+export interface AnnotationCategoryDef {
+  id: string;
+  label: string;
+  color: string;
 }
 
 interface LayerBase extends NodeBase {
@@ -715,8 +758,11 @@ export interface DevHandoff {
   snapshot?: string;
 }
 
-export type AnnotationCategory = 'DEVELOPMENT' | 'INTERACTION' | 'ACCESSIBILITY' | 'CONTENT';
-export const ANNOTATION_CATEGORIES: readonly AnnotationCategory[] = ['DEVELOPMENT', 'INTERACTION', 'ACCESSIBILITY', 'CONTENT'];
+/** The four categories built in. */
+export type BuiltInAnnotationCategory = 'DEVELOPMENT' | 'INTERACTION' | 'ACCESSIBILITY' | 'CONTENT';
+/** A category of a note: one built in, or the ID of one the file made (see `AnnotationCategoryDef`). */
+export type AnnotationCategory = BuiltInAnnotationCategory | (string & {});
+export const ANNOTATION_CATEGORIES: readonly BuiltInAnnotationCategory[] = ['DEVELOPMENT', 'INTERACTION', 'ACCESSIBILITY', 'CONTENT'];
 
 /** A property of a layer pinned to a note, shown with its live value: width, fills, font size… */
 export type AnnotationProperty =
@@ -1769,6 +1815,6 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   strokeBrush?: StrokeBrush | null;
 } & Partial<Omit<TextNode, keyof LayerBase>>;
 
-export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'exportSettings'>>;
+export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'exportSettings' | 'measurements' | 'annotationCategories'>>;
 
 export type NodePatch = LayerPatch | PagePatch;

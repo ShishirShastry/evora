@@ -1,6 +1,7 @@
 import { looksLikeSvg, nodesFromLink, selectionLink } from '../../core/ops/pasteSpecial';
 import { PluginsMount } from '../plugins/PluginsMount';
 import { VersionsMount } from '../versions/VersionsMount';
+import { FocusMount } from '../panels/FocusView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point } from '../../core';
 import { currentAuth } from '../../collab/account';
@@ -866,6 +867,8 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
           <RightSidebar />
         </div>
       </div>
+      {/* Developer Mode's focus view, under the comparison it can open. */}
+      <FocusMount />
       {/* Phase 9: version history and plugins put their panels and dialogs here. */}
       <VersionsMount />
       <PluginsMount />

@@ -1,30 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   addAnnotation,
-  approximateMeasurer,
+  addAnnotationCategory,
   addDevResource,
+  annotationCategoryList,
+  annotationCategoryOf,
   annotationsOn,
+  canFocus,
   codeConnectFor,
-  composeFor,
   cssColor,
-  cssFor,
   DEV_STATUSES,
+  describeMeasurement,
   devStatusList,
   exportTargetsOf,
-  getWorldMatrix,
   inspectLayer,
   isFrame,
   isLayer,
+  measurementById,
+  measurementGeometry,
+  measurementsOf,
+  measurementsOn,
   newExportSetting,
   removeAnnotation,
+  removeAnnotationCategory,
   removeDevResource,
+  removeMeasurement,
   safeUrl,
   setCodeConnect,
   setDevStatus,
-  swiftFor,
   updateAnnotation,
-  ANNOTATION_CATEGORIES,
-  ANNOTATION_LABELS,
+  updateAnnotationCategory,
+  updateMeasurement,
   ANNOTATION_PROPERTIES,
   ANNOTATION_PROPERTY_LABELS,
   annotationPropertyValue,
@@ -36,9 +42,6 @@ import {
   handoffChanges,
   inheritedHandoff,
   inspectSelection,
-  layerCodeFor,
-  tailwindClasses,
-  tailwindFor,
   type AnnotationCategory,
   type AnnotationProperty,
   type CodeOptions,
@@ -52,10 +55,8 @@ import {
   type NodeId,
 } from '../../core';
 import { distanceToFrame } from '../../core/dev/inspect';
-import { composeScreenFor, hasScreenCode, htmlPageFor, swiftScreenFor } from '../../core/dev/screen';
-import { exportSvg } from '../../engine/export/svg';
-import { buildVectorScene } from '../../engine/export/vector';
-import { getBrowserMeasurer } from '../../engine/text/measure';
+import { hasScreenCode } from '../../core/dev/screen';
+import { CURRENT, HANDOFF, versionsActions } from '../versions/state';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { exportEnvironment, runExport } from '../editor/exporting';
@@ -64,6 +65,9 @@ import { CommitInput } from './TokenSections';
 import { setDevSettings, useDevSettings, type CodeScope } from './devSettings';
 import { Markdown } from './Markdown';
 import { MotionCodeSection } from './MotionCodeSection';
+import { CodeBlock, codeFor, copyText, EMPTY, LINK_ROW, NOTE, STATUS_LABELS, svgOfLayer, WELL } from './inspectParts';
+
+export { codeFor } from './inspectParts';
 
 /**
  * The Inspect tab: Developer Mode. What it says about the selected layer is
@@ -72,37 +76,12 @@ import { MotionCodeSection } from './MotionCodeSection';
  * code mapping it edits are kept on the layer in the document.
  */
 
-const STATUS_LABELS: Record<DevStatus, string> = { NONE: 'Not marked', READY: 'Ready for development', CHANGED: 'Changed since ready', COMPLETED: 'Completed' };
 const STATUS_DOT: Record<DevStatus, string> = { NONE: 'bg-faint', READY: 'bg-accent', CHANGED: 'bg-warning', COMPLETED: 'bg-success' };
 /** What the code is written for: the selected layer alone, or it with everything in it. */
 const SCOPE_LABELS: Record<CodeScope, string> = { LAYER: 'This layer', FRAME: 'Whole frame' };
 /** Targets whose code always has the layer with everything in it. */
 const NESTED_TARGETS: ReadonlySet<CodeTarget> = new Set(['REACT', 'REACT_CSS', 'VUE', 'ANDROID_XML', 'FLUTTER']);
 const SCREEN_LABELS: Partial<Record<CodeTarget, string>> = { CSS: 'HTML and CSS', TAILWIND: 'HTML with Tailwind' };
-
-/** A layer drawn by the export engine as an SVG element in its own box: how a whole frame's HTML shows vectors and other drawings. */
-function svgOfLayer(doc: Document, id: NodeId): string | null {
-  const node = doc.nodes[id];
-  if (!isLayer(node)) return null;
-  const at = getWorldMatrix(doc, id);
-  const scene = buildVectorScene(doc, [id], { measurer: getBrowserMeasurer() ?? approximateMeasurer, origin: { x: at[4], y: at[5] } });
-  return exportSvg(scene, { width: node.width, height: node.height }).svg;
-}
-
-/** The code for a layer, in one target, for it alone or with everything in it, in the units and formats of the code settings. */
-export function codeFor(doc: Document, id: NodeId, target: CodeTarget, whole: boolean, options: CodeOptions, svgFor?: (layerId: NodeId) => string | null): string {
-  const screen = { svgFor, code: options };
-  if (whole) {
-    if (target === 'CSS') return htmlPageFor(doc, id, screen);
-    if (target === 'TAILWIND') return tailwindFor(doc, id, screen);
-    if (target === 'SWIFT') return swiftScreenFor(doc, id, options);
-    if (target === 'COMPOSE') return composeScreenFor(doc, id, options);
-  }
-  if (target === 'SWIFT') return swiftFor(doc, id, options);
-  if (target === 'COMPOSE') return composeFor(doc, id, options);
-  if (target === 'TAILWIND') return tailwindClasses(cssFor(doc, id, options).split('\n'));
-  return layerCodeFor(doc, id, target, options, screen);
-}
 
 /** How far a layer is from each edge of its frame, drawn as Dev Mode draws it: the four distances round a box. */
 function FrameDistances({ distances }: { distances: { frameName: string; left: number; top: number; right: number; bottom: number } }) {
@@ -122,53 +101,10 @@ function FrameDistances({ distances }: { distances: { frameName: string; left: n
   );
 }
 
-/** A rounded well pressed into the panel: what code and measurements sit in. */
-const WELL = 'rounded-[10px] bg-bg/50 shadow-[var(--ev-sunk)]';
-/** What an empty list says, in a quiet dashed outline where its rows would be. */
-const EMPTY = 'm-0 rounded-[8px] border border-dashed border-line px-3 py-2.5 text-center leading-[1.45] text-faint';
-/** A note under the controls it is about. */
-const NOTE = 'm-0 leading-[1.45] text-faint';
-/** A row of a list that takes you somewhere: Figma's list row, lit on hover. */
-const LINK_ROW = 'ev-row flex w-full rounded-[6px] border-0 bg-transparent px-1.5 text-left text-ink hover:bg-hover';
-
-function copyText(text: string, done: () => void): void {
-  if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(text).then(done, () => undefined);
-}
-
-function CodeBlock({ label, code }: { label: string; code: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    // The code in a well, as Dev Mode shows it, with its copy button on a strip along the foot.
-    <div className={`flex flex-col ${WELL}`}>
-      <pre aria-label={label} tabIndex={0} className="m-0 max-h-64 select-text overflow-auto whitespace-pre rounded-t-[10px] px-3 py-2.5 font-mono text-[11px] leading-[1.65] text-ink focus-visible:-outline-offset-2">
-        {code}
-      </pre>
-      <div className="flex items-center justify-end border-t border-line/70 p-1">
-        <button
-          type="button"
-          className="ev-button !h-6 !gap-1 !rounded-[7px] !px-2 text-[11px]"
-          onClick={() =>
-            copyText(code, () => {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1500);
-            })
-          }
-        >
-          {copied && (
-            <span aria-hidden="true" className="flex text-accent">
-              <Icon name="check" size={12} />
-            </span>
-          )}
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function LayerInspect({ layer }: { layer: LayerNode }) {
   const { store, storage, images } = useEditorContext();
   const doc = useEditor((s) => s.doc);
+  const measuring = useEditor((s) => s.measuring);
   const annotateRequest = useEditor((s) => s.annotateRequest);
   const settings = useDevSettings();
   const { target, scope, options } = settings;
@@ -189,6 +125,8 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
     }
   }, [annotateRequest]);
   const sections = useMemo(() => inspectLayer(doc, layer.id), [doc, layer.id]);
+  const categories = useMemo(() => annotationCategoryList(doc), [doc]);
+  const measured = useMemo(() => measurementsOf(doc, layer.id), [doc, layer.id]);
   const canWhole = hasScreenCode(doc, layer.id);
   const whole = NESTED_TARGETS.has(target) || (scope === 'FRAME' && canWhole);
   const svgFor = (layerId: NodeId): string | null => svgOfLayer(doc, layerId);
@@ -251,6 +189,16 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
             )}
           </>
         )}
+        <Row>
+          {canFocus(doc, layer.id) && (
+            <button type="button" className="ev-button !h-7 flex-1 !px-2" onClick={() => store.getState().setFocus(layer.id)}>
+              Open in focus view
+            </button>
+          )}
+          <button type="button" className="ev-button !h-7 flex-1 !px-2" title="Before and now, side by side or overlaid" onClick={() => versionsActions.openCompare(handoff?.snapshot ? HANDOFF : null, CURRENT, layer.id)}>
+            Compare changes
+          </button>
+        </Row>
       </Section>
       {changes && (
         <Section title="Changes since marked ready">
@@ -315,6 +263,16 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
           <p className={NOTE}>To the edges of {toFrame.frameName}.</p>
         </Section>
       )}
+      <Section
+        title="Measurements"
+        action={
+          <button type="button" aria-pressed={measuring} className="ev-button !h-6 !px-2 text-[11px]" title="Drag from an edge of a layer to an edge of another (Shift+M)" onClick={() => store.getState().setMeasuring(!measuring)}>
+            {measuring ? 'Measuring' : 'Measure'}
+          </button>
+        }
+      >
+        {measured.length === 0 ? <p className={EMPTY}>No measurements on this layer. Press Shift+M and drag from one of its edges to an edge of another layer.</p> : <MeasurementList doc={doc} items={measured} />}
+      </Section>
       <Section title="Code">
         {canWhole && !NESTED_TARGETS.has(target) && (
           <div role="radiogroup" aria-label="Code for" className="ev-segmented">
@@ -413,9 +371,9 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
               <Row>
                 <select aria-label={`Category of annotation ${index + 1}`} className="ev-field min-w-0 flex-1" value={annotation.category ?? ''} onChange={(event) => store.getState().apply('Change annotation', (d) => updateAnnotation(d, layer.id, annotation.id, { category: (event.currentTarget.value || null) as AnnotationCategory | null }))}>
                   <option value="">No category</option>
-                  {ANNOTATION_CATEGORIES.map((category) => (
-                    <option key={category} value={category}>
-                      {ANNOTATION_LABELS[category]}
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.label}
                     </option>
                   ))}
                 </select>
@@ -465,9 +423,9 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
           </Row>
           <select aria-label="Category of the new annotation" className="ev-field" value={noteCategory} onChange={(event) => setNoteCategory(event.currentTarget.value as AnnotationCategory | '')}>
             <option value="">No category</option>
-            {ANNOTATION_CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {ANNOTATION_LABELS[category]}
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.label}
               </option>
             ))}
           </select>
@@ -522,9 +480,15 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
 
 /** A note as read: its category, its text with Markdown, and the live values of the properties pinned to it. */
 function AnnotationBody({ doc, layerId, annotation }: { doc: Document; layerId: NodeId; annotation: Annotation }) {
+  const category = annotationCategoryOf(doc, annotation.category);
   return (
     <div className="flex flex-col gap-1 px-1 leading-[1.45]">
-      {annotation.category && <span className="text-[10.5px] font-semibold uppercase tracking-wide text-dim">{ANNOTATION_LABELS[annotation.category]}</span>}
+      {category && (
+        <span className="flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wide text-dim">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: category.color }} />
+          {category.label}
+        </span>
+      )}
       <Markdown text={annotation.text} className="flex flex-col gap-1 break-words" />
       {annotation.properties?.map((prop) => (
         <span key={prop} className="text-[11px] text-dim">
@@ -637,6 +601,9 @@ function PageInspect() {
   const wanted = STATUS_FILTERS[filter]?.statuses ?? null;
   const marked = useMemo(() => devStatusList(doc, { statuses: wanted ?? undefined, sort }), [doc, wanted, sort]);
   const notes = useMemo(() => annotationsOn(doc, pageId, categories ?? undefined), [doc, pageId, categories]);
+  const fileCategories = useMemo(() => annotationCategoryList(doc), [doc]);
+  const pageMeasurements = useMemo(() => measurementsOn(doc, pageId), [doc, pageId]);
+  const measuring = useEditor((s) => s.measuring);
   const go = (page: NodeId, layerId: NodeId): void => {
     store.getState().setPage(page);
     store.getState().setSelection([layerId]);
@@ -644,7 +611,7 @@ function PageInspect() {
   return (
     <>
       <Section title="Developer mode">
-        <p className={`m-0 px-3 py-2.5 leading-[1.5] text-dim ${WELL}`}>Select a layer to see its measurements, colours, type and code. Move the pointer over another layer to measure the distance to it. The canvas does not move or resize layers while this tab is open.</p>
+        <p className={`m-0 px-3 py-2.5 leading-[1.5] text-dim ${WELL}`}>Select a layer to see its measurements, colours, type and code. Move the pointer over another layer to measure the distance to it; press Shift+M to keep measurements between edges. The canvas does not move or resize layers while this tab is open.</p>
       </Section>
       <Section title="Development status">
         <div role="radiogroup" aria-label="Show statuses" className="ev-segmented">
@@ -672,11 +639,14 @@ function PageInspect() {
         {marked.length === 0 && <p className={EMPTY}>{counts.READY + counts.CHANGED + counts.COMPLETED === 0 ? 'Nothing is marked yet. Select a frame and choose “Ready for development”.' : 'Nothing has this status.'}</p>}
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label="Marked for development">
           {marked.map(({ pageId: page, layer }) => (
-            <li key={layer.id} className="-mx-1.5">
-              <button type="button" className={`${LINK_ROW} h-7 items-center gap-2`} onClick={() => go(page, layer.id)}>
+            <li key={layer.id} className="-mx-1.5 flex items-center">
+              <button type="button" className={`${LINK_ROW} h-7 min-w-0 flex-1 items-center gap-2`} onClick={() => go(page, layer.id)}>
                 <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none rounded-full ${STATUS_DOT[layer.devStatus]}`} />
                 <span className="min-w-0 flex-1 truncate">{layer.name}</span>
                 <span className="flex-none text-[11px] text-dim">{STATUS_LABELS[layer.devStatus]}</span>
+              </button>
+              <button type="button" className="ev-icon-button flex-none" aria-label={`Open ${layer.name} in focus view`} title="Focus view" onClick={() => store.getState().setFocus(layer.id)}>
+                <Icon name="chevronRight" />
               </button>
             </li>
           ))}
@@ -688,21 +658,23 @@ function PageInspect() {
           Show annotations on the canvas
         </label>
         <div role="group" aria-label="Annotation categories" className="flex flex-wrap gap-1">
-          {ANNOTATION_CATEGORIES.map((category) => {
-            const on = categories === null || categories.includes(category);
+          {fileCategories.map((category) => {
+            const on = categories === null || categories.includes(category.id);
             return (
               <button
-                key={category}
+                key={category.id}
                 type="button"
                 aria-pressed={on}
-                className={`ev-button !h-6 !px-2 text-[11px] ${on ? '' : 'opacity-50'}`}
+                className={`ev-button !h-6 !gap-1 !px-2 text-[11px] ${on ? '' : 'opacity-50'}`}
                 onClick={() => {
-                  const current = categories ?? [...ANNOTATION_CATEGORIES];
-                  const next = on ? current.filter((each) => each !== category) : [...current, category];
-                  store.getState().setAnnotationCategories(next.length === ANNOTATION_CATEGORIES.length ? null : next.length === 0 ? [] : next);
+                  const ids = fileCategories.map((each) => each.id);
+                  const current: AnnotationCategory[] = categories ?? ids;
+                  const next = on ? current.filter((each) => each !== category.id) : [...current, category.id];
+                  store.getState().setAnnotationCategories(ids.every((id) => next.includes(id)) ? null : next);
                 }}
               >
-                {ANNOTATION_LABELS[category]}
+                <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: category.color }} />
+                {category.label}
               </button>
             );
           })}
@@ -714,15 +686,144 @@ function PageInspect() {
               <button type="button" className={`${LINK_ROW} items-start gap-2 py-1.5 leading-[1.45]`} onClick={() => go(pageId, placed.layerId)}>
                 <span className="min-w-4 flex-none text-right tabular-nums text-dim">{placed.number}.</span>
                 <span className="min-w-0 flex-1 break-words">
-                  {placed.annotation.category && <span className="mr-1 text-[10.5px] font-semibold uppercase text-dim">{ANNOTATION_LABELS[placed.annotation.category]}</span>}
+                  {annotationCategoryOf(doc, placed.annotation.category) && <span className="mr-1 text-[10.5px] font-semibold uppercase text-dim">{annotationCategoryOf(doc, placed.annotation.category)?.label}</span>}
                   {placed.annotation.text} <span className="text-dim">({isLayer(doc.nodes[placed.layerId]) ? doc.nodes[placed.layerId]?.name : ''})</span>
                 </span>
               </button>
             </li>
           ))}
         </ol>
+        <CategoryEditor doc={doc} />
+      </Section>
+      <Section
+        title="Measurements on this page"
+        action={
+          <button type="button" aria-pressed={measuring} className="ev-button !h-6 !px-2 text-[11px]" title="Drag from an edge of a layer to an edge of another (Shift+M)" onClick={() => store.getState().setMeasuring(!measuring)}>
+            {measuring ? 'Measuring' : 'Measure'}
+          </button>
+        }
+      >
+        {pageMeasurements.length === 0 ? <p className={EMPTY}>No measurements. Press Shift+M, then drag from an edge of a layer to an edge of another.</p> : <MeasurementList doc={doc} items={pageMeasurements} />}
       </Section>
     </>
+  );
+}
+
+/** Kept measurements, each with its distance, its own text and its offset to edit, and a button to delete it. */
+function MeasurementList({ doc, items }: { doc: Document; items: ReturnType<typeof measurementsOn> }) {
+  const { store } = useEditorContext();
+  const selected = useEditor((s) => s.selectedMeasurement);
+  return (
+    <ul aria-label="Measurements" className="m-0 flex list-none flex-col gap-1.5 p-0">
+      {items.map((geometry, index) => (
+        <li key={geometry.measurement.id} className={`flex flex-col gap-1.5 p-1.5 ${WELL} ${selected === geometry.measurement.id ? 'ring-1 ring-accent' : ''}`}>
+          <div className="flex items-center gap-1.5">
+            <button type="button" className="min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-left text-ink" onClick={() => store.getState().setSelectedMeasurement(geometry.measurement.id)}>
+              {describeMeasurement(doc, geometry)}
+            </button>
+            <button type="button" className="ev-icon-button flex-none" aria-label={`Delete measurement ${index + 1}`} title="Delete" onClick={() => store.getState().apply('Delete measurement', (d) => removeMeasurement(d, geometry.measurement.id))}>
+              <Icon name="close" />
+            </button>
+          </div>
+          <MeasurementFields id={geometry.measurement.id} index={index} text={geometry.measurement.freeText ?? ''} offset={geometry.measurement.offset} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function MeasurementFields({ id, index, text, offset }: { id: string; index: number; text: string; offset: number }) {
+  const { store } = useEditorContext();
+  return (
+    <Row>
+      <CommitInput label={`Text of measurement ${index + 1}`} value={text} placeholder="Its own text (the distance when empty)" onCommit={(value) => store.getState().apply('Change measurement', (d) => updateMeasurement(d, id, { freeText: value }))} />
+      <input
+        key={offset}
+        aria-label={`Offset of measurement ${index + 1}`}
+        title="How far the line is moved off the middle"
+        type="number"
+        className="ev-field w-16 flex-none"
+        defaultValue={offset}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === 'Enter') event.currentTarget.blur();
+        }}
+        onBlur={(event) => {
+          const value = Number(event.currentTarget.value);
+          if (Number.isFinite(value) && value !== offset) store.getState().apply('Change measurement', (d) => updateMeasurement(d, id, { offset: value }));
+        }}
+      />
+    </Row>
+  );
+}
+
+/** The measurement selected on the canvas: shown above whatever else the tab shows, to edit or delete. */
+function SelectedMeasurement({ id }: { id: string }) {
+  const { store } = useEditorContext();
+  const doc = useEditor((s) => s.doc);
+  const found = measurementById(doc, id);
+  const geometry = found ? measurementGeometry(doc, found) : null;
+  if (!geometry) return null;
+  return (
+    <Section
+      title="Measurement"
+      action={
+        <button type="button" className="ev-icon-button" aria-label="Delete the selected measurement" title="Delete (Delete)" onClick={() => {
+          store.getState().apply('Delete measurement', (d) => removeMeasurement(d, id));
+          store.getState().setSelectedMeasurement(null);
+        }}>
+          <Icon name="close" />
+        </button>
+      }
+    >
+      <p className={`m-0 px-2.5 py-1.5 ${WELL}`}>{describeMeasurement(doc, geometry)}</p>
+      <MeasurementFields id={id} index={0} text={geometry.measurement.freeText ?? ''} offset={geometry.measurement.offset} />
+    </Section>
+  );
+}
+
+/** The file's annotation categories: rename, recolour, delete, and make new ones. */
+function CategoryEditor({ doc }: { doc: Document }) {
+  const { store } = useEditorContext();
+  const list = annotationCategoryList(doc);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState('#0ea5e9');
+  return (
+    <details className={`px-2.5 py-1.5 ${WELL}`}>
+      <summary className="cursor-pointer text-dim">Edit categories</summary>
+      <ul aria-label="Annotation categories of the file" className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
+        {list.map((category) => (
+          <li key={category.id} className="flex items-center gap-1.5">
+            <input
+              type="color"
+              aria-label={`Colour of ${category.label}`}
+              className="h-6 w-7 flex-none cursor-pointer rounded border border-line bg-transparent p-0"
+              value={category.color}
+              onChange={(event) => store.getState().apply('Change annotation category', (d) => updateAnnotationCategory(d, category.id, { color: event.currentTarget.value }))}
+            />
+            <CommitInput label={`Name of ${category.label}`} value={category.label} onCommit={(label) => store.getState().apply('Rename annotation category', (d) => updateAnnotationCategory(d, category.id, { label }))} />
+            <button type="button" className="ev-icon-button flex-none" aria-label={`Delete category ${category.label}`} title="Delete: its notes keep their text" onClick={() => store.getState().apply('Delete annotation category', (d) => removeAnnotationCategory(d, category.id))}>
+              <Icon name="close" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="mt-2 flex items-center gap-1.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!name.trim()) return;
+          store.getState().apply('Add annotation category', (d) => addAnnotationCategory(d, name, color)?.doc ?? d);
+          setName('');
+        }}
+      >
+        <input type="color" aria-label="Colour of the new category" className="h-6 w-7 flex-none cursor-pointer rounded border border-line bg-transparent p-0" value={color} onChange={(event) => setColor(event.currentTarget.value)} />
+        <input aria-label="New category" className="ev-field min-w-0 flex-1" placeholder="New category, for example Motion" value={name} onChange={(event) => setName(event.currentTarget.value)} onKeyDown={(event) => event.stopPropagation()} />
+        <button type="submit" className="ev-button !h-7 flex-none !px-3" disabled={!name.trim()}>
+          Add
+        </button>
+      </form>
+    </details>
   );
 }
 
@@ -753,9 +854,11 @@ function SelectionInspect({ ids, doc }: { ids: NodeId[]; doc: Document }) {
 export function InspectPanel() {
   const doc = useEditor((s) => s.doc);
   const selection = useEditor((s) => s.selection);
+  const selectedMeasurement = useEditor((s) => s.selectedMeasurement);
   const layers = selection.map((id) => doc.nodes[id]).filter(isLayer);
   return (
     <aside aria-label="Inspect" className="h-full overflow-y-auto" data-text-tools>
+      {selectedMeasurement && <SelectedMeasurement id={selectedMeasurement} />}
       {layers.length === 0 && <PageInspect />}
       {layers.length === 1 && <LayerInspect key={(layers[0] as LayerNode).id} layer={layers[0] as LayerNode} />}
       {layers.length > 1 && <SelectionInspect ids={layers.map((layer) => layer.id)} doc={doc} />}

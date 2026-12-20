@@ -68,6 +68,11 @@ export const DRAW_COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyM', shift: true }],
     run: ({ store, app }) => {
       app.cancelInteraction();
+      // Developer Mode has no drawing tools: there, as in Figma's Dev Mode, Shift+M is the measure tool.
+      if (store.getState().rightTab === 'inspect') {
+        store.getState().setMeasuring(!store.getState().measuring);
+        return;
+      }
       store.getState().setTool('shapeBuilder');
     },
   },

@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { getPages, type Document, type NodeId } from '../../core';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { getDescendantIds, getPageIdOf, getPages, handoffBaseline, type Document, type NodeId } from '../../core';
 import { errorMessage } from '../../collab/api';
 import { diffCounts, diffList, versionLabel, versionTime, type LayerDiff } from '../../collab/versions';
 import type { ImageSource } from '../../engine/images/imageCache';
 import type { Size, Viewport } from '../../engine/viewport';
 import { Icon } from '../components/Icon';
 import type { VersionEntry, VersionSource } from './source';
-import { CURRENT } from './state';
+import { CURRENT, HANDOFF } from './state';
 import { VersionCanvas, zoomToLayer, type Highlight } from './VersionCanvas';
 
 /**
@@ -68,8 +68,15 @@ interface CompareViewProps {
   /** The file as it is now. */
   current: Document;
   images?: ImageSource;
-  initial: { a: string | null; b: string };
+  /** The two sides; with `scope`, only that layer and what is in it are compared (Inspect's "Compare changes"). */
+  initial: { a: string | null; b: string; scope?: NodeId };
   onClose: () => void;
+}
+
+/** The differences that are about a layer or what is in it, on either side. */
+export function scopedDiffs(diffs: readonly LayerDiff[], before: Document, after: Document, scope: NodeId): LayerDiff[] {
+  const inside = new Set<NodeId>([scope, ...getDescendantIds(before, scope), ...getDescendantIds(after, scope)]);
+  return diffs.filter((diff) => inside.has(diff.id));
 }
 
 export function CompareView({ source, current, images, initial, onClose }: CompareViewProps) {
@@ -80,7 +87,10 @@ export function CompareView({ source, current, images, initial, onClose }: Compa
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('side');
   const [mix, setMix] = useState(50);
-  const [pageId, setPageId] = useState<NodeId | null>(null);
+  const scope = initial.scope ?? null;
+  const [pageId, setPageId] = useState<NodeId | null>(scope ? getPageIdOf(current, scope) : null);
+  // The layer as it was when marked ready, put back into the file as it is now.
+  const baseline = useMemo(() => (scope ? handoffBaseline(current, scope) : null), [scope, current]);
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   const [focused, setFocused] = useState<NodeId | null>(null);
@@ -118,10 +128,26 @@ export function CompareView({ source, current, images, initial, onClose }: Compa
     };
   }, [a, b, versions, source, docs]);
 
-  const docOf = (id: string | null): Document | null => (id === CURRENT ? current : id ? (docs[id] ?? null) : null);
+  const docOf = (id: string | null): Document | null => (id === CURRENT ? current : id === HANDOFF ? baseline : id ? (docs[id] ?? null) : null);
   const before = docOf(a);
   const after = docOf(b);
-  const diffs = useMemo(() => (before && after ? diffList(before, after) : []), [before, after]);
+  const diffs = useMemo(() => {
+    if (!before || !after) return [];
+    const all = diffList(before, after);
+    return scope ? scopedDiffs(all, before, after, scope) : all;
+  }, [before, after, scope]);
+
+  // Compared for one layer: the canvases are zoomed to it once they have a size.
+  const zoomed = useRef(false);
+  useEffect(() => {
+    if (!scope || zoomed.current || size.width === 0) return;
+    const doc = after ?? before;
+    const next = doc ? zoomToLayer(doc, scope, size) : null;
+    if (next) {
+      zoomed.current = true;
+      setViewport(next);
+    }
+  }, [scope, size, after, before]);
 
   const pages = useMemo(() => {
     const seen = new Map<NodeId, string>();
@@ -132,6 +158,7 @@ export function CompareView({ source, current, images, initial, onClose }: Compa
 
   const label = (id: string | null): string => {
     if (id === CURRENT) return 'Current version';
+    if (id === HANDOFF) return 'When marked ready';
     const entry = versions?.find((version) => version.id === id);
     return entry ? `${versionLabel(entry)} (${versionTime(entry.createdAt)})` : 'Version';
   };
@@ -152,6 +179,7 @@ export function CompareView({ source, current, images, initial, onClose }: Compa
   const options = (
     <>
       <option value={CURRENT}>Current version</option>
+      {baseline && <option value={HANDOFF}>When marked ready</option>}
       {(versions ?? []).map((version) => (
         <option key={version.id} value={version.id}>
           {versionLabel(version)} — {versionTime(version.createdAt)}
@@ -182,9 +210,9 @@ export function CompareView({ source, current, images, initial, onClose }: Compa
     );
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Compare versions" className="fixed inset-0 z-50 flex flex-col gap-1.5 bg-bg p-1.5" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
+    <div role="dialog" aria-modal="true" aria-label={scope ? `Compare changes to ${current.nodes[scope]?.name ?? 'layer'}` : 'Compare versions'} className="fixed inset-0 z-50 flex flex-col gap-1.5 bg-bg p-1.5" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
       <header className="ev-panel flex flex-none flex-wrap items-center gap-2.5 px-3 py-2">
-        <h2 className="ev-section-title mr-1 text-[12.5px]">Compare versions</h2>
+        <h2 className="ev-section-title mr-1 text-[12.5px]">{scope ? `Compare changes: ${current.nodes[scope]?.name ?? 'layer'}` : 'Compare versions'}</h2>
         <label className="flex items-center gap-1.5">
           <span className="text-dim">From</span>
           <select aria-label="Older side" className="ev-field h-7 max-w-64 px-2 max-sm:max-w-56" value={a ?? ''} onChange={(event) => setA(event.target.value)}>

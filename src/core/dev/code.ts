@@ -2,7 +2,7 @@ import { composeGridHead, gridChildCss, gridFrameCss, swiftGridHead } from './gr
 import { spreads } from '../layout/flow';
 import { instanceOf, isInstance, propsOf, setOf } from '../components/instances';
 import { slotCode } from '../components/slots';
-import { isFrame, isGradient, isLayer, type CodeConnect, type CodePlatform, type Document, type FrameNode, type GradientPaint, type LayerNode, type NodeId, type Paint, type RGB, type Variable } from '../document/schema';
+import { isFrame, isGradient, isLayer, type CodeConnect, type CodePlatform, type Document, type FrameNode, type GradientPaint, type LayerNode, type NodeId, type Paint, type RGB, type TextNode, type TextRangeStyle, type Variable } from '../document/schema';
 import { getChildIds } from '../scene/tree';
 import { interactionCss } from './interactions';
 import { codeOptions, composeFont, composeLength, cssLength, iosNumber, outColor, withCodeOptions, type CodeOptions } from './options';
@@ -273,6 +273,46 @@ function cssOf(doc: Document, id: NodeId): string {
   if (filters.length > 0) add('filter', filters.join(' '));
   if (node.blendMode !== 'NORMAL') add('mix-blend-mode', node.blendMode.toLowerCase().replace(/_/g, '-'));
   return out.join('\n');
+}
+
+/** A font family as CSS writes it: bare when it is one plain word, quoted otherwise. */
+const cssFamily = (family: string): string => (/^[A-Za-z0-9-]+$/.test(family) ? family : `"${family.replace(/"/g, '\\"')}"`);
+
+const DECORATION_STYLE_CSS = { SOLID: 'solid', DOTTED: 'dotted', DASHED: 'dashed', WAVY: 'wavy', DOUBLE: 'double' } as const;
+
+/**
+ * The CSS of a stretch of a text layer styled differently from the rest:
+ * only what the stretch changes, for a `<span>` inside the text's element
+ * (whose own CSS has the rest). Empty when the stretch changes nothing CSS
+ * can say. A link is not CSS: the caller makes it an `<a>`.
+ */
+export function rangeCssFor(node: TextNode, range: TextRangeStyle, options?: Partial<CodeOptions>): string[] {
+  return withCodeOptions(options, () => {
+    const out: string[] = [];
+    const add = (property: string, value: string): void => {
+      out.push(`${property}: ${value};`);
+    };
+    if (range.color) add('color', outColor(range.color));
+    if (range.fontFamily !== undefined && range.fontFamily !== node.fontFamily) add('font-family', cssFamily(range.fontFamily));
+    if (range.fontSize !== undefined && range.fontSize !== node.fontSize) add('font-size', fpx(range.fontSize));
+    if (range.fontWeight !== undefined && range.fontWeight !== node.fontWeight) add('font-weight', String(range.fontWeight));
+    if (range.italic !== undefined && range.italic !== node.italic) add('font-style', range.italic ? 'italic' : 'normal');
+    if (range.lineHeightPercent !== undefined) add('line-height', `${round(range.lineHeightPercent)}%`);
+    else if (range.lineHeight !== undefined && range.lineHeight !== node.lineHeight) add('line-height', fpx(range.lineHeight));
+    if (range.letterSpacingPercent !== undefined) add('letter-spacing', `${round(range.letterSpacingPercent / 100, 4)}em`);
+    else if (range.letterSpacing !== undefined && range.letterSpacing !== node.letterSpacing) add('letter-spacing', fpx(range.letterSpacing));
+    if (range.textDecoration !== undefined && range.textDecoration !== node.textDecoration) add('text-decoration', range.textDecoration === 'UNDERLINE' ? 'underline' : range.textDecoration === 'STRIKETHROUGH' ? 'line-through' : 'none');
+    if (range.textDecorationStyle) add('text-decoration-style', DECORATION_STYLE_CSS[range.textDecorationStyle]);
+    if (range.textDecorationColor) add('text-decoration-color', outColor(range.textDecorationColor));
+    if (range.textDecorationThickness !== undefined) add('text-decoration-thickness', px(range.textDecorationThickness));
+    if (range.textDecorationOffset !== undefined) add('text-underline-offset', px(range.textDecorationOffset));
+    if (range.textDecorationSkipInk === false) add('text-decoration-skip-ink', 'none');
+    const features = Object.entries(range.fontFeatures ?? {});
+    if (features.length > 0) add('font-feature-settings', features.map(([tag, value]) => `"${tag}" ${value}`).join(', '));
+    const axes = Object.entries(range.fontVariations ?? {});
+    if (axes.length > 0) add('font-variation-settings', axes.map(([tag, value]) => `"${tag}" ${round(value)}`).join(', '));
+    return out;
+  });
 }
 
 export const swiftColor = (color: RGB, opacity = 1): string => `Color(red: ${round(color.r, 3)}, green: ${round(color.g, 3)}, blue: ${round(color.b, 3)}${opacity < 1 ? `, opacity: ${round(opacity)}` : ''})`;

@@ -38,6 +38,16 @@ them together with Phase 10.
 ### Fixed
 
 - Image saturation was written to `.fig` in the place Figma's schema gives to brightness; it is now left out and listed.
+- Developer Mode: **measurements kept in the file** (Shift+M in Inspect, View ▸ Measure). Drag from an edge of a layer to a parallel edge of another; the distance stays live as layers move, is drawn on the canvas and listed in Inspect, and can have its own text, be moved off the middle, or be deleted (Delete). Kept on the page (`PageNode.measurements`, optional).
+- Developer Mode: **focus view** (Open in focus view, or the arrow in the ready-for-development list): one frame with its status, notes, changes since ready and code, tried at other widths and in other variable modes (light and dark) without changing the file.
+- Developer Mode: **Compare changes** for one frame: the version comparison scoped to that frame, side by side or as an overlay, against the frame as it was when marked ready or any version.
+- Developer Mode: **custom annotation categories**: create, rename, recolour and delete categories (built-in ones included). Kept with the file (`PageNode.annotationCategories`, optional, the same on every page); a note's category may be any category ID.
+- Whole-frame HTML (and Tailwind, React, Vue) writes a `<span>` for each stretch of text styled differently, and an `<a>` for a link.
+
+### Changed
+
+- Shift+M in Inspect is the measure tool; elsewhere it is still the shape builder.
+- Turning off every annotation category filter now hides every note (it used to show all of them).
 
 ## [1.1.0] - 2026-12-20
 

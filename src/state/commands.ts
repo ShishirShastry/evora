@@ -3,6 +3,7 @@ import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
 import {
   approximateMeasurer,
+  removeMeasurement,
   addAutoLayout,
   containerAt,
   createComponent,
@@ -127,7 +128,13 @@ export function clearClipboard(): void {
 // ------------------------------------------------------------------ editing
 
 export function deleteSelection(store: EditorStore): void {
-  const { selection, apply, vectorEdit } = store.getState();
+  const { selection, apply, vectorEdit, selectedMeasurement, rightTab } = store.getState();
+  if (selectedMeasurement && rightTab === 'inspect') {
+    // In Developer Mode a selected measurement is what Delete takes away.
+    apply('Delete measurement', (doc) => removeMeasurement(doc, selectedMeasurement));
+    store.getState().setSelectedMeasurement(null);
+    return;
+  }
   if (vectorEdit) {
     // While a vector's points are being edited, Delete removes the selected points, not the layer.
     if (vectorEdit.vertices.length === 0) return;
@@ -1208,7 +1215,7 @@ export const COMMANDS: readonly Command[] = [
     group: 'Edit',
     shortcut: 'Delete',
     keys: [{ code: 'Delete' }, { code: 'Backspace' }],
-    enabled: hasSelection,
+    enabled: (state) => hasSelection(state) || (state.rightTab === 'inspect' && state.selectedMeasurement !== null),
     run: ({ store }) => deleteSelection(store),
   },
   {
@@ -1264,6 +1271,9 @@ export const COMMANDS: readonly Command[] = [
       else if (state.paintEdit) state.setPaintEdit(null);
       // Out of point editing one step at a time: first the points, then the editing itself.
       else if (state.vectorEdit) state.setVectorEdit(state.vectorEdit.vertices.length > 0 ? { id: state.vectorEdit.id, vertices: [] } : null);
+      // In Developer Mode: a selected measurement first, then the measure tool.
+      else if (state.selectedMeasurement) state.setSelectedMeasurement(null);
+      else if (state.measuring) state.setMeasuring(false);
       else state.setSelection([]);
     },
   },
@@ -1397,6 +1407,26 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyT', shift: true }],
     enabled: hasSelection,
     run: ({ store }) => store.getState().requestAnnotation(),
+  },
+  {
+    id: 'view.measure',
+    label: 'Measure (keep measurements)',
+    group: 'View',
+    // The key is the shape builder's, which hands it to this in Developer Mode (see drawCommands.ts).
+    shortcut: 'Shift+M in Developer Mode',
+    checked: (state) => state.measuring,
+    run: ({ store }) => store.getState().setMeasuring(!store.getState().measuring),
+  },
+  {
+    id: 'view.focus',
+    label: 'Open in focus view',
+    group: 'View',
+    enabled: (state) => state.selection.length === 1,
+    run: ({ store }) => {
+      const state = store.getState();
+      state.setRightTab('inspect');
+      state.setFocus(state.selection[0] ?? null);
+    },
   },
   {
     id: 'view.annotations',

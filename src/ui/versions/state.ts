@@ -17,6 +17,8 @@ export function mergedBranchReason(branch: Pick<BranchInfo, 'mainName'>): string
 
 /** A side of a comparison: a version's ID, or the file as it is now. */
 export const CURRENT = 'current';
+/** A side of a comparison of one layer: the layer as it was when it was marked ready for development. */
+export const HANDOFF = 'handoff';
 
 export type BranchDialog = 'create' | 'list' | 'update' | 'merge' | null;
 
@@ -38,8 +40,11 @@ export interface VersionsUiState {
   saveOpen: boolean;
   /** The version shown read-only on the canvas. */
   viewing: { entry: VersionEntry; doc: Document } | null;
-  /** The comparison that is open: two sides, each a version ID or CURRENT (null: the newest version). */
-  compare: { a: string | null; b: string } | null;
+  /**
+   * The comparison that is open: two sides, each a version ID or CURRENT (null: the newest version),
+   * or HANDOFF; with `scope`, only that layer (a frame, say) and what is in it are compared.
+   */
+  compare: { a: string | null; b: string; scope?: string } | null;
   branchDialog: BranchDialog;
   /** Goes up when the list of versions should be read again. */
   revision: number;
@@ -71,8 +76,8 @@ export const versionsActions = {
   view(viewing: VersionsUiState['viewing']): void {
     versionsUi.setState({ viewing });
   },
-  openCompare(a: string | null = null, b: string = CURRENT): void {
-    versionsUi.setState({ compare: { a, b } });
+  openCompare(a: string | null = null, b: string = CURRENT, scope?: string): void {
+    versionsUi.setState({ compare: scope ? { a, b, scope } : { a, b } });
   },
   closeCompare(): void {
     versionsUi.setState({ compare: null });

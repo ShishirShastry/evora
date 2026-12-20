@@ -65,6 +65,12 @@ import {
   rotateNodesAround,
   selectionTargetAt,
   hitTestDeepest,
+  addMeasurement,
+  measurementById,
+  measurementGeometry,
+  nearestSide,
+  updateMeasurement,
+  type MeasurementEnd,
   setLayerBox,
   snapAngle,
   snapPoint,
@@ -88,7 +94,7 @@ import {
   type SnapTargets,
 } from '../../core';
 import type { EditorStore, PaintEdit, ToolId } from '../../state/editorStore';
-import { hitFrameLabel, hitStatusChip, type FrameLabel } from '../render/overlay';
+import { hitFrameLabel, hitMeasurement, hitStatusChip, type FrameLabel } from '../render/overlay';
 import { RULER_SIZE } from '../render/rulers';
 import { panBy, screenToWorld, zoomAt } from '../viewport';
 import { connectorHandleAt, connectTargetAt } from './connections';
@@ -214,7 +220,11 @@ type Mode =
   /** An edge of a grid child is being dragged across the tracks, changing its span. */
   | { kind: 'grid-span'; id: NodeId; frameId: NodeId; hx: number; hy: number; base: Document }
   /** A prototype connection is being dragged from a layer: where the pointer is on the page, and the frame it is over. */
-  | { kind: 'connect'; fromId: NodeId; to: Point; targetId: NodeId | null };
+  | { kind: 'connect'; fromId: NodeId; to: Point; targetId: NodeId | null }
+  /** The measure tool (Developer Mode, Shift+M): a measurement being dragged from an edge of a layer to an edge of another. */
+  | { kind: 'measure'; start: MeasurementEnd; end: MeasurementEnd | null; point: Point }
+  /** A kept measurement's line being moved off the middle. */
+  | { kind: 'measure-offset'; id: string; axis: 'X' | 'Y'; startWorld: Point; startOffset: number };
 
 export interface ControllerHost {
   /** Called when the overlay (marquee, handles) needs repainting without a store change. */
@@ -254,6 +264,8 @@ export class InteractionController {
   insertion: InsertionLine | null = null;
   /** Edges carried on to a measured distance that they do not reach, drawn dashed. */
   distanceGuides: SnapGuide[] = [];
+  /** The edge the measure tool would start a measurement on, under the pointer. Read by the overlay renderer. */
+  measureHover: MeasurementEnd | null = null;
   /** The last pointer position seen while nothing was being dragged, so that pressing Alt can measure from it. */
   private lastHover: PointerInput | null = null;
   /** Snap lines and boxes of the container being worked in, kept for the length of one interaction. */
@@ -290,6 +302,11 @@ export class InteractionController {
   /** The prototype connection being dragged, for the overlay to draw: the layer it starts on and where it has got to on the page. */
   get connecting(): { fromId: NodeId; to: Point; targetId: NodeId | null } | null {
     return this.mode.kind === 'connect' ? { fromId: this.mode.fromId, to: this.mode.to, targetId: this.mode.targetId } : null;
+  }
+
+  /** The measurement being dragged with the measure tool, for the overlay to draw. */
+  get measuring(): { start: MeasurementEnd; end: MeasurementEnd | null; point: Point } | null {
+    return this.mode.kind === 'measure' ? { start: this.mode.start, end: this.mode.end, point: this.mode.point } : null;
   }
 
   /** What the overlay draws for the vector being edited or drawn, if any. */
@@ -592,6 +609,21 @@ export class InteractionController {
         if (patch) this.state.updateGesture(() => patchNode(mode.base, mode.id, patch));
         return;
       }
+      case 'measure': {
+        mode.point = world;
+        const state = this.state;
+        const target = hitTestDeepest(state.doc, state.pageId, world, HIT_TOLERANCE_PX / state.viewport.zoom);
+        const axis = mode.start.side === 'LEFT' || mode.start.side === 'RIGHT' ? 'X' : 'Y';
+        const end: MeasurementEnd | null = target ? { nodeId: target, side: nearestSide(state.doc, target, world, axis) } : null;
+        mode.end = end && !(end.nodeId === mode.start.nodeId && end.side === mode.start.side) ? end : null;
+        this.host.requestRender();
+        return;
+      }
+      case 'measure-offset': {
+        const offset = mode.startOffset + (mode.axis === 'X' ? world.y - mode.startWorld.y : world.x - mode.startWorld.x);
+        this.state.updateGesture((base) => updateMeasurement(base, mode.id, { offset: Math.round(offset) }));
+        return;
+      }
       case 'connect':
         mode.to = world;
         mode.targetId = connectTargetAt(this.state.doc, this.state.pageId, mode.fromId, world);
@@ -681,6 +713,22 @@ export class InteractionController {
         if (targetId !== null) state.apply('Connect', (doc) => connect(doc, fromId, targetId)?.doc ?? doc);
         break;
       }
+      case 'measure': {
+        const { start, end } = mode;
+        if (end) {
+          let made: string | null = null;
+          state.apply('Add measurement', (doc) => {
+            const out = addMeasurement(doc, start, end);
+            made = out?.id ?? null;
+            return out?.doc ?? doc;
+          });
+          if (made) state.setSelectedMeasurement(made);
+        }
+        break;
+      }
+      case 'measure-offset':
+        state.commitGesture('Move measurement');
+        break;
       case 'gradient':
         state.commitGesture('Change gradient');
         break;
@@ -707,7 +755,7 @@ export class InteractionController {
       this.host.requestRender();
       return true;
     }
-    if (mode.kind === 'connect') {
+    if (mode.kind === 'connect' || mode.kind === 'measure') {
       this.state.setHovered(null);
       this.host.requestRender();
       return true;
@@ -795,6 +843,20 @@ export class InteractionController {
   private updateHover(e: PointerInput): void {
     const state = this.state;
     this.clearDistances();
+    // The measure tool: the edge of the layer under the pointer nearest to it is where a measurement would start.
+    const hoverEdge = this.measureHover;
+    this.measureHover = null;
+    if (state.rightTab === 'inspect' && state.measuring && !this.spaceDown) {
+      const world = this.toWorld(e);
+      const overKept = hitMeasurement(state.doc, state.pageId, state.viewport, e);
+      const target = overKept ? null : hitTestDeepest(state.doc, state.pageId, world, HIT_TOLERANCE_PX / state.viewport.zoom);
+      this.measureHover = target ? { nodeId: target, side: nearestSide(state.doc, target, world) } : null;
+      state.setHovered(target);
+      this.host.setCursor(overKept ? 'move' : 'crosshair');
+      if (hoverEdge?.nodeId !== this.measureHover?.nodeId || hoverEdge?.side !== this.measureHover?.side) this.host.requestRender();
+      return;
+    }
+    if (hoverEdge) this.host.requestRender();
     if (!this.spaceDown && this.vector.wantsPointer) {
       state.setHovered(null);
       this.vector.hover(e);
@@ -931,6 +993,23 @@ export class InteractionController {
 
     // In Developer Mode the canvas is for looking: a click selects the layer under it, however deep, and nothing is dragged.
     if (state.rightTab === 'inspect') {
+      // A kept measurement is selected, and its line can be dragged off the middle.
+      const kept = hitMeasurement(state.doc, state.pageId, state.viewport, e);
+      const found = kept ? measurementById(state.doc, kept) : null;
+      const measurement = found ? measurementGeometry(state.doc, found) : null;
+      if (kept && measurement) {
+        state.setSelectedMeasurement(kept);
+        state.beginGesture();
+        this.mode = { kind: 'measure-offset', id: kept, axis: measurement.axis, startWorld: world, startOffset: measurement.measurement.offset };
+        return;
+      }
+      state.setSelectedMeasurement(null);
+      // With the measure tool: a drag from the nearest edge of the layer under the pointer.
+      if (state.measuring) {
+        const target = hitTestDeepest(state.doc, state.pageId, world, tolerance);
+        if (target) this.mode = { kind: 'measure', start: { nodeId: target, side: nearestSide(state.doc, target, world) }, end: null, point: world };
+        return;
+      }
       // A status tag selects the layer it is on; a frame's label selects the frame.
       const target = hitStatusChip(state.doc, state.pageId, state.viewport, e) ?? hitFrameLabel(this.labels, e) ?? hitTestDeepest(state.doc, state.pageId, world, tolerance);
       state.setSelection(target ? [target] : []);

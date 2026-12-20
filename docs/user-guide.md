@@ -333,7 +333,7 @@ A vector's stroke can vary in width: in the stroke section, **Width profile** of
 
 - **Brush (B).** Draws like the Pencil, with the brush chosen in the Design panel (shown while the Brush is in hand: brush and weight). Stretch brushes lay a shape along the line; scatter brushes repeat a stamp along it. A pen's pressure makes the line thicker or thinner. The brush is part of the stroke: select any vector and pick a brush (or None) in its **Brush** section, where scatter brushes also have Size, Gap, Angle and Jitter. The points stay editable. Object → Outline stroke, and SVG and PDF export, turn the brush into filled paths.
 - **Text on a path.** Select a text layer and a vector, then Object → Draw → Put text on path. The text follows the vector's first path; change the vector and the text follows. The **Text on path** section sets where the text starts (Offset %), which side of the path it sits on, Start/Centre/End, and Baseline shift. Take text off path puts it back in its box.
-- **Shape builder (Shift+M).** Select two or more overlapping shapes, then hover: each region is highlighted. Click a region, or drag across several, to merge them into one shape; hold Alt to remove them instead. Each click is one undo step.
+- **Shape builder (Shift+M; in Inspect, Shift+M is the measure tool).** Select two or more overlapping shapes, then hover: each region is highlighted. Click a region, or drag across several, to merge them into one shape; hold Alt to remove them instead. Each click is one undo step.
 - **Lasso.** While editing points, Alt-drag on empty canvas to draw a lasso; the points inside are selected (Shift adds to the selection).
 - **Repeat.** Object → Draw → Repeat in a row / Repeat around a centre gives the selected layers live copies; the **Repeat** section sets Count, Angle and the step (row) or centre (radial). Flatten repeat turns the copies into layers.
 - **Rotation origin.** With the Move tool, Ctrl+Alt-drag sets the point the selection rotates about; drag the crosshair to move it. Object → Draw → Reset rotation origin goes back to the centre.
@@ -657,7 +657,21 @@ With a layer selected, Inspect shows:
 
 With several layers selected, Inspect shows what they share (or "Mixed") and their code one after another.
 
-With nothing selected, it is the **ready-for-development view**: how many layers are Ready, Changed and Completed, a filter for each, and sorting by page, by name or by most recently marked. Below it are the page's annotations, which you can filter by category and show or hide on the canvas.
+With nothing selected, it is the **ready-for-development view**: how many layers are Ready, Changed and Completed, a filter for each, and sorting by page, by name or by most recently marked; the arrow beside each opens it in the focus view. Below it are the page's annotations, which you can filter by category and show or hide on the canvas, the file's annotation categories (**Edit categories**), and the page's measurements.
+
+### Measurements
+
+Press **Shift+M** in Inspect (or **View ▸ Measure**, or **Measure** in Inspect) to turn on the measure tool. Hover a layer: the edge nearest the pointer lights up. Drag from it to an edge of another layer (or the other edge of the same layer): the distance is kept in the file, drawn in pink on the canvas, and listed in Inspect for both layers and for the page. Measurements stay live: move or resize a layer and the number follows. Only parallel edges are measured (left or right with left or right, top or bottom with top or bottom).
+
+Click a measurement's label to select it; drag it to move the line off the middle; press **Delete** to delete it. In Inspect, give a measurement **its own text** (shown in place of the number, for example "Gutter") or an exact **offset**, or delete it. **Esc** deselects a measurement, then turns the measure tool off. Measurements are hidden while one of their layers is deleted and come back if it is restored. Outside Inspect, **Shift+M** is still the shape builder.
+
+### Focus view
+
+Choose **Open in focus view** in Inspect for a frame or anything marked for development (or **View ▸ Open in focus view**). It shows that frame alone, with its status and status note, its notes, what changed since it was marked ready, and its code. Try it at another **width** (its own, Mobile 375, Tablet 768, Laptop 1280, Desktop 1440, or any number) and, for each variable collection with more than one mode, in another **mode** (Light and Dark, say): its children follow their constraints and its Auto Layout, and the code is written for what you see. This is a preview: the file is not changed. **Compare changes** opens the comparison for this frame; **Inspect on page** goes back to the canvas with it selected; **Back** or **Esc** closes it.
+
+### Compare changes
+
+**Compare changes** (in Inspect or the focus view) compares one frame, and only what is in it, before and now: **side by side**, or as an **overlay** with a slider between the two, with the list of added, removed and changed layers beside it (click one to zoom to it). The older side is **When marked ready** for a layer marked ready, or any version from the version history; the newer side is the file now or another version.
 
 ### Statuses and changes
 
@@ -665,11 +679,13 @@ Mark a frame (or any layer) **Ready for development**. Evora keeps a snapshot of
 
 ### Annotations
 
-Select a layer and press **Shift+T** (**View ▸ Annotate selection**) to write a note. Notes may use Markdown: `**bold**`, `*italic*`, `` `code` ``, links and lists. Give a note a **category** (Development, Interaction, Accessibility, Content), which sets its colour on the canvas, and pin properties to it with **+ Property** (width, fill, font size, padding…): a pinned property always shows the layer's current value. Notes and links on a component show on all its instances. **View ▸ Show annotations** hides or shows the pins.
+Select a layer and press **Shift+T** (**View ▸ Annotate selection**) to write a note. Notes may use Markdown: `**bold**`, `*italic*`, `` `code` ``, links and lists. Give a note a **category** (Development, Interaction, Accessibility, Content, or one of your own), which sets its colour on the canvas, and pin properties to it with **+ Property** (width, fill, font size, padding…): a pinned property always shows the layer's current value. Notes and links on a component show on all its instances. **View ▸ Show annotations** hides or shows the pins.
+
+With nothing selected, **Edit categories** (under the page's annotations) lists the file's categories: change a category's colour or name, delete it (its notes keep their text and have no category), or add one with a name and a colour. The four built-in categories can be renamed, recoloured and deleted too. Categories belong to the file, so everyone who opens it sees the same ones.
 
 ### Code
 
-Inspect writes code as **CSS**, **Tailwind**, **React** (with Tailwind or with CSS), **Vue**, **iOS (SwiftUI)**, **iOS (UIKit)**, **Android (Compose)**, **Android (XML)** or **Flutter**, with **Copy**: all built in, no plugins. Under **Code for**, choose **This layer** or **Whole frame**. For a whole frame, CSS comes out as HTML and CSS with Auto Layout as flexbox. React, Vue, Android XML and Flutter always write the layer with everything in it.
+Inspect writes code as **CSS**, **Tailwind**, **React** (with Tailwind or with CSS), **Vue**, **iOS (SwiftUI)**, **iOS (UIKit)**, **Android (Compose)**, **Android (XML)** or **Flutter**, with **Copy**: all built in, no plugins. Under **Code for**, choose **This layer** or **Whole frame**. For a whole frame, CSS comes out as HTML and CSS with Auto Layout as flexbox. Text styled in stretches (a bold word, a coloured link) is written with a `<span>` for each stretch, with a class for what it changes, and an `<a>` for a link; stretches styled alike share a class. Tailwind and React write the same spans with utility classes. React, Vue, Android XML and Flutter always write the layer with everything in it.
 
 **Code settings** (under the language) choose CSS units (**px** or **rem**, with the root size, and rem for type only), iOS units (**pt** or **px**, with a scale), Android units (**dp** or **px**, text in **sp**, **dp** or **px**, with a scale), the colour format (**Hex**, **RGB**, **HSL** or **OKLCH**) and whether variables are named. The language and the settings are kept for you on this device, from one selection and one visit to the next.
 
@@ -1050,6 +1066,8 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | View | Prototype panel | `Shift+E` | Main menu ▸ View |
 | View | Developer mode (Inspect) | `Shift+D` | Main menu ▸ View |
 | View | Annotate selection | `Shift+T` | Main menu ▸ View |
+| View | Measure (keep measurements) | `Shift+M` in Inspect | Main menu ▸ View |
+| View | Open in focus view | | Main menu ▸ View |
 | View | Rulers and guides | `Shift+R` | Main menu ▸ View |
 | View | Show layout grids | `Shift+G` | Main menu ▸ View |
 | View | Show / hide UI | `Ctrl+\` | Main menu ▸ View |

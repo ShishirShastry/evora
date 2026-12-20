@@ -4,8 +4,12 @@ import {
   isFrame,
   isLayer,
   type Annotation,
+  ANNOTATION_CATEGORIES,
   type AnnotationCategory,
+  type AnnotationCategoryDef,
   type AnnotationProperty,
+  type BuiltInAnnotationCategory,
+  type NodePatch,
   type CodeConnect,
   type DesignNode,
   type DevHandoff,
@@ -304,9 +308,97 @@ export function annotationsOn(doc: Document, pageId: NodeId, categories?: readon
   return out;
 }
 
-/** The colour each category of note is drawn in. */
-export const ANNOTATION_COLORS: Record<AnnotationCategory, string> = { DEVELOPMENT: '#2563eb', INTERACTION: '#9333ea', ACCESSIBILITY: '#16a34a', CONTENT: '#ea580c' };
-export const ANNOTATION_LABELS: Record<AnnotationCategory, string> = { DEVELOPMENT: 'Development', INTERACTION: 'Interaction', ACCESSIBILITY: 'Accessibility', CONTENT: 'Content' };
+/** The colour each built-in category of note is drawn in. */
+export const ANNOTATION_COLORS: Record<BuiltInAnnotationCategory, string> = { DEVELOPMENT: '#2563eb', INTERACTION: '#9333ea', ACCESSIBILITY: '#16a34a', CONTENT: '#ea580c' };
+export const ANNOTATION_LABELS: Record<BuiltInAnnotationCategory, string> = { DEVELOPMENT: 'Development', INTERACTION: 'Interaction', ACCESSIBILITY: 'Accessibility', CONTENT: 'Content' };
+/** The colour of a note with no category (or one whose category was taken away). */
+export const UNCATEGORIZED_COLOR = '#f59e0b';
+
+/** The four categories a file starts with. */
+export function defaultAnnotationCategories(): AnnotationCategoryDef[] {
+  return ANNOTATION_CATEGORIES.map((id) => ({ id, label: ANNOTATION_LABELS[id], color: ANNOTATION_COLORS[id] }));
+}
+
+/**
+ * The file's annotation categories, in their order: those kept with the
+ * pages (the first page that has the list), or the four built in when the
+ * file never changed them.
+ */
+export function annotationCategoryList(doc: Document): AnnotationCategoryDef[] {
+  for (const page of getPages(doc)) if (page.annotationCategories) return page.annotationCategories;
+  return defaultAnnotationCategories();
+}
+
+/** A category of the file by its ID, or null when there is none of that ID (it was deleted, or the note has none). */
+export function annotationCategoryOf(doc: Document, id: string | undefined): AnnotationCategoryDef | null {
+  if (!id) return null;
+  return annotationCategoryList(doc).find((category) => category.id === id) ?? null;
+}
+
+/** The colour a note is drawn in: its category's, or amber for one with none. */
+export function annotationColor(doc: Document, annotation: Annotation): string {
+  return annotationCategoryOf(doc, annotation.category)?.color ?? UNCATEGORIZED_COLOR;
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** Keeps the list on every page, so that whichever page is first, and any page that is copied or synced alone, has it. */
+function setCategoryList(doc: Document, list: readonly AnnotationCategoryDef[]): Document {
+  const patches: Record<NodeId, NodePatch> = {};
+  for (const page of getPages(doc)) patches[page.id] = { annotationCategories: list.map((category) => ({ ...category })) };
+  return patchNodes(doc, patches);
+}
+
+/** Makes an annotation category with a name and a colour (#rrggbb). Returns null for an empty name or a colour that is not one. */
+export function addAnnotationCategory(doc: Document, label: string, color: string): { doc: Document; id: string } | null {
+  const name = label.trim();
+  if (!name || !HEX_COLOR.test(color)) return null;
+  const id = createId();
+  return { doc: setCategoryList(doc, [...annotationCategoryList(doc), { id, label: name.slice(0, 100), color: color.toLowerCase() }]), id };
+}
+
+/** Renames or recolours a category (built in or made). */
+export function updateAnnotationCategory(doc: Document, id: string, change: { label?: string; color?: string }): Document {
+  const list = annotationCategoryList(doc);
+  const at = list.findIndex((category) => category.id === id);
+  if (at < 0) return doc;
+  const current = list[at] as AnnotationCategoryDef;
+  const label = change.label !== undefined && change.label.trim() ? change.label.trim().slice(0, 100) : current.label;
+  const color = change.color !== undefined && HEX_COLOR.test(change.color) ? change.color.toLowerCase() : current.color;
+  if (label === current.label && color === current.color) return doc;
+  return setCategoryList(doc, list.map((category, index) => (index === at ? { ...category, label, color } : category)));
+}
+
+/** Deletes a category: the notes that had it keep their text and have no category. */
+export function removeAnnotationCategory(doc: Document, id: string): Document {
+  const list = annotationCategoryList(doc);
+  if (!list.some((category) => category.id === id)) return doc;
+  let next = setCategoryList(doc, list.filter((category) => category.id !== id));
+  const patches: Record<NodeId, LayerPatch> = {};
+  for (const nodeId in next.nodes) {
+    const node = next.nodes[nodeId];
+    if (!isLayer(node) || !node.annotations.some((annotation) => annotation.category === id)) continue;
+    patches[nodeId] = {
+      annotations: node.annotations.map((annotation) => {
+        if (annotation.category !== id) return annotation;
+        const { category: _gone, ...rest } = annotation;
+        return rest;
+      }),
+    };
+  }
+  next = patchNodes(next, patches);
+  return next;
+}
+
+/** Moves a category to another place in the list (the order menus and filters show them in). */
+export function moveAnnotationCategory(doc: Document, id: string, to: number): Document {
+  const list = [...annotationCategoryList(doc)];
+  const at = list.findIndex((category) => category.id === id);
+  if (at < 0) return doc;
+  const [moved] = list.splice(at, 1);
+  list.splice(Math.max(0, Math.min(list.length, to)), 0, moved as AnnotationCategoryDef);
+  return setCategoryList(doc, list);
+}
 
 /** A web address that is safe to follow from the application: http, https or mailto, and nothing that runs. */
 export function safeUrl(url: string): string | null {

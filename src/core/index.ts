@@ -68,6 +68,8 @@ export * from './dev/inspect';
 export * from './dev/options';
 export * from './dev/interactions';
 export * from './dev/targets';
+export * from './dev/measurements';
+export * from './dev/focus';
 export * from './ops/handoff';
 export * from './files/zip';
 export * from './fig/fig';
