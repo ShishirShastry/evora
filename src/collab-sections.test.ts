@@ -54,13 +54,12 @@ describe('sections in .fig files', () => {
   // a section in a file made by Figma (whose own schema has SECTION) is read as a section (fig.ts).
   it('are written as frames, keeping their layers and name', async () => {
     const { readFig, writeFig } = await import('./core');
-    const zlib = await import('node:zlib');
-    const { createHash } = await import('node:crypto');
-    const { approximateMeasurer } = await import('./core');
+    const zlib = (await import('node:zlib' as string)) as { deflateRawSync(bytes: Uint8Array): Uint8Array; inflateRawSync(bytes: Uint8Array): Uint8Array };
+    const { approximateMeasurer, sha256Hex } = await import('./core');
     const env = {
       inflateRaw: async (bytes: Uint8Array) => new Uint8Array(zlib.inflateRawSync(bytes)),
       deflateRaw: async (bytes: Uint8Array) => new Uint8Array(zlib.deflateRawSync(bytes)),
-      sha256Hex: async (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex'),
+      sha256Hex,
       measurer: approximateMeasurer,
     };
     const { doc, a } = page();
