@@ -142,7 +142,7 @@ Limits: PDF files cannot be imported. From SVG files, clipping paths (other than
 **File ▸ Save a copy to disk…** (**Ctrl+Shift+S**) asks which format to use:
 
 - **Evora** (`.evora`): the whole file, with its images bundled in. Import it again with **Import file…**.
-- **Figma** (`.fig`): the dialog says what a `.fig` file cannot hold. Whether files saved this way open in Figma has not been verified yet.
+- **Figma** (`.fig`): the dialog says what a `.fig` file cannot hold. Whether files saved this way open in Figma has not been verified yet. The file is written with the names and numbers of Figma's own file format. It keeps grid Auto Layout, the prototype device and background, OpenType features, variable font axes, links in text, line height and letter spacing in %, lists in single paragraphs, parts of text with a style of their own, the aspect-ratio lock, sections, layout grids, styles, variables and the layers bound to them. Figma has no spacing "around" and no width profile on strokes, so they are written as the nearest thing Figma has, and Evora's own value is kept in the file: Evora reads it back unchanged. A device is written at its screen size, without the device's frame, because Figma's names for its device frames are not known.
 
 To export pictures, SVG or PDF, see [Export settings](#export-settings).
 
@@ -453,6 +453,9 @@ Choose **Grid** as the **Layout direction** to place the children in the cells o
 - **Spanning by dragging:** drag an edge or corner handle of a selected child across the tracks: it snaps to the nearest track line, so its span grows or shrinks, and it fills what it spans (the cells are shaded while you drag). Hold **Ctrl** for an ordinary resize instead.
 - Code: CSS is `display: grid` with `grid-template-columns` / `-rows` (tracks with limits as `minmax()` or `fit-content()`), `gap`, and `grid-column` / `grid-row` spans on children. SwiftUI (`Grid`) and Compose (`LazyVerticalGrid`) are a starting point; their whole-frame code places the cells by offset.
 - `.fig` files: a grid is saved as a plain frame with its children where the grid put them, and a grid in a `.fig` file is opened that way too (both are listed).
+- On the canvas, a selected grid (or a selected child of one) shows its track edges as dashed lines and each track's size in a blue label.
+- Code: CSS is `display: grid` with `grid-template-columns` / `-rows`, `gap`, and `grid-column` / `grid-row` spans on children. SwiftUI (`Grid`) and Compose (`LazyVerticalGrid`) are a starting point; their whole-frame code places the cells by offset.
+- `.fig` files: a grid is saved as a Figma grid, with its columns and rows, gaps, cells, spans and alignment, and a grid in a Figma file opens as a grid. A child placed in order is written in its cell, because every child of a Figma grid has a cell, and opens in Evora placed in order again.
 
 Limits: A dragged child jumps to the cell it will take instead of following the pointer. Children's strokes take up no room. Tracks cannot be reordered by dragging. The track handles work on a grid that is not rotated; a rotated grid shows its labels only. An `fr` track with a **Max** is written to CSS as `minmax(min, max)`, which shares the room equally rather than by its `fr`.
 
@@ -526,7 +529,7 @@ Variables can be colours, numbers, strings or booleans, grouped in collections.
 - In a prototype expression, `{size:Large}` reads a variable's value in a named mode.
 - A style can take parts of its value from variables (plugins: `setStyleBoundVariable`), so one colour style is light in a light frame and dark in a dark one.
 
-Limits: styles and variables do not travel when you copy layers into another file, and there is no "swap library" yet. Text ranges cannot be bound or given a text style. Bound variables are not written into exported `.fig` files.
+Limits: styles and variables do not travel when you copy layers into another file, and there is no "swap library" yet. Text ranges cannot be bound or given a text style. Saved as `.fig`, styles, variables, collections and modes, the layers' links to styles, bound properties and modes are written; variables bound inside styles, extended collections and code syntax are not (the dialog lists them).
 
 ### Libraries
 
@@ -697,7 +700,7 @@ Limits: a picture is at most 16,384 pixels on a side. Vector PDFs embed a subset
 - **Reorder pages** by dragging them in the Pages list (or **Move up**/**Move down** in the page menu).
 - **Dividers:** right-click a page ▸ **Add divider below**. A divider is an empty page named only with dashes (`---`), as in Figma.
 - **Move to page:** right-click layers ▸ **Move to page ▸ *page***, or right-click a page ▸ **Move selection to this page**. They keep their place on the canvas.
-- **Sections:** select layers on a page and choose **Object ▸ Wrap in section** (**Shift+S**). A section is a frame that organises the canvas: it never clips, and can hold other sections. **Ungroup** (**Ctrl+Shift+G**) deletes the section only, keeping what is in it. Sections in `.fig` files made by Figma open as sections; Evora writes them to `.fig` as frames.
+- **Sections:** select layers on a page and choose **Object ▸ Wrap in section** (**Shift+S**). A section is a frame that organises the canvas: it never clips, and can hold other sections. **Ungroup** (**Ctrl+Shift+G**) deletes the section only, keeping what is in it. Sections in `.fig` files made by Figma open as sections, and Evora writes them to `.fig` as sections.
 - **Thumbnails:** the file browser shows a picture of each file you have opened on this device: its first page, or the frame chosen with **Set as thumbnail** (layer menu or **File** menu; **Use first page as thumbnail** goes back).
 
 ## Working together

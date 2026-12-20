@@ -398,7 +398,8 @@ describe('a Figma file with these', () => {
       ['ON_KEY', 'Ctrl+Shift+K'],
     ]);
     expect((layers.find((node) => node.name === 'Copy') as TextNode).paragraphSpacing).toBe(12);
-    expect(read.notConverted).toEqual(['Paragraph indents (the paragraphs start at the edge): 1']);
+    expect((layers.find((node) => node.name === 'Copy') as TextNode).paragraphIndent).toBe(8);
+    expect(read.notConverted).toEqual([]);
   });
 });
 

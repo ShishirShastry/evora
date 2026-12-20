@@ -1,4 +1,11 @@
 import { figLayoutChildOut, figLayoutFrameOut, figTextOut } from './figLayout';
+import { evoraData, evoraEntry } from './figEvoraData';
+import { figGridChildIn, figGridChildOut, figGridFrameIn, figGridFrameOut } from './figGrid';
+import { figDeviceIn, figDeviceOut } from './figDevice';
+import { figFeaturesIn, figFontName, figHyperlinkIn, figListsIn, figPercentsIn, figRangeDetailsIn, figTextDetailsOut, figVariationsIn } from './figText';
+import { figGridsOut, figLayerTokensOut, figPaintVariable, figTokenNodes } from './figTokens';
+import { normalizeRanges } from '../text/ranges';
+import { cleanProfile } from '../vector/widthProfile';
 import { figVideoFor, figVideoPlayback } from './figVideo';
 import { mirrorId } from '../components/instances';
 import { applyConstraints, setLayerBox } from '../ops/transform';
@@ -61,6 +68,7 @@ import { getChildIds, getPages, sortByPaintOrder } from '../scene/tree';
 import type { TextMeasurer } from '../text/layout';
 import { compileSchema, decodeBinarySchema, encodeBinarySchema, KiwiError, parseSchemaText, type KiwiObject, type KiwiValue } from './kiwi';
 import { figPropExtras } from './figComponentProps';
+import { FIG_SCHEMA } from './figSchema';
 import { sha1, toHex } from './sha1';
 import { figImageCrop, figImageFilters, figPaintFilter } from './imagePaint';
 import { isZstd, zstdDecompress, ZstdError } from './zstd';
@@ -140,72 +148,7 @@ const MAGIC = 'fig-kiwi';
 /** The version written in files made here: one of the versions Figma has written. */
 const WRITE_VERSION = 48;
 
-/**
- * The schema of the files this application writes. It uses the names Figma's
- * files use, as far as they are known, and only the fields that are written.
- */
-export const FIG_SCHEMA = `
-enum MessageType { JOIN_START = 0; NODE_CHANGES = 1; }
-enum NodePhase { CREATED = 0; REMOVED = 1; }
-enum NodeType { NONE = 0; DOCUMENT = 1; CANVAS = 2; GROUP = 3; FRAME = 4; BOOLEAN_OPERATION = 5; VECTOR = 6; STAR = 7; LINE = 8; ELLIPSE = 9; RECTANGLE = 10; REGULAR_POLYGON = 11; ROUNDED_RECTANGLE = 12; TEXT = 13; SLICE = 14; SYMBOL = 15; INSTANCE = 16; }
-enum BlendMode { PASS_THROUGH = 0; NORMAL = 1; DARKEN = 2; MULTIPLY = 3; LINEAR_BURN = 4; COLOR_BURN = 5; LIGHTEN = 6; SCREEN = 7; LINEAR_DODGE = 8; COLOR_DODGE = 9; OVERLAY = 10; SOFT_LIGHT = 11; HARD_LIGHT = 12; DIFFERENCE = 13; EXCLUSION = 14; HUE = 15; SATURATION = 16; COLOR = 17; LUMINOSITY = 18; }
-enum PaintType { SOLID = 0; GRADIENT_LINEAR = 1; GRADIENT_RADIAL = 2; GRADIENT_ANGULAR = 3; GRADIENT_DIAMOND = 4; IMAGE = 5; }
-enum ImageScaleMode { STRETCH = 0; FIT = 1; FILL = 2; TILE = 3; }
-enum EffectType { INNER_SHADOW = 0; DROP_SHADOW = 1; FOREGROUND_BLUR = 2; BACKGROUND_BLUR = 3; }
-enum StrokeAlign { CENTER = 0; INSIDE = 1; OUTSIDE = 2; }
-enum StrokeCap { NONE = 0; ROUND = 1; SQUARE = 2; }
-enum StrokeJoin { MITER = 0; BEVEL = 1; ROUND = 2; }
-enum TextAlignHorizontal { LEFT = 0; CENTER = 1; RIGHT = 2; JUSTIFIED = 3; }
-enum TextAlignVertical { TOP = 0; CENTER = 1; BOTTOM = 2; }
-enum NumberUnits { RAW = 0; PIXELS = 1; PERCENT = 2; }
-enum TextAutoResize { NONE = 0; WIDTH_AND_HEIGHT = 1; HEIGHT = 2; }
-enum TextDecoration { NONE = 0; UNDERLINE = 1; STRIKETHROUGH = 2; }
-enum TextCase { ORIGINAL = 0; UPPER = 1; LOWER = 2; TITLE = 3; }
-enum StackMode { NONE = 0; HORIZONTAL = 1; VERTICAL = 2; }
-enum StackJustify { MIN = 0; CENTER = 1; MAX = 2; SPACE_EVENLY = 3; SPACE_BETWEEN = 4; SPACE_AROUND = 5; }
-enum StackSize { FIXED = 0; RESIZE_TO_FIT = 1; RESIZE_TO_FIT_WITH_IMPLICIT_SIZE = 2; }
-enum StackWrap { NO_WRAP = 0; WRAP = 1; }
-enum StackCounterAlignContent { AUTO = 0; SPACE_BETWEEN = 1; }
-enum StackPositioning { AUTO = 0; ABSOLUTE = 1; }
-enum StackCounterAlign { MIN = 0; CENTER = 1; MAX = 2; STRETCH = 3; AUTO = 4; BASELINE = 5; }
-enum TextTruncation { DISABLED = 0; ENDING = 1; }
-enum StackAlign { MIN = 0; CENTER = 1; MAX = 2; BASELINE = 3; }
-enum BooleanOperation { UNION = 0; INTERSECT = 1; SUBTRACT = 2; XOR = 3; }
-struct GUID { uint sessionID; uint localID; }
-struct Color { float r; float g; float b; float a; }
-struct Vector { float x; float y; }
-struct Matrix { float m00; float m01; float m02; float m10; float m11; float m12; }
-struct ColorStop { Color color; float position; }
-message ParentIndex { GUID guid = 1; string position = 2; }
-message Number { float value = 1; NumberUnits units = 2; }
-message OptionalVector { Vector value = 1; }
-message FontName { string family = 1; string style = 2; string postscript = 3; }
-message TextData { string characters = 1; }
-message Image { byte[] hash = 1; string name = 2; }
-message Paint { PaintType type = 1; Color color = 2; float opacity = 3; bool visible = 4; BlendMode blendMode = 5; ColorStop[] stops = 6; Matrix transform = 7; Image image = 8; ImageScaleMode imageScaleMode = 9; float scale = 10; PaintFilter paintFilter = 11; float rotation = 12; }
-message PaintFilter { float tint = 1; float shadows = 2; float highlights = 3; float detail = 4; float exposure = 5; float vignette = 6; float temperature = 7; float vibrance = 8; float contrast = 9; float saturation = 10; }
-message Effect { EffectType type = 1; Color color = 2; Vector offset = 3; float radius = 4; bool visible = 5; BlendMode blendMode = 6; float spread = 7; }
-message SymbolData { GUID symbolID = 1; }
-message VectorData { uint vectorNetworkBlob = 1; Vector normalizedSize = 2; }
-message ArcData { float startingAngle = 1; float endingAngle = 2; float innerRadius = 3; }
-message Blob { byte[] bytes = 1; }
-message NodeChange {
-  GUID guid = 1; NodePhase phase = 2; ParentIndex parentIndex = 3; NodeType type = 4; string name = 5;
-  bool visible = 6; bool locked = 7; float opacity = 8; BlendMode blendMode = 9; Vector size = 10; Matrix transform = 11;
-  Paint[] fillPaints = 12; Paint[] strokePaints = 13; float strokeWeight = 14; StrokeAlign strokeAlign = 15; StrokeCap strokeCap = 16; StrokeJoin strokeJoin = 17; float[] dashPattern = 18;
-  float cornerRadius = 19; float rectangleTopLeftCornerRadius = 20; float rectangleTopRightCornerRadius = 21; float rectangleBottomLeftCornerRadius = 22; float rectangleBottomRightCornerRadius = 23; bool rectangleCornerRadiiIndependent = 24;
-  bool frameMaskDisabled = 25; Effect[] effects = 26; bool mask = 27;
-  TextData textData = 28; float fontSize = 29; FontName fontName = 30; TextAlignHorizontal textAlignHorizontal = 31; TextAlignVertical textAlignVertical = 32; Number letterSpacing = 33; Number lineHeight = 34; TextAutoResize textAutoResize = 35; TextDecoration textDecoration = 36; TextCase textCase = 37;
-  StackMode stackMode = 38; float stackSpacing = 39; float stackHorizontalPadding = 40; float stackVerticalPadding = 41; float stackPaddingRight = 42; float stackPaddingBottom = 43; StackJustify stackPrimaryAlignItems = 44; StackAlign stackCounterAlignItems = 45;
-  SymbolData symbolData = 46; float starInnerScale = 47; uint count = 48; ArcData arcData = 49; VectorData vectorData = 50; BooleanOperation booleanOperation = 51; Color backgroundColor = 52; bool internalOnly = 53; bool resizeToFit = 54; bool isStateGroup = 55; string description = 56;
-  bool borderStrokeWeightsIndependent = 57; float borderTopWeight = 58; float borderRightWeight = 59; float borderBottomWeight = 60; float borderLeftWeight = 61;
-  float paragraphSpacing = 62;
-  StackSize stackPrimarySizing = 63; StackSize stackCounterSizing = 64; StackWrap stackWrap = 65; float stackCounterSpacing = 66; StackCounterAlignContent stackCounterAlignContent = 67;
-  bool stackReverseZIndex = 68; bool bordersTakeSpace = 69; StackPositioning stackPositioning = 70; float stackChildPrimaryGrow = 71; StackCounterAlign stackChildAlignSelf = 72;
-  OptionalVector minSize = 73; OptionalVector maxSize = 74; TextTruncation textTruncation = 75; int maxLines = 76;
-}
-message Message { MessageType type = 1; uint sessionID = 2; uint ackID = 3; NodeChange[] nodeChanges = 4; Blob[] blobs = 5; }
-`;
+export { FIG_SCHEMA } from './figSchema';
 
 // ------------------------------------------------------------------ reading
 
@@ -677,15 +620,16 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     }
     const page = { ...createPage(str(canvasNode.name, 'Page'), pageKeys[pageIndex++] as string), id: idOf(guidKey(canvasNode.guid)) };
     if (canvasNode.backgroundColor) page.backgroundColor = colour(canvasNode.backgroundColor).color;
-    // The device a page's prototype is shown on: the nearest of the phone, tablet and desktop this application has.
+    // The device a page's prototype is shown on: the nearest of the phone, tablet and desktop in one word (as older
+    // files here kept it), and the device itself, its turn and the background in the prototype settings.
     const device = obj(canvasNode.prototypeDevice);
     const deviceType = str(device.type, 'NONE');
     if (deviceType !== 'NONE') {
       const width = Math.min(num(obj(device.size).x), num(obj(device.size).y)) || 0;
       page.prototypeDevice = deviceType === 'PRESENTATION' || width >= 1000 ? 'DESKTOP' : width >= 600 ? 'TABLET' : 'PHONE';
-      const exact = { PHONE: 390, TABLET: 820, DESKTOP: 900 }[page.prototypeDevice];
-      if (deviceType === 'PRESENTATION' || Math.abs(width - exact) > 1) miss('Prototype devices of a size of their own (shown on the nearest of phone, tablet and desktop)');
     }
+    const settings = figDeviceIn(canvasNode);
+    if (settings) page.prototypeSettings = settings;
     nodes[page.id] = page;
     pages.push(page.id);
   }
@@ -956,6 +900,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     const perCharacter = list(data.characterStyleIDs).map((value) => num(value));
     if (!perCharacter.some((value) => value !== 0)) return [];
     const table = new Map<number, KiwiObject>();
+    const layerFeatures = figFeaturesIn(change);
+    const layerVariations = figVariationsIn(change.fontVariations);
     for (const entry of list(data.styleOverrideTable)) table.set(num(obj(entry).styleID), obj(entry));
     const styleOf = async (styleId: number): Promise<TextRangeStyle> => {
       const entry = table.get(styleId);
@@ -966,6 +912,18 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       if (entry.textDecoration !== undefined) out.textDecoration = (['UNDERLINE', 'STRIKETHROUGH'].includes(str(entry.textDecoration)) ? str(entry.textDecoration) : 'NONE') as TextDecoration;
       const fill = (await paints(entry.fillPaints))[0];
       if (fill?.type === 'SOLID') out.color = fill.color;
+      // Spacing and leading, links, OpenType features and variable axes of the part.
+      Object.assign(out, figRangeDetailsIn(entry, num(entry.fontSize, num(change.fontSize, 12)), (guid) => idOf(guidKey(guid))));
+      // Figma's part replaces the layer's features and axes; here a part's are laid over the layer's, so only those that differ are kept.
+      const own = (key: 'fontFeatures' | 'fontVariations', layerMap: Record<string, number> | undefined): void => {
+        const map = out[key];
+        if (!map) return;
+        const kept = Object.fromEntries(Object.entries(map).filter(([tag, value]) => layerMap?.[tag] !== value));
+        if (Object.keys(kept).length > 0) out[key] = kept;
+        else delete out[key];
+      };
+      own('fontFeatures', layerFeatures);
+      own('fontVariations', layerVariations);
       return out;
     };
     // Figma counts in code points; this application counts as strings do. The two differ only past the basic plane.
@@ -1080,7 +1038,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       if (maxSize.y !== undefined && num(maxSize.y) < 1e8) props.maxHeight = num(maxSize.y);
     }
     // Bindings of other properties to variables: sizes, radius, spacing, padding, opacity, type, text, visibility.
-    const FIELDS: Record<string, string> = { CORNER_RADIUS: 'cornerRadius', STROKE_WEIGHT: 'strokeWeight', STACK_SPACING: 'itemSpacing', STACK_PADDING_LEFT: 'paddingLeft', STACK_PADDING_TOP: 'paddingTop', STACK_PADDING_RIGHT: 'paddingRight', STACK_PADDING_BOTTOM: 'paddingBottom', VISIBLE: 'visible', TEXT_DATA: 'characters', WIDTH: 'width', HEIGHT: 'height', OPACITY: 'opacity', FONT_SIZE: 'fontSize', LETTER_SPACING: 'letterSpacing', LINE_HEIGHT: 'lineHeight', FONT_FAMILY: 'fontFamily' };
+    const FIELDS: Record<string, string> = { CORNER_RADIUS: 'cornerRadius', STROKE_WEIGHT: 'strokeWeight', STACK_SPACING: 'itemSpacing', STACK_PADDING_LEFT: 'paddingLeft', STACK_PADDING_TOP: 'paddingTop', STACK_PADDING_RIGHT: 'paddingRight', STACK_PADDING_BOTTOM: 'paddingBottom', VISIBLE: 'visible', TEXT_DATA: 'characters', WIDTH: 'width', HEIGHT: 'height', OPACITY: 'opacity', FONT_SIZE: 'fontSize', LETTER_SPACING: 'letterSpacing', LINE_HEIGHT: 'lineHeight', FONT_FAMILY: 'fontFamily', STACK_COUNTER_SPACING: 'counterAxisSpacing', PARAGRAPH_SPACING: 'paragraphSpacing', MIN_WIDTH: 'minWidth', MAX_WIDTH: 'maxWidth', MIN_HEIGHT: 'minHeight', MAX_HEIGHT: 'maxHeight' };
     for (const entry of list(obj(change.variableConsumptionMap).entries)) {
       const field = str(obj(entry).variableField);
       const variable = aliasOf(obj(entry).variableData);
@@ -1126,7 +1084,14 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       const c = colour(backdrop.backgroundColor);
       props.overlayBackground = { color: c.color, opacity: c.a };
     }
-    if (change.hyperlink || list(obj(change.textData).lines).some((line) => obj(line).lineType === 'BLOCKQUOTE' || obj(line).lineType === 'CHECKLIST')) miss('Links in text, quotes and checklists (shown as plain text)');
+    if (list(obj(change.textData).lines).some((line) => obj(line).lineType === 'BLOCKQUOTE' || obj(line).lineType === 'CHECKLIST')) miss('Quotes and checklists in text (shown as plain text)');
+    // Evora's own data, kept where Figma has no field for it.
+    const evora = evoraData(change);
+    if (change.proportionsConstrained === true || change.targetAspectRatio) props.constrainProportions = true;
+    if (type === 'VECTOR' && Array.isArray(evora.strokeWidthProfile)) {
+      const profile = cleanProfile(evora.strokeWidthProfile);
+      if (profile) props.strokeWidthProfile = profile;
+    } else if (list(change.variableWidthPoints).length > 0) miss('Variable-width strokes made in Figma (drawn with an even width)');
     if (!change.fillPaints && (type === 'FRAME' || type === 'GROUP')) props.fills = [];
     if ((type === 'POLYGON' || type === 'STAR' || type === 'VECTOR') && num(change.cornerRadius) > 0) props.cornerRadius = num(change.cornerRadius);
     if (type === 'FRAME' || type === 'RECTANGLE') {
@@ -1135,6 +1100,10 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     }
     // In a parent with Auto Layout: how this layer is sized and whether it is in the flow.
     const parentStack = str(obj(parentChange ?? undefined).stackMode, 'NONE');
+    if (parentStack === 'GRID' && parentChange && figGridFrameIn(parentChange)) {
+      Object.assign(props, figGridChildIn(change, parentChange));
+      if (str(change.stackPositioning) === 'ABSOLUTE') props.layoutPositioning = 'ABSOLUTE';
+    }
     if (parentStack === 'HORIZONTAL' || parentStack === 'VERTICAL') {
       const grow = num(change.stackChildPrimaryGrow) > 0;
       const stretch = str(change.stackChildAlignSelf) === 'STRETCH';
@@ -1168,7 +1137,20 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       }
       if (defined.length > 0) props.componentProps = defined;
       const stack = str(change.stackMode, 'NONE');
-      if (stack === 'GRID') miss('Grid Auto Layout (its children are kept where they are)');
+      const grid = stack === 'GRID' ? figGridFrameIn(change) : null;
+      // A grid whose tracks the file does not give (a file older than Figma's tracks) is kept as placed.
+      if (stack === 'GRID' && !grid) miss('Grid Auto Layout without its rows and columns (its children are kept where they are)');
+      if (grid) {
+        Object.assign(props, grid, {
+          paddingLeft: num(change.stackHorizontalPadding),
+          paddingTop: num(change.stackVerticalPadding),
+          paddingRight: num(change.stackPaddingRight, num(change.stackHorizontalPadding)),
+          paddingBottom: num(change.stackPaddingBottom, num(change.stackVerticalPadding)),
+        });
+        if (change.bordersTakeSpace === true) props.strokesIncludedInLayout = true;
+        if (str(change.stackPrimarySizing).startsWith('RESIZE_TO_FIT') && props.layoutSizingHorizontal === undefined) props.layoutSizingHorizontal = 'HUG';
+        if (str(change.stackCounterSizing).startsWith('RESIZE_TO_FIT') && props.layoutSizingVertical === undefined) props.layoutSizingVertical = 'HUG';
+      }
       if (stack === 'HORIZONTAL' || stack === 'VERTICAL') {
         props.layoutMode = stack;
         props.layoutWrap = str(change.stackWrap) === 'WRAP' ? 'WRAP' : 'NO_WRAP';
@@ -1183,6 +1165,9 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         const align = str(change.stackCounterAlignItems, 'MIN');
         props.counterAxisAlignItems = align === 'CENTER' ? 'CENTER' : align === 'MAX' ? 'MAX' : align === 'STRETCH' ? 'STRETCH' : align === 'BASELINE' ? 'BASELINE' : 'MIN';
         if (str(change.stackCounterAlignContent) === 'SPACE_BETWEEN') props.counterAxisAlignContent = 'SPACE_BETWEEN';
+        // Spacing Figma does not have ("around"; lines spread evenly or around), kept by Evora with the nearest Figma has.
+        if (evora.primaryAxisAlignItems === 'SPACE_AROUND' || evora.primaryAxisAlignItems === 'SPACE_EVENLY') props.primaryAxisAlignItems = evora.primaryAxisAlignItems;
+        if (evora.counterAxisAlignContent === 'SPACE_AROUND' || evora.counterAxisAlignContent === 'SPACE_EVENLY') props.counterAxisAlignContent = evora.counterAxisAlignContent;
         if (change.stackReverseZIndex === true) props.itemReverseZIndex = true;
         if (change.bordersTakeSpace === true) props.strokesIncludedInLayout = true;
         // Hugging what is in it, along and across: Figma's "resize to fit".
@@ -1224,20 +1209,26 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     if (type === 'LINE') props.height = 0;
     if (type === 'TEXT') {
       const characters = str(obj(change.textData).characters);
-      // A list: here every paragraph of a text is a bullet or a number, so a text is one when all its paragraphs are of one kind.
-      const kinds = new Set(list(obj(change.textData).lines).map((line) => str(obj(line).lineType, 'PLAIN')));
-      if (kinds.size === 1 && kinds.has('ORDERED_LIST')) props.listType = 'NUMBERED';
-      else if (kinds.size === 1 && kinds.has('UNORDERED_LIST')) props.listType = 'BULLETED';
-      else if (kinds.has('ORDERED_LIST') || kinds.has('UNORDERED_LIST')) miss('Lists in only some paragraphs of a text, or of both kinds (shown as plain text)');
-      if (num(change.paragraphIndent) > 0) miss('Paragraph indents (the paragraphs start at the edge)');
+      // Lists: a text whose paragraphs are all items of one kind is a list as a whole; otherwise each item has its own.
+      const lists = figListsIn(obj(change.textData).lines, characters);
+      if (lists.listType) props.listType = lists.listType;
       if (flipped) props.flipY = true;
-      Object.assign(props, typeSettings(change), {
+      // A link on the whole text is a link on all of its characters here.
+      const link = figHyperlinkIn(change.hyperlink, (guid) => idOf(guidKey(guid)));
+      const ranges = [...(await styleRangesOf(change, characters)), ...lists.ranges, ...(link && characters.length > 0 ? [{ start: 0, end: characters.length, hyperlink: link }] : [])];
+      Object.assign(props, typeSettings(change), figPercentsIn(change), {
         characters,
         textAlign: (['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED'].includes(str(change.textAlignHorizontal)) ? str(change.textAlignHorizontal) : 'LEFT') as never,
         verticalAlign: str(change.textAlignVertical) === 'CENTER' ? 'MIDDLE' : str(change.textAlignVertical) === 'BOTTOM' ? 'BOTTOM' : 'TOP',
         textAutoResize: str(change.textAutoResize) === 'WIDTH_AND_HEIGHT' ? 'WIDTH_AND_HEIGHT' : str(change.textAutoResize) === 'HEIGHT' ? 'HEIGHT' : 'NONE',
-        styleRanges: await styleRangesOf(change, characters),
+        styleRanges: normalizeRanges(ranges, characters.length),
       });
+      const features = figFeaturesIn(change);
+      if (features) props.fontFeatures = features;
+      const variations = figVariationsIn(change.fontVariations);
+      if (variations) props.fontVariations = variations;
+      if (num(change.paragraphIndent) !== 0) props.paragraphIndent = num(change.paragraphIndent);
+      if (num(change.listSpacing) > 0) props.listSpacing = num(change.listSpacing);
       if (str(change.textTruncation) === 'ENDING') props.textTruncation = 'ENDING';
       if (num(change.maxLines) >= 1) props.maxLines = Math.round(num(change.maxLines));
     }
@@ -1653,6 +1644,11 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       }
       if (paint.flipX || paint.flipY) miss('Mirrored image fills (written unmirrored)');
       const filter = figPaintFilter(paint);
+      // Figma's paint filter has no field named saturation (its schema has vibrance and brightness, whose meaning here is not confirmed).
+      if (filter && filter.saturation !== undefined) {
+        delete filter.saturation;
+        miss('Image saturation (Figma’s paint filter has no field for it)');
+      }
       const crop: KiwiObject = paint.scaleMode === 'CROP' ? { transform: { m00: paint.crop.width, m01: 0, m02: paint.crop.x, m10: 0, m11: paint.crop.height, m12: paint.crop.y } } : {};
       return {
         type: 'IMAGE',
@@ -1660,7 +1656,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
         imageScaleMode: paint.scaleMode === 'FIT' ? 'FIT' : paint.scaleMode === 'TILE' ? 'TILE' : paint.scaleMode === 'CROP' ? 'STRETCH' : 'FILL',
         scale: paint.tileScale,
         ...crop,
-        ...(filter ? { paintFilter: filter } : {}),
+        ...(filter && Object.keys(filter).length > 0 ? { paintFilter: filter } : {}),
         ...(paint.rotation ? { rotation: paint.rotation } : {}),
         ...base,
       };
@@ -1672,7 +1668,15 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
     const m = gradientTransform(paint);
     return { type: paint.type, stops: paint.stops.map((stop) => ({ color: color(stop.color, stop.opacity), position: stop.position })), transform: { m00: m[0], m01: m[2], m02: m[4], m10: m[1], m11: m[3], m12: m[5] }, ...base };
   };
-  const paintsOut = (paints: readonly Paint[]): KiwiObject[] => paints.map(paintOut).filter((paint): paint is KiwiObject => paint !== null);
+  const paintsOut = (paints: readonly Paint[], owner?: { node: LayerNode; key: 'fills' | 'strokes' }): KiwiObject[] =>
+    paints
+      .map((paint, index) => {
+        const out = paintOut(paint);
+        // A solid paint whose colour is bound to a variable names it in its colorVar.
+        const bound = out && owner && paint.type === 'SOLID' ? figPaintVariable(owner.node, owner.key, index, tokens) : undefined;
+        return out && bound ? { ...out, colorVar: bound } : out;
+      })
+      .filter((paint): paint is KiwiObject => paint !== null);
   const effectOut = (effect: Effect): KiwiObject | null => {
     if (effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW') {
       return { type: effect.type, color: color(effect.color, effect.opacity), offset: { x: effect.offsetX, y: effect.offsetY }, radius: effect.blur, spread: effect.spread, visible: effect.visible, blendMode: 'NORMAL' };
@@ -1686,9 +1690,13 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
     return null;
   };
 
+  const tokens = { doc, guid: (key: string) => guid(key), miss };
+  const effectsOut = (list: readonly Effect[]): KiwiObject[] => list.map(effectOut).filter((effect): effect is KiwiObject => effect !== null);
+
   const layerOut = (id: NodeId, parent: KiwiObject, position: string): void => {
     const node = doc.nodes[id];
     if (!isLayer(node)) return;
+    const plugin: KiwiObject[] = [];
     // The layers an instance shows are its component's, and are not stored with it.
     if (node.sourceId !== null) return;
     const r = (node.rotation * Math.PI) / 180;
@@ -1708,17 +1716,31 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       size: { x: node.width, y: node.type === 'LINE' ? 0 : node.height },
       // Figma places the corner; the box turns about the centre here, which stays where it is.
       transform: { m00: cos, m01: -sin, m02: cx - cos * (node.width / 2) + sin * (node.height / 2), m10: sin, m11: cos, m12: cy - sin * (node.width / 2) - cos * (node.height / 2) },
-      fillPaints: paintsOut(node.fills),
-      strokePaints: paintsOut(node.strokes),
+      fillPaints: paintsOut(node.fills, { node, key: 'fills' }),
+      strokePaints: paintsOut(node.strokes, { node, key: 'strokes' }),
       strokeWeight: node.strokeWeight,
       strokeAlign: node.strokeAlign,
       strokeCap: node.strokeCap,
       strokeJoin: node.strokeJoin,
       dashPattern: node.dashPattern,
-      effects: node.effects.map(effectOut).filter((effect): effect is KiwiObject => effect !== null),
+      effects: effectsOut(node.effects),
       mask: node.isMask,
       ...figLayoutChildOut(doc, node),
+      ...figLayerTokensOut(node, tokens),
     };
+    // In a grid: the cell it is in.
+    const holder = doc.nodes[node.parentId];
+    if (isLayer(holder) && holder.type === 'FRAME' && holder.layoutMode === 'GRID') {
+      if (node.layoutPositioning === 'ABSOLUTE') change.stackPositioning = 'ABSOLUTE';
+      else {
+        const cell = figGridChildOut(doc, node, holder, (key) => guid(key));
+        Object.assign(change, cell.fields);
+        plugin.push(...cell.plugin);
+      }
+    }
+    // The lock beside width and height.
+    if (node.constrainProportions) Object.assign(change, { proportionsConstrained: true, targetAspectRatio: { value: { x: node.width, y: node.height } } });
+    if (node.type === 'FRAME' && node.layoutGrids.length > 0) change.layoutGrids = figGridsOut(node.layoutGrids);
     const typeNames: Record<LayerType, string> = { FRAME: 'FRAME', GROUP: 'GROUP', RECTANGLE: 'ROUNDED_RECTANGLE', ELLIPSE: 'ELLIPSE', LINE: 'LINE', POLYGON: 'REGULAR_POLYGON', STAR: 'STAR', TEXT: 'TEXT', VECTOR: 'VECTOR', BOOLEAN_OPERATION: 'BOOLEAN_OPERATION' };
     change.type = typeNames[node.type];
     if (node.type === 'FRAME' || node.type === 'RECTANGLE') {
@@ -1733,6 +1755,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
     if (node.type === 'FRAME') {
       change.frameMaskDisabled = !node.clipsContent;
       if (node.kind === 'COMPONENT') change.type = 'SYMBOL';
+      if (node.kind === 'SECTION') change.type = 'SECTION';
       if (node.kind === 'COMPONENT_SET') change.isStateGroup = true;
       if (node.kind === 'COMPONENT' || node.kind === 'COMPONENT_SET') change.description = node.description;
       if (node.kind === 'INSTANCE' && node.componentId) {
@@ -1740,9 +1763,23 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
         change.symbolData = { symbolID: guid(node.componentId) };
         if (Object.keys(node.overrides).length > 0 || Object.keys(node.propValues).length > 0) miss('Changes made inside instances (overrides)');
       }
-      // Grid Auto Layout is not in this file format's schema: the frame is written with its children where the grid puts them.
-      if (node.layoutMode === 'GRID') miss('Grid Auto Layout (written as a frame with its children where the grid puts them)');
+      if (node.layoutMode === 'GRID') {
+        const grid = figGridFrameOut(doc, node, (key) => guid(key), positionKey);
+        Object.assign(change, grid.fields, {
+          stackHorizontalPadding: node.paddingLeft,
+          stackVerticalPadding: node.paddingTop,
+          stackPaddingRight: node.paddingRight,
+          stackPaddingBottom: node.paddingBottom,
+          // Taken to be across (primary) and down (counter) in a grid, as in a row: not confirmed with a file from Figma.
+          stackPrimarySizing: node.layoutSizingHorizontal === 'HUG' ? 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE' : 'FIXED',
+          stackCounterSizing: node.layoutSizingVertical === 'HUG' ? 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE' : 'FIXED',
+          ...(node.strokesIncludedInLayout ? { bordersTakeSpace: true } : {}),
+        });
+        plugin.push(...grid.plugin);
+      }
       if (node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID') {
+        // Figma has no spacing "around": it is written as evenly, and kept for Evora.
+        const around = node.primaryAxisAlignItems === 'SPACE_AROUND';
         Object.assign(change, {
           stackMode: node.layoutMode,
           stackSpacing: node.itemSpacing,
@@ -1750,36 +1787,37 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
           stackVerticalPadding: node.paddingTop,
           stackPaddingRight: node.paddingRight,
           stackPaddingBottom: node.paddingBottom,
-          stackPrimaryAlignItems: node.primaryAxisAlignItems,
+          stackPrimaryAlignItems: around ? 'SPACE_EVENLY' : node.primaryAxisAlignItems,
           stackCounterAlignItems: node.counterAxisAlignItems === 'STRETCH' ? 'MIN' : node.counterAxisAlignItems,
         });
+        if (around) {
+          miss('Auto Layout spaced around (Figma has no such spacing: written as space evenly, kept for Evora)');
+          plugin.push(evoraEntry('primaryAxisAlignItems', 'SPACE_AROUND'));
+        }
         Object.assign(change, figLayoutFrameOut(node));
-        if (node.counterAxisAlignContent === 'SPACE_EVENLY' || node.counterAxisAlignContent === 'SPACE_AROUND') miss('Lines of a wrapping layout spaced evenly or around (written as spaced between)');
+        if (node.layoutWrap === 'WRAP' && (node.counterAxisAlignContent === 'SPACE_EVENLY' || node.counterAxisAlignContent === 'SPACE_AROUND')) {
+          miss('Lines of a wrapping layout spaced evenly or around (written as spaced between, kept for Evora)');
+          plugin.push(evoraEntry('counterAxisAlignContent', node.counterAxisAlignContent));
+        }
       }
-      if (node.layoutGrids.length > 0) miss('Layout grids');
       if (node.componentProps.length > 0) miss('Component properties');
     }
     if (node.type === 'ELLIPSE' && (node.arcSweep < 360 || node.arcRatio > 0)) change.arcData = { startingAngle: (node.arcStart * Math.PI) / 180, endingAngle: ((node.arcStart + node.arcSweep) * Math.PI) / 180, innerRadius: node.arcRatio };
     if (node.type === 'POLYGON' || node.type === 'STAR') change.count = node.pointCount;
     if (node.type === 'STAR') change.starInnerScale = node.innerRadius;
     if (node.type === 'TEXT') {
-      const weightName = { 100: 'Thin', 200: 'Extra Light', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semi Bold', 700: 'Bold', 800: 'Extra Bold', 900: 'Black' }[node.fontWeight] ?? 'Regular';
-      const style = node.italic ? (weightName === 'Regular' ? 'Italic' : `${weightName} Italic`) : weightName;
       Object.assign(change, {
-        textData: { characters: node.characters },
         fontSize: node.fontSize,
-        fontName: { family: node.fontFamily, style, postscript: '' },
+        fontName: figFontName(node.fontFamily, node.fontWeight, node.italic),
         textAlignHorizontal: node.textAlign,
         textAlignVertical: node.verticalAlign === 'MIDDLE' ? 'CENTER' : node.verticalAlign,
-        letterSpacing: { value: node.letterSpacing, units: 'PIXELS' },
         textAutoResize: node.textAutoResize,
         textDecoration: node.textDecoration,
         textCase: node.textCase,
       });
-      if (node.lineHeight !== null) change.lineHeight = { value: node.lineHeight, units: 'PIXELS' };
       if (node.paragraphSpacing > 0) change.paragraphSpacing = node.paragraphSpacing;
-      if (node.styleRanges.length > 0) miss('Parts of text in a style of their own');
-      if (node.listType !== 'NONE') miss('Lists in text');
+      // Spacing and leading (px or %), features, axes, indents, parts styled apart, links and lists.
+      Object.assign(change, figTextDetailsOut(node, { guidOf: (target) => (isLayer(doc.nodes[target]) ? guid(target) : null), miss }));
       Object.assign(change, figTextOut(node));
       if (node.textTruncation === 'MIDDLE') miss('Text cut short in the middle (written as cut at the end)');
     }
@@ -1788,12 +1826,16 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       else {
         blobs.push({ bytes: writeVectorBlob(node.network) });
         change.vectorData = { vectorNetworkBlob: blobs.length - 1, normalizedSize: { x: node.width, y: node.height } };
+        // Figma's variable width points are not mapped (what their positions and widths count from is not confirmed).
+        if (node.strokeWidthProfile && node.strokeWidthProfile.length > 0) {
+          miss('Variable-width strokes (Figma shows an even stroke; kept for Evora)');
+          plugin.push(evoraEntry('strokeWidthProfile', node.strokeWidthProfile));
+        }
       }
     }
     if (node.reactions.length > 0) miss('Prototype connections');
-    if (Object.keys(node.styleRefs).length > 0) miss('Links to styles (layers keep their look)');
-    if (Object.keys(node.boundVariables).length > 0) miss('Bindings to variables (layers keep their values)');
     if (node.exportSettings.length > 0) miss('Export settings');
+    if (plugin.length > 0) change.pluginData = plugin;
     changes.push(change);
     if (node.type === 'FRAME' && node.kind === 'INSTANCE') return;
     const inside = sortByPaintOrder(doc, getChildIds(doc, id));
@@ -1803,12 +1845,17 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   getPages(doc).forEach((page, index) => {
     if (!isPage(page)) return;
     const pageGuid = guid(page.id, 0);
-    changes.push({ guid: pageGuid, phase: 'CREATED', parentIndex: { guid: documentGuid, position: positionKey(index) }, type: 'CANVAS', name: page.name, visible: true, opacity: 1, backgroundColor: color(page.backgroundColor), transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 } });
+    const device = figDeviceOut(page);
+    changes.push({ guid: pageGuid, phase: 'CREATED', parentIndex: { guid: documentGuid, position: positionKey(index) }, type: 'CANVAS', name: page.name, visible: true, opacity: 1, backgroundColor: color(page.backgroundColor), transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }, ...device.fields, ...(device.plugin.length > 0 ? { pluginData: device.plugin } : {}) });
     getChildIds(doc, page.id).forEach((id, childIndex) => layerOut(id, pageGuid, positionKey(childIndex)));
     if (page.flows.length > 0) miss('Prototype flows');
   });
-  if (Object.keys(doc.styles).length > 0) miss('Styles (layers keep their look)');
-  if (Object.keys(doc.variables).length > 0) miss('Variables');
+  // Styles and variables, on Figma's hidden page.
+  if (Object.keys(doc.styles).length > 0 || Object.keys(doc.variableCollections).length > 0) {
+    const hidden = guid('\u0000internal-canvas', 0);
+    changes.push({ guid: hidden, phase: 'CREATED', parentIndex: { guid: documentGuid, position: positionKey(getPages(doc).length) }, type: 'CANVAS', name: 'Internal Only Canvas', visible: false, opacity: 1, internalOnly: true, transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 } });
+    changes.push(...figTokenNodes(hidden, { doc, guid: (key) => guid(key), paintsOut: (list) => paintsOut(list), effectsOut, position: positionKey, miss }));
+  }
 
   const message = codec.encode('Message', { type: 'NODE_CHANGES', sessionID: 0, ackID: 0, nodeChanges: changes, blobs });
   const schemaBytes = await env.deflateRaw(encodeBinarySchema(schema));

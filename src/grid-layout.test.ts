@@ -341,13 +341,16 @@ describe('grid code and .fig', () => {
     expect(JSON.stringify(sections)).toContain('Grid, 2 × 2');
   });
 
-  it('writes a grid to .fig as a frame with its children placed, and lists it', async () => {
+  it('writes a grid to .fig as a grid (Figma’s grid fields) and reads it back the same', async () => {
     const { doc, ids } = grid({}, [{}, { layoutSizingHorizontal: 'FILL' }]);
     const { bytes, notWritten } = await writeFig(doc, {}, env);
-    expect(notWritten.join('\n')).toContain('Grid Auto Layout');
+    expect(notWritten).toEqual([]);
     const read = await readFig(bytes, 'Grid', env);
+    const frame = Object.values(read.doc.nodes).find((node) => (node as LayerNode).name === (Object.values(doc.nodes).find((n) => (n as FrameNode).layoutMode === 'GRID') as LayerNode).name) as FrameNode;
+    expect(frame).toMatchObject({ layoutMode: 'GRID', gridColumnSizes: [{ type: 'FLEX', value: 1 }, { type: 'FLEX', value: 2 }], gridRowSizes: [{ type: 'FIXED', value: 50 }, { type: 'HUG', value: 0 }] });
     const child = Object.values(read.doc.nodes).find((node) => (node as LayerNode).name === (getLayer(doc, ids[1] as NodeId) as LayerNode).name) as LayerNode;
-    expect(child.x).toBe(100);
-    expect(child.width).toBe(200);
+    // Placed in order as before (no cell of its own), filling its cell.
+    expect(child.gridColumnAnchorIndex).toBeUndefined();
+    expect(child).toMatchObject({ layoutSizingHorizontal: 'FILL', x: 100, width: 200 });
   });
 });

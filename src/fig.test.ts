@@ -190,10 +190,10 @@ describe('writing and reading .fig files', () => {
   it('notes what it cannot write', async () => {
     const store = createEditorStore(createDocument('Partial'));
     const pageId = (getPages(now(store))[0] as { id: NodeId }).id;
-    add(store, 'TEXT', pageId, { characters: 'Ab', styleRanges: [{ start: 0, end: 1, fontWeight: 700 }] } as unknown as LayerPatch);
+    add(store, 'TEXT', pageId, { characters: 'Ab', styleRanges: [{ start: 0, end: 1, fontWeight: 700, textDecoration: 'UNDERLINE', textDecorationStyle: 'WAVY' }] } as unknown as LayerPatch);
     add(store, 'RECTANGLE', pageId, { fills: [{ type: 'IMAGE', imageHash: 'f'.repeat(64), scaleMode: 'CROP', crop: { x: 0, y: 0, width: 1, height: 1 }, tileScale: 1, exposure: 0, contrast: 0, saturation: 0, flipX: false, flipY: false, opacity: 1, visible: true }] } as LayerPatch);
     const { notWritten } = await writeFig(now(store), {}, env);
-    expect(notWritten.sort()).toEqual(['Image fills whose pictures are not on this device: 1', 'Parts of text in a style of their own: 1']);
+    expect(notWritten.sort()).toEqual(['Image fills whose pictures are not on this device: 1', 'Underline and strikethrough details (style, thickness, offset, colour, skip ink): 1']);
   });
 });
 
@@ -591,8 +591,8 @@ describe('reading files laid out as Figma’s', () => {
     const quarter = layers.get('Quarter') as LayerNode & { arcStart: number; arcSweep: number };
     expect(quarter.arcStart).toBeCloseTo(270, 4);
     expect(quarter.arcSweep).toBeCloseTo(90, 4);
-    // A list in only some paragraphs is plain text here; text with double quotes is set in single ones.
-    expect(layers.get('Half list')).toMatchObject({ listType: 'NONE' });
+    // A list in only some paragraphs is a list in those paragraphs; text with double quotes is set in single ones.
+    expect(layers.get('Half list')).toMatchObject({ listType: 'NONE', styleRanges: [{ start: 0, end: 4, listType: 'BULLETED' }] });
     expect((layers.get('Flipped') as FrameNode).reactions).toMatchObject([{ actions: [{ type: 'SET_VARIABLE', variableId: variable('label'), expression: `'He said "hi"'` }] }]);
     // A flipped instance is shown unflipped where it was, not upside down.
     expect(layers.get('Mirrored chip')).toMatchObject({ x: 200, y: 1200, rotation: 0 });
@@ -607,6 +607,7 @@ describe('reading files laid out as Figma’s', () => {
 
     // The page's prototype is shown on a phone; the video by its first frame.
     expect(getPages(doc)[0]?.prototypeDevice).toBe('PHONE');
+    expect(getPages(doc)[0]?.prototypeSettings).toMatchObject({ device: 'CUSTOM', width: 390, height: 844, orientation: 'PORTRAIT' });
     const clip = layers.get('Clip')!;
     expect(clip.fills).toMatchObject([{ type: 'IMAGE', scaleMode: 'FILL' }]);
     expect(Object.keys(read.images)).toHaveLength(1);
@@ -616,7 +617,6 @@ describe('reading files laid out as Figma’s', () => {
         'Flipped components and instances (shown unflipped): 1',
         'Layers of the kind “CONNECTOR” (kept as vectors of their outline): 1',
         'Layers of the kind “STICKY” (kept as frames): 1',
-        'Lists in only some paragraphs of a text, or of both kinds (shown as plain text): 1',
         'Video fills whose videos are not in the file (shown as their first frame): 1',
       ].sort(),
     );

@@ -26,6 +26,18 @@ them together with Phase 10.
 ### Changed
 
 - Dragging a child inside a grid now pins it to the cell under the pointer instead of changing its order.
+### Changed
+
+- `.fig` files are written with the field names, field numbers and enum values of Figma's own schema (a subset of it), so the data reads the same with the schema the file carries or with Figma's.
+
+### Added
+
+- `.fig` export and import of the 1.0/1.1 features: grid Auto Layout (tracks, gaps, cells, spans, alignment), the prototype device (size, rotation) and presentation background, OpenType features and variable font axes (per layer and per part of a text), links in text, line height and letter spacing in %, lists per paragraph, parts of text with a style of their own, paragraph indent and list spacing, the aspect-ratio lock, sections (as sections), layout grids, and styles, variables, collections, modes and bindings.
+- What Figma has no field for (spacing "around", lines spread evenly or around, width profiles, Evora's exact device settings, whether a grid child was placed in order) is kept in the file as Evora's plugin data, read back by Evora and listed when saving.
+
+### Fixed
+
+- Image saturation was written to `.fig` in the place Figma's schema gives to brightness; it is now left out and listed.
 
 ## [1.1.0] - 2026-12-20
 

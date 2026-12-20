@@ -50,9 +50,8 @@ describe('sections', () => {
 });
 
 describe('sections in .fig files', () => {
-  // Evora's .fig writer carries Figma's schema without the SECTION node type, so a section is written as a frame;
-  // a section in a file made by Figma (whose own schema has SECTION) is read as a section (fig.ts).
-  it('are written as frames, keeping their layers and name', async () => {
+  // Evora's .fig writer uses Figma's own schema, which has the SECTION node type: a section is written as one and read back as one.
+  it('are written as sections, keeping their layers and name', async () => {
     const { readFig, writeFig } = await import('./core');
     const zlib = (await import('node:zlib' as string)) as { deflateRawSync(bytes: Uint8Array): Uint8Array; inflateRawSync(bytes: Uint8Array): Uint8Array };
     const { approximateMeasurer, sha256Hex } = await import('./core');
@@ -67,6 +66,8 @@ describe('sections in .fig files', () => {
     const { bytes } = await writeFig(wrapped?.doc as never, {}, env as never);
     const read = await readFig(bytes, 'Sections', env as never);
     const frame = Object.values(read.doc.nodes).find((node) => node.name === 'Section 1');
-    expect(frame).toMatchObject({ type: 'FRAME', clipsContent: false });
+    expect(frame).toMatchObject({ type: 'FRAME', kind: 'SECTION', clipsContent: false });
+    expect(Object.values(read.doc.nodes).filter((node) => node.type !== 'PAGE' && node.parentId === frame?.id)).toHaveLength(1);
+    expect(read.notConverted).toEqual([]);
   });
 });
