@@ -11,6 +11,10 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-20
+
+Evora 1.0 is the first full release. It deepens every part of the editor against Figma's own documentation: auto layout, components, variables and styles, text, prototyping, Dev Mode, collaboration, images and export, the canvas and vector tools, accessibility, and an MCP server that builds designs live in the open app.
+
 ### Added
 
 - **Memory limiter.** When the editor's memory use gets high, Evora keeps fewer canvas tiles, shader pictures and pattern tiles; when it gets very high it also lets go of off-screen tiles and GPU buffers, draws progressive blurs at lower quality, shows playing shader fills still and says so. Full quality comes back when memory drops. The desktop app measures the window's own memory. Off with `localStorage['evora.memGuard'] = 'off'`; budget with `evora.memLimit`.
