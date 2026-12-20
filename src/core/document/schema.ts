@@ -104,6 +104,17 @@ export interface ImagePaint {
   /** The picture is drawn mirrored, left to right or top to bottom, inside the layer's box. Flipping the layer sets these. */
   flipX: boolean;
   flipY: boolean;
+  /**
+   * More adjustments, each from -1 to 1 with 0 as it is (optional; absent is 0):
+   * warmer or cooler, greener or more magenta, brighter or darker highlights,
+   * brighter or darker shadows. Figma's own names.
+   */
+  temperature?: number;
+  tint?: number;
+  highlights?: number;
+  shadows?: number;
+  /** The picture turned clockwise inside the box, in degrees (optional; absent is 0). Any angle; Figma's steps of 90 included. */
+  rotation?: number;
   opacity: number;
   visible: boolean;
 }

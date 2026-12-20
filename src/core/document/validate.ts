@@ -30,6 +30,7 @@ import {
   type Annotation,
   type DevResource,
   type ExportSetting,
+  type ImagePaint,
   OVERFLOWS,
   OVERLAY_POSITIONS,
   PROTOTYPE_DEVICES,
@@ -169,6 +170,18 @@ function gradientStops(value: unknown): GradientStop[] {
   return stops.map((stop, index) => ({ stop, index })).sort((a, b) => a.stop.position - b.stop.position || a.index - b.index).map((entry) => entry.stop);
 }
 
+/** The optional image adjustments and turn: only those set and not zero are kept, so files without them read back unchanged. */
+function imageExtras(item: Record<string, unknown>): Partial<ImagePaint> {
+  const out: Partial<ImagePaint> = {};
+  for (const key of ['temperature', 'tint', 'highlights', 'shadows'] as const) {
+    const value = finite(item[key], 0, -1, 1);
+    if (value !== 0) out[key] = value;
+  }
+  const rotation = finite(item.rotation, 0, -360, 360);
+  if (rotation !== 0) out.rotation = rotation;
+  return out;
+}
+
 function paints(value: unknown): Paint[] {
   if (!Array.isArray(value)) return [];
   const out: Paint[] = [];
@@ -203,6 +216,7 @@ function paints(value: unknown): Paint[] {
         saturation: finite(item.saturation, 0, -1, 1),
         flipX: item.flipX === true,
         flipY: item.flipY === true,
+        ...imageExtras(item),
         opacity,
         visible,
       });

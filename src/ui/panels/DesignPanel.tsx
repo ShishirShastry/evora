@@ -903,12 +903,12 @@ export function DesignPanel() {
           paintKey="fills"
           layers={paintable.filter((l) => l.type !== 'LINE')}
           defaultColor={DEFAULT_SHAPE_FILL}
-          allowImage={textLayers.length === 0}
+          allowImage
         />
       )}
 
       {paintable.length > 0 && (
-      <PaintList title="Stroke" paintKey="strokes" layers={paintable} defaultColor={BLACK}>
+      <PaintList title="Stroke" paintKey="strokes" layers={paintable} defaultColor={BLACK} allowImage>
         <Row>
           <NumberField
             label="Stroke weight"

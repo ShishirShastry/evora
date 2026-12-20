@@ -15,6 +15,7 @@ import {
   trimStart,
 } from '../../core';
 import type { ImageSource } from '../images/imageCache';
+import { adjustedImage, rotatedImageSize } from '../images/adjust';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -26,6 +27,8 @@ type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
  */
 export interface PaintPictures {
   pattern(ctx: Ctx, paint: PatternPaint | ShaderPaint, width: number, height: number): CanvasPattern | null;
+  /** An image paint as a pattern over the box, for strokes and text. Optional: without it they draw nothing. */
+  image?(ctx: Ctx, paint: ImagePaint, width: number, height: number): CanvasPattern | null;
 }
 
 /** Shown where a pattern or shader fill cannot be drawn. */
@@ -343,12 +346,12 @@ export function gradientInPixels(ctx: Ctx, paint: GradientPaint, width: number, 
 
 /**
  * The fill or stroke style for a paint, in the layer's pixel space. Its
- * opacity is applied separately. Images are fills for shapes only; as a style
- * for strokes or text an image paint draws nothing.
+ * opacity is applied separately. An image paint, for strokes and text, is a
+ * pattern of the picture laid over the box (`PaintPictures.image`).
  */
 export function paintStyle(ctx: Ctx, paint: Paint, width: number, height: number, pictures?: PaintPictures): string | CanvasGradient | CanvasPattern {
   if (paint.type === 'SOLID') return rgbToCss(paint.color);
-  if (paint.type === 'IMAGE') return 'rgba(0, 0, 0, 0)';
+  if (paint.type === 'IMAGE') return pictures?.image?.(ctx, paint, width, height) ?? 'rgba(0, 0, 0, 0)';
   if (paint.type === 'PATTERN' || paint.type === 'SHADER') return pictures?.pattern(ctx, paint, width, height) ?? PROCEDURAL_PLACEHOLDER;
   return gradientInPixels(ctx, paint, width, height);
 }
@@ -368,14 +371,42 @@ export function imageFilter(paint: ImagePaint): string | null {
   return `brightness(${amount(paint.exposure)}) contrast(${amount(paint.contrast)}) saturate(${amount(paint.saturation)})`;
 }
 
+/**
+ * How pictures are resampled when drawn: smoothly (Figma's "Detailed") or by
+ * nearest pixel ("Basic"). The exporter turns smoothing off for one export.
+ */
+export const imageSmoothing = { enabled: true };
+
+/**
+ * An image paint as a canvas pattern over a `width` × `height` box, for
+ * strokes and text, which are not clipped shapes the picture can be drawn
+ * into. Null where there is no canvas or the image is not decoded yet.
+ */
+export function imagePaintPattern(ctx: Ctx, paint: ImagePaint, width: number, height: number, images: ImageSource | undefined, pixelsPerUnit = 1): CanvasPattern | null {
+  if (!images?.get(paint.imageHash) || width <= 0 || height <= 0 || typeof DOMMatrix === 'undefined') return null;
+  const fit = Math.min(pixelsPerUnit, 4096 / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * fit));
+  const h = Math.max(1, Math.round(height * fit));
+  const canvas: HTMLCanvasElement | OffscreenCanvas | null =
+    typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: w, height: h }) : null;
+  const picture = canvas?.getContext('2d') as Ctx | null | undefined;
+  if (!canvas || !picture) return null;
+  picture.scale(w / width, h / height);
+  drawImagePaint(picture, { ...paint, opacity: 1 }, width, height, images);
+  const pattern = ctx.createPattern(canvas, 'no-repeat');
+  pattern?.setTransform(new DOMMatrix([width / w, 0, 0, height / h, 0, 0]));
+  return pattern;
+}
+
 /** Draws an image paint into the layer's box. The caller has already clipped to the layer's outline, and restores the context afterwards. */
 function drawImagePaint(ctx: Ctx, paint: ImagePaint, width: number, height: number, images: ImageSource | undefined): void {
-  const decoded = images?.get(paint.imageHash) ?? null;
-  if (!decoded) {
+  const original = images?.get(paint.imageHash) ?? null;
+  if (!original) {
     ctx.fillStyle = IMAGE_PLACEHOLDER;
     ctx.fillRect(0, 0, width, height);
     return;
   }
+  const decoded = adjustedImage(original, paint);
   const filter = imageFilter(paint);
   if (filter && 'filter' in ctx) ctx.filter = filter;
   if (paint.flipX || paint.flipY) {
@@ -383,8 +414,25 @@ function drawImagePaint(ctx: Ctx, paint: ImagePaint, width: number, height: numb
     ctx.translate(paint.flipX ? width : 0, paint.flipY ? height : 0);
     ctx.scale(paint.flipX ? -1 : 1, paint.flipY ? -1 : 1);
   }
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingEnabled = imageSmoothing.enabled;
+  if (imageSmoothing.enabled) ctx.imageSmoothingQuality = 'high';
+  const rotation = paint.rotation ?? 0;
+  if (rotation % 360 !== 0 && paint.scaleMode !== 'TILE') {
+    // A turned picture: the turned image's bounds are placed in the box as the mode says, and the image drawn turned about their centre.
+    const crop = paint.scaleMode === 'CROP' ? paint.crop : { x: 0, y: 0, width: 1, height: 1 };
+    const sw = crop.width * decoded.width;
+    const sh = crop.height * decoded.height;
+    if (sw <= 0 || sh <= 0 || width <= 0 || height <= 0) return;
+    const turned = rotatedImageSize(sw, sh, rotation);
+    let sx = width / turned.width;
+    let sy = height / turned.height;
+    if (paint.scaleMode !== 'CROP') sx = sy = paint.scaleMode === 'FILL' ? Math.max(sx, sy) : Math.min(sx, sy);
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(sx, sy);
+    ctx.rotate((rotation * Math.PI) / 180);
+    ctx.drawImage(decoded.image, crop.x * decoded.width, crop.y * decoded.height, sw, sh, -sw / 2, -sh / 2, sw, sh);
+    return;
+  }
   if (paint.scaleMode === 'TILE') {
     const pattern = ctx.createPattern(decoded.image, 'repeat');
     if (!pattern) return;

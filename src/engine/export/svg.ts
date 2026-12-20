@@ -171,7 +171,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
       warnings.add('An image could not be found on this device and was left as a grey box.');
       return `<path d="${d}"${rule} fill="#808a8a" fill-opacity="0.35"/>`;
     }
-    if (paint.exposure !== 0 || paint.contrast !== 0 || paint.saturation !== 0) warnings.add('Image adjustments (exposure, contrast, saturation) are not written to SVG: the image is as it was imported.');
+    if (paint.exposure !== 0 || paint.contrast !== 0 || paint.saturation !== 0 || paint.temperature || paint.tint || paint.highlights || paint.shadows) warnings.add('Image adjustments (exposure, contrast, saturation, temperature, tint, highlights, shadows) are not written to SVG: the image is as it was imported.');
     const id = imageId(paint.imageHash, image);
     const flip = paint.flipX || paint.flipY ? ` transform="translate(${num(paint.flipX ? item.width : 0)} ${num(paint.flipY ? item.height : 0)}) scale(${paint.flipX ? -1 : 1} ${paint.flipY ? -1 : 1})"` : '';
     const opacity = paint.opacity < 1 ? ` opacity="${num(paint.opacity)}"` : '';

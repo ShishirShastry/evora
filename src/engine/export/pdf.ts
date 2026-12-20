@@ -406,7 +406,7 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
       warnings.add('An image could not be found on this device and was left as a grey box.');
       return `${out}/${state(0.35, 1, 'NORMAL')} gs 0.5 0.54 0.54 rg 0 0 ${num(item.width)} ${num(item.height)} re f\nQ\n`;
     }
-    if (paint.exposure !== 0 || paint.contrast !== 0 || paint.saturation !== 0) warnings.add('Image adjustments (exposure, contrast, saturation) are not written to a vector PDF: the image is as it was imported.');
+    if (paint.exposure !== 0 || paint.contrast !== 0 || paint.saturation !== 0 || paint.temperature || paint.tint || paint.highlights || paint.shadows) warnings.add('Image adjustments (exposure, contrast, saturation, temperature, tint, highlights, shadows) are not written to a vector PDF: the image is as it was imported.');
     if (paint.opacity < 1) out += `/${state(paint.opacity, 1, 'NORMAL')} gs\n`;
     if (paint.flipX || paint.flipY) out += `${paint.flipX ? -1 : 1} 0 0 ${paint.flipY ? -1 : 1} ${num(paint.flipX ? item.width : 0)} ${num(paint.flipY ? item.height : 0)} cm\n`;
     if (paint.scaleMode === 'TILE') {

@@ -58,6 +58,7 @@ import { getChildIds, getPages, sortByPaintOrder } from '../scene/tree';
 import type { TextMeasurer } from '../text/layout';
 import { compileSchema, decodeBinarySchema, encodeBinarySchema, KiwiError, parseSchemaText, type KiwiObject, type KiwiValue } from './kiwi';
 import { sha1, toHex } from './sha1';
+import { figImageCrop, figImageFilters, figPaintFilter } from './imagePaint';
 import { isZstd, zstdDecompress, ZstdError } from './zstd';
 
 /**
@@ -177,7 +178,8 @@ message OptionalVector { Vector value = 1; }
 message FontName { string family = 1; string style = 2; string postscript = 3; }
 message TextData { string characters = 1; }
 message Image { byte[] hash = 1; string name = 2; }
-message Paint { PaintType type = 1; Color color = 2; float opacity = 3; bool visible = 4; BlendMode blendMode = 5; ColorStop[] stops = 6; Matrix transform = 7; Image image = 8; ImageScaleMode imageScaleMode = 9; float scale = 10; }
+message Paint { PaintType type = 1; Color color = 2; float opacity = 3; bool visible = 4; BlendMode blendMode = 5; ColorStop[] stops = 6; Matrix transform = 7; Image image = 8; ImageScaleMode imageScaleMode = 9; float scale = 10; PaintFilter paintFilter = 11; float rotation = 12; }
+message PaintFilter { float tint = 1; float shadows = 2; float highlights = 3; float detail = 4; float exposure = 5; float vignette = 6; float temperature = 7; float vibrance = 8; float contrast = 9; float saturation = 10; }
 message Effect { EffectType type = 1; Color color = 2; Vector offset = 3; float radius = 4; bool visible = 5; BlendMode blendMode = 6; float spread = 7; }
 message SymbolData { GUID symbolID = 1; }
 message VectorData { uint vectorNetworkBlob = 1; Vector normalizedSize = 2; }
@@ -457,9 +459,24 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         const hash = await imageFor(paint);
         if (!hash) continue;
         const mode = str(paint.imageScaleMode, 'FILL');
-        if (mode === 'STRETCH') miss('The crop of image fills set to “Crop” (shown whole)');
-        if (paint.filters || paint.paintFilter) miss('Image adjustments');
-        out.push({ type: 'IMAGE', imageHash: hash, scaleMode: mode === 'FIT' ? 'FIT' : mode === 'TILE' ? 'TILE' : mode === 'STRETCH' ? 'CROP' : 'FILL', crop: { x: 0, y: 0, width: 1, height: 1 }, tileScale: num(paint.scale, 1), exposure: 0, contrast: 0, saturation: 0, flipX: false, flipY: false, opacity, visible });
+        const crop = mode === 'STRETCH' ? figImageCrop(paint.transform) : { x: 0, y: 0, width: 1, height: 1 };
+        if (!crop) miss('Turned or skewed crops of image fills (shown whole)');
+        const filters = figImageFilters(obj(paint.paintFilter ?? paint.filters));
+        if (filters.unsupported) miss('Image adjustments other than exposure, contrast, saturation, temperature, tint, highlights and shadows');
+        const turn = num(paint.rotation, 0);
+        out.push({
+          type: 'IMAGE',
+          imageHash: hash,
+          scaleMode: mode === 'FIT' ? 'FIT' : mode === 'TILE' ? 'TILE' : mode === 'STRETCH' ? 'CROP' : 'FILL',
+          crop: crop ?? { x: 0, y: 0, width: 1, height: 1 },
+          tileScale: num(paint.scale, 1),
+          ...filters.values,
+          flipX: false,
+          flipY: false,
+          ...(turn % 360 !== 0 ? { rotation: turn } : {}),
+          opacity,
+          visible,
+        });
       } else if (type === 'VIDEO' && paint.imageThumbnail) {
         // A video is shown by its still: this application has no moving pictures.
         const hash = await imageFor({ ...paint, image: paint.imageThumbnail });
@@ -1567,9 +1584,19 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
         written.set(paint.imageHash, key);
         files.push({ name: `images/${toHex(key)}`, bytes: image.bytes });
       }
-      if (paint.exposure || paint.contrast || paint.saturation) miss('Image adjustments');
-      if (paint.scaleMode === 'CROP') miss('Image crops (written as “Fill”)');
-      return { type: 'IMAGE', image: { hash: key, name: doc.assets[paint.imageHash]?.name ?? 'Image' }, imageScaleMode: paint.scaleMode === 'FIT' ? 'FIT' : paint.scaleMode === 'TILE' ? 'TILE' : 'FILL', scale: paint.tileScale, ...base };
+      if (paint.flipX || paint.flipY) miss('Mirrored image fills (written unmirrored)');
+      const filter = figPaintFilter(paint);
+      const crop: KiwiObject = paint.scaleMode === 'CROP' ? { transform: { m00: paint.crop.width, m01: 0, m02: paint.crop.x, m10: 0, m11: paint.crop.height, m12: paint.crop.y } } : {};
+      return {
+        type: 'IMAGE',
+        image: { hash: key, name: doc.assets[paint.imageHash]?.name ?? 'Image' },
+        imageScaleMode: paint.scaleMode === 'FIT' ? 'FIT' : paint.scaleMode === 'TILE' ? 'TILE' : paint.scaleMode === 'CROP' ? 'STRETCH' : 'FILL',
+        scale: paint.tileScale,
+        ...crop,
+        ...(filter ? { paintFilter: filter } : {}),
+        ...(paint.rotation ? { rotation: paint.rotation } : {}),
+        ...base,
+      };
     }
     if (paint.type === 'PATTERN' || paint.type === 'SHADER') {
       miss(paint.type === 'PATTERN' ? 'Pattern fills' : 'Shader fills');

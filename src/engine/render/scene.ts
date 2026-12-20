@@ -55,6 +55,7 @@ import {
   paintStyle,
   rgbToCss,
   type PaintPictures,
+  imagePaintPattern,
   traceArrowHead,
   traceLayerPath,
   traceStrokePath,
@@ -439,6 +440,11 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
         return pattern;
       }
       return patternOf(target, paint, width, ppu);
+    },
+    image(target, paint, width, height) {
+      const t = typeof target.getTransform === 'function' ? target.getTransform() : null;
+      const exact = t ? Math.sqrt(Math.abs(t.a * t.d - t.b * t.c)) : scale;
+      return imagePaintPattern(target, paint, width, height, options.images, Math.pow(2, Math.ceil(Math.log2(Math.max(exact, 1e-3)) * 4) / 4));
     },
   };
 

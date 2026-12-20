@@ -145,7 +145,7 @@ interface PaintListProps {
   paintKey: 'fills' | 'strokes';
   layers: LayerNode[];
   defaultColor: RGB;
-  /** Offer "Image" as a paint type. Images fill shapes; they are not offered for strokes or text. */
+  /** Offer "Image" as a paint type (fills, strokes and text all take one). */
   allowImage?: boolean;
   children?: ReactNode;
 }
@@ -347,12 +347,37 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
                       </button>
                     );
                   })()}
+                {paint.scaleMode !== 'TILE' && (
+                  <Row>
+                    <NumberField
+                      label={`${name} rotation`}
+                      prefix="Turn"
+                      suffix="°"
+                      min={-360}
+                      max={360}
+                      value={Math.round((paint.rotation ?? 0) * 10) / 10}
+                      onCommit={(value) => replace(index, { ...paint, rotation: value % 360 }, 'Turn image')}
+                    />
+                    <button
+                      type="button"
+                      className="ev-button !h-7 text-[11px]"
+                      aria-label={`Rotate ${name} 90 degrees`}
+                      onClick={() => replace(index, { ...paint, rotation: (((paint.rotation ?? 0) + 90) % 360) }, 'Turn image')}
+                    >
+                      Rotate 90°
+                    </button>
+                  </Row>
+                )}
                 <div className="grid grid-cols-3 gap-1.5">
                   {(
                     [
                       ['exposure', 'Exposure', 'Exp'],
                       ['contrast', 'Contrast', 'Con'],
                       ['saturation', 'Saturation', 'Sat'],
+                      ['temperature', 'Temperature', 'Tmp'],
+                      ['tint', 'Tint', 'Tint'],
+                      ['highlights', 'Highlights', 'Hi'],
+                      ['shadows', 'Shadows', 'Sh'],
                     ] as const
                   ).map(([key, word, prefix]) => (
                     <NumberField
@@ -361,7 +386,7 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
                       prefix={prefix}
                       min={-100}
                       max={100}
-                      value={Math.round(paint[key] * 100)}
+                      value={Math.round((paint[key] ?? 0) * 100)}
                       onCommit={(value) => replace(index, { ...paint, [key]: value / 100 }, `Change image ${word.toLowerCase()}`)}
                     />
                   ))}
