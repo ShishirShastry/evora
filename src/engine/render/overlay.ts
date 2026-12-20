@@ -40,6 +40,21 @@ import { drawFrameGuides, drawGuides, drawRulers, type RulerTheme } from './rule
 export const ACCENT = '#0d99ff';
 const ACCENT_FILL = 'rgba(13, 153, 255, 0.1)';
 const LABEL_COLOR = '#a0a0a8';
+/**
+ * The colours of the editor's own marks on the canvas follow the theme and
+ * the contrast setting: a deeper blue and darker labels on a light theme, and
+ * stronger ones still with enhanced contrast. Set by `renderOverlay`.
+ */
+export function overlayPalette(theme: RulerTheme | undefined, contrast: boolean): { accent: string; accentFill: string; label: string; lineScale: number } {
+  const light = theme === 'light';
+  if (contrast) return { accent: light ? '#0050b3' : '#4db8ff', accentFill: light ? 'rgba(0, 80, 179, 0.16)' : 'rgba(77, 184, 255, 0.18)', label: light ? '#1c1c20' : '#f0f0f4', lineScale: 2 };
+  return { accent: light ? '#0a7fe0' : ACCENT, accentFill: ACCENT_FILL, label: light ? '#66666f' : LABEL_COLOR, lineScale: 1 };
+}
+let accent = ACCENT;
+let accentFill = ACCENT_FILL;
+let labelColor = LABEL_COLOR;
+let lineScale = 1;
+
 const GUIDE_COLOR = '#ff4f7b';
 const LABEL_FONT = '11px Inter, "Segoe UI", system-ui, sans-serif';
 const LABEL_HEIGHT = 16;
@@ -78,8 +93,10 @@ export interface OverlayInput {
   showLayoutGrids?: boolean;
   /** Draw the rulers and the page's ruler guides. Off by default. */
   showRulers?: boolean;
-  /** The application's theme, which the rulers follow. Dark by default. */
+  /** The application's theme, which the rulers and the selection colours follow. Dark by default. */
   theme?: RulerTheme;
+  /** Enhanced contrast: stronger selection colours and thicker selection lines. */
+  contrast?: boolean;
   /** The points, handles and pen preview of a vector that is being edited or drawn. */
   vector?: VectorOverlay | null;
   /** The paint whose handles are shown on the canvas, if one is being edited there. */
@@ -137,8 +154,8 @@ function drawInspect(ctx: Ctx, input: OverlayInput): void {
 
 /** A prototype connection: a curve with a dot where it starts and an arrowhead where it ends. */
 function drawConnection(ctx: Ctx, curve: ConnectionCurve, dashed: boolean): void {
-  ctx.strokeStyle = ACCENT;
-  ctx.fillStyle = ACCENT;
+  ctx.strokeStyle = accent;
+  ctx.fillStyle = accent;
   ctx.lineWidth = 1.5;
   ctx.setLineDash(dashed ? [5, 4] : []);
   ctx.beginPath();
@@ -177,7 +194,7 @@ function drawPrototype(ctx: Ctx, input: OverlayInput): void {
     const corner = worldToScreen(viewport, { x: bounds.x, y: bounds.y });
     const text = `▶ ${flow.name}`;
     const width = ctx.measureText(text).width + 12;
-    ctx.fillStyle = ACCENT;
+    ctx.fillStyle = accent;
     ctx.fillRect(corner.x - width - 6, corner.y, width, 20);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(text, corner.x - width, corner.y + 10);
@@ -192,7 +209,7 @@ function drawPrototype(ctx: Ctx, input: OverlayInput): void {
       ctx.arc(handle.screen.x, handle.screen.y, CONNECTOR_RADIUS_PX, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
-      ctx.strokeStyle = ACCENT;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.beginPath();
@@ -258,6 +275,11 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
   const labels: FrameLabel[] = [];
   const toScreen = (p: Point): Point => worldToScreen(viewport, p);
   const selected = new Set(selection);
+  const palette = overlayPalette(input.theme, input.contrast === true);
+  accent = palette.accent;
+  accentFill = palette.accentFill;
+  labelColor = palette.label;
+  lineScale = palette.lineScale;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, Math.round(size.width * dpr), Math.round(size.height * dpr));
@@ -319,7 +341,7 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
     ctx.save();
     ctx.translate(origin.x, origin.y);
     ctx.rotate((rotation * Math.PI) / 180);
-    ctx.fillStyle = selected.has(id) || input.hoveredId === id ? ACCENT : LABEL_COLOR;
+    ctx.fillStyle = selected.has(id) || input.hoveredId === id ? accent : labelColor;
     ctx.fillText(text, 0, -5);
     ctx.restore();
     labels.push({ id, origin, rotation, width, height: LABEL_HEIGHT });
@@ -335,8 +357,8 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
     ctx.transform(m[0] * z, m[1] * z, m[2] * z, m[3] * z, (m[4] - viewport.x) * z, (m[5] - viewport.y) * z);
     traceLayerPath(ctx, node, 0, 'stroke');
     ctx.restore();
-    ctx.strokeStyle = ACCENT;
-    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = lineWidth * lineScale;
     ctx.stroke();
   };
 
@@ -348,14 +370,14 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
     const s = frame.corners.map(toScreen) as [Point, Point, Point, Point];
     if (!frame.single) {
       polygon(ctx, s);
-      ctx.strokeStyle = ACCENT;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 1;
       ctx.stroke();
     }
     if (input.showHandles) {
       const handlePoints = frame.line ? [s[0], s[1]] : s;
       ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = ACCENT;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 1;
       for (const p of handlePoints) {
         ctx.save();
@@ -379,7 +401,7 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
       ctx.save();
       ctx.translate(mid.x, mid.y);
       ctx.rotate((frame.rotation * Math.PI) / 180);
-      ctx.fillStyle = ACCENT;
+      ctx.fillStyle = accent;
       ctx.beginPath();
       ctx.rect(-textWidth / 2 - 5, 7, textWidth + 10, 17);
       ctx.fill();
@@ -398,7 +420,7 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
       ctx.arc(screen.x, screen.y, ARC_HANDLE_RADIUS_PX, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
-      ctx.strokeStyle = ACCENT;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
@@ -413,7 +435,7 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.strokeStyle = ACCENT;
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 1;
     ctx.stroke();
     for (const [point, start] of [
@@ -423,9 +445,9 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
       ctx.beginPath();
       ctx.arc(point.x, point.y, GRADIENT_HANDLE_RADIUS_PX, 0, Math.PI * 2);
       // The start is hollow, the end solid.
-      ctx.fillStyle = start ? '#ffffff' : ACCENT;
+      ctx.fillStyle = start ? '#ffffff' : accent;
       ctx.fill();
-      ctx.strokeStyle = start ? ACCENT : '#ffffff';
+      ctx.strokeStyle = start ? accent : '#ffffff';
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
@@ -467,9 +489,9 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
   if (input.marquee) {
     const s = rectToPolygon(input.marquee).map(toScreen);
     polygon(ctx, s);
-    ctx.fillStyle = ACCENT_FILL;
+    ctx.fillStyle = accentFill;
     ctx.fill();
-    ctx.strokeStyle = ACCENT;
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -588,15 +610,15 @@ function drawVectorEditing(ctx: Ctx, doc: Document, viewport: Viewport, edit: Ve
       const control = worldToScreen(viewport, edit.preview.control);
       ctx.bezierCurveTo(control.x, control.y, to.x, to.y, to.x, to.y);
     } else ctx.lineTo(to.x, to.y);
-    ctx.strokeStyle = ACCENT;
+    ctx.strokeStyle = accent;
     ctx.stroke();
   }
   const square = (p: Point, size: number, filled: boolean): void => {
     ctx.beginPath();
     ctx.rect(Math.round(p.x) - size / 2, Math.round(p.y) - size / 2, size, size);
-    ctx.fillStyle = filled ? ACCENT : '#ffffff';
+    ctx.fillStyle = filled ? accent : '#ffffff';
     ctx.fill();
-    ctx.strokeStyle = filled ? '#ffffff' : ACCENT;
+    ctx.strokeStyle = filled ? '#ffffff' : accent;
     ctx.stroke();
   };
   if (isVector(node)) {
@@ -613,7 +635,7 @@ function drawVectorEditing(ctx: Ctx, doc: Document, viewport: Viewport, edit: Ve
       ctx.beginPath();
       ctx.moveTo(origin.x, origin.y);
       ctx.lineTo(tip.x, tip.y);
-      ctx.strokeStyle = ACCENT;
+      ctx.strokeStyle = accent;
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(tip.x, tip.y, HANDLE_RADIUS, 0, Math.PI * 2);

@@ -6,12 +6,18 @@
 /** The colours of the application itself. The colours of a design are part of its document and do not change with it. */
 export type Theme = 'dark' | 'light';
 
+export type ContrastPreference = 'AUTO' | 'MORE' | 'STANDARD';
+
 export interface Preferences {
   snapping: boolean;
   pixelSnap: boolean;
   showLayoutGrids: boolean;
   showRulers: boolean;
   theme: Theme;
+  /** Follow the operating system's light or dark setting, in place of `theme`. */
+  followSystemTheme: boolean;
+  /** Stronger borders, text and canvas overlays: always, never, or when the system asks for more contrast. */
+  contrast: ContrastPreference;
   /** Widths of the panels beside the canvas, in pixels. */
   leftPanelWidth: number;
   rightPanelWidth: number;
@@ -27,6 +33,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   showLayoutGrids: true,
   showRulers: false,
   theme: 'dark',
+  followSystemTheme: false,
+  contrast: 'AUTO',
   leftPanelWidth: 240,
   rightPanelWidth: 252,
 };
@@ -61,6 +69,8 @@ export function loadPreferences(storage: Storage | undefined = safeLocalStorage(
       showLayoutGrids: flag('showLayoutGrids'),
       showRulers: flag('showRulers'),
       theme: parsed.theme === 'light' ? 'light' : 'dark',
+      followSystemTheme: parsed.followSystemTheme === true,
+      contrast: parsed.contrast === 'MORE' || parsed.contrast === 'STANDARD' ? parsed.contrast : 'AUTO',
       leftPanelWidth: clampPanelWidth(parsed.leftPanelWidth, DEFAULT_PREFERENCES.leftPanelWidth),
       rightPanelWidth: clampPanelWidth(parsed.rightPanelWidth, DEFAULT_PREFERENCES.rightPanelWidth),
     };

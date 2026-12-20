@@ -445,3 +445,21 @@ select.ev-field option {
     transition-duration: 1ms !important;
   }
 }
+
+/* Enhanced contrast (View ▸ Enhanced contrast, or the system's "increase contrast"): firmer lines, darker secondary text, a solid focus ring. */
+:root[data-contrast="more"] {
+  --ev-line: #6b6b75;
+  --ev-dim: #d4d4da;
+  --ev-faint: #b0b0b8;
+  --ev-ring: #4cb1ff;
+}
+:root[data-contrast="more"][data-theme="light"] {
+  --ev-line: #6e6e78;
+  --ev-dim: #34343a;
+  --ev-faint: #55555d;
+  --ev-accent: #0060c0;
+  --ev-ring: #0060c0;
+}
+:root[data-contrast="more"] :focus-visible {
+  outline-width: 3px !important;
+}
