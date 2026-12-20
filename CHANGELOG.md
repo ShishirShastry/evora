@@ -11,6 +11,12 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-20
+
+### Fixed
+
+- "Select all with same" in the right-click and Edit menus works again (a merge had dropped its commands).
+
 ## [1.0.0] - 2026-12-20
 
 Evora 1.0 is the first full release. It deepens every part of the editor against Figma's own documentation: auto layout, components, variables and styles, text, prototyping, Dev Mode, collaboration, images and export, the canvas and vector tools, accessibility, and an MCP server that builds designs live in the open app.
