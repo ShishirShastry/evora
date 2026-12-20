@@ -317,10 +317,11 @@ export function mentionsIn(body: string): string[] {
 
 export interface Notification {
   id: string;
-  /** `review_*`: branch review (server/reviews.ts); `docId` is the branch. */
-  kind: 'mention' | 'reply' | 'invite' | 'shared' | 'review_request' | 'review_approved' | 'review_changes' | 'review_merged';
-  /** The last four are about sharing (server/sharing.ts): someone asks for access, access given or refused, a file handed over. */
-  kind: 'mention' | 'reply' | 'invite' | 'shared' | 'access-request' | 'access-granted' | 'access-denied' | 'ownership';
+  /**
+   * `review_*`: branch review (server/reviews.ts); `docId` is the branch.
+   * `access-*` and `ownership`: sharing (server/sharing.ts): someone asks for access, access given or refused, a file handed over.
+   */
+  kind: 'mention' | 'reply' | 'invite' | 'shared' | 'review_request' | 'review_approved' | 'review_changes' | 'review_merged' | 'access-request' | 'access-granted' | 'access-denied' | 'ownership';
   docId: string | null;
   threadId: string | null;
   workspaceId: string | null;

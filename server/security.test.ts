@@ -45,12 +45,9 @@ function routeTable(): string[] {
   const store = new Store(dir);
   const hub = new Hub(store, { heartbeatMs: 60_000 });
   try {
-    for (const part of [versions, reviews, plugins, community, developer, webhooks]) part.setup(store);
+    for (const part of [versions, reviews, plugins, community, developer, webhooks, sharing]) part.setup(store);
     const api = createApi(store, hub, {
-      extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension],
-    for (const part of [versions, plugins, community, developer, webhooks, sharing]) part.setup(store);
-    const api = createApi(store, hub, {
-      extensions: [versions.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension, sharing.extension],
+      extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension, sharing.extension],
       version: 'test',
       maxJsonBytes: MB,
       maxUploadBytes: MB,

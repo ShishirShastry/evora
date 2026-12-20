@@ -30,8 +30,6 @@ export function notificationTitle(notification: Notification): string {
       return `${who} requested changes to your branch`;
     case 'review_merged':
       return `${who} merged your branch`;
-    default:
-      return `${who} sent you a notification`;
     case 'access-request':
       return `${who} asked for access to a file`;
     case 'access-granted':
@@ -40,6 +38,8 @@ export function notificationTitle(notification: Notification): string {
       return `${who} declined your request for access`;
     case 'ownership':
       return `${who} made you the owner of a file`;
+    default:
+      return `${who} sent you a notification`;
   }
 }
 
