@@ -9,6 +9,7 @@ import {
   exportScale,
   getWorldBounds,
   isPictureFormat,
+  sortByPaintOrder,
   getChildIds,
   getDescendantIds,
   isLayer,
@@ -433,6 +434,22 @@ export async function exportAll(doc: Document, targets: readonly ExportTarget[],
     }
   }
   return { files, warnings: [...warnings] };
+}
+
+/**
+ * Several layers as one PNG, as "Copy as PNG" makes it: the area all of them
+ * cover, at a scale (2 by default, as Figma copies), each drawn in its order
+ * on the page. The layers must be on one page; others are left out.
+ */
+export async function pngOfLayers(doc: Document, ids: readonly NodeId[], env: ExportEnvironment, scale = 2): Promise<ExportedFile> {
+  const first = ids.map((id) => exportArea(doc, id)).find((area) => area !== null);
+  if (!first) throw new ExportError('Nothing is selected to copy.');
+  const onPage = sortByPaintOrder(doc, ids.filter((id) => exportArea(doc, id)?.pageId === first.pageId));
+  const bounds = unionRects(onPage.map((id) => getRenderBounds(doc, id)));
+  if (!bounds || bounds.width <= 0 || bounds.height <= 0) throw new ExportError('What is selected has nothing in it to copy.');
+  const canvas = draw(doc, { pageId: first.pageId, bounds, roots: onPage }, scale, null, env);
+  const bytes = await env.encode(canvas, 'image/png', 1);
+  return { name: 'copy.png', mimeType: 'image/png', bytes, width: canvas.width, height: canvas.height };
 }
 
 /** A layer or page as SVG text, as it is copied: transparent, at its own size. */

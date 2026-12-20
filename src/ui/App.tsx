@@ -1,3 +1,4 @@
+import { stripNodeLink } from '../core/ops/pasteSpecial';
 import { useEffect, useState } from 'react';
 import type { DocumentStorage } from '../persistence/storage';
 import { GoogleReturnScreen, InviteScreen } from './collab/Screens';
@@ -41,7 +42,9 @@ type Route =
  * those; `#/workspace/<id>/project/<project>` one project's files, and
  * `#/workspace/<id>/trash` a workspace's trash.
  */
-export function parseRoute(hash: string): Route {
+export function parseRoute(full: string): Route {
+  // A link to layers in a file (`…/node/<id>,<id>`) opens the file; the editor selects them.
+  const hash = stripNodeLink(full);
   const match = /^#\/file\/([0-9A-Za-z]+)$/.exec(hash);
   if (match) return { screen: 'file', id: match[1] as string };
   const share = /^#\/file\/([0-9A-Za-z]+)\/share$/.exec(hash);

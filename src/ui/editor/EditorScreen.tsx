@@ -1,7 +1,8 @@
+import { looksLikeSvg, nodesFromLink, selectionLink } from '../../core/ops/pasteSpecial';
 import { PluginsMount } from '../plugins/PluginsMount';
 import { VersionsMount } from '../versions/VersionsMount';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point } from '../../core';
+import { getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, type FileMeta, type Point } from '../../core';
 import { currentAuth } from '../../collab/account';
 import { api, ApiError, errorMessage } from '../../collab/api';
 import { filesApi } from '../../collab/files';
@@ -17,7 +18,7 @@ import { exportFileName, exportFileText, openFile } from '../../persistence/file
 import { DEFAULT_PREFERENCES, loadPreferences, PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, savePreferences } from '../../persistence/prefs';
 import { loadSession, saveSession } from '../../persistence/session';
 import type { DocumentStorage } from '../../persistence/storage';
-import { clipboardText, commandForKey, getCommand, pasteClipboardText, runCommand, type AppActions } from '../../state/commands';
+import { clipboardText, commandForKey, getCommand, pasteClipboardText, runCommand, zoomToSelection, type AppActions } from '../../state/commands';
 import { imageTypeOf, importImageFiles, placeImages, placeSvgLayers } from '../../state/images';
 import { createEditorStore, getSession, type EditorStore } from '../../state/editorStore';
 import { Dialog } from '../components/Dialog';
@@ -26,7 +27,7 @@ import { LibraryUpdatesContext, LibraryUpdatesNotice, useLibraryUpdateChecks } f
 import { ExportDialog } from '../panels/ExportSection';
 import { downloadBytes, exportEnvironment } from './exporting';
 import { exportFigBytes } from '../../persistence/fig';
-import { exportOne, svgOf } from '../../engine/export/export';
+import { pngOfLayers, svgOf } from '../../engine/export/export';
 import { Logo } from '../components/Icon';
 import { CollabContext } from '../collab/CollabContext';
 import { goToThread } from '../collab/CommentsPanel';
@@ -342,6 +343,17 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
     session.openShare(SHARE_FIRST_REASON);
     if (/\/share$/.test(window.location.hash)) window.history.replaceState(null, '', window.location.hash.replace(/\/share$/, ''));
   }, [openShare, sharedId, session]);
+  // Opened from a link to layers (`…/node/<id>`): they are selected and shown.
+  useEffect(() => {
+    const wanted = nodesFromLink(window.location.hash);
+    const state = store.getState();
+    const found = wanted.filter((id) => isLayer(state.doc.nodes[id]));
+    if (found.length === 0) return;
+    const pageId = getPageIdOf(state.doc, found[0] as string);
+    if (pageId !== null && pageId !== state.pageId) state.setPage(pageId);
+    store.getState().setSelection(found);
+    zoomToSelection(store);
+  }, [store]);
   // Opened from a notification: once the comments are read, go to the one it is about.
   const threadToOpen = useRef(shared?.threadId ?? null);
   useEffect(() => {
@@ -445,11 +457,19 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
             .then((parts) => navigator.clipboard.writeText(parts.join('\n')))
             .then(() => said('Copied as SVG.'), refused);
         } else {
-          // A picture of one layer: the first of the selection.
-          void exportOne(doc, { nodeId: first, fileName: 'copy.png', setting: newExportSetting() }, environment)
-            .then(({ file }) => navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([file.bytes as unknown as BlobPart], { type: 'image/png' }) })]))
-            .then(() => said(`Copied “${doc.nodes[first]?.name}” as PNG.`), refused);
+          // A picture of the whole selection at twice its size, as Figma copies.
+          void pngOfLayers(doc, ids, environment, 2)
+            .then((file) => navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([file.bytes as unknown as BlobPart], { type: 'image/png' }) })]))
+            .then(() => said(ids.length === 1 ? `Copied “${doc.nodes[first]?.name}” as PNG at 2x.` : `Copied ${ids.length} layers as one PNG at 2x.`), refused);
         }
+      },
+      copyLink: () => {
+        const { selection } = store.getState();
+        if (selection.length === 0 || !navigator.clipboard) return;
+        void navigator.clipboard.writeText(selectionLink(window.location.href, selection)).then(
+          () => setNotice({ title: 'Copied a link to the selection.', lines: sharedId === null ? ['The link opens on this device only; share the file for others to open it.'] : [] }),
+          () => setNotice({ title: 'The browser did not allow copying to the clipboard.', lines: [] }),
+        );
       },
       present: (startId) => {
         const state = store.getState();
@@ -654,6 +674,16 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       // Layers copied by Evora, or by this application before it was renamed.
       const layers = event.clipboardData?.getData(CLIPBOARD_MIME) || event.clipboardData?.getData(LEGACY_CLIPBOARD_MIME) || '';
       if (layers !== '' && pasteClipboardText(store, layers)) return;
+      // SVG text (copied from a code editor or another design tool) comes in as layers.
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+      if (looksLikeSvg(text)) {
+        try {
+          placeSvgLayers(store, readSvg(text, getBrowserMeasurer() ?? undefined), 'Pasted SVG');
+          return;
+        } catch (error) {
+          if (!(error instanceof SvgImportError)) throw error;
+        }
+      }
       const files = [...(event.clipboardData?.files ?? [])].filter((file) => imageTypeOf(file) !== null);
       if (files.length > 0) void placeFiles(files);
       else {

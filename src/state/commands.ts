@@ -78,6 +78,7 @@ import {
   type Rect,
   type ReorderMode,
 } from '../core';
+import { copyProperties, pasteOverSelection, pasteProperties, pasteToReplace, type CopiedProperties } from '../core/ops/pasteSpecial';
 import { getSelectionFrame } from '../engine/input/selectionFrame';
 import { fitRect, nextZoomStep, visibleRect, zoomAt } from '../engine/viewport';
 import type { EditorState, EditorStore, ToolId } from './editorStore';
@@ -187,6 +188,54 @@ export function paste(store: EditorStore, data: ClipboardData | null = clipboard
   });
   store.getState().setSelection(created);
 }
+
+/** Pastes what was copied in place of each selected layer ("Paste to replace"). */
+export function pasteReplacing(store: EditorStore, data: ClipboardData | null = clipboard): void {
+  const state = store.getState();
+  if (!data || state.selection.length === 0) return;
+  state.addAssets(data.assets);
+  let created: NodeId[] = [];
+  store.getState().apply('Paste to replace', (doc) => {
+    const out = pasteToReplace(doc, data.payload, state.selection);
+    created = out.ids;
+    return out.doc;
+  });
+  store.getState().setSelection(created);
+}
+
+/** Pastes what was copied centred over the selection ("Paste over selection"). */
+export function pasteOver(store: EditorStore, data: ClipboardData | null = clipboard): void {
+  const state = store.getState();
+  if (!data) return;
+  state.addAssets(data.assets);
+  let created: NodeId[] = [];
+  store.getState().apply('Paste over selection', (doc) => {
+    const out = pasteOverSelection(doc, data.payload, state.selection, state.pageId);
+    created = out.ids;
+    return out.doc;
+  });
+  store.getState().setSelection(created);
+}
+
+/** The look last copied with "Copy properties". */
+let copiedProperties: CopiedProperties | null = null;
+
+export function copySelectionProperties(store: EditorStore): boolean {
+  const { doc, selection } = store.getState();
+  const first = selection[0] !== undefined ? doc.nodes[selection[0]] : undefined;
+  if (!isLayer(first)) return false;
+  copiedProperties = copyProperties(first);
+  return true;
+}
+
+export function pasteSelectionProperties(store: EditorStore, only?: readonly string[]): void {
+  const { selection } = store.getState();
+  if (!copiedProperties || selection.length === 0) return;
+  const properties = copiedProperties;
+  store.getState().apply('Paste properties', (doc) => pasteProperties(doc, selection, properties, only));
+}
+
+export const hasCopiedProperties = (): boolean => copiedProperties !== null;
 
 function roundPoint(p: { x: number; y: number }): { x: number; y: number } {
   return { x: Math.round(p.x), y: Math.round(p.y) };
@@ -786,6 +835,8 @@ export interface AppActions {
   openExport?(): void;
   /** Copies the selection to the system clipboard as a picture, as SVG text or as CSS. */
   copyAs?(kind: 'PNG' | 'SVG' | 'CSS'): void;
+  /** Copies a link that opens this file with the selected layers selected. */
+  copyLink?(): void;
   /** Plays the prototype of the page, from a frame or from where it starts. */
   present?(startId?: NodeId): void;
   /**
@@ -991,6 +1042,11 @@ export const COMMANDS: readonly Command[] = [
   { id: 'edit.copyAsPng', label: 'Copy as PNG', group: 'Edit', shortcut: 'Ctrl+Shift+C', keys: [{ code: 'KeyC', ctrl: true, shift: true }], enabled: hasSelection, run: ({ app }) => app.copyAs?.('PNG') },
   { id: 'edit.copyAsSvg', label: 'Copy as SVG', group: 'Edit', enabled: hasSelection, run: ({ app }) => app.copyAs?.('SVG') },
   { id: 'edit.copyAsCss', label: 'Copy as CSS', group: 'Edit', enabled: hasSelection, run: ({ app }) => app.copyAs?.('CSS') },
+  { id: 'edit.copyProperties', label: 'Copy properties', group: 'Edit', shortcut: 'Ctrl+Alt+C', keys: [{ code: 'KeyC', ctrl: true, alt: true }], enabled: (state) => state.selection.length === 1, run: ({ store }) => void copySelectionProperties(store) },
+  { id: 'edit.pasteProperties', label: 'Paste properties', group: 'Edit', shortcut: 'Ctrl+Alt+Shift+V', keys: [{ code: 'KeyV', ctrl: true, alt: true, shift: true }], enabled: (state) => hasSelection(state) && hasCopiedProperties(), run: ({ store }) => pasteSelectionProperties(store) },
+  { id: 'edit.copyLink', label: 'Copy link to selection', group: 'Edit', shortcut: 'Ctrl+L', keys: [{ code: 'KeyL', ctrl: true }], enabled: hasSelection, run: ({ app }) => app.copyLink?.() },
+  { id: 'edit.pasteToReplace', label: 'Paste to replace', group: 'Edit', shortcut: 'Ctrl+Shift+R', keys: [{ code: 'KeyR', ctrl: true, shift: true }], enabled: (state) => hasSelection(state) && hasClipboard(), run: ({ store }) => pasteReplacing(store) },
+  { id: 'edit.pasteOverSelection', label: 'Paste over selection', group: 'Edit', shortcut: 'Ctrl+Shift+V', keys: [{ code: 'KeyV', ctrl: true, shift: true }], enabled: () => hasClipboard(), run: ({ store }) => pasteOver(store) },
   {
     id: 'edit.paste',
     label: 'Paste',
