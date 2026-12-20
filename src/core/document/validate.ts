@@ -34,6 +34,7 @@ import {
   MEASUREMENT_SIDES,
   type AnnotationCategory,
   type AnnotationCategoryDef,
+  type DeletedComponentRecord,
   type Measurement,
   type MeasurementEnd,
   type MeasurementSide,
@@ -474,6 +475,29 @@ function exportSettings(value: unknown): ExportSetting[] {
 export const PLUGIN_DATA_LIMIT = 100_000;
 /** The most a frame keeps of its deleted main component, for "Restore component". */
 export const DELETED_MAIN_LIMIT = 2_000_000;
+
+/** The most deleted components a page keeps for "Restore component". */
+export const DELETED_COMPONENTS_MAX = 50;
+
+/** Deleted main components kept on a page: each with an ID and either its layers as JSON or an asset's hash, within the same budget as a frame's copy. */
+function deletedComponentsOf(value: unknown): DeletedComponentRecord[] {
+  const out: DeletedComponentRecord[] = [];
+  if (!Array.isArray(value)) return out;
+  const seen = new Set<string>();
+  let size = 0;
+  for (const item of value) {
+    if (out.length >= DELETED_COMPONENTS_MAX) break;
+    if (!isObject(item) || typeof item.id !== 'string' || !item.id || seen.has(item.id)) continue;
+    const nodes = typeof item.nodes === 'string' && item.nodes ? item.nodes : undefined;
+    const asset = typeof item.asset === 'string' && HASH.test(item.asset) ? item.asset : undefined;
+    if (!nodes && !asset) continue;
+    if (nodes && size + nodes.length > DELETED_MAIN_LIMIT) continue;
+    size += nodes?.length ?? 0;
+    seen.add(item.id);
+    out.push({ id: item.id, name: typeof item.name === 'string' ? item.name.slice(0, 500) : 'Component', deletedAt: typeof item.deletedAt === 'string' ? item.deletedAt.slice(0, 40) : '', ...(nodes ? { nodes } : asset ? { asset } : {}) });
+  }
+  return out;
+}
 
 /** Plugins' data on a layer: text by key by plugin, kept only when there is some and within the limit. */
 function pluginDataOf(value: unknown): { pluginData?: Record<string, Record<string, string>> } {
@@ -980,6 +1004,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     if (measurements && measurements.length > 0) page.measurements = measurements;
     const categories = annotationCategoriesOf(raw.annotationCategories);
     if (categories) page.annotationCategories = categories;
+    const deleted = deletedComponentsOf(raw.deletedComponents);
+    if (deleted.length > 0) page.deletedComponents = deleted;
     return page;
   }
   if (typeof type !== 'string' || !(LAYER_TYPES as readonly string[]).includes(type)) return null;

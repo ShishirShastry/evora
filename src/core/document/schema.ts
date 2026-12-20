@@ -536,6 +536,23 @@ export interface PageNode extends NodeBase {
    * built-in four.
    */
   annotationCategories?: AnnotationCategoryDef[];
+  /** Optional: main components deleted from this page, kept so "Restore component" can bring them back (components/deletedComponents.ts). */
+  deletedComponents?: DeletedComponentRecord[];
+}
+
+/**
+ * A main component that was deleted, as it was: its layers as JSON
+ * (`nodes`), or, for a large one, the hash of an asset holding that JSON
+ * raw-deflated (`asset`, components/componentCopies.ts).
+ */
+export interface DeletedComponentRecord {
+  /** The component's ID, which it gets back. */
+  id: NodeId;
+  name: string;
+  /** When it was deleted (ISO). */
+  deletedAt: string;
+  nodes?: string;
+  asset?: string;
 }
 
 /** An edge of a layer, for a measurement. */

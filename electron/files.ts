@@ -68,10 +68,11 @@ export async function showOpenDialog(window: BrowserWindow | null): Promise<stri
     title: 'Open',
     properties: ['openFile'],
     filters: [
-      { name: 'Evora, Figma and SVG files', extensions: ['evora', 'opendesign', 'fig', 'svg'] },
+      { name: 'Evora, Figma, SVG and PDF files', extensions: ['evora', 'opendesign', 'fig', 'svg', 'pdf'] },
       { name: 'Evora files', extensions: ['evora', 'opendesign'] },
       { name: 'Figma files', extensions: ['fig'] },
       { name: 'SVG files', extensions: ['svg'] },
+      { name: 'PDF files', extensions: ['pdf'] },
     ],
   };
   const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);

@@ -1,5 +1,6 @@
 import type { Document, ImagePaint, ImageScaleMode } from './document/schema';
 import type { Rect } from './math/geometry';
+import { componentCopyHashes } from './components/componentCopies';
 
 /** The hashes of the image assets that layers in the document actually use, and of its embedded fonts, without duplicates. */
 export function referencedAssetHashes(doc: Document): string[] {
@@ -16,6 +17,8 @@ export function referencedAssetHashes(doc: Document): string[] {
   }
   // Font files embedded in the document travel with it too.
   for (const hash in doc.assets) if (doc.assets[hash]?.font) hashes.add(hash);
+  // So do copies of deleted main components kept as assets, for "Restore component".
+  for (const hash of componentCopyHashes(doc)) if (doc.assets[hash]) hashes.add(hash);
   return [...hashes];
 }
 

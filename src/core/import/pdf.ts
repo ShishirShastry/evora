@@ -1,10 +1,11 @@
 import { imagePaint, solidPaint } from '../document/factory';
-import { isLayer, type AssetInfo, type Document, type GradientPaint, type GradientStop, type LayerPatch, type NodeId, type Paint, type RGB } from '../document/schema';
+import { isLayer, type AssetInfo, type BlendMode, type Document, type GradientPaint, type GradientStop, type LayerPatch, type NodeId, type Paint, type RGB } from '../document/schema';
 import type { Point } from '../math/geometry';
 import { applyToPoint, multiply, rotationOf, type Matrix } from '../math/matrix';
 import type { TextMeasurer } from '../text/layout';
 import { networkBounds, translateNetwork } from '../vector/network';
 import { networkFromSubpaths, type PathCurve, type Subpath } from './pathData';
+import { rasterizeTile } from './pdfTiles';
 import { placeSvg, type ImportedLayer } from './svg';
 
 /**
@@ -18,9 +19,13 @@ import { placeSvg, type ImportedLayer } from './svg';
  * into layers. It knows PDF.js only through the small interfaces below, so
  * it has no dependency on it (the app loads PDF.js lazily, src/persistence/pdf.ts).
  *
+ * Soft masks become mask layers (by alpha or by luminosity) grouped with
+ * what they fade, blend modes the layers' blend modes, tiling patterns a
+ * picture of their cell filled as tiles (pdfTiles.ts), and the appearances
+ * of form fields and other annotations groups of layers named after them.
  * What a page has that is not brought over (clipping that is not a box,
- * tiling patterns, mesh gradients, annotations and form fields, invisible
- * text) is left out or simplified, and said in the warnings.
+ * mesh gradients, annotations without an appearance, invisible text) is
+ * left out or simplified, and said in the warnings.
  */
 
 // ------------------------------------------------------------------ what is read from PDF.js
@@ -57,6 +62,8 @@ export interface PdfImportEnvironment {
   measurer?: TextMeasurer;
   /** PDF.js's annotation mode that leaves annotations out (`AnnotationMode.DISABLE`). */
   annotationsOff?: number;
+  /** PDF.js's annotation mode that draws annotations' and form fields' appearances (`AnnotationMode.ENABLE`); wins over `annotationsOff`. */
+  annotationMode?: number;
 }
 
 export interface ImportedPdfPage {
@@ -314,7 +321,37 @@ interface GraphicsState {
   /** The clipping region in the frame's space, as a box (null: the whole page). */
   clip: Box | null;
   text: TextState;
+  /** How what is drawn mixes with what is under it (PDF's /BM). */
+  blend: BlendMode;
+  /** The soft mask what is drawn is faded by (PDF's /SMask), as a mask layer. */
+  softMask: SoftMask | null;
+  /** For a fill with a tiling pattern: the pattern's average colour, for text. */
+  fillTile: { color: RGB; opacity: number } | null;
 }
+
+/** A soft mask: the layer that masks (drawn from the mask's group, with `isMask`). */
+interface SoftMask {
+  layer: ImportedLayer;
+}
+
+/** PDF.js's blend modes (the canvas's names) as layers' blend modes. */
+const BLEND_MODES: Record<string, BlendMode> = {
+  multiply: 'MULTIPLY',
+  screen: 'SCREEN',
+  overlay: 'OVERLAY',
+  darken: 'DARKEN',
+  lighten: 'LIGHTEN',
+  'color-dodge': 'COLOR_DODGE',
+  'color-burn': 'COLOR_BURN',
+  'hard-light': 'HARD_LIGHT',
+  'soft-light': 'SOFT_LIGHT',
+  difference: 'DIFFERENCE',
+  exclusion: 'EXCLUSION',
+  hue: 'HUE',
+  saturation: 'SATURATION',
+  color: 'COLOR',
+  luminosity: 'LUMINOSITY',
+};
 
 function initialState(base: Matrix): GraphicsState {
   return {
@@ -330,6 +367,9 @@ function initialState(base: Matrix): GraphicsState {
     dash: [],
     clip: null,
     text: { font: null, size: 12, charSpacing: 0, wordSpacing: 0, hScale: 1, leading: 0, rise: 0, mode: 0, matrix: [1, 0, 0, 1, 0, 0], lineMatrix: [1, 0, 0, 1, 0, 0] },
+    blend: 'NORMAL',
+    softMask: null,
+    fillTile: null,
   };
 }
 
@@ -424,23 +464,46 @@ async function readPage(page: PdfJsPage, number: number, env: PdfImportEnvironme
   const height = Math.max(1, viewport.height);
   const base = asMatrix(viewport.transform) ?? ([1, 0, 0, -1, 0, height] as Matrix);
   const pageBox: Box = { x: 0, y: 0, width, height };
-  const list = await page.getOperatorList(env.annotationsOff === undefined ? {} : { annotationMode: env.annotationsOff });
+  const drawsAnnotations = env.annotationMode !== undefined;
+  const list = await page.getOperatorList(drawsAnnotations ? { annotationMode: env.annotationMode } : env.annotationsOff === undefined ? {} : { annotationMode: env.annotationsOff });
+  // The annotations of the page, by ID: what their groups are named after, and which were not drawn.
+  const annotationInfo = new Map<string, { subtype: string; fieldName: string }>();
   if (page.getAnnotations) {
     try {
-      const annotations = (await page.getAnnotations()) as { subtype?: string }[];
+      const annotations = (await page.getAnnotations()) as { id?: string; subtype?: string; fieldName?: string }[];
       const shown = annotations.filter((a) => a.subtype !== 'Link' && a.subtype !== 'Popup');
-      if (shown.length > 0) warnings.add('Annotations and form fields (comments, highlights, fields to fill in) were left out.');
+      for (const a of shown) annotationInfo.set(String(a.id ?? ''), { subtype: String(a.subtype ?? 'Annotation'), fieldName: String(a.fieldName ?? '') });
+      if (shown.length > 0 && !drawsAnnotations) warnings.add('Annotations and form fields (comments, highlights, fields to fill in) were left out.');
     } catch {
       // Annotations that cannot be read are not reported.
     }
   }
+  const drawnAnnotations = new Set<string>();
 
-  // What is made, in order, each with the clip it was drawn under.
-  const made: { layer: ImportedLayer; clip: Box | null }[] = [];
+  // What is made, in order, each with the clip it was drawn under. Layers drawn inside a soft mask's group or an
+  // annotation's appearance are gathered apart (`captures`) and become one layer when it ends.
+  type Entry = { layer: ImportedLayer; clip: Box | null };
+  const made: Entry[] = [];
+  const captures: { entries: Entry[]; depth: number; kind: 'mask' | 'annotation'; maskType?: 'ALPHA' | 'LUMINANCE'; name?: string; clip?: Box | null; outerClip?: Box | null }[] = [];
+  let pendingMask: SoftMask | null = null;
+  let masked: { mask: SoftMask; group: ImportedLayer; target: Entry[] } | null = null;
   const add = (layer: ImportedLayer, clip: Box | null): void => {
     if (budget.layers >= MAX_PDF_LAYERS) return;
     budget.layers++;
-    made.push({ layer, clip });
+    if (state.blend !== 'NORMAL') layer.props = { ...layer.props, blendMode: state.blend };
+    const target = captures.length > 0 ? (captures[captures.length - 1] as { entries: Entry[] }).entries : made;
+    // Under a soft mask: in a group with the mask layer, below everything it fades (as long as nothing else comes between).
+    if (state.softMask) {
+      if (masked && masked.mask === state.softMask && masked.target === target && target[target.length - 1]?.layer === masked.group) {
+        masked.group.children.push(layer);
+        return;
+      }
+      const group: ImportedLayer = { type: 'GROUP', props: { name: 'Soft mask' }, children: [state.softMask.layer, layer] };
+      target.push({ layer: group, clip });
+      masked = { mask: state.softMask, group, target };
+      return;
+    }
+    target.push({ layer, clip });
   };
 
   let state = initialState(base);
@@ -667,7 +730,9 @@ async function readPage(page: PdfJsPage, number: number, env: PdfImportEnvironme
     const vertical = Math.hypot(renderMatrix[2], renderMatrix[3]);
     const fontSize = Math.round(vertical * 100) / 100;
     const rotation = rotationOf(renderMatrix);
-    const fill = (t.mode === 1 || t.mode === 5 ? effectiveStroke() : effectiveFill({ x: origin.x, y: origin.y - fontSize, width: fontSize, height: fontSize })) ?? solidPaint({ r: 0, g: 0, b: 0 });
+    const chosen = (t.mode === 1 || t.mode === 5 ? effectiveStroke() : effectiveFill({ x: origin.x, y: origin.y - fontSize, width: fontSize, height: fontSize })) ?? solidPaint({ r: 0, g: 0, b: 0 });
+    // Text filled with a tiling pattern takes the pattern's colour.
+    const fill = chosen.type === 'IMAGE' ? solidPaint(state.fillTile?.color ?? { r: 0.5, g: 0.5, b: 0.5 }, (state.fillTile?.opacity ?? 1) * state.fillAlpha) : chosen;
     let characters = '';
     for (const glyph of glyphs) {
       if (typeof glyph === 'number') {
@@ -751,16 +816,69 @@ async function readPage(page: PdfJsPage, number: number, env: PdfImportEnvironme
         if (stack.length > 0) state = stack.pop() as GraphicsState;
         break;
       case OPS.beginGroup: {
+        flushText();
         stack.push(copyState(state));
-        const group = args[0] as { matrix?: unknown; smask?: unknown } | undefined;
+        const group = args[0] as { matrix?: unknown; smask?: { subtype?: unknown } } | undefined;
         const m = asMatrix(group?.matrix);
         if (m) state.ctm = multiply(state.ctm, m);
-        if (group?.smask) warnings.add('Soft masks were left out: what they faded is shown whole.');
+        if (group?.smask) {
+          // A soft mask's own drawing: gathered into the mask layer, drawn plainly.
+          state.softMask = null;
+          state.blend = 'NORMAL';
+          captures.push({ entries: [], depth: stack.length, kind: 'mask', maskType: group.smask.subtype === 'Luminosity' ? 'LUMINANCE' : 'ALPHA' });
+        }
         break;
       }
-      case OPS.endGroup:
+      case OPS.endGroup: {
+        flushText();
+        const capture = captures[captures.length - 1];
+        if (capture && capture.kind === 'mask' && capture.depth === stack.length) {
+          captures.pop();
+          const layers = assemble(capture.entries);
+          const props = { isMask: true, maskType: capture.maskType } as LayerPatch;
+          if (layers.length === 0) warnings.add('A soft mask with nothing drawn in it was left out.');
+          pendingMask = layers.length === 0 ? null : { layer: layers.length === 1 ? { ...(layers[0] as ImportedLayer), props: { ...(layers[0] as ImportedLayer).props, ...props } } : { type: 'GROUP', props: { name: 'Mask', ...props }, children: layers } };
+        }
         if (stack.length > 0) state = stack.pop() as GraphicsState;
         break;
+      }
+      case OPS.beginAnnotation: {
+        flushText();
+        // An annotation's appearance (a form field's look, a highlight, a stamp): drawn in its box, as PDF.js draws it.
+        const id = String(args[0] ?? '');
+        drawnAnnotations.add(id);
+        const info = annotationInfo.get(id);
+        const rect = Array.isArray(args[1]) || ArrayBuffer.isView(args[1]) ? Array.from(args[1] as ArrayLike<number>).map(Number) : null;
+        const transform = asMatrix(args[2]) ?? ([1, 0, 0, 1, 0, 0] as Matrix);
+        const matrix = asMatrix(args[3]) ?? ([1, 0, 0, 1, 0, 0] as Matrix);
+        stack.push(copyState(state));
+        const inner = initialState(base);
+        inner.clip = state.clip;
+        if (rect && rect.length >= 4 && rect.every(Number.isFinite)) {
+          const box = boundsOfPoints([applyToPoint(base, { x: rect[0] as number, y: rect[1] as number }), applyToPoint(base, { x: rect[2] as number, y: rect[3] as number })]);
+          if (box) inner.clip = inner.clip ? intersect(inner.clip, box) : box;
+        }
+        inner.ctm = multiply(multiply(base, transform), matrix);
+        state = inner;
+        const name = info ? (info.subtype === 'Widget' ? `Field “${info.fieldName || 'Untitled'}”` : `${info.subtype} annotation`) : 'Annotation';
+        captures.push({ entries: [], depth: stack.length, kind: 'annotation', name, clip: inner.clip, outerClip: state === inner ? (stack[stack.length - 1] as GraphicsState).clip : null });
+        break;
+      }
+      case OPS.endAnnotation: {
+        flushText();
+        const capture = captures[captures.length - 1];
+        if (capture && capture.kind === 'annotation' && capture.depth === stack.length) {
+          captures.pop();
+          // What is drawn in the annotation's own box is not clipped by it (it is made to fit); the group keeps the page's clip.
+          const layers = assemble(capture.entries.map((entry) => (sameBox(entry.clip, capture.clip ?? null) ? { ...entry, clip: null } : entry)));
+          const target = captures.length > 0 ? (captures[captures.length - 1] as { entries: Entry[] }).entries : made;
+          const clip = capture.outerClip ?? null;
+          if (layers.length === 1) target.push({ layer: { ...(layers[0] as ImportedLayer), props: { ...(layers[0] as ImportedLayer).props, name: capture.name } }, clip });
+          else if (layers.length > 1) target.push({ layer: { type: 'GROUP', props: { name: capture.name }, children: layers }, clip });
+        }
+        if (stack.length > 0) state = stack.pop() as GraphicsState;
+        break;
+      }
       case OPS.setLineWidth:
         state.lineWidth = Number(args[0]) || 0;
         break;
@@ -785,14 +903,21 @@ async function readPage(page: PdfJsPage, number: number, env: PdfImportEnvironme
           else if (key === 'Font' && Array.isArray(value)) {
             state.text.font = typeof value[0] === 'string' ? value[0] : state.text.font;
             state.text.size = Number(value[1]) || state.text.size;
-          } else if (key === 'SMask' && value) warnings.add('Soft masks were left out: what they faded is shown whole.');
-          else if (key === 'BM' && typeof value === 'string' && value !== 'source-over' && value !== 'Normal') warnings.add('Blend modes were left out: layers are drawn normally.');
+          } else if (key === 'SMask') {
+            // PDF.js has drawn the mask's group just before (beginGroup … endGroup, above): it applies from here.
+            flushText();
+            state.softMask = value ? pendingMask : null;
+          } else if (key === 'BM') {
+            flushText();
+            state.blend = typeof value === 'string' ? (BLEND_MODES[value] ?? 'NORMAL') : 'NORMAL';
+          }
         }
         break;
       case OPS.setFillRGBColor: {
         const c = hexColour(args[0]);
         state.fill = c ? solidPaint(c.color, c.opacity) : state.fill;
         state.fillShading = null;
+        state.fillTile = null;
         break;
       }
       case OPS.setStrokeRGBColor: {
@@ -814,11 +939,30 @@ async function readPage(page: PdfJsPage, number: number, env: PdfImportEnvironme
             state.stroke = shadingPaint(ir, matrix ? multiply(base, matrix) : base, pageBox, 1, warnings) ?? state.stroke;
           }
         } else if (kind === 'TilingPattern') {
-          warnings.add('Tiling patterns were filled with a plain grey instead.');
+          // [kind, colour (uncoloured patterns), operator list, matrix, box, x step, y step, paint type]: the cell drawn as a picture, tiled.
+          const rgb = args[1] && typeof (args[1] as ArrayLike<number>).length === 'number' && (args[1] as ArrayLike<number>).length >= 3 ? Array.from(args[1] as ArrayLike<number>).slice(0, 3).map((v) => Number(v) / 255) : null;
+          const tile = rasterizeTile(args[2], { ops: OPS, matrix: asMatrix(args[3]) ?? ([1, 0, 0, 1, 0, 0] as Matrix), base, xstep: Number(args[5]), ystep: Number(args[6]), paintType: Number(args[7]), color: rgb ? { r: rgb[0] as number, g: rgb[1] as number, b: rgb[2] as number } : null });
+          if (!tile) {
+            warnings.add('A tiling pattern that could not be drawn was filled with a plain grey instead.');
+            if (fill) {
+              state.fill = solidPaint({ r: 0.5, g: 0.5, b: 0.5 });
+              state.fillShading = null;
+              state.fillTile = null;
+            } else state.stroke = solidPaint({ r: 0.5, g: 0.5, b: 0.5 });
+            break;
+          }
+          if (tile.partial) warnings.add('Text and pictures inside tiling patterns were left out of their tiles.');
           if (fill) {
-            state.fill = solidPaint({ r: 0.5, g: 0.5, b: 0.5 });
+            const png = await encodePng(tile.width, tile.height, tile.rgba, env.deflate);
+            const hash = await env.sha256Hex(png);
+            images[hash] ??= { mimeType: 'image/png', bytes: png, width: tile.width, height: tile.height };
+            state.fill = { ...imagePaint(hash), scaleMode: 'TILE', tileScale: tile.pixelSize } as Paint;
             state.fillShading = null;
-          } else state.stroke = solidPaint({ r: 0.5, g: 0.5, b: 0.5 });
+            state.fillTile = tile.average;
+          } else {
+            // A stroke takes the pattern's colour.
+            state.stroke = solidPaint(tile.average.color, tile.average.opacity);
+          }
         }
         break;
       }
@@ -938,7 +1082,18 @@ async function readPage(page: PdfJsPage, number: number, env: PdfImportEnvironme
     state.text.matrix = state.text.lineMatrix;
   }
 
-  // Layers drawn under the same clip, one after another, go in one frame that clips them.
+  // Annotations PDF.js had no appearance for (comments, mostly) are not drawn.
+  if (drawsAnnotations && [...annotationInfo.keys()].some((id) => !drawnAnnotations.has(id))) warnings.add('Annotations without an appearance of their own (such as comments) were left out.');
+  // Groups left open at the end of the page are closed.
+  while (captures.length > 0) {
+    const capture = captures.pop() as { entries: Entry[] };
+    (captures.length > 0 ? (captures[captures.length - 1] as { entries: Entry[] }).entries : made).push(...capture.entries);
+  }
+  return { name: `Page ${number}`, width, height, layers: assemble(made) };
+}
+
+/** Layers drawn under the same clip, one after another, put in one frame that clips them. */
+function assemble(made: readonly { layer: ImportedLayer; clip: Box | null }[]): ImportedLayer[] {
   const layers: ImportedLayer[] = [];
   let group: { clip: Box; children: ImportedLayer[] } | null = null;
   for (const { layer, clip } of made) {
@@ -962,7 +1117,7 @@ async function readPage(page: PdfJsPage, number: number, env: PdfImportEnvironme
     const inside = !inner.rotation && inner.x !== undefined && inner.y !== undefined && inner.width !== undefined && inner.height !== undefined && inner.x >= box.x - 0.01 && inner.y >= box.y - 0.01 && inner.x + inner.width <= box.x + box.width + 0.01 && inner.y + inner.height <= box.y + box.height + 0.01;
     return inside ? only : layer;
   });
-  return { name: `Page ${number}`, width, height, layers: simplified };
+  return simplified;
 }
 
 /** Whether subpaths are one closed rectangle with upright sides. */

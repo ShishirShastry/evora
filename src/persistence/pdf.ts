@@ -21,7 +21,7 @@ interface PdfJsModule {
   getDocument(options: Record<string, unknown>): { promise: Promise<PdfJsDocument>; destroy(): Promise<void> };
   GlobalWorkerOptions: { workerSrc: string };
   OPS: Record<string, number>;
-  AnnotationMode: { DISABLE: number };
+  AnnotationMode: { DISABLE: number; ENABLE: number };
   PasswordException?: new (...args: never[]) => Error;
 }
 
@@ -43,14 +43,53 @@ export function loadPdfJs(): Promise<PdfJsModule> {
   return loading;
 }
 
+/** A PDF file protected by a password that was not given (or was wrong). */
+export class PdfPasswordError extends PdfImportError {
+  constructor(
+    message: string,
+    /** True when a password was given and it was wrong. */
+    readonly wrong: boolean,
+  ) {
+    super(message);
+    this.name = 'PdfPasswordError';
+  }
+}
+
+/** Asks for the password of a protected PDF (`wrong`: the last one did not open it); null when the person cancels. */
+export type PdfPasswordAsker = (wrong: boolean) => Promise<string | null>;
+
+export interface ReadPdfOptions {
+  /** The password to open it with. */
+  password?: string;
+  /** Asked for the password when the file needs one (again, while it is wrong). Without it, a protected file is refused. */
+  askPassword?: PdfPasswordAsker;
+}
+
+/** How many passwords are tried before giving up. */
+const PASSWORD_TRIES = 5;
+
 /**
  * Reads a PDF file's pages into layers. Throws a `PdfImportError` with a
- * message for people when the file cannot be read (damaged, protected by a
- * password, too large).
+ * message for people when the file cannot be read (damaged, too large), and
+ * a `PdfPasswordError` when it is protected by a password that was not given.
  */
-export async function readPdfBytes(bytes: Uint8Array, measurer?: TextMeasurer): Promise<ImportedPdf> {
+export async function readPdfBytes(bytes: Uint8Array, measurer?: TextMeasurer, options: ReadPdfOptions = {}): Promise<ImportedPdf> {
   if (bytes.byteLength > MAX_PDF_BYTES) throw new PdfImportError(`This PDF file is larger than ${MAX_PDF_BYTES / 1024 / 1024} MB, which is more than is imported.`);
   const pdfjs = await loadPdfJs();
+  let password = options.password;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await readPdfWith(pdfjs, bytes, measurer, password);
+    } catch (error) {
+      if (!(error instanceof PdfPasswordError) || !options.askPassword || attempt >= PASSWORD_TRIES) throw error;
+      const given = await options.askPassword(error.wrong);
+      if (given === null) throw new PdfImportError('This PDF file is protected by a password, and none was given, so it was not imported.');
+      password = given;
+    }
+  }
+}
+
+async function readPdfWith(pdfjs: PdfJsModule, bytes: Uint8Array, measurer: TextMeasurer | undefined, password: string | undefined): Promise<ImportedPdf> {
   // PDF.js takes the bytes over (it may move them to its worker): it is given a copy.
   const data = bytes.slice();
   let source: PdfJsDocument;
@@ -58,6 +97,7 @@ export async function readPdfBytes(bytes: Uint8Array, measurer?: TextMeasurer): 
   try {
     task = pdfjs.getDocument({
       data,
+      ...(password !== undefined ? { password } : {}),
       // Pictures as pixels rather than bitmaps the page would draw; no fonts installed in the page; no scripts, no network.
       isOffscreenCanvasSupported: false,
       isImageDecoderSupported: false,
@@ -71,13 +111,19 @@ export async function readPdfBytes(bytes: Uint8Array, measurer?: TextMeasurer): 
     source = await task.promise;
   } catch (error) {
     const name = error instanceof Error ? error.name : '';
-    if (name === 'PasswordException') throw new PdfImportError('This PDF file is protected by a password, so it cannot be imported.');
+    // PDF.js's codes: 1 a password is needed, 2 the one given is wrong.
+    if (name === 'PasswordException') {
+      const wrong = (error as { code?: number }).code === 2;
+      throw new PdfPasswordError(wrong ? 'The password for this PDF file is not right, so it cannot be imported.' : 'This PDF file is protected by a password, so it cannot be imported without it.', wrong);
+    }
     throw new PdfImportError(`This PDF file could not be read. ${error instanceof Error ? error.message : ''}`.trim());
   }
   try {
     return await readPdf(source, {
       ops: pdfjs.OPS,
       annotationsOff: pdfjs.AnnotationMode.DISABLE,
+      // Form fields and other annotations as they look on the page (their appearance streams).
+      annotationMode: pdfjs.AnnotationMode.ENABLE,
       deflate: deflateZlib,
       sha256Hex: (b) => sha256Hex(b),
       measurer: measurer ?? approximateMeasurer,
@@ -100,9 +146,9 @@ export async function savePdfImages(storage: DocumentStorage, imported: Imported
 }
 
 /** Reads a PDF file into a new local file, one frame a page. Returns its ID and what was left out. */
-export async function importPdfBytes(storage: DocumentStorage, bytes: Uint8Array, fileName: string, measurer?: TextMeasurer): Promise<{ id: string; notConverted: string[] }> {
+export async function importPdfBytes(storage: DocumentStorage, bytes: Uint8Array, fileName: string, measurer?: TextMeasurer, options: ReadPdfOptions = {}): Promise<{ id: string; notConverted: string[] }> {
   const name = fileName.replace(/\.pdf$/i, '') || 'PDF';
-  const imported = await readPdfBytes(bytes, measurer);
+  const imported = await readPdfBytes(bytes, measurer, options);
   await savePdfImages(storage, imported);
   const blank = createDocument(name);
   const pageId = Object.keys(blank.nodes).find((id) => blank.nodes[id]?.type === 'PAGE') as string;

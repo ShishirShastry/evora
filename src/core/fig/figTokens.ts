@@ -94,7 +94,6 @@ export function figTokenNodes(parent: KiwiObject, ctx: TokenContext): KiwiObject
     }
   }
   for (const collection of Object.values(ctx.doc.variableCollections)) {
-    if (collection.extends) ctx.miss('Extended variable collections (written as collections of their own, without the values they override)');
     out.push({ ...base(collection.id, collection.name, 'VARIABLE_SET'), variableSetModes: collection.modes.map((mode, i) => ({ id: ctx.guid(`mode:${mode.id}`), name: mode.name, sortPosition: ctx.position(i) })) });
   }
   for (const variable of Object.values(ctx.doc.variables)) {

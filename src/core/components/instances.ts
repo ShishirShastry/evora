@@ -4,6 +4,8 @@ import { getAncestorIds, getChildIds } from '../scene/tree';
 import { refsBeside, tokenControlled } from '../tokens/tokens';
 import { scaleNetwork } from '../vector/network';
 import { DELETED_MAIN_KEY, deletedMainData } from './restore';
+import { withComponentCopyAssets } from './componentCopies';
+import { recordDeletedComponents } from './deletedComponents';
 import { documentHasSlots, instanceSlotFrames, prepareSlots, slotSkips } from './slots';
 
 /**
@@ -539,6 +541,8 @@ function mirroredParent(doc: Document, instanceId: NodeId, parentId: NodeId): No
  * instance is in step already.
  */
 export function syncInstances(since: Document, doc: Document, capture: boolean): Document {
+  // Main components this edit deleted go in their page's deleted components list (deletedComponents.ts).
+  if (capture) doc = recordDeletedComponents(since, doc);
   let any = false;
   for (const id in doc.nodes) {
     const node = doc.nodes[id];
@@ -547,7 +551,7 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
       break;
     }
   }
-  if (!any) return doc;
+  if (!any) return withComponentCopyAssets(doc);
 
   // Slots first: content an instance holds in a slot is its own, and follows it to another variant (slots.ts).
   const slotted = prepareSlots(since, doc, capture);
@@ -635,5 +639,5 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
     }
     pending = [...later.filter((id) => !inner.includes(id)), ...inner];
   }
-  return next;
+  return withComponentCopyAssets(next);
 }

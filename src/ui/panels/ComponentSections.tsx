@@ -54,6 +54,7 @@ import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorCont
 import { Row, Section } from './panelParts';
 import { Adorned } from './TokenSections';
 import { MakeSlotButton, SlotControl, SlotLayerSection } from './SlotControls';
+import { DeletedComponentsList } from './DeletedComponents';
 
 /** Display only: a short caption over a group of fields. */
 const CAPTION = 'text-[11px] font-medium text-dim';
@@ -609,7 +610,8 @@ export function ComponentsPanel() {
   const doc = useEditor((s) => s.doc);
   const [query, setQuery] = useState('');
   const components = useMemo(() => listComponents(doc), [doc]);
-  if (components.length === 0) return null;
+  // With no component left, only the deleted ones are listed (to restore them).
+  if (components.length === 0) return <DeletedComponentsOnly />;
   const wanted = query.trim().toLowerCase();
   const found = components.filter((component) => {
     const set = setOf(doc, component.id);
@@ -705,6 +707,17 @@ export function ComponentsPanel() {
           </li>
         ))}
       </ul>
+      <DeletedComponentsList />
+    </section>
+  );
+}
+
+function DeletedComponentsOnly() {
+  const doc = useEditor((s) => s.doc);
+  if (!doc || Object.values(doc.nodes).every((node) => node.type !== 'PAGE' || !node.deletedComponents?.length)) return null;
+  return (
+    <section aria-label="Components" className="flex max-h-[34%] flex-none flex-col border-b border-line">
+      <DeletedComponentsList />
     </section>
   );
 }

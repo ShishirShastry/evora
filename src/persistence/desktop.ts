@@ -1,6 +1,7 @@
 import { diffDocuments, FileFormatError, nameFromFile, type Document, type FileMeta, type TextMeasurer } from '../core';
 import { canSaveInPlace, diskFileKind, type DiskFile, type DiskLink, type EvoraDesktop } from './desktopContract';
 import { exportFigBytes, importFigBytes } from './fig';
+import { importPdfBytes, type ReadPdfOptions } from './pdf';
 import { createFile, exportFileName, exportFileText, importFileText, openFile } from './files';
 import type { DocumentStorage } from './storage';
 
@@ -48,8 +49,13 @@ export class UnsupportedFileError extends Error {
 type LinkStore = Pick<EvoraDesktop, 'linkByPath' | 'setLink'>;
 
 /** Opens a file from disk into the library. Throws `FileFormatError`, `FigError` or `UnsupportedFileError` when it cannot. */
-export async function openDiskFile(storage: DocumentStorage, links: LinkStore, file: DiskFile, measurer?: TextMeasurer): Promise<OpenedDiskFile> {
+export async function openDiskFile(storage: DocumentStorage, links: LinkStore, file: DiskFile, measurer?: TextMeasurer, pdf: ReadPdfOptions = {}): Promise<OpenedDiskFile> {
   const kind = diskFileKind(file.name);
+  // A PDF: a new file, one frame a page (asking for its password when it has one).
+  if (kind === 'pdf') {
+    const { id, notConverted } = await importPdfBytes(storage, file.bytes, file.name, measurer, pdf);
+    return { id, notConverted, repairs: [], svg: null, reused: false };
+  }
   if (kind === 'fig') {
     const { id, notConverted } = await importFigBytes(storage, file.bytes, file.name, measurer);
     return { id, notConverted, repairs: [], svg: null, reused: false };

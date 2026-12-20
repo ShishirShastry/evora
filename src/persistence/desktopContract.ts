@@ -32,7 +32,7 @@ export interface DiskLink {
   mtimeMs: number;
 }
 
-export type DiskFileKind = 'evora' | 'fig' | 'svg';
+export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'pdf';
 
 export interface SaveRequest {
   /** Where to write; null asks with the system's Save dialog. A path is written only if it was opened or chosen in this app. */
@@ -268,6 +268,7 @@ export function diskFileKind(name: string): DiskFileKind | null {
   if (lower.endsWith('.evora') || lower.endsWith('.opendesign')) return 'evora';
   if (lower.endsWith('.fig') || lower.endsWith('.jam')) return 'fig';
   if (lower.endsWith('.svg')) return 'svg';
+  if (lower.endsWith('.pdf')) return 'pdf';
   return null;
 }
 

@@ -27,6 +27,7 @@ import { importVideoFiles, isVideoFile, placeVideos } from '../../state/media';
 import { captureWithBrowser } from '../../engine/media/poster';
 import { createEditorStore, getSession, type EditorStore } from '../../state/editorStore';
 import { Dialog } from '../components/Dialog';
+import { askPdfPassword } from '../components/PdfPasswordPrompt';
 import { LibrariesDialog } from './LibrariesDialog';
 import { BatchRenameMount } from './BatchRenameDialog';
 import { LibraryToolHost, type LibraryTool } from './LibraryWorkflows';
@@ -40,6 +41,7 @@ import { Logo } from '../components/Icon';
 import { CollabContext } from '../collab/CollabContext';
 import { goToThread } from '../collab/CommentsPanel';
 import { followFileLinks } from '../../state/fileLinks';
+import { connectComponentCopies } from '../../state/componentCopies';
 import { exportRenderer, setThumbnailFrame, startThumbnailWriter } from '../home/Thumbnail';
 import { CollabDialogs, toggleCommentTool } from '../collab/EditorChrome';
 import { useAccount, useGuest } from '../collab/hooks';
@@ -384,6 +386,11 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
     thumbnails.current = writer;
     return () => writer.stop();
   }, [store, storage, sharedId]);
+  // Copies of deleted components kept as assets, for "Restore component" (src/state/componentCopies.ts).
+  useEffect(() => {
+    const loader = sharedId === null ? (hash: string) => storage.loadAsset(hash) : cloudAssetLoader({ docId: sharedId, auth: currentAuth(), storage });
+    return connectComponentCopies(store, { save: (hash, asset) => storage.saveAsset(hash, asset), load: loader, upload: (hashes) => liveRef.current?.uploadAssets(hashes) });
+  }, [store, storage, sharedId]);
   // Opened by a link to layers or a page: go there once they are in (src/state/fileLinks.ts).
   useEffect(() => followFileLinks(store), [store]);
   // Opened from a notification: once the comments are read, go to the one it is about.
@@ -423,7 +430,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
         // A PDF comes in as one frame a page, with its paths, text and pictures as layers.
         if (looksLikePdf(file.name, file.type)) {
           try {
-            const imported = await readPdfBytes(new Uint8Array(await file.arrayBuffer()), getBrowserMeasurer() ?? undefined);
+            const imported = await readPdfBytes(new Uint8Array(await file.arrayBuffer()), getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) });
             await savePdfImages(storage, imported);
             for (const [hash, image] of Object.entries(imported.images)) {
               const copy = new Uint8Array(image.bytes.byteLength);

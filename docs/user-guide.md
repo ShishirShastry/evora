@@ -128,7 +128,7 @@ In the desktop app, **Ctrl+S** saves to a file on your disk and **Ctrl+O** opens
 
 - **Evora files** (`.evora`, and `.opendesign` files from before the rename).
 - **Figma files** (`.fig`). The file becomes a new file on this device with its layers, components, instances, styles, variables, Auto Layout, constraints and prototype interactions. If anything in it could not be brought over, a **Figma file opened** dialog lists it before the file opens. Large files can take a few seconds.
-- **PDF files** (`.pdf`). The PDF becomes a new file with one white frame per page, side by side, named "*file* — Page *N*". Inside each page, every vector path is an editable vector layer (or a rectangle when it is one), with its fill, stroke, stroke width, caps, joins, dashes and opacity; every line of text is a text layer with its font (family, weight, italic), size, colour and angle; every picture is a rectangle with an image fill; gradients become linear or radial gradient fills; what was clipped to a box is in a frame that clips. If anything was left out or simplified, a dialog lists it before the file opens.
+- **PDF files** (`.pdf`). The PDF becomes a new file with one white frame per page, side by side, named "*file* — Page *N*". Inside each page, every vector path is an editable vector layer (or a rectangle when it is one), with its fill, stroke, stroke width, caps, joins, dashes and opacity; every line of text is a text layer with its font (family, weight, italic), size, colour and angle; every picture is a rectangle with an image fill; gradients become linear or radial gradient fills; what was clipped to a box is in a frame that clips. Soft masks become mask layers (by luminosity or alpha) grouped with what they fade; blend modes (Multiply, Screen…) become the layers' blend modes; tiling patterns become an image fill of the pattern's cell, tiled; form fields and other annotations with an appearance (a filled-in field, a checkbox, a stamp, a highlight) are drawn as they look, each as a group named after the field ("Field “Name”"). A file protected by a password asks for it (**Password needed**); a wrong one asks again, **Cancel** stops. If anything was left out or simplified, a dialog lists it before the file opens.
 
 **Into an open file:** choose **File ▸ Place image…** (**Ctrl+Shift+K**), drop files on the canvas, or paste from the clipboard. Evora takes PNG, JPEG, WebP, GIF, SVG and PDF.
 
@@ -138,7 +138,7 @@ In the desktop app, **Ctrl+S** saves to a file on your disk and **Ctrl+O** opens
 - A GIF is placed as its first frame.
 - A PDF file comes in as one frame per page, as above, placed where you dropped it (or in the middle of the view), all selected; one **Undo** takes it out again. A notice lists anything it left out.
 
-Limits: From SVG files, clipping paths (other than a plain rectangle around a group), masks, filters, patterns and embedded pictures are left out. From PDF files: fonts are used by name, so text shows in a stand-in font when the font is not installed, and each line is its own text layer; clipping that is not a box is simplified to the box around it; soft masks, blend modes, tiling patterns and mesh gradients are simplified; annotations and form fields, invisible text (the searchable text over a scanned page) and vertical text are left out; files protected by a password cannot be opened. At most 500 pages and 50,000 layers are imported from one file, and pictures of up to 8192 × 8192 pixels.
+Limits: From SVG files, clipping paths (other than a plain rectangle around a group), masks, filters, patterns and embedded pictures are left out. From PDF files: fonts are used by name, so text shows in a stand-in font when the font is not installed, and each line is its own text layer; clipping that is not a box is simplified to the box around it; mesh gradients become a plain colour; a tiling pattern's cell keeps only its shapes (text and pictures in it are left out) and starts at the layer's corner; annotations without an appearance of their own (comments), invisible text (the searchable text over a scanned page) and vertical text are left out. At most 500 pages and 50,000 layers are imported from one file, and pictures of up to 8192 × 8192 pixels.
 
 ### Saving a copy and exporting
 
@@ -502,7 +502,7 @@ The **Components** list shows the file's components, each with a small picture o
 - **Overrides:** an instance's properties list every override, with the component's value beside the instance's. **Reset** resets one property; a layer inside an instance has **Reset all changes to this layer**.
 - **Push changes to main component** (Object menu, right-click, or **Push** per layer in the overrides list) writes the instance's changes into the component as one undo step; every other instance follows and keeps its own changes. Not for library components or instances inside instances.
 - **Select all instances** selects every instance of a component (or of any variant of a set).
-- **Restore component:** when a main component is deleted, its instances become ordinary frames that remember it. Select one and choose **Restore component** (Object menu, right-click, or the button in its properties): the component comes back where it was (beside the frame, if that place is gone too), and every frame that was its instance is one again, with its overrides. This survives saving; it is not offered for a library's component removed with its library.
+- **Restore component:** when a main component is deleted, its instances become ordinary frames that remember it. Select one and choose **Restore component** (Object menu, right-click, or the button in its properties): the component comes back where it was (beside the frame, if that place is gone too), and every frame that was its instance is one again, with its overrides. This survives saving; it is not offered for a library's component removed with its library. A large component (its copy over 2 MB) is kept as a compressed asset of the file and travels with it like an image. **Deleted components**, at the bottom of the **Components** list, lists every main component deleted from the file that is still gone, even when all its instances were deleted too: **Restore** puts it back where it was (one undo step) and makes any frames that were its instances instances again.
 - **Detach instance** also works on an instance inside an instance: the outer one is detached first.
 - An instance may also change its own Auto Layout gap, padding and alignment, a text's resizing, and a frame's layout grids.
 - A component (or set) can have any number of **documentation links**, shown with its description on every instance, and can be **hidden when publishing** (so can any component whose name starts with `.` or `_`).
@@ -533,7 +533,7 @@ In an instance, the slot first shows the main component's content. Add, remove, 
 
 **Nested instances.** An instance inside a component exposes its slots on instances of that component: they are listed under the inner instance's name in the properties, and its slot can be filled, reset and emptied there as on any instance. What a main component puts into the slot of an instance inside it is shown in every instance of the main component and follows the main, until an instance changes that slot itself.
 
-**Limits.** In a slot property's settings, **Layers** takes a minimum and a maximum number of layers, and **Only allow preferred instances** asks for instances of the preferred components only (the **Add instance…** menu then offers only those). As in Figma these guide rather than block: an instance's slot shows its count and limits with a green ✓ when it keeps them or an orange ⚠ when not, and an edit that breaks a limit says so at the bottom of the screen.
+**Limits.** In a slot property's settings, **Layers** takes a minimum and a maximum number of layers, and **Only allow preferred instances** asks for instances of the preferred components only (the **Add instance…** menu then offers only those). As in Figma these guide rather than block: an instance's slot shows its count and limits with a green ✓ when it keeps them or an orange ⚠ when not, and an edit that breaks a limit says so at the bottom of the screen. Limits are kept in `.fig` files (as Evora's data on the component, since Figma's format has no field for them).
 
 ### Styles
 
@@ -560,7 +560,7 @@ Variables can be colours, numbers, strings or booleans, grouped in collections.
 - In a prototype expression, `{size:Large}` reads a variable's value in a named mode.
 - A style can take parts of its value from variables (plugins: `setStyleBoundVariable`), so one colour style is light in a light frame and dark in a dark one.
 
-Limits: styles and variables do not travel when you copy layers into another file, and there is no "swap library" yet. Text ranges cannot be bound or given a text style. Saved as `.fig`, styles, variables, collections and modes, the layers' links to styles, bound properties and modes are written; variables bound inside styles, extended collections and code syntax are not (the dialog lists them).
+Limits: styles and variables do not travel when you copy layers into another file, and there is no "swap library" yet. Text ranges cannot be bound or given a text style. Saved as `.fig`, styles, variables, collections and modes, the layers' links to styles, bound properties and modes are written; extended collections are written with Figma's fields for the modes they stand for and the values they override. Variables bound inside styles and code syntax are not (the dialog lists them).
 
 ### Libraries
 
@@ -694,7 +694,7 @@ With nothing selected, it is the **ready-for-development view**: how many layers
 
 Press **Shift+M** in Inspect (or **View ▸ Annotations and measurements ▸ Measure**, or **Measure** in Inspect) to turn on the measure tool. Hover a layer: the edge nearest the pointer lights up. Drag from it to an edge of another layer (or the other edge of the same layer): the distance is kept in the file, drawn in pink on the canvas, and listed in Inspect for both layers and for the page. Measurements stay live: move or resize a layer and the number follows. Only parallel edges are measured (left or right with left or right, top or bottom with top or bottom).
 
-Click a measurement's label to select it; drag it to move the line off the middle; press **Delete** to delete it. In Inspect, give a measurement **its own text** (shown in place of the number, for example "Gutter") or an exact **offset**, or delete it. **Esc** deselects a measurement, then turns the measure tool off. Measurements are hidden while one of their layers is deleted and come back if it is restored. Outside Inspect, **Shift+M** is still the shape builder.
+Measurements are kept in `.fig` files (Figma's own measurement fields) and read from them. Click a measurement's label to select it; drag it to move the line off the middle; press **Delete** to delete it. In Inspect, give a measurement **its own text** (shown in place of the number, for example "Gutter") or an exact **offset**, or delete it. **Esc** deselects a measurement, then turns the measure tool off. Measurements are hidden while one of their layers is deleted and come back if it is restored. Outside Inspect, **Shift+M** is still the shape builder.
 
 ### Focus view
 
@@ -716,7 +716,7 @@ With nothing selected, **Edit categories** (under the page's annotations) lists 
 
 ### Code
 
-Inspect writes code as **CSS**, **Tailwind**, **React** (with Tailwind or with CSS), **Vue**, **iOS (SwiftUI)**, **iOS (UIKit)**, **Android (Compose)**, **Android (XML)** or **Flutter**, with **Copy**: all built in, no plugins. Under **Code for**, choose **This layer** or **Whole frame**. For a whole frame, CSS comes out as HTML and CSS with Auto Layout as flexbox. Text styled in stretches (a bold word, a coloured link) is written with a `<span>` for each stretch, with a class for what it changes, and an `<a>` for a link; stretches styled alike share a class. Tailwind and React write the same spans with utility classes. React, Vue, Android XML and Flutter always write the layer with everything in it.
+Inspect writes code as **CSS**, **Tailwind**, **React** (with Tailwind or with CSS), **Vue**, **iOS (SwiftUI)**, **iOS (UIKit)**, **Android (Compose)**, **Android (XML)** or **Flutter**, with **Copy**: all built in, no plugins. Under **Code for**, choose **This layer** or **Whole frame**. For a whole frame, CSS comes out as HTML and CSS with Auto Layout as flexbox. Text styled in stretches (a bold word, a coloured link) is written with a `<span>` for each stretch, with a class for what it changes, and an `<a>` for a link; stretches styled alike share a class. In SwiftUI such a text is an `AttributedString` built stretch by stretch (font, colour, underline, strikethrough, kerning, link), and in Compose `buildAnnotatedString` with a `SpanStyle` for each stretch and `withLink` for links; what neither can set for part of a text (line height, and in SwiftUI OpenType features) is written as a comment. Tailwind and React write the same spans with utility classes. React, Vue, Android XML and Flutter always write the layer with everything in it.
 
 **Code settings** (under the language) choose CSS units (**px** or **rem**, with the root size, and rem for type only), iOS units (**pt** or **px**, with a scale), Android units (**dp** or **px**, text in **sp**, **dp** or **px**, with a scale), the colour format (**Hex**, **RGB**, **HSL** or **OKLCH**) and whether variables are named. The language and the settings are kept for you on this device, from one selection and one visit to the next.
 
@@ -957,13 +957,13 @@ Deleting a file **on this device** is permanent. There is no trash for local fil
 
 The desktop app adds a native **File** menu with **New design file**, **New window** (**Ctrl+Shift+N**), **Open…** (**Ctrl+O**), **Open recent**, **Save** (**Ctrl+S**), **Save as…** (**Ctrl+Shift+S**) and **Save a copy as .fig…**.
 
-Files can also reach the app by double-click (the installers register `.evora`, `.opendesign` and `.fig`), by dropping them on the window, or from the system's recent documents.
+**Open…** lists Evora, Figma, SVG and PDF files. A PDF opens as a new file, one frame a page (asking for its password if it has one). Files can also reach the app by double-click (the installers register `.evora`, `.opendesign` and `.fig`), by dropping them on the window, or from the system's recent documents.
 
 How saving works:
 
 - The editor always works on a file in the app's library and saves it there automatically.
 - A `.evora` file opened from disk is **linked** to its path. **Save** writes it back there. The window title shows **•** while the file on disk is behind.
-- `.opendesign`, `.fig` and `.svg` files open as new, unlinked files. **Save** asks where to write a `.evora` file.
+- `.opendesign`, `.fig`, `.svg` and `.pdf` files open as new, unlinked files. **Save** asks where to write a `.evora` file.
 - **Save a copy as .fig…** writes a Figma file and lists what it cannot hold.
 
 When you close a window with unsaved changes to a linked file, the app asks: **Save**, **Don't save** (the changes stay in the app's library, and the file on disk keeps its last saved version) or **Cancel**.

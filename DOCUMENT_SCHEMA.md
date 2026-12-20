@@ -959,3 +959,5 @@ These are reserved so that later versions extend the schema without restructurin
 - `VectorNode.strokeBrush` — `{ id, size?, spacing?, angle?, jitter?, rotate?, seed? }`: a built-in stretch or scatter brush painted along the stroke.
 - `TextNode.textPath` — `{ pathId, offset?, side?, align?, baselineShift? }`: the text runs along the vector `pathId`.
 - `repeat` on any layer — `{ kind: 'LINEAR' | 'RADIAL', count, dx?, dy?, angle?, cx?, cy?, rotateCopies? }`: live copies.
+
+**Optional addition (1.3, no version change).** `PageNode.deletedComponents?: DeletedComponentRecord[]`: main components deleted from the page, newest first (at most 50), for "Restore component": `{id, name, deletedAt (ISO), nodes?: string (the component and its layers as JSON) | asset?: string (hash of an asset of type `application/vnd.evora.component+deflate`, the same JSON raw-deflated)}`. Inline copies take at most 2 MB a page. A frame's `pluginData['evora:deletedMain']` may likewise hold `asset` in place of `nodes` for a copy over 2 MB.

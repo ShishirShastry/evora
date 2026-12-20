@@ -19,6 +19,7 @@ import { createFile, deleteFile, duplicateFile, importFileText, listFiles, renam
 import { clearSession } from '../../persistence/session';
 import type { DocumentStorage, FileSummary } from '../../persistence/storage';
 import { Dialog } from '../components/Dialog';
+import { askPdfPassword } from '../components/PdfPasswordPrompt';
 import { TextEdit } from '../components/Fields';
 import { Icon, Logo, Wordmark } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
@@ -170,7 +171,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
       const bytes = new Uint8Array(await file.arrayBuffer());
       // A PDF: one frame a page, with its paths, text and pictures as layers.
       if (looksLikePdf(file.name, file.type, bytes)) {
-        const { id, notConverted } = await importPdfBytes(storage, bytes, file.name, getBrowserMeasurer() ?? undefined);
+        const { id, notConverted } = await importPdfBytes(storage, bytes, file.name, getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) });
         await refresh();
         if (notConverted.length > 0) setFigReport({ id, name: file.name, lines: notConverted });
         else openLocal(id);

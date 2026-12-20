@@ -15,6 +15,10 @@ them together with Phase 10.
 
 - Selection colours in the Design panel: every colour of the selected layers and what is in them (fills, strokes, gradient stops, effects, text parts) with counts; change one everywhere in one undo step, swap or detach styles and variables, give a colour a style or variable, select the layers using a colour, and show all for long lists.
 - Branch review: **Request review** asks chosen people to review a branch with a note; reviewers open a review view (main and the branch side by side or overlaid, with the branch's changes) and **Approve** or **Request changes** with a comment. The branch shows Draft, In review, Approved or Changes requested; reviewers and the author are notified; a branch in review merges once approved, or by the main file's owner overriding it. Review actions made offline are sent when back online. New `BRANCH_REVIEW` webhook event and `/api/documents/:id/review` routes.
+- `.fig` files keep Dev Mode measurements and extended collections' modes and overridden values (with Figma's own fields), and slot limits (as Evora's data on the component); all are read back.
+- **Restore component** keeps components whose copy is larger than 2 MB (as a compressed asset of the file), and **Deleted components** under the Components list restores a deleted main component even when every instance of it was deleted too.
+- SwiftUI and Compose code writes text styled in stretches: an `AttributedString` built part by part, and `buildAnnotatedString` with a `SpanStyle` (and `withLink`) per part.
+- PDF import keeps soft masks (as mask layers), blend modes, tiling patterns (as tiled image fills) and the appearance of form fields and other annotations, and asks for the password of a protected PDF. The desktop app's **Open…** lists `.pdf` files.
 
 ## [1.2.0] - 2026-12-21
 

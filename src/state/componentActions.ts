@@ -3,7 +3,10 @@ import {
   canPushToMain,
   canRestoreComponent,
   canWrapInSlot,
+  componentCopyNeeded,
+  deletedComponentCopyNeeded,
   restoreComponent,
+  restoreDeletedComponent,
   wrapInNewSlot,
   containerAt,
   createInstance,
@@ -21,6 +24,7 @@ import {
   swapInstances,
   type NodeId,
 } from '../core';
+import { loadComponentCopy } from './componentCopies';
 import type { EditorState, EditorStore } from './editorStore';
 
 /**
@@ -131,12 +135,42 @@ export function restoreSelectionComponent(store: EditorStore): NodeId | null {
   const state = store.getState();
   const id = state.selection[0];
   if (state.selection.length !== 1 || id === undefined) return null;
+  // A large copy kept as an asset is read back first; the component is then restored.
+  const needed = componentCopyNeeded(state.doc, id);
+  if (needed) {
+    void loadComponentCopy(needed).then((ok) => {
+      if (ok && componentCopyNeeded(store.getState().doc, id) === null) restoreSelectionComponent(store);
+    });
+    return null;
+  }
   let made: NodeId | null = null;
   state.apply('Restore component', (doc) => {
     const out = restoreComponent(doc, id);
     made = out?.id ?? null;
     return out?.doc ?? doc;
   });
+  return made;
+}
+
+/**
+ * Restores a component from the deleted components list (one undo step),
+ * reading its copy back first when it was kept as an asset, and selects it.
+ * Every frame that was an instance of it is one again.
+ */
+export async function restoreListedComponent(store: EditorStore, componentId: NodeId): Promise<NodeId | null> {
+  const needed = deletedComponentCopyNeeded(store.getState().doc, componentId);
+  if (needed && !(await loadComponentCopy(needed))) return null;
+  let made: NodeId | null = null;
+  store.getState().apply('Restore component', (doc) => {
+    const out = restoreDeletedComponent(doc, componentId);
+    made = out?.id ?? null;
+    return out?.doc ?? doc;
+  });
+  if (made) {
+    const pageId = getPageIdOf(store.getState().doc, made);
+    if (pageId && pageId !== store.getState().pageId) store.getState().setPage(pageId);
+    store.getState().setSelection([made]);
+  }
   return made;
 }
 

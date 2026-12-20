@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { FigError, FileFormatError } from '../../core';
+import { FigError, FileFormatError, PdfImportError } from '../../core';
 import { setServerOrigin } from '../../collab/endpoint';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import { createFile, importFileText } from '../../persistence/files';
@@ -7,6 +7,7 @@ import { desktopBridge, openDiskFile } from '../../persistence/desktop';
 import { diskFileKind, type DiskFile, type EvoraDesktop, type NativeEdit } from '../../persistence/desktopContract';
 import type { DocumentStorage } from '../../persistence/storage';
 import { Dialog } from '../components/Dialog';
+import { askPdfPassword } from '../components/PdfPasswordPrompt';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
 import { currentDesktopEditor, currentMcpHandler, placeWhenOpened, setDesktopNotifier } from './useDesktopEditor';
 
@@ -59,13 +60,13 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
   useEffect(() => {
     const open = async (file: DiskFile): Promise<void> => {
       try {
-        const opened = await openDiskFile(storage, bridge, file, getBrowserMeasurer() ?? undefined);
+        const opened = await openDiskFile(storage, bridge, file, getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) });
         if (opened.svg) placeWhenOpened(opened.id, [opened.svg]);
         go(`#/file/${opened.id}`);
         if (opened.notConverted.length > 0) setMessage({ title: `${file.name} was opened. These parts of it could not be brought over, so they are missing or simplified:`, lines: opened.notConverted });
         else if (opened.repairs.length > 0) setMessage({ title: 'This file had problems that were repaired when it was opened.', lines: opened.repairs });
       } catch (error) {
-        const known = error instanceof FileFormatError || error instanceof FigError || (error instanceof Error && error.name === 'UnsupportedFileError');
+        const known = error instanceof FileFormatError || error instanceof FigError || error instanceof PdfImportError || (error instanceof Error && error.name === 'UnsupportedFileError');
         setMessage({ title: `${file.name} could not be opened.`, lines: [known ? (error as Error).message : `That did not work. ${error instanceof Error ? error.message : ''}`] });
       }
     };

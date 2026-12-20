@@ -6,6 +6,7 @@ import { isFrame, isGradient, isLayer, type CodeConnect, type CodePlatform, type
 import { getChildIds } from '../scene/tree';
 import { interactionCss } from './interactions';
 import { activeFeatures, featureSettingsCss, fontFeatureCss, isFeatureOn, tagNumber } from '../text/opentype';
+import { composeStyledText, swiftStyledText } from './rangeCode';
 import { codeOptions, composeFont, composeLength, cssLength, iosNumber, outColor, withCodeOptions, type CodeOptions } from './options';
 
 /**
@@ -370,7 +371,8 @@ function swiftOf(doc: Document, id: NodeId): string {
   const radius = (node.type === 'FRAME' || node.type === 'RECTANGLE') && !node.cornerRadii ? node.cornerRadius : 0;
   const shape = node.type === 'ELLIPSE' ? 'Ellipse()' : radius > 0 ? `RoundedRectangle(cornerRadius: ${iosNumber(radius)})` : 'Rectangle()';
   if (node.type === 'TEXT') {
-    lines.push(`Text(${swiftString(node.characters)})`);
+    // Parts styled differently: an AttributedString (rangeCode.ts).
+    lines.push(...(swiftStyledText(node) ?? [`Text(${swiftString(node.characters)})`]));
     lines.push(...swiftFontLines(node.fontFamily, node.fontSize, node.fontFeatures, node.fontVariations));
     if (node.fontWeight !== 400) lines.push(`    .fontWeight(.${SWIFT_WEIGHTS[node.fontWeight] ?? 'regular'})`);
     if (node.italic) lines.push('    .italic()');
@@ -427,7 +429,8 @@ function composeOf(doc: Document, id: NodeId): string {
   const radius = (node.type === 'FRAME' || node.type === 'RECTANGLE') && !node.cornerRadii ? node.cornerRadius : 0;
   const shape = node.type === 'ELLIPSE' ? 'CircleShape' : radius > 0 ? `RoundedCornerShape(${dp(radius)})` : 'RectangleShape';
   if (node.type === 'TEXT') {
-    const lines = [`Text(`, `    text = ${kotlinString(node.characters)},`];
+    // Parts styled differently: buildAnnotatedString (rangeCode.ts).
+    const lines = [`Text(`, ...(composeStyledText(node) ?? [`    text = ${kotlinString(node.characters)},`])];
     if (fill?.type === 'SOLID') lines.push(`    color = ${boundNative(doc, node, `fills.${node.fills.indexOf(fill)}`, 'ANDROID', composeColor(fill.color, fill.opacity))},`);
     lines.push(`    fontSize = ${sp(node.fontSize)},`, `    fontWeight = FontWeight.W${node.fontWeight},`);
     if (node.italic) lines.push('    fontStyle = FontStyle.Italic,');

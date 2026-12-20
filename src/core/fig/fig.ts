@@ -1,5 +1,6 @@
 import { figLayoutChildOut, figLayoutFrameOut, figTextOut } from './figLayout';
 import { evoraData, evoraEntry } from './figEvoraData';
+import { figExtrasIn, figExtrasOut, figExtrasSchema } from './figExtras';
 import { figGridChildIn, figGridChildOut, figGridFrameIn, figGridFrameOut } from './figGrid';
 import { figDeviceIn, figDeviceOut } from './figDevice';
 import { figFeaturesIn, figFontName, figHyperlinkIn, figListsIn, figPercentsIn, figRangeDetailsIn, figTextDetailsOut, figVariationsIn } from './figText';
@@ -1413,6 +1414,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   }
   if (pages.length === 0) miss('Pages (the file has none that can be shown)');
 
+  // Measurements, slot limits and extended collections (figExtras.ts).
+  figExtrasIn(changes, { nodes, collections, variables, idOf, miss });
   const repaired = repairDocument({ id: createId(), name, nodes, assets, styles, variables, variableCollections: collections, publication: null }).doc;
   // Instances get their component's layers, groups their boxes and boolean groups their shapes, as after any change.
   let doc = restoreLayout({ ...repaired, nodes: {} }, repaired, env.measurer);
@@ -1607,7 +1610,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   const miss = (what: string): void => {
     missed.set(what, (missed.get(what) ?? 0) + 1);
   };
-  const schema = parseSchemaText(FIG_SCHEMA);
+  const schema = parseSchemaText(figExtrasSchema(FIG_SCHEMA));
   const codec = compileSchema(schema);
   let local = 1;
   const guids = new Map<NodeId, KiwiObject>();
@@ -1857,6 +1860,8 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
     changes.push(...figTokenNodes(hidden, { doc, guid: (key) => guid(key), paintsOut: (list) => paintsOut(list), effectsOut, position: positionKey, miss }));
   }
 
+  // Measurements, slot limits and extended collections (figExtras.ts).
+  figExtrasOut(doc, changes, { guid: (key) => guid(key), miss });
   const message = codec.encode('Message', { type: 'NODE_CHANGES', sessionID: 0, ackID: 0, nodeChanges: changes, blobs });
   const schemaBytes = await env.deflateRaw(encodeBinarySchema(schema));
   const messageBytes = await env.deflateRaw(message);

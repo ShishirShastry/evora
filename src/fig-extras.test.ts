@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addComponentProp,
+  addLayer,
+  addMeasurement,
+  approximateMeasurer,
+  compileSchema,
+  createComponent,
+  createDocument,
+  decodeBinarySchema,
+  encodeBinarySchema,
+  FIG_SCHEMA,
+  getPages,
+  parseSchemaText,
+  readFig,
+  readZip,
+  setSlotSettings,
+  sha256Hex,
+  writeFig,
+  type Document,
+  type FigEnvironment,
+  type FrameNode,
+  type KiwiObject,
+  type LayerNode,
+  type NodeId,
+  type PageNode,
+} from './core';
+import { figExtrasSchema } from './core/fig/figExtras';
+
+/**
+ * `.fig` extras (src/core/fig/figExtras.ts): Dev Mode measurements and
+ * extended collections with Figma's fields, slot limits as Evora's plugin
+ * data. Each written, checked in the written data, read back the same, and
+ * read from a file built with Figma's fields.
+ */
+
+const zlib = (await import('node:zlib' as string)) as { deflateRawSync(bytes: Uint8Array): Uint8Array; inflateRawSync(bytes: Uint8Array): Uint8Array };
+const env: FigEnvironment = {
+  inflateRaw: async (bytes) => new Uint8Array(zlib.inflateRawSync(bytes)),
+  deflateRaw: async (bytes) => new Uint8Array(zlib.deflateRawSync(bytes)),
+  sha256Hex,
+  measurer: approximateMeasurer,
+};
+
+const pageOf = (doc: Document): NodeId => (getPages(doc)[0] as PageNode).id;
+const byName = (doc: Document, name: string): LayerNode => Object.values(doc.nodes).find((node) => node.type !== 'PAGE' && node.name === name && node.sourceId === null) as LayerNode;
+
+async function written(bytes: Uint8Array): Promise<KiwiObject[]> {
+  const entries = await readZip(bytes, env.inflateRaw);
+  const canvas = entries.find((entry) => entry.name === 'canvas.fig')!.bytes;
+  const view = new DataView(canvas.buffer, canvas.byteOffset, canvas.byteLength);
+  const first = view.getUint32(12, true);
+  const second = view.getUint32(16 + first, true);
+  const schema = decodeBinarySchema(new Uint8Array(zlib.inflateRawSync(canvas.subarray(16, 16 + first))));
+  const message = compileSchema(schema).decode('Message', new Uint8Array(zlib.inflateRawSync(canvas.subarray(20 + first, 20 + first + second))));
+  return message.nodeChanges as KiwiObject[];
+}
+const named = (changes: KiwiObject[], name: string): KiwiObject => changes.find((change) => change.name === name) as KiwiObject;
+
+/** Figma's component property definitions (a subset of its schema), for files built here as Figma would write them. */
+const PROP_DEFS = `
+enum ComponentPropType { BOOL = 0; TEXT = 1; COLOR = 2; INSTANCE_SWAP = 3; VARIANT = 4; NUMBER = 5; IMAGE = 6; SLOT = 7; }
+message ComponentPropDef { GUID id = 1; string name = 2; ComponentPropType type = 6; }
+`;
+
+function figmaFile(nodeChanges: KiwiObject[]): Uint8Array {
+  const text = figExtrasSchema(FIG_SCHEMA).replace('message NodeChange { ', 'message NodeChange { ComponentPropDef[] componentPropDefs = 266; ') + PROP_DEFS;
+  const schema = parseSchemaText(text);
+  const parts = [encodeBinarySchema(schema), compileSchema(schema).encode('Message', { type: 'NODE_CHANGES', nodeChanges, blobs: [] })].map((bytes) => new Uint8Array(zlib.deflateRawSync(bytes)));
+  const canvas = new Uint8Array(12 + parts.reduce((sum, part) => sum + 4 + part.length, 0));
+  const view = new DataView(canvas.buffer);
+  canvas.set(new TextEncoder().encode('fig-kiwi'));
+  view.setUint32(8, 106, true);
+  let at = 12;
+  for (const part of parts) {
+    view.setUint32(at, part.length, true);
+    canvas.set(part, at + 4);
+    at += 4 + part.length;
+  }
+  return canvas;
+}
+const g = (session: number, local: number): KiwiObject => ({ sessionID: session, localID: local });
+const at = (x: number, y: number): KiwiObject => ({ m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y });
+const box = (name: string, local: number, x: number): KiwiObject => ({ guid: g(1, local), type: 'ROUNDED_RECTANGLE', name, parentIndex: { guid: g(0, 1), position: String.fromCharCode(97 + local) }, size: { x: 40, y: 40 }, transform: at(x, 0), visible: true, opacity: 1 });
+
+describe('the schema hook', () => {
+  it('adds Figma’s fields once, and leaves fields already there alone', () => {
+    const once = figExtrasSchema(FIG_SCHEMA);
+    expect(once).toContain('AnnotationMeasurement[] measurements = 384');
+    expect(once).toContain('VariableSetID parentVariableSetId = 4');
+    expect(figExtrasSchema(once)).toBe(once);
+    expect(() => parseSchemaText(once)).not.toThrow();
+  });
+});
+
+describe('Dev Mode measurements in .fig files', () => {
+  function measured(): Document {
+    let doc = createDocument('Measured');
+    const pageId = pageOf(doc);
+    const a = addLayer(doc, 'RECTANGLE', pageId, { name: 'A', x: 0, y: 0, width: 40, height: 40 });
+    const b = addLayer(a.doc, 'RECTANGLE', pageId, { name: 'B', x: 100, y: 0, width: 40, height: 40 });
+    doc = b.doc;
+    doc = addMeasurement(doc, { nodeId: a.id, side: 'RIGHT' }, { nodeId: b.id, side: 'LEFT' }, { offset: 12 })!.doc;
+    doc = addMeasurement(doc, { nodeId: a.id, side: 'LEFT' }, { nodeId: b.id, side: 'LEFT' }, { freeText: 'Gutter' })!.doc;
+    return doc;
+  }
+
+  it('writes them on the page with Figma’s fields and reads them back the same', async () => {
+    const doc = measured();
+    const out = await writeFig(doc, {}, env);
+    expect(out.notWritten).toEqual([]);
+    const changes = await written(out.bytes);
+    const canvas = changes.find((change) => change.type === 'CANVAS' && change.internalOnly !== true)!;
+    const a = named(changes, 'A').guid;
+    const b = named(changes, 'B').guid;
+    expect(canvas.measurements).toMatchObject([
+      { fromNode: a, toNode: b, fromNodeSide: 'RIGHT', toSameSide: false, outerOffsetFixed: 12 },
+      { fromNode: a, toNode: b, fromNodeSide: 'LEFT', toSameSide: true, freeText: 'Gutter' },
+    ]);
+    const read = await readFig(out.bytes, 'Measured', env);
+    const page = getPages(read.doc)[0] as PageNode;
+    const ra = byName(read.doc, 'A').id;
+    const rb = byName(read.doc, 'B').id;
+    expect(page.measurements).toMatchObject([
+      { start: { nodeId: ra, side: 'RIGHT' }, end: { nodeId: rb, side: 'LEFT' }, offset: 12 },
+      { start: { nodeId: ra, side: 'LEFT' }, end: { nodeId: rb, side: 'LEFT' }, offset: 0, freeText: 'Gutter' },
+    ]);
+    expect(read.notConverted).toEqual([]);
+  });
+
+  it('reads Figma’s measurements, and lists one whose layer is missing', async () => {
+    const bytes = figmaFile([
+      { guid: g(0, 0), type: 'DOCUMENT', name: 'Document' },
+      {
+        guid: g(0, 1),
+        type: 'CANVAS',
+        name: 'Page',
+        parentIndex: { guid: g(0, 0), position: 'a' },
+        measurements: [
+          { id: g(5, 1), fromNode: g(1, 1), toNode: g(1, 2), fromNodeSide: 'BOTTOM', toSameSide: true, outerOffsetFixed: -8 },
+          { id: g(5, 2), fromNode: g(1, 1), toNode: g(9, 9), fromNodeSide: 'TOP', toSameSide: false },
+        ],
+      },
+      box('One', 1, 0),
+      box('Two', 2, 80),
+    ]);
+    const read = await readFig(bytes, 'Figma', env);
+    const page = getPages(read.doc)[0] as PageNode;
+    expect(page.measurements).toHaveLength(1);
+    expect(page.measurements![0]).toMatchObject({ start: { nodeId: byName(read.doc, 'One').id, side: 'BOTTOM' }, end: { nodeId: byName(read.doc, 'Two').id, side: 'BOTTOM' }, offset: -8 });
+    expect(read.notConverted.join('\n')).toContain('Measurements to layers that are not in the file');
+  });
+});
+
+describe('extended collections in .fig files', () => {
+  function themed(): Document {
+    const doc = createDocument('Brands');
+    const modes = [{ id: 'm-light', name: 'Light' }, { id: 'm-dark', name: 'Dark' }];
+    return {
+      ...doc,
+      variableCollections: {
+        theme: { id: 'theme', name: 'Theme', modes, remote: null },
+        brandB: { id: 'brandB', name: 'Brand B', modes: [{ id: 'b-light', name: 'Light' }, { id: 'b-dark', name: 'Dark' }], remote: null, extends: { collectionId: 'theme', modes: { 'b-light': 'm-light', 'b-dark': 'm-dark' } }, overrides: { brand: { 'b-dark': { r: 0, g: 1, b: 0 } }, gap: { 'b-light': 6, 'b-dark': 10 } } },
+      },
+      variables: {
+        brand: { id: 'brand', name: 'Brand', description: '', collectionId: 'theme', type: 'COLOR', scopes: [], valuesByMode: { 'm-light': { r: 1, g: 0, b: 0 }, 'm-dark': { r: 0, g: 0, b: 1 } }, remote: null },
+        gap: { id: 'gap', name: 'Gap', description: '', collectionId: 'theme', type: 'FLOAT', scopes: [], valuesByMode: { 'm-light': 4, 'm-dark': 8 }, remote: null },
+      },
+    };
+  }
+
+  it('writes the parent modes and the overridden values with Figma’s fields, and reads them back the same', async () => {
+    const out = await writeFig(themed(), {}, env);
+    expect(out.notWritten).toEqual([]);
+    const changes = await written(out.bytes);
+    const theme = named(changes, 'Theme');
+    const brandB = named(changes, 'Brand B');
+    const themeModes = theme.variableSetModes as KiwiObject[];
+    expect(brandB.variableSetModes).toMatchObject([
+      { name: 'Light', parentVariableSetId: { guid: theme.guid }, parentModeId: themeModes[0]!.id },
+      { name: 'Dark', parentVariableSetId: { guid: theme.guid }, parentModeId: themeModes[1]!.id },
+    ]);
+    const overrides = changes.filter((change) => change.type === 'VARIABLE_OVERRIDE');
+    expect(overrides).toHaveLength(2);
+    expect(overrides[0]).toMatchObject({ name: 'Brand', variableSetID: { guid: brandB.guid }, overriddenVariableId: { guid: named(changes, 'Brand').guid } });
+
+    const read = await readFig(out.bytes, 'Brands', env);
+    expect(read.notConverted).toEqual([]);
+    const collections = Object.values(read.doc.variableCollections);
+    const parent = collections.find((c) => c.name === 'Theme')!;
+    const extension = collections.find((c) => c.name === 'Brand B')!;
+    const variable = (name: string) => Object.values(read.doc.variables).find((v) => v.name === name)!;
+    expect(extension.extends).toEqual({ collectionId: parent.id, modes: { [extension.modes[0]!.id]: parent.modes[0]!.id, [extension.modes[1]!.id]: parent.modes[1]!.id } });
+    expect(extension.overrides).toEqual({
+      [variable('Brand').id]: { [extension.modes[1]!.id]: { r: 0, g: 1, b: 0 } },
+      [variable('Gap').id]: { [extension.modes[0]!.id]: 6, [extension.modes[1]!.id]: 10 },
+    });
+  });
+});
+
+describe('slot limits in .fig files', () => {
+  it('writes them as Evora plugin data on the component, by the property’s name', async () => {
+    let doc = createDocument('Slots');
+    const pageId = pageOf(doc);
+    const frame = addLayer(doc, 'FRAME', pageId, { name: 'Card', width: 100, height: 100 });
+    const component = createComponent(frame.doc, [frame.id])!;
+    const prop = addComponentProp(component.doc, component.id, 'SLOT', 'Content')!;
+    doc = setSlotSettings(prop.doc, component.id, prop.id, { minChildren: 1, maxChildren: 3, allowPreferredValuesOnly: true });
+    const out = await writeFig(doc, {}, env);
+    const card = named(await written(out.bytes), 'Card');
+    const entry = (card.pluginData as KiwiObject[]).find((item) => item.key === 'slotLimits')!;
+    expect(entry.pluginID).toBe('evora');
+    expect(JSON.parse(entry.value as string)).toEqual([{ name: 'Content', minChildren: 1, maxChildren: 3, allowPreferredValuesOnly: true }]);
+  });
+
+  it('reads them onto the SLOT property of that name in a file with Figma’s property definitions', async () => {
+    const limits = [{ name: 'Content', minChildren: 5, maxChildren: 2, allowPreferredValuesOnly: true }, { name: 'Gone', maxChildren: 1 }];
+    const bytes = figmaFile([
+      { guid: g(0, 0), type: 'DOCUMENT', name: 'Document' },
+      { guid: g(0, 1), type: 'CANVAS', name: 'Page', parentIndex: { guid: g(0, 0), position: 'a' } },
+      {
+        guid: g(1, 1),
+        type: 'SYMBOL',
+        name: 'Card',
+        parentIndex: { guid: g(0, 1), position: 'a' },
+        size: { x: 100, y: 100 },
+        transform: at(0, 0),
+        visible: true,
+        opacity: 1,
+        componentPropDefs: [{ id: g(7, 1), name: 'Content', type: 'SLOT' }, { id: g(7, 2), name: 'Label', type: 'TEXT' }],
+        pluginData: [{ pluginID: 'evora', key: 'slotLimits', value: JSON.stringify(limits) }],
+      },
+    ]);
+    const read = await readFig(bytes, 'Figma', env);
+    const card = byName(read.doc, 'Card') as FrameNode;
+    expect(card.componentProps.find((p) => p.name === 'Content')).toMatchObject({ type: 'SLOT', minChildren: 2, maxChildren: 2, allowPreferredValuesOnly: true });
+    expect(card.componentProps.find((p) => p.name === 'Label')?.maxChildren).toBeUndefined();
+  });
+});

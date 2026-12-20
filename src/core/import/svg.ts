@@ -540,12 +540,19 @@ export function placeSvg(doc: Document, parentId: NodeId, imported: ImportedSvg,
         // What is in a group is put where the group will be, and then grouped: the group takes its box from them.
         const members = put(layer.children, into, origin);
         const grouped = members.length > 1 ? groupNodes(next, members) : null;
+        // A group's mask settings and blend mode (from a PDF's soft masks and blend modes) are its own, or its only member's.
+        const extra: LayerPatch = {};
+        for (const key of ['isMask', 'maskType', 'blendMode'] as const) if (layer.props[key] !== undefined) (extra as Record<string, unknown>)[key] = layer.props[key];
         if (grouped) {
           next = grouped.doc;
           const group = next.nodes[grouped.id];
-          if (isLayer(group)) next = { ...next, nodes: { ...next.nodes, [grouped.id]: { ...group, name: layer.props.name ?? group.name, opacity: layer.props.opacity ?? 1 } } };
+          if (isLayer(group)) next = { ...next, nodes: { ...next.nodes, [grouped.id]: { ...group, name: layer.props.name ?? group.name, opacity: layer.props.opacity ?? 1, ...extra } as typeof group } };
           ids.push(grouped.id);
-        } else ids.push(...members);
+        } else {
+          const only = members.length === 1 ? next.nodes[members[0] as NodeId] : undefined;
+          if (isLayer(only) && Object.keys(extra).length > 0) next = { ...next, nodes: { ...next.nodes, [only.id]: { ...only, ...extra } as typeof only } };
+          ids.push(...members);
+        }
         continue;
       }
       const props: LayerPatch = {};
