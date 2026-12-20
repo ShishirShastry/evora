@@ -32,6 +32,7 @@ export * from './layout/flow';
 export * from './layout/autoLayout';
 export * from './layout/restore';
 export * from './layout/stacking';
+export * from './layout/insertion';
 export * from './layout/strokeInset';
 export * from './components/instances';
 export * from './ops/components';

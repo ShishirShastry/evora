@@ -90,6 +90,8 @@ export interface OverlayInput {
    * from; `connecting` is a connection being dragged, to a point of the page.
    */
   prototype?: { connecting: { fromId: NodeId; to: Point } | null } | null;
+  /** Where a layer dragged inside an Auto Layout frame goes in its flow: a line across the layout. */
+  insertion?: { from: Point; to: Point } | null;
   /** Set while the Inspect tab (Developer Mode) is open: notes on layers are shown as numbered pins, and what is marked for development says so. */
   inspect?: boolean;
 }
@@ -444,6 +446,20 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
       ctx.lineTo(Math.round(b.x) + 0.5, Math.round(b.y) + 0.5);
     }
     ctx.stroke();
+  }
+
+  if (input.insertion) {
+    const a = toScreen(input.insertion.from);
+    const b = toScreen(input.insertion.to);
+    ctx.save();
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.restore();
   }
 
   if (input.distances && input.distances.length > 0) drawDistances(ctx, viewport, input.distances, input.distanceGuides ?? []);

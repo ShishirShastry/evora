@@ -169,6 +169,7 @@ export function CanvasView() {
         marquee: controller.marquee,
         guides: controller.guides,
         distances: controller.distances,
+        insertion: controller.insertion,
         distanceGuides: controller.distanceGuides,
         showLayoutGrids: state.showLayoutGrids,
         showRulers: state.showRulers,

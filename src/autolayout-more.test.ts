@@ -29,6 +29,7 @@ import {
   truncateEnd,
   truncateMiddle,
   canHug,
+  flowInsertionLine,
   ELLIPSIS,
   type Document,
   type FrameNode,
@@ -339,5 +340,17 @@ describe('the commands', () => {
     const { getCommand } = await import('./state/commands');
     runCommand(getCommand("object.removeAllAutoLayout")!, { store } as never);
     expect((getLayer(store.getState().doc, frameId) as FrameNode).layoutMode).toBe('NONE');
+  });
+});
+
+describe('the insertion line while reordering', () => {
+  it('sits in the middle of the gap before the dragged child, across its line', () => {
+    const { doc, ids } = frame({ x: 100, y: 50, itemSpacing: 10, paddingLeft: 8, paddingTop: 4 }, THREE);
+    // Children at x 8, 68, 138 (widths 50, 60, 70, gap 10).
+    expect(flowInsertionLine(doc, [ids[1] as NodeId])).toMatchObject({ from: { x: 163, y: 54 }, to: { x: 163, y: 94 } });
+    // The first sits at the padding.
+    expect(flowInsertionLine(doc, [ids[0] as NodeId])?.from.x).toBe(108);
+    const plain = frame({ layoutMode: 'NONE' }, THREE);
+    expect(flowInsertionLine(plain.doc, [plain.ids[0] as NodeId])).toBeNull();
   });
 });

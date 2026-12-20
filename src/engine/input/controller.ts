@@ -23,6 +23,8 @@ import {
   isPage,
   measureDistances,
   placeInFlow,
+  flowInsertionLine,
+  type InsertionLine,
   releaseSizing,
   setGuide,
   getWorldBounds,
@@ -211,6 +213,8 @@ export class InteractionController {
    * what lies between the selection and the layer under the pointer. Read by the overlay renderer.
    */
   distances: DistanceMark[] = [];
+  /** While a layer is dragged about inside an Auto Layout frame: where it goes in the flow, drawn as a line. */
+  insertion: InsertionLine | null = null;
   /** Edges carried on to a measured distance that they do not reach, drawn dashed. */
   distanceGuides: SnapGuide[] = [];
   /** The last pointer position seen while nothing was being dragged, so that pressing Alt can measure from it. */
@@ -380,6 +384,7 @@ export class InteractionController {
 
   private endSnapping(): void {
     this.guides = [];
+    this.insertion = null;
     this.snapCache = null;
     this.clearDistances();
   }
@@ -962,6 +967,7 @@ export class InteractionController {
     }, mode.ids);
 
     // A layer that a frame places is not snapped to anything: where it goes is the layout's business.
+    this.insertion = flowInsertionLine(this.state.doc, mode.ids);
     if (mode.ids.some((id) => isInFlow(this.state.doc, getLayer(this.state.doc, id)))) {
       this.guides = [];
       return;
