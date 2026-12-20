@@ -32,6 +32,7 @@ import { Dialog } from '../components/Dialog';
 import { askPdfPassword } from '../components/PdfPasswordPrompt';
 import { LibrariesDialog } from './LibrariesDialog';
 import { BatchRenameMount } from './BatchRenameDialog';
+import { DesignFormatsMount, importDesignFiles, mayBeDesignFile } from './DesignFormatsDialog';
 import { LibraryToolHost, type LibraryTool } from './LibraryWorkflows';
 import { ComponentPicker } from '../components/ComponentPicker';
 import { LibraryUpdatesContext, LibraryUpdatesNotice, useLibraryUpdateChecks } from './LibraryUpdates';
@@ -457,8 +458,14 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
         placeVideos(store, placed.imported, at);
         if (placed.failed > 0) setNotice({ title: placed.failed === 1 ? 'One video could not be placed.' : `${placed.failed} videos could not be placed.`, lines: ['Videos can be MP4, WebM or MOV files that this browser can play.'] });
       }
+      // Photoshop, Lottie, After Effects, web pages and Pencil files come in as frames (DesignFormatsDialog.tsx).
+      const designFiles = files.filter((file) => !isVideoFile(file) && mayBeDesignFile(file));
+      if (designFiles.length > 0) {
+        const out = await importDesignFiles({ store, storage, images }, designFiles, at);
+        notes.push(...out.notes);
+      }
       for (const file of files) {
-        if (isVideoFile(file)) continue;
+        if (isVideoFile(file) || designFiles.includes(file)) continue;
         // A PDF comes in as one frame a page, with its paths, text and pictures as layers.
         if (looksLikePdf(file.name, file.type)) {
           try {
@@ -959,6 +966,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       <VersionsMount />
       <PluginsMount />
       <BatchRenameMount />
+      <DesignFormatsMount />
       {actionsOpen && <ActionsPalette onClose={() => setActionsOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {librariesOpen && <LibrariesDialog onClose={() => setLibrariesOpen(false)} />}

@@ -1,6 +1,7 @@
 import { DRAW_COMMANDS } from './drawCommands';
 import { openAnimationExport } from './animationExport';
 import { commandRestricted } from './shareRestrictions';
+import { openDesignExport, openDesignImport } from './designFormats';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
 import {
@@ -1168,6 +1169,9 @@ export const COMMANDS: readonly Command[] = [
   { id: 'file.extendedCollections', label: 'Extended collections…', group: 'File', run: ({ app }) => app.openLibraryTool?.('extended') },
   { id: 'file.export', label: 'Export…', group: 'File', shortcut: 'Ctrl+Shift+E', keys: [{ code: 'KeyE', ctrl: true, shift: true }], run: ({ app }) => app.openExport?.() },
   { id: 'file.exportAnimation', label: 'Export animation…', group: 'File', run: () => openAnimationExport() },
+  // Photoshop, After Effects (Lottie), Framer, Pencil: src/state/designFormats.ts and ui/editor/DesignFormatsDialog.tsx.
+  { id: 'file.importDesign', label: 'Import from Photoshop, After Effects, Framer, Pencil…', group: 'File', run: () => openDesignImport() },
+  { id: 'file.exportDesign', label: 'Export to Photoshop, After Effects, Framer, Pencil…', group: 'File', run: () => openDesignExport() },
 
   {
     id: 'edit.undo',

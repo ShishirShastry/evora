@@ -2,7 +2,7 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { DiskFile, DiskLink, RecoveryEntry, SavedFile, SaveRequest } from '../src/persistence/desktopContract.js';
-import { diskFileKind } from '../src/persistence/desktopContract.js';
+import { DESIGN_FILE_EXTENSIONS, diskFileKind } from '../src/persistence/desktopContract.js';
 import { readJson, writeJson } from './jsonStore.js';
 
 /**
@@ -69,11 +69,16 @@ export async function showOpenDialog(window: BrowserWindow | null): Promise<stri
     properties: ['openFile'],
     filters: [
       { name: 'Evora, Figma, Sketch, SVG and PDF files', extensions: ['evora', 'opendesign', 'fig', 'sketch', 'svg', 'pdf'] },
+      { name: 'Evora, Figma, SVG and other design files', extensions: ['evora', 'opendesign', 'fig', 'svg', ...DESIGN_FILE_EXTENSIONS] },
       { name: 'Evora files', extensions: ['evora', 'opendesign'] },
       { name: 'Figma files', extensions: ['fig'] },
       { name: 'Sketch files', extensions: ['sketch'] },
       { name: 'SVG files', extensions: ['svg'] },
       { name: 'PDF files', extensions: ['pdf'] },
+      { name: 'Photoshop files', extensions: ['psd', 'psb'] },
+      { name: 'Lottie and After Effects files', extensions: ['json', 'lottie', 'aep'] },
+      { name: 'Web pages (Framer sites)', extensions: ['html', 'htm'] },
+      { name: 'Pencil files', extensions: ['pen', 'ep', 'epz', 'epgz'] },
     ],
   };
   const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
@@ -123,14 +128,18 @@ function writeAtomically(path: string, data: string | Uint8Array): void {
 
 export async function saveFile(window: BrowserWindow | null, request: SaveRequest): Promise<SavedFile | null> {
   const extension = request.kind === 'fig' ? '.fig' : request.kind === 'sketch' ? '.sketch' : '.evora';
+  const exported = request.kind === 'export' && typeof request.extension === 'string' && /^\.[a-z0-9]{1,8}$/i.test(request.extension) ? request.extension.toLowerCase() : null;
+  const extension = exported ?? (request.kind === 'fig' ? '.fig' : '.evora');
   const data = typeof request.data === 'string' ? request.data : Buffer.from(request.data.buffer, request.data.byteOffset, request.data.byteLength);
-  const known = request.path && isGranted(request.path) ? resolve(request.path) : null;
+  // An export always asks where: it never writes over a file the app was given.
+  const known = !exported && request.path && isGranted(request.path) ? resolve(request.path) : null;
 
   const ask = async (title: string, name: string): Promise<string | null> => {
     const options: Electron.SaveDialogOptions = {
       title,
       defaultPath: join(lastFolder(), basename(name)),
       filters: request.kind === 'fig' ? [{ name: 'Figma file', extensions: ['fig'] }] : request.kind === 'sketch' ? [{ name: 'Sketch file', extensions: ['sketch'] }] : [{ name: 'Evora file', extensions: ['evora'] }],
+      filters: exported ? [{ name: (request.filterName ?? 'File').slice(0, 60), extensions: [exported.slice(1)] }] : request.kind === 'fig' ? [{ name: 'Figma file', extensions: ['fig'] }] : [{ name: 'Evora file', extensions: ['evora'] }],
       properties: ['createDirectory', 'showOverwriteConfirmation'],
     };
     const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
@@ -159,6 +168,7 @@ export async function saveFile(window: BrowserWindow | null, request: SaveReques
     }
   } else {
     path = await ask(request.kind === 'fig' ? 'Save a copy as a Figma file' : request.kind === 'sketch' ? 'Save a copy as a Sketch file' : 'Save', request.suggestedName);
+    path = await ask(exported ? 'Export' : request.kind === 'fig' ? 'Save a copy as a Figma file' : 'Save', request.suggestedName);
     if (path === null) return null;
     try {
       writeAtomically(path, data);

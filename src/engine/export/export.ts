@@ -121,7 +121,7 @@ export function exportArea(doc: Document, nodeId: NodeId): { pageId: NodeId; bou
 }
 
 /** Draws part of a page, or some of its layers, on a new canvas at a scale. Transparent where nothing is, unless given a colour to lie on. */
-function draw(doc: Document, area: { pageId: NodeId; bounds: Rect; roots: NodeId[] | null }, scale: number, background: RGB | null, env: ExportEnvironment, hiddenIds?: ReadonlySet<NodeId>, options: DrawOptions = {}): ExportCanvas {
+export function draw(doc: Document, area: { pageId: NodeId; bounds: Rect; roots: NodeId[] | null }, scale: number, background: RGB | null, env: ExportEnvironment, hiddenIds?: ReadonlySet<NodeId>, options: DrawOptions = {}): ExportCanvas {
   const width = Math.max(1, Math.round(area.bounds.width * scale));
   const height = Math.max(1, Math.round(area.bounds.height * scale));
   if (width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) {

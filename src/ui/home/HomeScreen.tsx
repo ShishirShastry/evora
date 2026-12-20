@@ -13,6 +13,11 @@ import { VerifyEmailNotice } from '../collab/Email';
 import { FigError, FileFormatError, PdfImportError, SketchError } from '../../core';
 import { pickFile } from '../../persistence/diskIO';
 import { IMPORT_ACCEPT, IMPORT_TITLES, importDesignFile } from '../../persistence/importDesign';
+import { importFigBytes, looksLikeFig } from '../../persistence/fig';
+import { importPdfBytes, looksLikePdf } from '../../persistence/pdf';
+import { designFormatOf, importDesignBytes } from '../../persistence/formats';
+import { snapshotPage } from '../../persistence/formats/html';
+import { DESIGN_IMPORT_ACCEPT, FormatImportError } from '../../core/formats';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import { createFile, deleteFile, duplicateFile, listFiles, renameFile } from '../../persistence/files';
 import { clearSession } from '../../persistence/session';
@@ -150,6 +155,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
     } catch (cause) {
       setError(
         cause instanceof FileFormatError || cause instanceof FigError || cause instanceof PdfImportError || cause instanceof SketchError
+        cause instanceof FileFormatError || cause instanceof FigError || cause instanceof PdfImportError || cause instanceof FormatImportError
           ? cause.message
           : `That did not work. ${cause instanceof Error ? cause.message : ''}`,
       );
@@ -180,6 +186,35 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
   const dropFiles = (files: readonly File[]): Promise<void> =>
     attempt(async () => {
       for (const file of files) await importOne(file);
+      const file = await pickFile([FILE_EXTENSION, ...LEGACY_FILE_EXTENSIONS, '.fig', '.pdf', 'application/pdf', 'application/json', ...DESIGN_IMPORT_ACCEPT].join(','));
+      if (!file) return;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      // Photoshop, Lottie, After Effects, web pages (Framer), Pencil: a new file (src/persistence/formats).
+      if (designFormatOf(file.name, bytes)) {
+        const { id, notConverted } = await importDesignBytes(storage, bytes, file.name, { measurer: getBrowserMeasurer() ?? undefined, snapshot: (page) => snapshotPage(page) });
+        await refresh();
+        if (notConverted.length > 0) setFigReport({ id, name: file.name, lines: notConverted });
+        else openLocal(id);
+        return;
+      }
+      // A PDF: one frame a page, with its paths, text and pictures as layers.
+      if (looksLikePdf(file.name, file.type, bytes)) {
+        const { id, notConverted } = await importPdfBytes(storage, bytes, file.name, getBrowserMeasurer() ?? undefined);
+        await refresh();
+        if (notConverted.length > 0) setFigReport({ id, name: file.name, lines: notConverted });
+        else openLocal(id);
+        return;
+      }
+      if (looksLikeFig(file.name, bytes)) {
+        const { id, notConverted } = await importFigBytes(storage, bytes, file.name, getBrowserMeasurer() ?? undefined);
+        await refresh();
+        // What the file had that could not be brought over is said before it is opened.
+        if (notConverted.length > 0) setFigReport({ id, name: file.name, lines: notConverted });
+        else openLocal(id);
+        return;
+      }
+      const { id } = await importFileText(storage, new TextDecoder().decode(bytes));
+      openLocal(id);
     });
 
   const menuItems = (file: FileSummary): MenuItem[] => {

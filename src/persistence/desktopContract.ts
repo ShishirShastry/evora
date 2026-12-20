@@ -33,6 +33,10 @@ export interface DiskLink {
 }
 
 export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'pdf' | 'sketch';
+export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'design';
+
+/** Other apps' files Evora opens as a new design (src/core/formats): Photoshop, Lottie / After Effects, web pages (Framer), Pencil. */
+export const DESIGN_FILE_EXTENSIONS: readonly string[] = ['psd', 'psb', 'lottie', 'json', 'aep', 'html', 'htm', 'pen', 'ep', 'epz', 'epgz'];
 
 export interface SaveRequest {
   /** Where to write; null asks with the system's Save dialog. A path is written only if it was opened or chosen in this app. */
@@ -41,6 +45,11 @@ export interface SaveRequest {
   suggestedName: string;
   kind: 'evora' | 'fig' | 'sketch';
   /** The file's content: text for `.evora`, bytes for `.fig` and `.sketch`. */
+  kind: 'evora' | 'fig' | 'export';
+  /** For `export`: the file's extension (".psd") and what the Save dialog calls such files. */
+  extension?: string;
+  filterName?: string;
+  /** The file's content: text for `.evora`, bytes for `.fig`. */
   data: string | Uint8Array;
 }
 
@@ -157,7 +166,7 @@ export interface EvoraDesktop {
   info(): Promise<DesktopInfo>;
   /** This window's memory use; missing in versions before 0.3.1. */
   memoryInfo?(): Promise<DesktopMemoryInfo | null>;
-  /** The system's Open dialog: .evora, .opendesign, .fig and .svg files. Null when cancelled. */
+  /** The system's Open dialog: .evora, .opendesign, .fig and .svg files, and other apps' (DESIGN_FILE_EXTENSIONS). Null when cancelled. */
   openDialog(): Promise<DiskFile | null>;
   /** Reads a file this app was given (opened, chosen, dropped, from the command line). */
   readPath(path: string): Promise<DiskFile>;
@@ -276,6 +285,7 @@ export function diskFileKind(name: string): DiskFileKind | null {
   if (lower.endsWith('.svg')) return 'svg';
   if (lower.endsWith('.pdf')) return 'pdf';
   if (lower.endsWith('.sketch')) return 'sketch';
+  if (DESIGN_FILE_EXTENSIONS.some((extension) => lower.endsWith(`.${extension}`))) return 'design';
   return null;
 }
 

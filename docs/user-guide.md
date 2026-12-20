@@ -142,6 +142,58 @@ In the desktop app, **Ctrl+S** saves to a file on your disk and **Ctrl+O** opens
 
 Limits: From SVG files, clipping paths (other than a plain rectangle around a group), masks, filters, patterns and embedded pictures are left out. From PDF files: fonts are used by name, so text shows in a stand-in font when the font is not installed, and each line is its own text layer; clipping that is not a box is simplified to the box around it; mesh gradients become a plain colour; a tiling pattern's cell keeps only its shapes (text and pictures in it are left out) and starts at the layer's corner; annotations without an appearance of their own (comments), invisible text (the searchable text over a scanned page) and vertical text are left out. At most 500 pages and 50,000 layers are imported from one file, and pictures of up to 8192 × 8192 pixels.
 
+### Photoshop, After Effects, Framer and Pencil
+
+Evora reads and writes the files of these apps. **Import:** **File ▸ Import from Photoshop, After Effects, Framer, Pencil…**, dropping the file on the canvas (its frames go where you drop it), **Import file…** in the file browser (a new file), or **Open** in the desktop app. When something in the file could not be brought over, a dialog lists it. **Export:** **File ▸ Export to Photoshop, After Effects, Framer, Pencil…**, or the button under **Export** in the right panel. It exports the frame of the selected layer (or the first frame on the page); the Pencil formats write the whole file. The dialog lists what the file could not hold. In the desktop app, export asks where to save.
+
+| App | Import | Export |
+|---|---|---|
+| **Photoshop** (`.psd`, `.psb`) | Yes: each layer as a layer | Yes: a layered `.psd` |
+| **After Effects** | **Lottie / Bodymovin** (`.json`, `.lottie`): layers and keyframes. **Project** (`.aep`): outline only (see below) | **Script** (`.jsx`) that rebuilds the animation in After Effects; **Lottie** (`.json`) and **dotLottie** (`.lottie`) |
+| **Framer** | **Web pages**: a Framer site (or any page) saved as `.html`, or `.zip` with its files | Data for the **Evora Import** Framer plugin (`.evora-framer.json`) |
+| **Pencil** | **pencil.dev** (`.pen`); **Evolus Pencil** (`.ep`, `.epz`, `.epgz`) | `.pen` and `.ep` |
+
+**Photoshop import.** Each pixel layer becomes a rectangle with the layer's pixels as an image fill. Groups become groups. Text layers become editable text with the font, size, colour, alignment, tracking, leading and styled runs. Shape layers become vectors, or rectangles and ellipses when Photoshop kept their shape, with fill (colour or gradient) and stroke. Layer masks become luminance masks and vector masks become outline masks; clipping masks clip as in Photoshop. Opacity, fill opacity, blend modes and visibility are kept. Layer styles Evora has come with the layer: drop and inner shadow, stroke, colour overlay, and outer and inner glow (as shadows without an offset). Artboards become frames where they are. **Left out, and listed:** adjustment layers, bevel and emboss, satin, gradient and pattern overlays, warped and vertical text (brought in plain), and smart objects (their pixels only). Blend modes Evora lacks are mapped to the nearest one (linear burn → colour burn, for example). Files with 16 or 32 bits per channel are brought in at 8.
+
+**Photoshop export.** One pixel layer per layer, at 1×, 2× or 3×. Text is a pixel layer named after the text and **cannot be edited in Photoshop**. Groups and frames become layer groups; a frame's own fill is a "background" layer, and a frame that clips gets a vector mask of its box. Opacity, blend modes and visibility are Photoshop's own. A flattened picture of the whole frame is included. Layers under an Evora mask are exported together as one pixel layer.
+
+**After Effects.** An `.aep` project is Adobe's closed binary format. Evora reads only its outline: one frame per composition (size, length, background) with the names of its layers and the precomp or footage each one shows. Shapes, keyframes and effects in an `.aep` are **not** read. To bring the animation itself, export it from After Effects as Lottie with the free Bodymovin or LottieFiles extension and import that file. A Lottie file becomes a frame with a motion timeline:
+
+- Shape layers keep their rectangles, ellipses and paths, with fills, gradients and strokes.
+- Text, image, solid and null layers come through, and so do precomps (as frames that clip), parenting (nested frames) and track mattes (Evora masks).
+- Keyframes of position, scale, rotation and opacity, and of fill colours and rectangle sizes and corners, become motion tracks with their easing.
+- Path morphs, trim paths, expressions, effects, 3D and time remapping are listed as left out.
+
+The **After Effects script** (`.jsx`) rebuilds the frame in After Effects: run it with **File ▸ Scripts ▸ Run Script File…**. It makes a composition and precomps; shape layers with their rectangles, ellipses, paths, fills and strokes; text, solid and image layers; parenting; track mattes; drop shadow and blur effects; and every keyframe with its easing. When the frame has pictures, the script comes in a `.zip` with an `images` folder: unzip it and keep the folder next to the script. After Effects cannot set gradient colours from a script, so gradients become their first colour. Text uses the font's name, so the font must be installed. **The Lottie export** plays in lottie-web and the Lottie players for iOS and Android. Text in a Lottie file needs the font installed where it plays. Pictures are stretched to their box, inside and outside strokes become centred, and groups are flattened.
+
+**Framer.** Framer has no file format other apps can open. **Into Evora:** open the published site in a browser, save it with **Save Page As… (Web page, complete)**, put the `.html` file and its folder in a `.zip`, and import that. A single `.html` file works too, but without its pictures. Evora lays the page out in a hidden frame that runs no scripts and loads nothing from the internet, at 1440 pixels wide, and reads it back:
+
+- Boxes with a background, border, shadow or clipping become frames. Flex containers become Auto Layout frames with their direction, gap, padding and alignment.
+- Text keeps its font, size, weight, colour, spacing and the styles of its parts. Framer's layer names (`data-framer-name`) name the layers.
+- Pictures become image fills and inline SVG becomes vectors. Pictures that are only on the internet become grey boxes, and the dialog says so.
+
+**Into Framer:** export **Framer plugin data**. Then, in Framer, run the **Evora Import** plugin (in Evora's repository, `plugins/framer-evora-import`: run it with `npm install` and `npm run dev`, then open it from Framer's Plugins menu in development mode). Choose the file, and the plugin makes:
+
+- frames with their position, size, fill, corners, border, opacity, rotation and stacks (from Auto Layout);
+- text, with a text style named "Evora/…" for each look;
+- pictures, uploaded to the project;
+- every other shape, as an SVG picture.
+
+Shadows, blurs and blend modes cannot be set by Framer plugins and are left out. Gradients become their first colour. The plugin was checked against the Framer plugin API's type definitions but **has not been run in Framer**. For a single graphic, **Copy as SVG** and paste it into Framer.
+
+**Pencil.**
+
+- **pencil.dev `.pen`:** pages become pages and top-level frames become frames.
+  - Frames with a layout become Auto Layout frames, with direction, gap, padding, alignment, and fit and fill sizing.
+  - Rectangles, ellipses (arcs too), polygons, paths, text, groups and notes come in, and so do fills (colours, gradients, pictures inside the file), strokes, shadows and blurs.
+  - Variables take their default value. Component instances become copies with their overrides.
+  - Icons from icon libraries become named placeholders.
+  - Exporting writes the same things back.
+- **Evolus Pencil:** each page becomes a frame.
+  - Rectangles, ovals, lines, text boxes and pictures come in as Evora layers with their colours, borders, fonts and text.
+  - Every other stencil (buttons, icons, flowchart shapes…) comes in from the drawing Pencil saved for it, as vectors.
+  - Exporting writes an `.ep` file (one XML file, which Pencil 2 and 3 open) with one page per top-level frame. Rectangles and frames become Pencil rectangles, ellipses ovals, text plain text, pictures bitmaps, and other shapes SVG images. Groups are flattened.
+
 ### Saving a copy and exporting
 
 **File ▸ Save a copy to disk…** (**Ctrl+Shift+S**) asks which format to use:

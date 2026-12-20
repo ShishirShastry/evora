@@ -31,6 +31,11 @@ them together with Phase 10.
 ### Changed
 
 - The Content-Security-Policy (web server and desktop app) now allows exactly `https://fonts.googleapis.com` and `https://fonts.gstatic.com` in `style-src`, `font-src` and `connect-src`.
+- Photoshop, After Effects, Framer and Pencil files: **File ▸ Import from…** / **Export to Photoshop, After Effects, Framer, Pencil…**, drag and drop, the file browser's **Import file…** and the desktop app's Open and Save dialogs. Imports list what they left out.
+  - Photoshop `.psd`/`.psb` import: layers, groups, editable text, shapes, masks, clipping, blend modes, layer styles, artboards. Export: a layered `.psd` with a composite.
+  - After Effects: Lottie/Bodymovin `.json` and `.lottie` import into frames with a motion timeline; export as Lottie, dotLottie and an After Effects script (`.jsx`) that rebuilds layers and keyframes. `.aep` projects: an outline of compositions and layer names only.
+  - Framer: saved web pages (`.html`, or `.zip` with their files) import as frames, Auto Layout, text and pictures; export as data for a new Framer plugin (`plugins/framer-evora-import`, not yet run in Framer).
+  - Pencil: pencil.dev `.pen` and Evolus Pencil `.ep`/`.epz`/`.epgz` import; `.pen` and `.ep` export.
 
 ## [1.2.0] - 2026-12-21
 

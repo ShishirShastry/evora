@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Evora Import</title>
+    <style>
+      body { margin: 0; padding: 12px; font: 12px/1.4 system-ui, sans-serif; color: var(--framer-color-text); background: var(--framer-color-bg); }
+      p { margin: 0 0 10px; color: var(--framer-color-text-tertiary); }
+      button { width: 100%; height: 30px; }
+      #status { margin-top: 10px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <p>Choose the <strong>.evora-framer.json</strong> file Evora wrote (File › Export to Photoshop, After Effects, Framer, Pencil… › Framer).</p>
+    <button id="pick" class="framer-button-primary">Choose file…</button>
+    <input id="file" type="file" accept=".json,application/json" hidden />
+    <div id="status" role="status"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

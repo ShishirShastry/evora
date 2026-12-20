@@ -3,6 +3,8 @@ import { canSaveInPlace, diskFileKind, type DiskFile, type DiskLink, type EvoraD
 import { exportFigBytes, importFigBytes } from './fig';
 import { importPdfBytes, type ReadPdfOptions } from './pdf';
 import { exportSketchBytes, importSketchBytes } from './sketch';
+import { importDesignBytes } from './formats';
+import { snapshotPage } from './formats/html';
 import { createFile, exportFileName, exportFileText, importFileText, openFile } from './files';
 import type { DocumentStorage } from './storage';
 
@@ -43,6 +45,7 @@ export interface OpenedDiskFile {
 export class UnsupportedFileError extends Error {
   constructor(name: string) {
     super(`“${name}” is not a file Evora opens. Evora opens .evora, .opendesign, .fig, .sketch and .svg files.`);
+    super(`“${name}” is not a file Evora opens. Evora opens .evora, .opendesign, .fig and .svg files, and Photoshop, Lottie, After Effects, web page and Pencil files.`);
     this.name = 'UnsupportedFileError';
   }
 }
@@ -63,6 +66,9 @@ export async function openDiskFile(storage: DocumentStorage, links: LinkStore, f
   }
   if (kind === 'sketch') {
     const { id, notConverted } = await importSketchBytes(storage, file.bytes, file.name, measurer);
+  if (kind === 'design') {
+    // Photoshop, Lottie / After Effects, web pages (Framer), Pencil: a new library file (src/persistence/formats).
+    const { id, notConverted } = await importDesignBytes(storage, file.bytes, file.name, { measurer, snapshot: (page) => snapshotPage(page) });
     return { id, notConverted, repairs: [], svg: null, reused: false };
   }
   if (kind === 'svg') {

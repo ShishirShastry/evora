@@ -17,6 +17,13 @@ Evora ships with the following third-party material. Libraries used only to buil
 - Copyright: Mozilla Foundation and the PDF.js contributors.
 - Licence: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0); the licence text is in `node_modules/pdfjs-dist/LICENSE`.
 
+## ag-psd
+
+- What: ag-psd, which reads and writes Photoshop documents for the Photoshop import and export (`src/persistence/formats/psd.ts`).
+- Where it comes from: the npm package `ag-psd` (version 34.2.8 at the time of writing), with its dependencies `pako` (MIT and Zlib) and `base64-js` (MIT), bundled unmodified as a part loaded only when a Photoshop file is read or written.
+- Copyright: 2016 Agamnentzar.
+- Licence: MIT; the licence text is in `node_modules/ag-psd/LICENSE`.
+
 ## resvg and Inter on the collaboration server
 
 - What: `@resvg/resvg-wasm` (resvg compiled to WebAssembly) draws PNG pictures for the server's developer API, with Inter's TrueType files from `@expo-google-fonts/inter`. They are copied unmodified into the server's Docker image and bundle.

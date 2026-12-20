@@ -27,6 +27,7 @@ import { Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
 import { AnimationExportButton } from '../editor/AnimationExportDialog';
 import { useCopyRestricted } from '../collab/useSharing';
+import { openDesignExport } from '../../state/designFormats';
 
 /**
  * Export: the ways the selected layers (or the page) are exported, kept on
@@ -310,6 +311,9 @@ export function ExportSection({ ids, name }: { ids: readonly NodeId[]; name: str
       )}
       {ids.length === 1 && doc.nodes[ids[0] as NodeId]?.type === 'FRAME' && <AnimationExportButton frameId={ids[0] as NodeId} />}
       <Result result={exporter.result} />
+      <button type="button" className="ev-button !h-7 min-w-0 text-[11px]" title="Photoshop .psd, After Effects (script or Lottie), Framer, Pencil" onClick={openDesignExport}>
+        <span className="min-w-0 truncate">Photoshop, After Effects, Framer, Pencil…</span>
+      </button>
     </Section>
   );
 }

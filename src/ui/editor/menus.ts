@@ -158,6 +158,7 @@ export function canvasMenu(env: CommandEnv, state: EditorState): MenuItem[] {
 
 const MENU_ORDER: Record<Exclude<CommandGroup, 'Tools'>, string[]> = {
   File: ['file.home', 'file.backHome', '-', 'file.share', 'file.import', 'file.placeImage', 'file.libraries', 'file.tokens', 'file.extendedCollections', 'file.export', 'file.exportAnimation', '-', 'file.setThumbnail', 'file.resetThumbnail', '-', 'file.save', 'file.saveAs', 'file.saveSketch'],
+  File: ['file.home', 'file.backHome', '-', 'file.share', 'file.placeImage', 'file.importDesign', 'file.libraries', 'file.tokens', 'file.extendedCollections', 'file.export', 'file.exportDesign', '-', 'file.setThumbnail', 'file.resetThumbnail', '-', 'file.save', 'file.saveAs'],
   Edit: [
     'edit.undo',
     'edit.redo',

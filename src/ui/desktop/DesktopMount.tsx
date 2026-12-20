@@ -67,6 +67,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
         else if (opened.repairs.length > 0) setMessage({ title: 'This file had problems that were repaired when it was opened.', lines: opened.repairs });
       } catch (error) {
         const known = error instanceof FileFormatError || error instanceof FigError || error instanceof PdfImportError || (error instanceof Error && (error.name === 'UnsupportedFileError' || error.name === 'SketchError'));
+        const known = error instanceof FileFormatError || error instanceof FigError || (error instanceof Error && (error.name === 'UnsupportedFileError' || error.name === 'FormatImportError'));
         setMessage({ title: `${file.name} could not be opened.`, lines: [known ? (error as Error).message : `That did not work. ${error instanceof Error ? error.message : ''}`] });
       }
     };
