@@ -1,6 +1,8 @@
 import { useCollab, useCollabState } from '../collab/CollabContext';
 import { CommentsPanel } from '../collab/CommentsPanel';
+import { FieldHistoryContext } from '../components/Fields';
 import { Icon } from '../components/Icon';
+import { useMemo } from 'react';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { DesignPanel } from './DesignPanel';
 import { InspectPanel } from './InspectPanel';
@@ -20,6 +22,16 @@ export function RightSidebar() {
     for (const id in s.threads) if (!s.threads[id]?.resolved) count += 1;
     return count;
   });
+  // Scrubbing a field's label is one undo step.
+  const fieldHistory = useMemo(
+    () => ({
+      begin: () => {
+        const mark = store.getState().historyMark();
+        return () => store.getState().squashHistory(mark, 'Scrub value');
+      },
+    }),
+    [store],
+  );
   const tabs = [
     ['design', 'Design'],
     ['prototype', 'Prototype'],
@@ -60,7 +72,9 @@ export function RightSidebar() {
           </button>
         </div>
       </div>
-      <div className="min-h-0 flex-1">{comments ? <CommentsPanel /> : tab === 'design' ? <DesignPanel /> : tab === 'prototype' ? <PrototypePanel /> : <InspectPanel />}</div>
+      <FieldHistoryContext.Provider value={fieldHistory}>
+        <div className="min-h-0 flex-1">{comments ? <CommentsPanel /> : tab === 'design' ? <DesignPanel /> : tab === 'prototype' ? <PrototypePanel /> : <InspectPanel />}</div>
+      </FieldHistoryContext.Provider>
     </>
   );
 }

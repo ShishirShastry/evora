@@ -600,9 +600,14 @@ export function DesignPanel() {
     });
 
   /** Changes width and/or height, keeping each layer's top-left corner in place. */
-  const setSize = (label: string, size: { width?: number; height?: number }): void => {
+  const setSize = (label: string, sized: { width?: number | ((w: number) => number); height?: number | ((h: number) => number) }): void => {
     const patches: Record<NodeId, LayerPatch> = {};
     for (const layer of layers) {
+      // A relative edit ("+10", "*2") works from each layer's own size.
+      const size = {
+        width: typeof sized.width === 'function' ? sized.width(layer.width) : sized.width,
+        height: typeof sized.height === 'function' ? sized.height(layer.height) : sized.height,
+      };
       if (layer.type === 'LINE') {
         if (size.width === undefined) continue;
         // A line keeps its start point and direction; only its length changes.
@@ -619,7 +624,7 @@ export function DesignPanel() {
       let next = d;
       for (const id in patches) next = setLayerBox(next, id, patches[id] as LayerPatch);
       // A size typed in stands: the layers no longer hug or fill in that direction.
-      return releaseSizing(next, Object.keys(patches), { horizontal: size.width !== undefined, vertical: size.height !== undefined });
+      return releaseSizing(next, Object.keys(patches), { horizontal: sized.width !== undefined, vertical: sized.height !== undefined });
     });
   };
 
@@ -646,8 +651,8 @@ export function DesignPanel() {
 
       <Section title="Position and size">
         <Row>
-          <NumberField label="X position" prefix="X" disabled={placed} value={shared(layers, (l) => l.x)} onCommit={(x) => set('Move', { x })} />
-          <NumberField label="Y position" prefix="Y" disabled={placed} value={shared(layers, (l) => l.y)} onCommit={(y) => set('Move', { y })} />
+          <NumberField label="X position" prefix="X" disabled={placed} value={shared(layers, (l) => l.x)} onCommit={(x) => set('Move', { x })} onCommitEach={(f) => setEach('Move', layers, (l) => ({ x: f(l.x) }))} />
+          <NumberField label="Y position" prefix="Y" disabled={placed} value={shared(layers, (l) => l.y)} onCommit={(y) => set('Move', { y })} onCommitEach={(f) => setEach('Move', layers, (l) => ({ y: f(l.y) }))} />
         </Row>
         <Row>
           <NumberField
@@ -656,6 +661,7 @@ export function DesignPanel() {
             min={allLines ? 0 : 1}
             value={shared(layers, (l) => l.width)}
             onCommit={(width) => setSize('Resize', { width })}
+            onCommitEach={(f) => setSize('Resize', { width: f })}
           />
           <NumberField
             label="Height"
@@ -664,6 +670,7 @@ export function DesignPanel() {
             disabled={anyLine}
             value={shared(layers, (l) => l.height)}
             onCommit={(height) => setSize('Resize', { height })}
+            onCommitEach={(f) => setSize('Resize', { height: f })}
           />
         </Row>
         <Row>
@@ -675,6 +682,7 @@ export function DesignPanel() {
             max={180}
             value={shared(layers, (l) => l.rotation)}
             onCommit={(rotation) => set('Rotate', { rotation: clean(rotation) })}
+            onCommitEach={(f) => setEach('Rotate', layers, (l) => ({ rotation: clean(f(l.rotation)) }))}
           />
           {allHaveRadius ? (
             // The radius and its per-corner switch share the second column, so the columns line up with X and Y above.

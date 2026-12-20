@@ -1,5 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RGB } from '../../core';
+import { parseFieldInput, scrubDelta } from '../../core/math/expression';
+
+/**
+ * Lets a scrub of a number field's label (many commits while dragging) be
+ * one undo step: `begin` is called on pointer down and returns the function
+ * that folds the steps together on pointer up. Provided by the properties
+ * panel; without it every scrub step is its own undo step.
+ */
+export const FieldHistoryContext = createContext<{ begin(): () => void } | null>(null);
 
 export const MIXED = 'mixed' as const;
 export type Mixed = typeof MIXED;
@@ -19,14 +28,24 @@ interface NumberFieldProps {
   min?: number;
   max?: number;
   disabled?: boolean;
+  /**
+   * Applies a relative edit ("+10", "*2", "Mixed+100") to each layer's own
+   * value. Without it, a relative edit applies to the shown value, and does
+   * nothing while the field is Mixed.
+   */
+  onCommitEach?: (apply: (current: number) => number) => void;
 }
 
 /**
  * A numeric input that edits the document only when the value is committed
  * (Enter, Tab or blur), so one edit is one undo step. Escape reverts. The
- * arrow keys step by 1, or by 10 with Shift.
+ * arrow keys step by 1, or by 10 with Shift. Arithmetic is evaluated
+ * (`10*3+2`), and a leading operator edits relative to the value (`+10`,
+ * `*2`; on Mixed, each layer's own value). Dragging the prefix sideways
+ * scrubs the value (Shift ×10, Alt ×0.1).
  */
-export function NumberField({ label, prefix, suffix, value, onCommit, min, max, disabled }: NumberFieldProps) {
+export function NumberField({ label, prefix, suffix, value, onCommit, min, max, disabled, onCommitEach }: NumberFieldProps) {
+  const history = useContext(FieldHistoryContext);
   const shown = value === MIXED ? '' : formatNumber(value);
   const [text, setText] = useState(shown);
   const [editing, setEditing] = useState(false);
@@ -46,19 +65,67 @@ export function NumberField({ label, prefix, suffix, value, onCommit, min, max, 
   const clamp = (n: number): number => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
 
   const commit = (raw: string): void => {
-    const parsed = Number.parseFloat(raw.replace(',', '.'));
-    if (!Number.isFinite(parsed)) {
+    const parsedInput = parseFieldInput(raw);
+    if (parsedInput === null) {
       setText(shown);
       return;
     }
-    const next = clamp(parsed);
+    if (parsedInput.kind === 'relative') {
+      const each = (current: number): number => clamp(parsedInput.apply(current));
+      if (onCommitEach) {
+        onCommitEach(each);
+        setText(value === MIXED ? '' : formatNumber(each(value)));
+      } else if (value !== MIXED) {
+        const next = each(value);
+        setText(formatNumber(next));
+        if (next !== value) onCommit(next);
+      } else setText(shown);
+      return;
+    }
+    const next = clamp(parsedInput.value);
     setText(formatNumber(next));
     if (value === MIXED || next !== value) onCommit(next);
   };
 
   return (
     <label className="ev-input-shell">
-      {prefix !== undefined && <span className="mr-1.5 flex-none text-dim">{prefix}</span>}
+      {prefix !== undefined && (
+        <span
+          className={`mr-1.5 flex-none text-dim ${disabled ? '' : 'cursor-ew-resize'}`}
+          data-scrub={label}
+          onPointerDown={(event) => {
+            if (disabled || event.button !== 0) return;
+            event.preventDefault();
+            const start = event.clientX;
+            const base = value === MIXED ? null : value;
+            const end = history?.begin();
+            const target = event.currentTarget;
+            target.setPointerCapture?.(event.pointerId);
+            let last = 0;
+            const move = (e: PointerEvent): void => {
+              const delta = scrubDelta(e.clientX - start, { shift: e.shiftKey, alt: e.altKey });
+              if (delta === last) return;
+              const step = delta - last;
+              last = delta;
+              if (base !== null) {
+                const next = clamp(Math.round((base + delta) * 100) / 100);
+                onCommit(next);
+              } else if (onCommitEach) onCommitEach((current) => clamp(current + step));
+            };
+            const up = (): void => {
+              target.removeEventListener('pointermove', move);
+              target.removeEventListener('pointerup', up);
+              target.removeEventListener('pointercancel', up);
+              end?.();
+            };
+            target.addEventListener('pointermove', move);
+            target.addEventListener('pointerup', up);
+            target.addEventListener('pointercancel', up);
+          }}
+        >
+          {prefix}
+        </span>
+      )}
       <input
         ref={inputRef}
         aria-label={label}

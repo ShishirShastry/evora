@@ -58,6 +58,12 @@ export interface HistoryEntry {
 
 export const HISTORY_LIMIT = 500;
 
+/** Where the history stood, for `squashHistory`. */
+export interface HistoryMark {
+  length: number;
+  doc: Document;
+}
+
 /** Per-user state that is remembered for a file but is not part of the document. */
 export interface SessionState {
   pageId: NodeId;
@@ -165,6 +171,12 @@ export interface EditorActions {
   commitGesture(label: string): void;
   /** Ends the gesture and restores the document and selection from before it. */
   cancelGesture(): void;
+  /**
+   * Folds the undo steps recorded since `mark` (taken with `historyMark`) into
+   * one, so a run of committed edits (scrubbing a number field) undoes at once.
+   */
+  squashHistory(mark: HistoryMark, label: string): void;
+  historyMark(): HistoryMark;
   undo(): void;
   redo(): void;
 
@@ -432,6 +444,22 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
             after: { selection: state.selection, pageId: state.pageId, vectorEdit: state.vectorEdit },
           }),
         });
+      },
+
+      historyMark() {
+        const state = get();
+        return { length: state.undoStack.length, doc: state.doc };
+      },
+
+      squashHistory(mark, label) {
+        const state = get();
+        const added = state.undoStack.slice(mark.length);
+        if (added.length < 2 || state.undoStack.length > HISTORY_LIMIT - 1) return;
+        const patch = diffDocuments(mark.doc, state.doc);
+        const first = added[0] as HistoryEntry;
+        const last = added[added.length - 1] as HistoryEntry;
+        const kept = state.undoStack.slice(0, mark.length);
+        set({ undoStack: patch ? [...kept, { label, patch, before: first.before, after: last.after }] : kept });
       },
 
       cancelGesture() {
