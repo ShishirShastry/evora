@@ -46,6 +46,7 @@ import {
   type ActionType,
   type Document,
   type EasingType,
+  type FrameNode,
   type LayerNode,
   type NodeId,
   type Overflow,
@@ -66,6 +67,8 @@ import { applyLive, Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
 import { CurveEditor } from './CurveEditor';
 import { VIDEO_TRIGGER_LABELS, VideoActionFields, VideoTriggerFields } from './VideoInteractionFields';
+import { PrototypeSettingsSection } from './PrototypeSettingsSection';
+import { MotionSummary } from '../motion/TimelinePanel';
 
 /**
  * The Prototype tab of the right sidebar: the interactions of the selected
@@ -101,6 +104,7 @@ const ACTION_LABELS: Record<ActionType, string> = {
   OPEN_LINK: 'Open link',
   SET_VARIABLE_MODE: 'Set variable mode',
   VIDEO: 'Video',
+  PLAY_ANIMATION: 'Play animation',
 };
 const TRANSITION_LABELS: Record<TransitionType, string> = { INSTANT: 'Instant', DISSOLVE: 'Dissolve', SMART_ANIMATE: 'Smart Animate', MOVE_IN: 'Move in', MOVE_OUT: 'Move out', PUSH: 'Push', SLIDE_IN: 'Slide in', SLIDE_OUT: 'Slide out' };
 const DIRECTION_LABELS: Record<TransitionDirection, string> = { LEFT: 'To the left', RIGHT: 'To the right', TOP: 'Upwards', BOTTOM: 'Downwards' };
@@ -317,6 +321,16 @@ function ActionList({ label, layer, actions, depth, onChange }: { label: string;
                 />
               </Row>
             )}
+            {action.type === 'PLAY_ANIMATION' && (
+              <Row>
+                <Select
+                  label={`${name} animation`}
+                  value={action.destinationId ?? ''}
+                  options={[['', 'The frame it is in'], ...Object.values(doc.nodes).filter((node): node is FrameNode => isFrame(node) && node.motion !== undefined).map((node) => [node.id, node.name] as const)]}
+                  onChange={(destinationId) => set(index, { ...action, destinationId: destinationId || null })}
+                />
+              </Row>
+            )}
             {action.type === 'CHANGE_TO' && choices.length === 0 && <p className={NOTE}>“Change to” is for a variant, a layer of one, or an instance of one: it shows another variant of the same set.</p>}
             {TAKES_TRANSITION.includes(action.type) && <TransitionEditor label={name} value={action.transition} onChange={(transition) => set(index, { ...action, transition })} />}
             {action.type === 'OPEN_LINK' && <CommitInput label={`${name} address`} value={action.expression} className="w-full" placeholder="https://…" onCommit={(expression) => set(index, { ...action, expression: expression.trim() })} />}
@@ -529,6 +543,12 @@ function LayerPrototype({ layer }: { layer: LayerNode }) {
           )}
         </Section>
       )}
+      {/* 1.1: the frame's keyframe animation, edited in the Timeline panel. */}
+      {isFrame(layer) && (
+        <Section title="Animation">
+          <MotionSummary layer={layer} />
+        </Section>
+      )}
       <Section title="Interactions">
         {mirrored && <p className={NOTE}>This layer is part of an instance: it has its component’s interactions until they are changed here.</p>}
         {isInstance(layer) && <p className={NOTE}>An instance also has the interactions of the component it shows.</p>}
@@ -632,10 +652,10 @@ function PagePrototype() {
   return (
     <>
       <Section title="Prototype">
-        <Row>
+        {!page.prototypeSettings && <Row>
           <span className="w-14 flex-none text-dim">Device</span>
           <Select label="Prototype device" value={page.prototypeDevice} options={PROTOTYPE_DEVICES.map((device) => [device, DEVICE_LABELS[device]] as const)} onChange={(prototypeDevice) => store.getState().apply('Change prototype device', (d) => patchNodes(d, { [pageId]: { prototypeDevice } }))} />
-        </Row>
+        </Row>}
         <button type="button" className="ev-button !h-7 w-full !gap-1.5" onClick={() => app.present?.()}>
           <span aria-hidden="true" className="flex text-accent">
             <Icon name="play" size={10} />
@@ -647,6 +667,7 @@ function PagePrototype() {
           Copy prototype link
         </button>
       </Section>
+      <PrototypeSettingsSection page={page} />
       <Section title="Flows">
         {flows.length === 0 && <p className={EMPTY}>No flows yet. Select a frame and choose “Start a flow here”. Without a flow, the prototype starts on the selected frame or the first one.</p>}
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0 empty:hidden">

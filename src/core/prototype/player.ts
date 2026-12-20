@@ -10,6 +10,7 @@ import type { TextMeasurer } from '../text/layout';
 import { modeFor, resolveVariable, resolveVariableInMode, splitModeReference } from '../tokens/tokens';
 import { evaluate, ExpressionError, truthy, valueText, type Value } from './expression';
 import { durationOf } from './easing';
+import { motionDone, motionOverrides, motionTime } from './motion';
 import { carryScroll, momentumStep, placeManualOverlay, resetComponentStates, scrollbarFor, type Scrollbar } from './navigation';
 import { buildStage, directionVector, ease, matchedLayers, overlayOrigin, smartAnimate, STAGE_ID, type Size, type StagePart } from './stage';
 
@@ -133,6 +134,8 @@ export class Player {
   private staged: Document | null = null;
   /** When a click last found nothing to do, for showing what can be clicked. */
   missedAt = -Infinity;
+  /** Keyframe animations of frames (1.1), by frame: when each started (it may be in the future, for "after delay"). */
+  private motions = new Map<NodeId, number>();
 
   constructor(options: PlayerOptions) {
     this.design = options.doc;
@@ -163,7 +166,49 @@ export class Player {
 
   /** Whether something is moving, so that the viewer has to keep painting. */
   get busy(): boolean {
-    return this.running !== null || this.tweens.length > 0 || this.momentum !== null;
+    return this.running !== null || this.tweens.length > 0 || this.momentum !== null || this.playingMotions().length > 0;
+  }
+
+  /** The keyframe animations of frames that are showing and still moving (or waiting to start). */
+  private playingMotions(): { frameId: NodeId; start: number }[] {
+    if (this.motions.size === 0) return [];
+    const shown = new Set<NodeId>();
+    for (const rootId of [this.scene.screenId, ...this.scene.overlays]) {
+      shown.add(rootId);
+      for (const id of getDescendantIds(this.doc, rootId)) shown.add(id);
+    }
+    const out: { frameId: NodeId; start: number }[] = [];
+    for (const [frameId, start] of this.motions) {
+      const frame = this.doc.nodes[frameId];
+      if (!shown.has(frameId) || !isLayer(frame) || frame.type !== 'FRAME' || !frame.motion) continue;
+      if (!motionDone(frame.motion, this.now - start)) out.push({ frameId, start });
+    }
+    return out;
+  }
+
+  /** Starts a frame's keyframe animation from its beginning, now or after `wait` milliseconds. Returns whether it has one. */
+  playAnimation(frameId: NodeId, wait = 0): boolean {
+    const frame = this.doc.nodes[frameId];
+    if (!isLayer(frame) || frame.type !== 'FRAME' || !frame.motion) return false;
+    this.motions.set(frameId, this.now + wait);
+    this.staged = null;
+    return true;
+  }
+
+  /** A part of the stage with the keyframe animations of the frames in it laid over it, at this moment. */
+  private animated(part: StagePart): StagePart {
+    if (this.motions.size === 0) return part;
+    let overrides = part.overrides;
+    const inside = new Set([part.rootId, ...getDescendantIds(part.doc, part.rootId)]);
+    for (const [frameId, start] of this.motions) {
+      if (!inside.has(frameId)) continue;
+      const frame = part.doc.nodes[frameId];
+      if (!isLayer(frame) || frame.type !== 'FRAME' || !frame.motion) continue;
+      // Before it starts ("after delay") it shows its first moment.
+      const time = motionTime(frame.motion, Math.max(0, this.now - start));
+      overrides = { ...(overrides ?? {}), ...motionOverrides(part.doc, frameId, frame.motion, time, overrides ?? {}) };
+    }
+    return overrides === part.overrides ? part : { ...part, overrides };
   }
 
   /** Whether there is a screen to go back to. */
@@ -271,7 +316,7 @@ export class Player {
       const part = overlay(running.from, running.overlayId, 1 - p, running.transition);
       if (part) parts.push(part);
     }
-    const staged = buildStage(this.doc, parts, size, this.background());
+    const staged = buildStage(this.doc, parts.map((part) => this.animated(part)), size, this.background());
     if (!this.busy) this.staged = staged;
     return staged;
   }
@@ -281,6 +326,7 @@ export class Player {
   /** Tells the player the time, in milliseconds: transitions move on, and what was waiting for this moment happens. */
   advance(now: number): void {
     this.now = now;
+    if (this.motions.size > 0) this.staged = null;
     if (this.running) {
       this.staged = null;
       if (now >= this.running.start + timeOf(this.running.transition)) this.running = null;
@@ -318,6 +364,9 @@ export class Player {
       for (const reaction of this.reactionsOf(id)) {
         if (reaction.trigger.type === 'AFTER_DELAY') this.timers.push({ due: this.now + after + reaction.trigger.delay, rootId, ownerId: id, reactionId: reaction.id });
       }
+      // A frame's keyframe animation that starts by itself: on load, or after its delay.
+      const node = this.doc.nodes[id];
+      if (isLayer(node) && node.type === 'FRAME' && node.motion && node.motion.trigger !== 'NONE') this.playAnimation(id, after + (node.motion.trigger === 'AFTER_DELAY' ? node.motion.delay : 0));
     }
   }
 
@@ -480,6 +529,15 @@ export class Player {
         case 'VIDEO':
           this.media.push(videoCommandOf(action, ownerId));
           break;
+        case 'PLAY_ANIMATION': {
+          // The chosen frame's animation; without one, that of the frame the layer is in (the nearest that has one), or the screen's.
+          const owner = action.destinationId ?? [ownerId, ...getAncestorIds(this.doc, ownerId)].find((id) => {
+            const node = this.doc.nodes[id];
+            return isLayer(node) && node.type === 'FRAME' && node.motion !== undefined;
+          }) ?? this.scene.screenId;
+          this.playAnimation(owner);
+          break;
+        }
       }
     }
     this.staged = null;
@@ -601,6 +659,7 @@ export class Player {
   /** Starts the prototype again, from a frame: as designed, with nothing changed. */
   restart(startId: NodeId = this.startId): void {
     this.doc = this.design;
+    this.motions.clear();
     this.scene = { screenId: startId, overlays: [], scroll: {} };
     this.history = [];
     this.running = null;

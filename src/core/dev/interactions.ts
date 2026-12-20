@@ -36,6 +36,7 @@ const ACTION_WORDS: Record<Action['type'], string> = {
   OPEN_LINK: 'Open link',
   SET_VARIABLE_MODE: 'Set variable mode',
   VIDEO: 'Video',
+  PLAY_ANIMATION: 'Play animation',
 };
 
 /** An easing as CSS writes it. */

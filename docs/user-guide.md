@@ -604,6 +604,22 @@ Keys: **→**, **Space** or **N** go to the next frame of the page, **←** or *
 
 Limits: a presentation shows the file as it was when it was opened; reload to see later changes. There is no separate permission for prototypes only. There is no video or sound, and sticky layers stick to the top only.
 
+### Device frames
+
+With nothing selected, the Prototype panel's **Prototype settings** choose how the page's prototype is presented: the **Model** (iPhone 16 and 17 sizes, iPhone Air and SE, Pixel 9 and 9 Pro XL, a compact Android phone, iPad mini, Air and Pro, MacBook Air and Pro, Desktop and Desktop HD, three watch sizes, or **Custom size** with its width and height), **Turned** (portrait or landscape; laptops and desktops are always landscape), the model's **Colour**, **Scaling** (**Fit to window**, **Fill window**, **Actual size**, or **Responsive**, where the screen is as big as the window and no device is drawn) and the colour **Behind** the device. The presentation draws the model as a clean vector frame round the screen (no makers' logos), with its camera island or hole over the screen; its **Device** menu still offers the plain phone, tablet and desktop.
+
+### Motion (keyframe animation)
+
+A frame can animate its layers on a timeline, as in Figma Motion. Open the **Timeline** (View menu, or **Open timeline** in the Prototype panel's **Animation** section for a frame). It shows the outermost frame of the selection:
+
+- **Add keyframe** records the selected layer's chosen property (X, Y, rotation, scale, opacity, fill colour, corner radius, width or height) at the playhead. Change the layer, move the playhead and add another: the value moves between them.
+- Each layer and property has a track of diamonds. Click one to select it (the playhead jumps to it), drag it along to move it, press **Delete** or choose **Delete keyframe** to remove it. With one selected, change its **Value** and the **easing** of the segment that starts at it (linear, ease, back curves, or a spring).
+- **Length** sets the duration, **Loop** plays it round, and the menu beside them says when it starts in a prototype: **On load**, **After delay** (with the wait), or only from an interaction's **Play animation** action. **Play** and the playhead slider preview it beside the tracks.
+- In a prototype, **Play animation** (an action of any interaction, such as on click) starts the animation of the frame you choose, or of the frame the layer is in.
+- In Inspect (Dev Mode), the **Motion** section gives the frame's animation as CSS `@keyframes` with the `animation` that plays them.
+
+Limits: scale changes a layer's box about its centre (its children and text size are not scaled); the frame itself animates its look, not its place on the screen; CSS has no springs, so a spring is written as the nearest curve; animations do not play on the editing canvas itself (the Timeline has its own preview), and a frame duplicated elsewhere keeps tracks only for its own layers.
+
 ---
 
 ## Handoff

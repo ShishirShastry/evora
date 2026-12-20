@@ -49,6 +49,7 @@ import { LayersPanel } from '../panels/LayersPanel';
 import { PagesPanel } from '../panels/PagesPanel';
 import { applyTheme } from '../theme';
 import { CanvasView } from './CanvasView';
+import { TimelineMount } from '../motion/TimelinePanel';
 import { EditorContext, type EditorContextValue } from './EditorContext';
 import { shortcutGroups } from './menus';
 import { useDesktopEditor } from '../desktop/useDesktopEditor';
@@ -848,6 +849,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
             <CanvasView />
             {!hideUI && <ToolDock />}
           </div>
+          {!hideUI && <TimelineMount />}
         </div>
         <div className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" hidden={hideUI} style={{ width: panels.right, display: hideUI ? 'none' : undefined }}>
           <PanelResizer

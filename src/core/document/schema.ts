@@ -14,6 +14,9 @@
 import type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 export type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 
+import type { Motion, PrototypeSettings } from './motionTypes';
+export type * from './motionTypes';
+
 export const CURRENT_SCHEMA_VERSION = 28;
 export const FILE_FORMAT = 'evora';
 export const FILE_EXTENSION = '.evora';
@@ -513,6 +516,8 @@ export interface PageNode extends NodeBase {
   flows: Flow[];
   /** The screen the prototype of this page is shown on. */
   prototypeDevice: PrototypeDevice;
+  /** Prototype settings (1.1): device model, orientation, colour, background, scaling. Optional: none (`prototypeDevice` decides). */
+  prototypeSettings?: PrototypeSettings;
   /** The ways this page is exported as a whole. */
   exportSettings: ExportSetting[];
 }
@@ -940,6 +945,9 @@ export const ACTION_TYPES: readonly ActionType[] = ['NAVIGATE', 'OPEN_OVERLAY', 
 /** VIDEO: what is done to the video of the layer `destinationId` (none: the layer with the interaction). Figma's video actions. */
 export type VideoActionType = 'PLAY' | 'PAUSE' | 'TOGGLE_PLAY' | 'MUTE' | 'UNMUTE' | 'TOGGLE_MUTE' | 'JUMP_TO' | 'JUMP_FORWARD' | 'JUMP_BACKWARD';
 export const VIDEO_ACTION_TYPES: readonly VideoActionType[] = ['PLAY', 'PAUSE', 'TOGGLE_PLAY', 'MUTE', 'UNMUTE', 'TOGGLE_MUTE', 'JUMP_TO', 'JUMP_FORWARD', 'JUMP_BACKWARD'];
+export type ActionType = 'NAVIGATE' | 'OPEN_OVERLAY' | 'SWAP_OVERLAY' | 'CLOSE_OVERLAY' | 'SCROLL_TO' | 'BACK' | 'CHANGE_TO' | 'SET_VARIABLE' | 'CONDITIONAL' | 'INPUT' | 'OPEN_LINK' | 'SET_VARIABLE_MODE' | 'PLAY_ANIMATION';
+/** SET_VARIABLE_MODE switches a variable collection (`collectionId`) to a mode (`modeId`), or to its next mode when none is named. */
+export const ACTION_TYPES: readonly ActionType[] = ['NAVIGATE', 'OPEN_OVERLAY', 'SWAP_OVERLAY', 'CLOSE_OVERLAY', 'SCROLL_TO', 'BACK', 'CHANGE_TO', 'SET_VARIABLE', 'CONDITIONAL', 'INPUT', 'OPEN_LINK', 'SET_VARIABLE_MODE', 'PLAY_ANIMATION'];
 
 /** The weight of a stroke on each side of a box. */
 export interface StrokeSides {
@@ -1225,6 +1233,8 @@ export type InstanceOverrides = Readonly<Record<NodeId, Readonly<Record<string, 
 
 export interface FrameNode extends LayerBase {
   type: 'FRAME';
+  /** Keyframe animation of this frame and its layers (1.1). Optional: none. */
+  motion?: Motion;
   /** Whether this frame is a component, an instance of one, or neither. */
   kind: FrameKind;
   /** A component's description, shown where it is chosen. */
@@ -1749,6 +1759,6 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   strokeBrush?: StrokeBrush | null;
 } & Partial<Omit<TextNode, keyof LayerBase>>;
 
-export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'exportSettings'>>;
+export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'exportSettings'>>;
 
 export type NodePatch = LayerPatch | PagePatch;

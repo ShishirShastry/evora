@@ -108,6 +108,7 @@ type Raw = Record<string, unknown>;
 import { normalizeRanges } from '../text/ranges';
 import { applyLayerExtras, vertexExtras } from './validateExtras';
 import { applyDrawExtras } from './validateDraw';
+import { motionOf, prototypeSettingsOf } from './motionTypes';
 
 export interface RepairResult {
   doc: Document;
@@ -915,6 +916,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
       prototypeDevice: oneOf(raw.prototypeDevice, PROTOTYPE_DEVICES, 'NONE'),
       exportSettings: exportSettings(raw.exportSettings),
     };
+    const settings = prototypeSettingsOf(raw.prototypeSettings);
+    if (settings) page.prototypeSettings = settings;
     return page;
   }
   if (typeof type !== 'string' || !(LAYER_TYPES as readonly string[]).includes(type)) return null;
@@ -981,6 +984,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.overflow = oneOf(raw.overflow, OVERFLOWS, 'NONE');
     layer.overlayPosition = oneOf(raw.overlayPosition, OVERLAY_POSITIONS, 'CENTER');
     layer.overlayCloseOutside = raw.overlayCloseOutside !== false;
+    const motion = motionOf(raw.motion);
+    if (motion) layer.motion = motion;
     layer.overlayBackground = isObject(raw.overlayBackground) ? { color: rgb(raw.overlayBackground.color, BLACK_RGB), opacity: finite(raw.overlayBackground.opacity, 0.5, 0, 1), ...(typeof raw.overlayBackground.blur === 'number' && finite(raw.overlayBackground.blur, 0, 0, 200) > 0 ? { blur: finite(raw.overlayBackground.blur, 0, 0, 200) } : {}) } : null;
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);

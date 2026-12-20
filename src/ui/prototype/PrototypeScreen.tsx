@@ -8,6 +8,9 @@ import type { StoredAsset } from '../../persistence/storage';
 import { AccountDialog } from '../collab/AccountDialog';
 import { useAccount, useGuest } from '../collab/hooks';
 import { GuestPrompt } from '../collab/Screens';
+import { DeviceFrame } from './DeviceFrame';
+import { deviceArtwork, devicePreset, presentationScale, rgbCss, screenSize } from '../../core/prototype/devices';
+import type { PrototypeSettings } from '../../core/document/motionTypes';
 import { copyPrototypeLink, planPrototypeLink, presentOptions, refusalNotice, SHARE_FIRST_REASON } from './links';
 import {
   adjacentFrame,
@@ -51,8 +54,10 @@ import { Icon, Logo } from '../components/Icon';
  */
 
 const DEVICE_LABELS: Record<PrototypeDevice, string> = { NONE: 'No device', PHONE: 'Phone', TABLET: 'Tablet', DESKTOP: 'Desktop' };
-type Scale = 'FIT' | 'WIDTH' | 'ACTUAL';
-const SCALE_LABELS: Record<Scale, string> = { FIT: 'Fit to window', WIDTH: 'Fit width', ACTUAL: 'Actual size' };
+type Scale = 'FIT' | 'WIDTH' | 'FILL' | 'ACTUAL';
+const SCALE_LABELS: Record<Scale, string> = { FIT: 'Fit to window', WIDTH: 'Fit width', FILL: 'Fill window', ACTUAL: 'Actual size' };
+/** The device of the page's prototype settings (1.1), chosen in the Device menu as "SETTINGS". */
+type DeviceChoice = PrototypeDevice | 'SETTINGS';
 
 type LoadState = { status: 'loading' } | { status: 'missing' } | { status: 'error'; message: string } | { status: 'ready'; doc: Document };
 
@@ -340,17 +345,23 @@ function Viewer({
     const page = pageId === null ? undefined : doc.nodes[pageId];
     return isPage(page) ? page.prototypeDevice : 'NONE';
   };
-  const [device, setDevice] = useState<PrototypeDevice>(() => pageOf(initial));
+  // The page's prototype settings (1.1): a device model drawn round the screen, its background and scaling.
+  const pageSettings = useMemo<PrototypeSettings | null>(() => {
+    const pageId = initial === null ? null : getPageIdOf(doc, initial);
+    const page = pageId === null ? undefined : doc.nodes[pageId];
+    const settings = isPage(page) ? page.prototypeSettings : undefined;
+    return settings && (settings.device === 'CUSTOM' || devicePreset(settings.device) || settings.scaling === 'RESPONSIVE') ? settings : null;
+  }, [doc, initial]);
+  const [device, setDevice] = useState<DeviceChoice>(() => (pageSettings ? 'SETTINGS' : pageOf(initial)));
   // A link may ask for the controls to be hidden, and for a scale (`?hide-ui=1&scaling=width`).
   const options = useMemo(() => presentOptions(typeof window === 'undefined' ? '' : window.location.hash), []);
-  const [scaleMode, setScaleMode] = useState<Scale>(options.scaling ?? 'FIT');
+  const [scaleMode, setScaleMode] = useState<Scale>(options.scaling ?? (pageSettings?.scaling === 'FILL' ? 'FILL' : pageSettings?.scaling === 'ACTUAL' ? 'ACTUAL' : 'FIT'));
   const [sidebar, setSidebar] = useState(false);
   const [bars, setBars] = useState<Scrollbar[]>([]);
   // The screen's name is known before its first paint: the frame it starts on.
   const [screenName, setScreenName] = useState(() => (initial === null ? '' : (doc.nodes[initial]?.name ?? '')));
   const [canGoBack, setCanGoBack] = useState(false);
   const [size, setSize] = useState({ width: 1, height: 1 });
-  const [room, setRoom] = useState({ width: 1, height: 1 });
   const [hints, setHints] = useState<Rect[]>([]);
   const [fullScreen, setFullScreen] = useState(false);
   const [card, setCard] = useState<LinkCard>(null);
@@ -361,13 +372,18 @@ function Viewer({
   useEffect(() => () => media.dispose(), [media]);
   const [videoControls, setVideoControls] = useState<VideoControlState[]>([]);
   const measurer = useMemo(() => getBrowserMeasurer() ?? undefined, []);
+  const [room, setRoom] = useState({ width: 1, height: 1 });
+  const settings = device === 'SETTINGS' ? pageSettings : null;
+  const viewport = settings ? screenSize(settings, room) : device === 'NONE' || device === 'SETTINGS' ? null : DEVICE_SIZES[device];
+  // A responsive screen is as big as the room, so the player is made again when the room changes size.
+  const viewportKey = viewport ? `${viewport.width}x${viewport.height}` : '';
   const player = useMemo(() => {
     if (start === null) return null;
-    const made = new Player({ doc, startId: start, measurer: measurer ?? approximateMeasurer, viewport: device === 'NONE' ? null : DEVICE_SIZES[device] });
+    const made = new Player({ doc, startId: start, measurer: measurer ?? approximateMeasurer, viewport: viewportKey ? (viewport ?? null) : null });
     made.advance(performance.now());
     made.restart();
     return made;
-  }, [doc, start, device, measurer]);
+  }, [doc, start, viewportKey, measurer]);
 
   const root = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -384,7 +400,9 @@ function Viewer({
     return () => observer.disconnect();
   }, []);
 
-  const scale = scaleMode === 'ACTUAL' ? 1 : scaleMode === 'WIDTH' ? room.width / size.width : Math.min(1, room.width / size.width, room.height / size.height);
+  const art = settings && viewport ? deviceArtwork(settings, viewport) : null;
+  const content = art ? { width: art.width, height: art.height } : size;
+  const scale = settings?.scaling === 'RESPONSIVE' ? 1 : scaleMode === 'ACTUAL' ? 1 : scaleMode === 'WIDTH' ? room.width / content.width : scaleMode === 'FILL' ? presentationScale('FILL', content, room) : art ? presentationScale('FIT', content, room) : Math.min(1, room.width / content.width, room.height / content.height);
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
 
@@ -588,7 +606,8 @@ function Viewer({
               ))}
             </select>
           )}
-          <select aria-label="Device" className="ev-field !w-[100px] flex-none" value={device} onChange={(event) => setDevice(event.currentTarget.value as PrototypeDevice)}>
+          <select aria-label="Device" className="ev-field !w-[100px] flex-none" value={device} onChange={(event) => setDevice(event.currentTarget.value as DeviceChoice)}>
+            {pageSettings && <option value="SETTINGS">{pageSettings.scaling === 'RESPONSIVE' ? 'Responsive' : pageSettings.device === 'CUSTOM' ? 'Custom size' : (devicePreset(pageSettings.device)?.label ?? 'Device')}</option>}
             {PROTOTYPE_DEVICES.map((entry) => (
               <option key={entry} value={entry}>
                 {DEVICE_LABELS[entry]}
@@ -683,12 +702,11 @@ function Viewer({
         </nav>
       )}
       {/* The stage: the prototype centred on the dark ground, under a faint pool of light. */}
-      <div ref={area} className="flex min-h-0 flex-1 overflow-auto bg-[radial-gradient(ellipse_at_center,color-mix(in_srgb,var(--ev-panel)_75%,transparent),transparent_70%)] p-6">
+      <div ref={area} className="flex min-h-0 flex-1 overflow-auto bg-[radial-gradient(ellipse_at_center,color-mix(in_srgb,var(--ev-panel)_75%,transparent),transparent_70%)] p-6" style={settings?.background ? { background: rgbCss(settings.background) } : undefined} data-presentation-background={settings?.background ? rgbCss(settings.background) : undefined}>
         {player === null ? (
           <p className="m-auto max-w-sm text-center leading-[1.5] text-dim">This file has no frame to show. Draw a frame in the editor, then present again.</p>
         ) : (
-          <div className="relative m-auto flex-none" style={bezel ? { ...bezel, ...DEVICE_SHELL } : { boxShadow: SCREEN_SHADOW }} data-device={device}>
-            <div className="relative overflow-hidden" style={bezel ? { borderRadius: bezel.borderRadius - bezel.padding, boxShadow: '0 0 0 1px rgba(0,0,0,0.6)' } : undefined}>
+          <Shell art={art} scale={scale} device={settings ? settings.device : device} bezel={settings ? null : bezel}>
               <canvas
                 ref={canvas}
                 role="application"
@@ -730,10 +748,26 @@ function Viewer({
                   style={{ left: hint.x * scale, top: hint.y * scale, width: hint.width * scale, height: hint.height * scale, background: 'color-mix(in srgb, var(--ev-accent) 28%, transparent)', outline: '1px solid var(--ev-accent)' }}
                 />
               ))}
-            </div>
-          </div>
+          </Shell>
         )}
       </div>
+      </div>
+    </div>
+  );
+}
+
+/** Round the screen: a device model's vector frame (1.1), the older plain bezel, or only a shadow. */
+function Shell({ art, scale, device, bezel, children }: { art: ReturnType<typeof deviceArtwork>; scale: number; device: string; bezel: { padding: number; borderRadius: number } | null; children: ReactNode }) {
+  if (art)
+    return (
+      <DeviceFrame art={art} scale={scale} device={device}>
+        {children}
+      </DeviceFrame>
+    );
+  return (
+    <div className="relative m-auto flex-none" style={bezel ? { ...bezel, ...DEVICE_SHELL } : { boxShadow: SCREEN_SHADOW }} data-device={device}>
+      <div className="relative overflow-hidden" style={bezel ? { borderRadius: bezel.borderRadius - bezel.padding, boxShadow: '0 0 0 1px rgba(0,0,0,0.6)' } : undefined}>
+        {children}
       </div>
     </div>
   );

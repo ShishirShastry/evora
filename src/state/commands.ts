@@ -100,6 +100,7 @@ import { enhancedContrast, setViewModes, viewModes } from './viewModes';
 import { openBatchRename } from './batchRename';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
+import { getTimeline, toggleTimeline } from './timeline';
 
 /**
  * Editor commands: everything a menu item, a toolbar button or a keyboard
@@ -1399,6 +1400,13 @@ export const COMMANDS: readonly Command[] = [
     group: 'View',
     checked: (state) => state.showAnnotations,
     run: ({ store }) => store.getState().setShowAnnotations(!store.getState().showAnnotations),
+  },
+  {
+    id: 'view.timeline',
+    label: 'Timeline',
+    group: 'View',
+    checked: () => getTimeline().open,
+    run: () => toggleTimeline(),
   },
   {
     id: 'view.rulers',

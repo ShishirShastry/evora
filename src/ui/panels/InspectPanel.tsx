@@ -63,6 +63,7 @@ import { Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
 import { setDevSettings, useDevSettings, type CodeScope } from './devSettings';
 import { Markdown } from './Markdown';
+import { MotionCodeSection } from './MotionCodeSection';
 
 /**
  * The Inspect tab: Developer Mode. What it says about the selected layer is
@@ -346,6 +347,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
           target !== 'CSS' && target !== 'TAILWIND' && <p className={NOTE}>A starting point written from this layer’s properties: the nearest view and modifiers, not a finished screen.</p>
         )}
       </Section>
+      <MotionCodeSection doc={doc} layer={layer} Block={CodeBlock} />
       {(mapped || isComponent) && (
         <Section title="Component in code">
           {mapped && <CodeBlock label="Component code" code={mapped.code} />}

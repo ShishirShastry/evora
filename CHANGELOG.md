@@ -35,6 +35,8 @@ them together with Phase 10.
 - Lasso: Alt-drag on empty canvas while editing points.
 - Live repeat in a row or around a centre (count, step, angle, centre), with Flatten repeat; a draggable rotation origin (Ctrl+Alt-drag) for rotating.
 - Grid Auto Layout: Layout direction **Grid**, with fixed / `fr` / auto columns and rows, row and column gaps, children placed in order or pinned to a cell, column and row spans, alignment in the cell, fill and hug, adding and removing tracks, track labels on the canvas, and CSS grid in Developer Mode (SwiftUI and Compose as a starting point). Saved in `.fig` as a plain frame.
+- Prototype device frames: Prototype settings choose a device model (iPhone 16/17, Pixel, iPad, MacBook, Desktop, Watch or custom), orientation, model colour, presentation background and scaling (fit, fill, actual size, responsive); the presentation draws an original vector bezel round the screen.
+- Motion timeline: per-frame keyframe animation of position, rotation, scale, opacity, fill colour, corner radius and size, with easing (springs included) per segment, duration and loop; a Timeline panel to add, move and delete keyframes, scrub and play; plays in prototypes on load, after a delay or by the new "Play animation" action; Dev Mode writes it as CSS `@keyframes`.
 
 ## [1.0.1] - 2026-12-20
 
