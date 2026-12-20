@@ -44,6 +44,12 @@ them together with Phase 10.
 - **AI agents design live in the open app.** Evora's MCP server now works in the design open in the desktop app through a local, secret-protected bridge: changes appear at once, are selected, and each is one step you can undo. Without the app it works on `.evora` files as before.
 - **Every Evora feature for agents.** All layer types and every property (by its schema name), all paints and effects, images from web addresses or files, styled text ranges, vectors from SVG paths, groups and booleans; and `edit_design`, many operations as one step: components, variants and properties, instances, variables with modes and aliases, styles, prototypes and flows, alignment, SVG import, handoff notes and Code Connect.
 - **Agents see their work.** `render` gives a PNG of a frame or page (drawn by the app when it is open), with Inter bundled so text is measured and drawn exactly. New `status`, `get_nodes`, `find_nodes`, `get_design_system`, `export_code`, `get_design_guide` and `get_capabilities` tools.
+- Prototyping: one-way **Mouse enter** and **Mouse down** triggers, and a **Wait** on mouse enter, leave, down and up (called off when the pointer leaves or is let go first). Figma's mouse enter and mouse down now import as these instead of the reverting kinds.
+- Prototyping: **back** easings, **spring** easings (Gentle, Quick, Bouncy, Slow, custom mass, stiffness and damping), and an easing graph with draggable handles and CSS paste.
+- Prototyping: **Manual** overlays placed beside the layer that opened them, kept on the screen and flipped above near the bottom; a **blur** behind overlays; Escape closes an overlay; Back closes it the way it opened.
+- Prototyping: **Preserve scroll position**, **Reset component state**, **Set variable mode** (or the next mode), **Add else if**, reordering actions, and Open link in place. Swap overlay with no overlay open swaps the screen.
+- Smart Animate: gradients, shadows, blurs and per-corner radii animate, images cross-fade, rotation takes the short way, and **Smart animate matching layers** works on Move, Push and Slide.
+- Presentation: flick scrolling with momentum, scroll bars, a **Flows** sidebar with flow descriptions, next and previous frame keys (arrows, Space, N), Z for the scale, and `?hide-ui=1&scaling=…` link options.
 
 ## [0.3.0] - 2026-12-10
 

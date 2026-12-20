@@ -479,24 +479,35 @@ On a frame, **Start a flow here** marks where a flow begins and names it.
 
 ### Triggers
 
-On click or tap, On drag, While hovering, While pressing, After delay, Key press, Mouse leave, Mouse up.
+On click or tap, On drag, While hovering, While pressing, After delay, Key press, Mouse enter, Mouse leave, Mouse down, Mouse up.
+
+**While hovering** and **While pressing** undo what they did when they end. **Mouse enter**, **Mouse leave**, **Mouse down** and **Mouse up** happen once and are kept, and each can **Wait** a number of milliseconds first: a wait on mouse enter is called off if the pointer leaves first, and one on mouse down if it is let go first.
 
 For **Key press**, type the key, or choose **Record** and press it. It can include modifiers, such as `Ctrl+K` or `Shift+Enter`.
 
 ### Actions
 
-Navigate to, Open overlay, Swap overlay, Close overlay, Scroll to, Back, Change to (another variant of an interactive component), Set variable, Conditional (with "if it holds" and "otherwise" lists), Type into variable, and Open link.
+Navigate to, Open overlay, Swap overlay, Close overlay, Scroll to, Back, Change to (another variant of an interactive component), Set variable, Set variable mode, Conditional (with "if it holds" and "otherwise" lists), Type into variable, and Open link.
+
+- **Reorder** actions with the up and down arrows, or by dragging one onto another.
+- **Add else if** under a condition adds another condition to try when it does not hold.
+- **Set variable mode** switches a collection to a mode (Light, Dark…) for the whole prototype, or with **Next mode** to the next one, round to the first: a theme toggle in one action.
+- **Navigate to** can **Preserve scroll position** (frames of the same name keep how far they are scrolled) and **Reset component state** (interactive components on the destination go back to how they were designed).
+- **Swap overlay** with no overlay open swaps the screen, with no step to come back to.
+- **Open link** opens a new tab, or, with **Open in a new tab** off, opens in place of the prototype.
 
 ### Transitions
 
-Instant, Dissolve, Smart Animate, Move in, Move out, Push, Slide in and Slide out. Set the direction, the duration, the easing (Linear, Ease in, Ease out, Ease in and out, or a custom curve) and a delay.
+Instant, Dissolve, Smart Animate, Move in, Move out, Push, Slide in and Slide out. Set the direction, the duration, the easing and a delay.
 
-**Smart Animate** matches layers by name and type, and animates position, size, rotation, opacity, corner radius, stroke weight, font size and solid colours.
+**Easings**: Linear, Ease in, Ease out, Ease in and out, the three **back** curves (which overshoot), a **custom curve**, and **springs**: Gentle, Quick, Bouncy, Slow, or a custom spring with its mass, stiffness and damping. A spring's time is how long it takes to settle, so its duration is shown, not typed. The graph under the easing shows the curve; drag a custom curve's two handles, or paste CSS (`cubic-bezier(0.2, 0.8, 0.2, 1)` or `ease-in-out`) into the field under it.
+
+**Smart Animate** matches layers by name and type, and animates position, size, rotation (the short way round), opacity, corner radii, stroke weight, font size, letter spacing, line height, solid colours, gradients with the same number of stops, shadows and blurs. A different image cross-fades. On Move, Push and Slide, **Smart animate matching layers** animates the layers both screens have while the rest moves the transition's way.
 
 ### Scrolling and overlays
 
 - **Scrolling**: whether a frame scrolls (No scrolling, Horizontal, Vertical, Both directions), and whether a layer scrolls with it, stays fixed, or is sticky at the top.
-- **As an overlay**: where an overlay sits (centre, or one of six edges and corners), whether a click outside closes it, and its background.
+- **As an overlay**: where an overlay sits (centre, one of six edges and corners, or **Manual**), whether a click outside closes it (Escape closes it too), and its background, which can also **blur** the screen behind. A **Manual** overlay opens beside the layer that opened it, at the X and Y offset set on the Open overlay action, kept on the screen; near the bottom it opens above the layer. **Back** closes an overlay the way it opened.
 
 With nothing selected, the panel sets the device: None, Phone (390 × 844), Tablet (820 × 1180) or Desktop (1440 × 900).
 
@@ -508,10 +519,13 @@ Choose **Present** (**Ctrl+Alt+Enter**). The viewer has:
 - The flow, the device and the scale (**Fit to window**, **Fit width**, **Actual size**)
 - **Back** and **Restart** (or press **R**)
 - **Copy prototype link** and **Full screen**
+- **Flows**: a sidebar listing the flows with their descriptions (write a flow's description under its name in the Prototype panel, for example a task for a usability test). Choose one to start it.
+
+Keys: **→**, **Space** or **N** go to the next frame of the page, **←** or **Shift+N** to the previous one, **Z** goes round the scales, **R** restarts. Scrolling carries on after a flick, slowing down, and shows thin scroll bars while it moves. A link can end in `?hide-ui=1` to hide the controls and `?scaling=fit`, `width` or `actual` to choose the scale.
 
 **Prototype links.** Share the file first (see [Sharing and links](#sharing-and-links)); then **Copy prototype link** (in the presentation bar, the Prototype panel, beside each flow, the View menu or the Share dialog) gives a link that opens straight into the presentation, at the chosen frame or flow. Anyone who can open the file can open its prototype: teammates, and anyone with the link when the file's link lets anyone view (they give a name first). Someone without access is told how to get it. For a file kept only on this device, the button offers to share it first.
 
-Limits: a presentation shows the file as it was when it was opened; reload to see later changes. There is no separate permission for prototypes only. There is no video or sound, scrolling has no momentum, and sticky layers stick to the top only.
+Limits: a presentation shows the file as it was when it was opened; reload to see later changes. There is no separate permission for prototypes only. There is no video or sound, and sticky layers stick to the top only.
 
 ---
 
