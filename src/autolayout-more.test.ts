@@ -354,3 +354,19 @@ describe('the insertion line while reordering', () => {
     expect(flowInsertionLine(plain.doc, [plain.ids[0] as NodeId])).toBeNull();
   });
 });
+
+describe('CSS for the new settings', () => {
+  it('writes truncation, line clamps, Evenly and spread lines', async () => {
+    const { cssFor } = await import('./core');
+    const doc = createDocument('T');
+    const pageId = (getPages(doc)[0] as { id: NodeId }).id;
+    const one = addLayer(doc, 'TEXT', pageId, { characters: 'abc', maxLines: 1, textTruncation: 'ENDING' } as LayerPatch);
+    const two = addLayer(one.doc, 'TEXT', pageId, { characters: 'abc', maxLines: 3 } as LayerPatch);
+    const row = addLayer(two.doc, 'FRAME', pageId, { layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP', primaryAxisAlignItems: 'SPACE_EVENLY', counterAxisAlignContent: 'SPACE_AROUND' });
+    expect(cssFor(row.doc, one.id)).toContain('text-overflow: ellipsis');
+    expect(cssFor(row.doc, two.id)).toContain('-webkit-line-clamp: 3');
+    const css = cssFor(row.doc, row.id);
+    expect(css).toContain('justify-content: space-evenly');
+    expect(css).toContain('align-content: space-around');
+  });
+});

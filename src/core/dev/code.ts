@@ -110,6 +110,7 @@ export function cssFor(doc: Document, id: NodeId): string {
     const align = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', STRETCH: 'stretch', BASELINE: node.layoutMode === 'HORIZONTAL' ? 'baseline' : 'flex-start' }[node.counterAxisAlignItems];
     add('justify-content', justify);
     add('align-items', align);
+    if (node.strokesIncludedInLayout && node.strokes.length > 0) add('box-sizing', 'border-box');
     if (node.layoutWrap === 'WRAP' && node.counterAxisAlignContent !== 'AUTO') add('align-content', node.counterAxisAlignContent.toLowerCase().replace('_', '-'));
     if (!spreads(node.primaryAxisAlignItems) && node.itemSpacing !== 0) {
       const gap = bound(doc, node, 'itemSpacing', px(node.itemSpacing));
@@ -142,6 +143,21 @@ export function cssFor(doc: Document, id: NodeId): string {
     if (node.textAlign !== 'LEFT') add('text-align', { CENTER: 'center', RIGHT: 'right', JUSTIFIED: 'justify', LEFT: 'left' }[node.textAlign]);
     if (node.textDecoration !== 'NONE') add('text-decoration', node.textDecoration === 'UNDERLINE' ? 'underline' : 'line-through');
     if (node.textCase !== 'ORIGINAL') add('text-transform', { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize', ORIGINAL: 'none' }[node.textCase]);
+    // Truncation: one line is text-overflow; more is a line clamp. CSS cannot cut in the middle, so that is cut at the end.
+    const truncating = (node.textTruncation ?? 'DISABLED') !== 'DISABLED';
+    if (node.maxLines === 1 && truncating) {
+      add('white-space', 'nowrap');
+      add('overflow', 'hidden');
+      add('text-overflow', 'ellipsis');
+    } else if (node.maxLines) {
+      add('display', '-webkit-box');
+      add('-webkit-box-orient', 'vertical');
+      add('-webkit-line-clamp', String(node.maxLines));
+      add('overflow', 'hidden');
+    } else if (truncating) {
+      add('overflow', 'hidden');
+      add('text-overflow', 'ellipsis');
+    }
   } else if (node.type !== 'LINE' && node.type !== 'GROUP' && paints.length > 0) {
     // CSS paints the first background on top; the document paints the last fill on top.
     const layers = [...paints].reverse().map((paint, index) => {
