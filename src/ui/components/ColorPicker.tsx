@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { hslToRgb, hsvToRgb, rgbToHsl, rgbToHsv, type HSV, type RGB } from '../../core';
+import { hslToRgb, hsvToRgb, rgbToHsl, rgbToHsv, rgbToOklch, type HSV, type RGB } from '../../core';
+import { ContrastChecker } from './ContrastChecker';
 import { hexToRgb, NumberField, rgbToHex } from './Fields';
 
 const WIDTH = 232;
-const HEIGHT = 318;
+const HEIGHT = 420;
 
 interface ColorPickerProps {
   /** What is being coloured, for the dialog's name: "Fill 1 colour". */
@@ -221,6 +222,19 @@ export function ColorPicker({ label, value, anchor, onChange, onClose }: ColorPi
         <NumberField label="Saturation" prefix="S" min={0} max={100} value={Math.round(hsl.s * 100)} onCommit={(n) => setHsl({ s: n / 100 })} />
         <NumberField label="Lightness" prefix="L" min={0} max={100} value={Math.round(hsl.l * 100)} onCommit={(n) => setHsl({ l: n / 100 })} />
       </div>
+      <OklchRow value={value} />
+      <ContrastChecker value={value} onChange={onChange} />
     </div>
+  );
+}
+
+/** The colour in OKLCH, as CSS writes it, ready to copy: a notation Figma's picker does not have. */
+function OklchRow({ value }: { value: RGB }) {
+  const o = rgbToOklch(value);
+  const text = `oklch(${(o.l * 100).toFixed(1)}% ${o.c.toFixed(3)} ${o.h.toFixed(1)})`;
+  return (
+    <output aria-label="OKLCH" className="select-all truncate text-[11px] text-dim" title="The colour in OKLCH">
+      {text}
+    </output>
   );
 }

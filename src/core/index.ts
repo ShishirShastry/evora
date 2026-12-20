@@ -2,6 +2,7 @@
 export * from './ids';
 export * from './assets';
 export * from './color';
+export * from './contrast';
 export * from './math/geometry';
 export * from './math/matrix';
 export * from './document/schema';
@@ -15,6 +16,7 @@ export * from './scene/hitTest';
 export * from './scene/snap';
 export * from './scene/spacing';
 export * from './scene/guides';
+export * from './scene/backdrop';
 export * from './ops/ordering';
 export * from './ops/nodes';
 export * from './ops/transform';
