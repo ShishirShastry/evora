@@ -65,6 +65,7 @@ import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { applyLive, Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
 import { CurveEditor } from './CurveEditor';
+import { VIDEO_TRIGGER_LABELS, VideoActionFields, VideoTriggerFields } from './VideoInteractionFields';
 
 /**
  * The Prototype tab of the right sidebar: the interactions of the selected
@@ -84,6 +85,7 @@ const TRIGGER_LABELS: Record<TriggerType, string> = {
   MOUSE_UP: 'Mouse up',
   MOUSE_ENTER_ONCE: 'Mouse enter',
   MOUSE_DOWN: 'Mouse down',
+  ...VIDEO_TRIGGER_LABELS,
 };
 const ACTION_LABELS: Record<ActionType, string> = {
   NAVIGATE: 'Navigate to',
@@ -98,6 +100,7 @@ const ACTION_LABELS: Record<ActionType, string> = {
   INPUT: 'Type into variable',
   OPEN_LINK: 'Open link',
   SET_VARIABLE_MODE: 'Set variable mode',
+  VIDEO: 'Video',
 };
 const TRANSITION_LABELS: Record<TransitionType, string> = { INSTANT: 'Instant', DISSOLVE: 'Dissolve', SMART_ANIMATE: 'Smart Animate', MOVE_IN: 'Move in', MOVE_OUT: 'Move out', PUSH: 'Push', SLIDE_IN: 'Slide in', SLIDE_OUT: 'Slide out' };
 const DIRECTION_LABELS: Record<TransitionDirection, string> = { LEFT: 'To the left', RIGHT: 'To the right', TOP: 'Upwards', BOTTOM: 'Downwards' };
@@ -317,6 +320,7 @@ function ActionList({ label, layer, actions, depth, onChange }: { label: string;
             {action.type === 'CHANGE_TO' && choices.length === 0 && <p className={NOTE}>“Change to” is for a variant, a layer of one, or an instance of one: it shows another variant of the same set.</p>}
             {TAKES_TRANSITION.includes(action.type) && <TransitionEditor label={name} value={action.transition} onChange={(transition) => set(index, { ...action, transition })} />}
             {action.type === 'OPEN_LINK' && <CommitInput label={`${name} address`} value={action.expression} className="w-full" placeholder="https://…" onCommit={(expression) => set(index, { ...action, expression: expression.trim() })} />}
+            {action.type === 'VIDEO' && <VideoActionFields name={name} doc={doc} layer={layer} action={action} onChange={(next) => set(index, next)} />}
             {action.type === 'OPEN_LINK' && <Check label={`${name} open in new tab`} text="Open in a new tab" checked={action.newTab !== false} onChange={(on) => set(index, { ...action, newTab: on ? undefined : false })} />}
             {action.type === 'NAVIGATE' && (
               <>
@@ -488,6 +492,7 @@ function ReactionEditor({ layer, reaction, index }: { layer: LayerNode; reaction
       {reaction.trigger.type === 'ON_KEY' && (
         <KeyField label={`${label} key`} value={reaction.trigger.key} onCommit={(key) => change('Change key', { trigger: { ...reaction.trigger, key } })} />
       )}
+      <VideoTriggerFields label={label} layer={layer} trigger={reaction.trigger} onChange={(trigger) => change('Change trigger', { trigger })} />
       <ActionList label={label} layer={layer} actions={reaction.actions} depth={0} onChange={(actions) => change('Change interaction', { actions })} />
     </li>
   );

@@ -28,6 +28,7 @@ import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { applyLive, Row, sameList, Section, SelectField } from './panelParts';
 import { patternSources, PatternFields, ShaderFields } from './ProceduralPaintFields';
+import { VideoPaintFields } from './VideoPaintFields';
 
 type PaintType = Paint['type'];
 
@@ -177,7 +178,8 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
     const base = current.type === 'IMAGE' ? current : imagePaint(hash);
     // Read the paints again: choosing a file takes time and the selection may have been edited meanwhile.
     const latest = (store.getState().doc.nodes[ids[0] as NodeId] as LayerNode | undefined)?.[paintKey] ?? [];
-    const next = latest.map((other, i) => (i === index ? { ...base, imageHash: hash, opacity: current.opacity, visible: current.visible } : other));
+    // Replacing the picture of a video fill makes it an image fill.
+    const next = latest.map((other, i) => (i === index ? { ...base, imageHash: hash, video: undefined, opacity: current.opacity, visible: current.visible } : other));
     const patches: Record<NodeId, LayerPatch> = {};
     for (const id of ids) patches[id] = { [paintKey]: next };
     store.getState().apply(current.type === 'IMAGE' ? 'Replace image' : `Change ${noun} type`, (doc) => patchNodes(doc, patches));
@@ -287,6 +289,7 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
                     Replace…
                   </button>
                 </Row>
+                {paint.video && <VideoPaintFields name={name} paint={paint} video={paint.video} assets={assets} onChange={(next, label) => replace(index, next, label)} />}
                 <Row>
                   <SelectField<ImageScaleMode>
                     label={`${name} image fit`}

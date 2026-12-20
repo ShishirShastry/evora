@@ -1,13 +1,23 @@
+import type { ImagePaint } from '../../core/document/schema';
+
 /** A decoded image ready to be drawn, with its natural size. */
 export interface DecodedImage {
   image: CanvasImageSource;
   width: number;
   height: number;
+  /** A picture that changes from frame to frame (a playing video): never cached as adjusted. */
+  live?: boolean;
 }
 
 /** What the renderer asks for images through. Returns null while an image is loading or if it is missing. */
 export interface ImageSource {
   get(hash: string): DecodedImage | null;
+  /**
+   * Optional: what an image paint shows at this moment, when that is not its
+   * still (a playing video, a frame of an animated GIF); null for the still.
+   * The prototype viewer gives this (`src/engine/media/playback.ts`).
+   */
+  frame?(paint: ImagePaint): DecodedImage | null;
 }
 
 export interface AssetBytes {

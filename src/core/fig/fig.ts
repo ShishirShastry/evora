@@ -1,4 +1,5 @@
 import { figLayoutChildOut, figLayoutFrameOut, figTextOut } from './figLayout';
+import { figVideoFor, figVideoPlayback } from './figVideo';
 import { mirrorId } from '../components/instances';
 import { applyConstraints, setLayerBox } from '../ops/transform';
 import { patchNodes, setNodes } from '../document/mutate';
@@ -483,8 +484,13 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       } else if (type === 'VIDEO' && paint.imageThumbnail) {
         // A video is shown by its still: this application has no moving pictures.
         const hash = await imageFor({ ...paint, image: paint.imageThumbnail });
-        if (hash) out.push({ type: 'IMAGE', imageHash: hash, scaleMode: 'FILL', crop: { x: 0, y: 0, width: 1, height: 1 }, tileScale: 1, exposure: 0, contrast: 0, saturation: 0, flipX: false, flipY: false, opacity, visible });
-        miss('Video fills (shown as their first frame)');
+        const video = hash ? await figVideoFor(paint, zipped, blobs, env.sha256Hex) : null;
+        if (hash && video) {
+          images[video.hash] = { mimeType: video.mimeType, bytes: video.bytes };
+          assets[video.hash] = { ...(assets[hash] as AssetInfo), mimeType: video.mimeType, name: str(obj(paint.video).name, 'Video') };
+        }
+        if (hash) out.push({ type: 'IMAGE', imageHash: hash, scaleMode: 'FILL', crop: { x: 0, y: 0, width: 1, height: 1 }, tileScale: 1, exposure: 0, contrast: 0, saturation: 0, flipX: false, flipY: false, ...(video ? { video: { hash: video.hash, ...figVideoPlayback(paint) } } : {}), opacity, visible });
+        if (!video) miss('Video fills whose videos are not in the file (shown as their first frame)');
       } else if (type === 'PATTERN' && (paint.sourceNodeId || paint.sourceNodeID)) {
         // Names as Figma's own pattern paint has them; the source is a layer of the file.
         const source = paint.sourceNodeId ?? paint.sourceNodeID;

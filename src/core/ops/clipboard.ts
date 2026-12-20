@@ -92,6 +92,8 @@ export function clipboardAssets(doc: Document, payload: ClipboardPayload): Recor
       for (const paint of [...node.fills, ...node.strokes]) {
         const asset = paint.type === 'IMAGE' ? doc.assets[paint.imageHash] : undefined;
         if (paint.type === 'IMAGE' && asset) assets[paint.imageHash] = asset;
+        const video = paint.type === 'IMAGE' && paint.video ? doc.assets[paint.video.hash] : undefined;
+        if (paint.type === 'IMAGE' && paint.video && video) assets[paint.video.hash] = video;
       }
     }
   }

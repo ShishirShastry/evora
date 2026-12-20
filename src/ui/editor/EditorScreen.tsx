@@ -20,6 +20,8 @@ import { loadSession, saveSession } from '../../persistence/session';
 import type { DocumentStorage } from '../../persistence/storage';
 import { clipboardText, commandForKey, getCommand, pasteClipboardText, runCommand, zoomToSelection, type AppActions } from '../../state/commands';
 import { imageTypeOf, importImageFiles, placeImages, placeSvgLayers } from '../../state/images';
+import { importVideoFiles, isVideoFile, placeVideos } from '../../state/media';
+import { captureWithBrowser } from '../../engine/media/poster';
 import { createEditorStore, getSession, type EditorStore } from '../../state/editorStore';
 import { Dialog } from '../components/Dialog';
 import { LibrariesDialog } from './LibrariesDialog';
@@ -405,7 +407,15 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       // An SVG file comes in as layers that can be edited; one that cannot be read that way is placed as a picture.
       const pictures: File[] = [];
       const notes: string[] = [];
+      // Videos (MP4, WebM, MOV) become video fills, shown by their first frame.
+      const videos = files.filter(isVideoFile);
+      if (videos.length > 0) {
+        const placed = await importVideoFiles(storage, images, videos, captureWithBrowser);
+        placeVideos(store, placed.imported, at);
+        if (placed.failed > 0) setNotice({ title: placed.failed === 1 ? 'One video could not be placed.' : `${placed.failed} videos could not be placed.`, lines: ['Videos can be MP4, WebM or MOV files that this browser can play.'] });
+      }
       for (const file of files) {
+        if (isVideoFile(file)) continue;
         if (imageTypeOf(file) !== 'image/svg+xml') {
           pictures.push(file);
           continue;
@@ -741,7 +751,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
           if (!(error instanceof SvgImportError)) throw error;
         }
       }
-      const files = [...(event.clipboardData?.files ?? [])].filter((file) => imageTypeOf(file) !== null);
+      const files = [...(event.clipboardData?.files ?? [])].filter((file) => imageTypeOf(file) !== null || isVideoFile(file));
       if (files.length > 0) void placeFiles(files);
       else {
         const paste = getCommand('edit.paste');

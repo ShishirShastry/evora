@@ -349,6 +349,8 @@ The **Layer** section has opacity, sixteen blend modes and **Mask the layers abo
 
 Any shape's fill can be an image, set to **Fill**, **Fit**, **Crop** or **Tile**. With **Crop**, choose **Drag the image to position it**, then drag on the layer to move the image inside it. Every image also has **Exposure**, **Contrast**, **Saturation**, **Temperature** (warmer or cooler), **Tint** (magenta or green), **Highlights** and **Shadows**, which change how it is drawn, never the stored image. **Turn** rotates the picture inside the layer by any angle (**Rotate 90°** in steps); Fill and Fit keep it covering or inside the layer. **Replace image** swaps the picture and keeps the layer.
 
+**Videos and GIFs.** Place an MP4, WebM or MOV file like an image (drop it, paste it, or **Place image…**): it becomes a rectangle with a **video fill**, which fits, fills, crops and tiles like an image. The canvas shows its first frame; under the fill, **Autoplay**, **Loop**, **Muted** and **Show controls** say how it plays when the prototype is presented. Animated GIFs play in presented prototypes too. Exports (PNG, JPG, SVG, PDF) hold the first frame of a video or GIF, and the Export section says so.
+
 Strokes and text can be images too: choose **Image** as the paint's type in **Stroke**, or in **Fill** for a text layer. Figma files bring their image adjustments, crops and turns with them, and a file saved as `.fig` keeps them.
 
 ### Alignment and arranging
@@ -530,7 +532,9 @@ On a frame, **Start a flow here** marks where a flow begins and names it.
 
 ### Triggers
 
-On click or tap, On drag, While hovering, While pressing, After delay, Key press, Mouse enter, Mouse leave, Mouse down, Mouse up.
+On click or tap, On drag, While hovering, While pressing, After delay, Key press, Mouse enter, Mouse leave, Mouse down, Mouse up, After video ends, Video hits time.
+
+**After video ends** and **Video hits time** (at a number of seconds) go on a layer with a video fill; a looping video ends each time it comes round.
 
 **While hovering** and **While pressing** undo what they did when they end. **Mouse enter**, **Mouse leave**, **Mouse down** and **Mouse up** happen once and are kept, and each can **Wait** a number of milliseconds first: a wait on mouse enter is called off if the pointer leaves first, and one on mouse down if it is let go first.
 
@@ -546,6 +550,7 @@ Navigate to, Open overlay, Swap overlay, Close overlay, Scroll to, Back, Change 
 - **Navigate to** can **Preserve scroll position** (frames of the same name keep how far they are scrolled) and **Reset component state** (interactive components on the destination go back to how they were designed).
 - **Swap overlay** with no overlay open swaps the screen, with no step to come back to.
 - **Open link** opens a new tab, or, with **Open in a new tab** off, opens in place of the prototype.
+- **Video** plays, pauses, toggles, mutes, unmutes, toggles sound, **jumps to** a time or **jumps forward or backward** by some seconds, on the video of this layer or of another layer chosen in the list.
 
 ### Transitions
 

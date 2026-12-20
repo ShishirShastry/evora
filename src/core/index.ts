@@ -1,6 +1,7 @@
 /** Public surface of the framework-independent core. */
 export * from './ids';
 export * from './assets';
+export * from './media/media';
 export * from './color';
 export * from './contrast';
 export * from './math/geometry';

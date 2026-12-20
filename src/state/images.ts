@@ -11,6 +11,7 @@ import {
   type AssetInfo,
   type ImportedSvg,
   type NodeId,
+  type Paint,
   type Point,
 } from '../core';
 import type { ImageCache } from '../engine/images/imageCache';
@@ -103,7 +104,7 @@ export function placeSvgLayers(store: EditorStore, imported: ImportedSvg, name: 
  * or on the middle of the view, at their natural size unless that would not
  * fit in the view, and go inside a frame if they land on one.
  */
-export function placeImages(store: EditorStore, imported: readonly ImportedImage[], at?: Point): NodeId[] {
+export function placeImages(store: EditorStore, imported: readonly ImportedImage[], at?: Point, paintFor: (image: ImportedImage) => Paint = (image) => imagePaint(image.hash), undoName?: string): NodeId[] {
   if (imported.length === 0) return [];
   const state = store.getState();
   const assets: Record<string, AssetInfo> = {};
@@ -115,7 +116,7 @@ export function placeImages(store: EditorStore, imported: readonly ImportedImage
   const center = at ?? (hasView ? { x: view.x + view.width / 2, y: view.y + view.height / 2 } : { x: 0, y: 0 });
   const created: NodeId[] = [];
 
-  store.getState().apply(imported.length === 1 ? 'Place image' : 'Place images', (doc) => {
+  store.getState().apply(undoName ?? (imported.length === 1 ? 'Place image' : 'Place images'), (doc) => {
     let next = doc;
     imported.forEach((image, index) => {
       let { width, height } = image.info;
@@ -136,7 +137,7 @@ export function placeImages(store: EditorStore, imported: readonly ImportedImage
         rotation: placed.rotation,
         width,
         height,
-        fills: [imagePaint(image.hash)],
+        fills: [paintFor(image)],
       });
       // On a frame that lays out its children it takes the place in the row or column that it was dropped over.
       next = placeInFlow(out.doc, [out.id], middle);

@@ -18,6 +18,8 @@ const TRIGGER_WORDS: Record<TriggerType, string> = {
   MOUSE_UP: 'Mouse up',
   MOUSE_DOWN: 'Mouse down',
   MOUSE_ENTER_ONCE: 'Mouse enter',
+  AFTER_VIDEO_ENDS: 'After video ends',
+  VIDEO_HITS_TIME: 'Video hits time',
 };
 
 const ACTION_WORDS: Record<Action['type'], string> = {
@@ -33,6 +35,7 @@ const ACTION_WORDS: Record<Action['type'], string> = {
   INPUT: 'Input into',
   OPEN_LINK: 'Open link',
   SET_VARIABLE_MODE: 'Set variable mode',
+  VIDEO: 'Video',
 };
 
 /** An easing as CSS writes it. */

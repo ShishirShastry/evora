@@ -1,4 +1,5 @@
 import { isInstance, setOf } from '../components/instances';
+import { mediaTriggerMatches, videoCommandOf, type MediaCommand, type MediaEvent } from '../media/media';
 import { isLayer, isPage, keyComboOf, keyCombosMatch, type Action, type DesignNode, type Document, type FrameNode, type LayerNode, type NodeId, type Reaction, type RGB, type Transition, type TriggerType, type Variable, type VariableValue } from '../document/schema';
 import { restoreLayout } from '../layout/restore';
 import type { Point, Rect } from '../math/geometry';
@@ -109,6 +110,8 @@ export class Player {
   links: string[] = [];
   /** A web address an interaction asked to open in place of the prototype (not in a new tab), for the viewer. */
   openHere: string | null = null;
+  /** Video actions (play, pause, mute, jump) that interactions asked for, oldest first, for the viewer to carry out and clear. */
+  media: MediaCommand[] = [];
   now = 0;
 
   private readonly measurer: TextMeasurer;
@@ -473,6 +476,9 @@ export class Player {
           break;
         case 'SET_VARIABLE_MODE':
           this.setMode(action.collectionId ?? null, action.modeId ?? null);
+          break;
+        case 'VIDEO':
+          this.media.push(videoCommandOf(action, ownerId));
           break;
       }
     }
@@ -925,6 +931,18 @@ export class Player {
       return true;
     }
     return false;
+  }
+
+  /**
+   * The viewer reports what the video of a layer on the screen did: the
+   * layer's "After video ends" or "Video hits time" interactions run.
+   * Returns whether any did.
+   */
+  mediaEvent(nodeId: NodeId, event: MediaEvent): boolean {
+    if (!this.onStage(nodeId)) return false;
+    const matching = this.reactionsOf(nodeId).filter((reaction) => mediaTriggerMatches(reaction.trigger, event));
+    for (const reaction of matching) this.run(reaction.actions, nodeId);
+    return matching.length > 0;
   }
 
   /** Where on the screen a click does something: the boxes of the layers with a click interaction, in what is on top. */

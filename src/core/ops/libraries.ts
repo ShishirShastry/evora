@@ -182,6 +182,8 @@ function imagesIn(paints: unknown, into: Set<string>): void {
     if (typeof paint === 'object' && paint !== null && (paint as { type?: unknown }).type === 'IMAGE') {
       const hash = (paint as { imageHash?: unknown }).imageHash;
       if (typeof hash === 'string' && hash) into.add(hash);
+      const video = (paint as { video?: { hash?: unknown } }).video?.hash;
+      if (typeof video === 'string' && video) into.add(video);
     }
   }
 }

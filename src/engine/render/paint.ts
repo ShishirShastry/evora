@@ -398,7 +398,7 @@ export const imageSmoothing = { enabled: true };
  * into. Null where there is no canvas or the image is not decoded yet.
  */
 export function imagePaintPattern(ctx: Ctx, paint: ImagePaint, width: number, height: number, images: ImageSource | undefined, pixelsPerUnit = 1): CanvasPattern | null {
-  if (!images?.get(paint.imageHash) || width <= 0 || height <= 0 || typeof DOMMatrix === 'undefined') return null;
+  if (!(images?.frame?.(paint) ?? images?.get(paint.imageHash)) || width <= 0 || height <= 0 || typeof DOMMatrix === 'undefined') return null;
   const fit = Math.min(pixelsPerUnit, 4096 / Math.max(width, height));
   const w = Math.max(1, Math.round(width * fit));
   const h = Math.max(1, Math.round(height * fit));
@@ -415,13 +415,14 @@ export function imagePaintPattern(ctx: Ctx, paint: ImagePaint, width: number, he
 
 /** Draws an image paint into the layer's box. The caller has already clipped to the layer's outline, and restores the context afterwards. */
 function drawImagePaint(ctx: Ctx, paint: ImagePaint, width: number, height: number, images: ImageSource | undefined): void {
-  const original = images?.get(paint.imageHash) ?? null;
+  // A playing video or GIF shows its current frame; otherwise the still (a video's poster frame).
+  const original = images?.frame?.(paint) ?? images?.get(paint.imageHash) ?? null;
   if (!original) {
     ctx.fillStyle = IMAGE_PLACEHOLDER;
     ctx.fillRect(0, 0, width, height);
     return;
   }
-  const decoded = adjustedImage(original, paint);
+  const decoded = original.live ? original : adjustedImage(original, paint);
   const filter = imageFilter(paint);
   if (filter && 'filter' in ctx) ctx.filter = filter;
   if (paint.flipX || paint.flipY) {

@@ -23,6 +23,10 @@ them together with Phase 10.
 - Swap library: move every use of one library to another by name matching, with a review of unmatched items, in one undo step.
 - Copy styles and variable collections between files (clipboard, or "Import from file…").
 - Extended collections (multi-brand theming): override a collection's values per mode while staying linked to its library updates.
+- Video fills: place MP4, WebM or MOV files (drop, paste, Place image…); the canvas and exports show the first frame, prototypes play them (autoplay, loop, muted, controls).
+- Animated GIFs play in prototypes (exports keep the first frame; the Export section says so).
+- Prototype video triggers ("After video ends", "Video hits time") and a Video action (play, pause, toggle, mute, unmute, toggle mute, jump to time, jump forward or backward).
+- `.fig` video fills come in with their video when the file holds it.
 
 ## [1.0.1] - 2026-12-20
 

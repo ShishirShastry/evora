@@ -31,6 +31,8 @@ import {
   type Scrollbar,
 } from '../../core';
 import { ImageCache } from '../../engine/images/imageCache';
+import { MediaPlayback, type VideoControlState } from '../../engine/media/playback';
+import { sameControls, VideoControls } from './VideoControls';
 import { hasAnimatedFills, renderScene } from '../../engine/render/scene';
 import { renderBudget } from '../../engine/perf/budget';
 import { subscribe as watchMemory } from '../../engine/perf/memoryGuard';
@@ -354,6 +356,10 @@ function Viewer({
   const [card, setCard] = useState<LinkCard>(null);
 
   const images = useMemo(() => new ImageCache(loadAsset), [loadAsset]);
+  // Video fills and animated GIFs play here; the canvas in the editor shows their first frame.
+  const media = useMemo(() => new MediaPlayback({ images, load: loadAsset }), [images, loadAsset]);
+  useEffect(() => () => media.dispose(), [media]);
+  const [videoControls, setVideoControls] = useState<VideoControlState[]>([]);
   const measurer = useMemo(() => getBrowserMeasurer() ?? undefined, []);
   const player = useMemo(() => {
     if (start === null) return null;
@@ -425,12 +431,18 @@ function Viewer({
         });
       }
       const stage = player.stage();
+      // Media: start what came on screen, carry out video actions, and report what the videos did to their triggers.
+      media.sync(stage);
+      for (const command of player.media.splice(0)) media.apply(command);
+      for (const { nodeId, event } of media.poll()) player.mediaEvent(nodeId, event);
+      const shownControls = media.controls();
+      setVideoControls((current) => (sameControls(current, shownControls) ? current : shownControls));
       const now = player.size;
       const dpr = window.devicePixelRatio || 1;
       const zoom = scaleRef.current;
       // Shader fills that play need every frame; anything else only when it has changed.
       const playing = hasAnimatedFills(stage) && !renderBudget().pauseAnimation;
-      if (!playing && painted && painted.stage === stage && painted.scale === zoom && painted.dpr === dpr) return;
+      if (!playing && !media.animating() && painted && painted.stage === stage && painted.scale === zoom && painted.dpr === dpr) return;
       const width = Math.max(1, Math.round(now.width * zoom));
       const height = Math.max(1, Math.round(now.height * zoom));
       if (element.width !== Math.round(width * dpr) || element.height !== Math.round(height * dpr)) {
@@ -444,7 +456,7 @@ function Viewer({
         dpr,
         viewport: { x: 0, y: 0, zoom },
         measurer,
-        images,
+        images: media,
         time: playing ? (performance.now() - started) / 1000 : undefined,
         createCanvas: (w, h) => {
           const scratch = document.createElement('canvas');
@@ -465,7 +477,7 @@ function Viewer({
       unsubscribe();
       stopWatchingMemory();
     };
-  }, [player, images, measurer]);
+  }, [player, images, media, measurer]);
 
   // Keys go to the prototype first; R starts it again when the prototype has no use for it.
   useEffect(() => {
@@ -709,6 +721,7 @@ function Viewer({
                   style={{ left: bar.x * scale, top: bar.y * scale, width: bar.width * scale, height: bar.height * scale, opacity: bar.opacity * 0.55, background: 'rgba(0,0,0,0.6)', boxShadow: '0 0 0 1px rgba(255,255,255,0.35)' }}
                 />
               ))}
+              <VideoControls controls={videoControls} scale={scale} onCommand={(command) => media.apply(command)} />
               {hints.map((hint, index) => (
                 <div
                   key={index}

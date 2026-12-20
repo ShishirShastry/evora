@@ -115,8 +115,28 @@ export interface ImagePaint {
   shadows?: number;
   /** The picture turned clockwise inside the box, in degrees (optional; absent is 0). Any angle; Figma's steps of 90 included. */
   rotation?: number;
+  /**
+   * A video fill (optional; absent for a still image): `imageHash` is then
+   * the video's poster frame, shown on the canvas and in exports, and this
+   * names the video and how it plays in prototypes. See `src/core/media/media.ts`.
+   */
+  video?: VideoSettings;
   opacity: number;
   visible: boolean;
+}
+
+/** How a video fill plays in a prototype. */
+export interface VideoSettings {
+  /** SHA-256 of the video file (MP4, WebM or MOV), a key of `Document.assets`. */
+  hash: string;
+  /** Starts playing when its screen is shown. */
+  autoplay: boolean;
+  /** Starts again from the beginning when it ends. */
+  loop: boolean;
+  /** Plays without sound. */
+  muted: boolean;
+  /** Shows play, mute and a timeline over the video. */
+  controls: boolean;
 }
 
 export type PatternTileType = 'RECTANGULAR' | 'HORIZONTAL_HEXAGONAL' | 'VERTICAL_HEXAGONAL';
@@ -202,6 +222,8 @@ export interface AssetInfo {
   name: string;
   /** For a font file embedded in the document (optional): the face it provides. Such an asset travels with the file like an image. */
   font?: { family: string; weight: number; italic: boolean };
+  /** For a video asset (optional): how long it plays, in seconds. */
+  duration?: number;
 }
 
 export type StrokeAlign = 'INSIDE' | 'CENTER' | 'OUTSIDE';
@@ -741,12 +763,12 @@ export interface CodeConnect {
  * leaves the layer) and MOUSE_UP (the pointer is let go over it) happen once
  * and are kept.
  */
-export type TriggerType = 'ON_CLICK' | 'ON_DRAG' | 'MOUSE_ENTER' | 'ON_PRESS' | 'AFTER_DELAY' | 'ON_KEY' | 'MOUSE_LEAVE' | 'MOUSE_UP' | 'MOUSE_ENTER_ONCE' | 'MOUSE_DOWN';
+export type TriggerType = 'ON_CLICK' | 'ON_DRAG' | 'MOUSE_ENTER' | 'ON_PRESS' | 'AFTER_DELAY' | 'ON_KEY' | 'MOUSE_LEAVE' | 'MOUSE_UP' | 'MOUSE_ENTER_ONCE' | 'MOUSE_DOWN' | 'AFTER_VIDEO_ENDS' | 'VIDEO_HITS_TIME';
 /**
  * MOUSE_ENTER_ONCE (Figma's one-way "Mouse enter") and MOUSE_DOWN (Figma's
  * "Mouse down" / "Touch down") happen once and are kept, like MOUSE_LEAVE.
  */
-export const TRIGGER_TYPES: readonly TriggerType[] = ['ON_CLICK', 'ON_DRAG', 'MOUSE_ENTER', 'ON_PRESS', 'AFTER_DELAY', 'ON_KEY', 'MOUSE_LEAVE', 'MOUSE_UP', 'MOUSE_ENTER_ONCE', 'MOUSE_DOWN'];
+export const TRIGGER_TYPES: readonly TriggerType[] = ['ON_CLICK', 'ON_DRAG', 'MOUSE_ENTER', 'ON_PRESS', 'AFTER_DELAY', 'ON_KEY', 'MOUSE_LEAVE', 'MOUSE_UP', 'MOUSE_ENTER_ONCE', 'MOUSE_DOWN', 'AFTER_VIDEO_ENDS', 'VIDEO_HITS_TIME'];
 /** The one-way pointer triggers, which can wait (`Trigger.wait`) before they run. */
 export const POINTER_DELAY_TRIGGERS: readonly TriggerType[] = ['MOUSE_ENTER_ONCE', 'MOUSE_LEAVE', 'MOUSE_DOWN', 'MOUSE_UP'];
 
@@ -767,6 +789,8 @@ export interface Trigger {
    * first. Optional: none.
    */
   wait?: number;
+  /** VIDEO_HITS_TIME (on a layer with a video fill): the moment of the video, in seconds. Optional: 0. */
+  videoTime?: number;
 }
 
 /** A key with the modifier keys held while it is pressed. */
@@ -880,9 +904,12 @@ export interface Transition {
 }
 
 /** OPEN_LINK opens the web address in `expression`. */
-export type ActionType = 'NAVIGATE' | 'OPEN_OVERLAY' | 'SWAP_OVERLAY' | 'CLOSE_OVERLAY' | 'SCROLL_TO' | 'BACK' | 'CHANGE_TO' | 'SET_VARIABLE' | 'CONDITIONAL' | 'INPUT' | 'OPEN_LINK' | 'SET_VARIABLE_MODE';
+export type ActionType = 'NAVIGATE' | 'OPEN_OVERLAY' | 'SWAP_OVERLAY' | 'CLOSE_OVERLAY' | 'SCROLL_TO' | 'BACK' | 'CHANGE_TO' | 'SET_VARIABLE' | 'CONDITIONAL' | 'INPUT' | 'OPEN_LINK' | 'SET_VARIABLE_MODE' | 'VIDEO';
 /** SET_VARIABLE_MODE switches a variable collection (`collectionId`) to a mode (`modeId`), or to its next mode when none is named. */
-export const ACTION_TYPES: readonly ActionType[] = ['NAVIGATE', 'OPEN_OVERLAY', 'SWAP_OVERLAY', 'CLOSE_OVERLAY', 'SCROLL_TO', 'BACK', 'CHANGE_TO', 'SET_VARIABLE', 'CONDITIONAL', 'INPUT', 'OPEN_LINK', 'SET_VARIABLE_MODE'];
+export const ACTION_TYPES: readonly ActionType[] = ['NAVIGATE', 'OPEN_OVERLAY', 'SWAP_OVERLAY', 'CLOSE_OVERLAY', 'SCROLL_TO', 'BACK', 'CHANGE_TO', 'SET_VARIABLE', 'CONDITIONAL', 'INPUT', 'OPEN_LINK', 'SET_VARIABLE_MODE', 'VIDEO'];
+/** VIDEO: what is done to the video of the layer `destinationId` (none: the layer with the interaction). Figma's video actions. */
+export type VideoActionType = 'PLAY' | 'PAUSE' | 'TOGGLE_PLAY' | 'MUTE' | 'UNMUTE' | 'TOGGLE_MUTE' | 'JUMP_TO' | 'JUMP_FORWARD' | 'JUMP_BACKWARD';
+export const VIDEO_ACTION_TYPES: readonly VideoActionType[] = ['PLAY', 'PAUSE', 'TOGGLE_PLAY', 'MUTE', 'UNMUTE', 'TOGGLE_MUTE', 'JUMP_TO', 'JUMP_FORWARD', 'JUMP_BACKWARD'];
 
 /** The weight of a stroke on each side of a box. */
 export interface StrokeSides {
@@ -923,6 +950,10 @@ export interface Action {
   resetComponents?: boolean;
   /** OPEN_LINK: false opens it in place of the prototype. Optional: true, a new tab. */
   newTab?: boolean;
+  /** VIDEO: what to do. Optional: TOGGLE_PLAY. */
+  videoAction?: VideoActionType;
+  /** VIDEO with JUMP_TO (the moment) or JUMP_FORWARD / JUMP_BACKWARD (how far), in seconds. Optional: 0 for JUMP_TO, 5 for the jumps. */
+  videoTime?: number;
 }
 
 /** An interaction on a layer: when the trigger happens, the actions run in order. */

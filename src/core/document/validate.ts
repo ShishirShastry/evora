@@ -1,5 +1,6 @@
 import { extensionOf } from '../tokens/extendedValidate';
 import { readLayerExtras, readRangeExtras } from '../text/details';
+import { mediaAssetExtras, videoActionExtras, videoPaintExtras, videoTriggerExtras } from '../media/media';
 import { createId } from '../ids';
 import { cleanProfile } from '../vector/widthProfile';
 import { fitVectorNode } from '../vector/fit';
@@ -230,6 +231,7 @@ function paints(value: unknown): Paint[] {
         flipX: item.flipX === true,
         flipY: item.flipY === true,
         ...imageExtras(item),
+        ...videoPaintExtras(item),
         opacity,
         visible,
       });
@@ -281,6 +283,7 @@ function assets(value: unknown): Record<string, AssetInfo> {
       width: finite(item.width, 1, 1, 100000),
       height: finite(item.height, 1, 1, 100000),
       name: typeof item.name === 'string' ? item.name : 'Image',
+      ...mediaAssetExtras(item),
     };
     const font = isObject(item.font) ? item.font : null;
     if (font && typeof font.family === 'string' && font.family.trim()) {
@@ -563,6 +566,7 @@ function actions(value: unknown, depth = 0): Action[] {
       ...(item.preserveScroll === true ? { preserveScroll: true } : {}),
       ...(item.resetComponents === true ? { resetComponents: true } : {}),
       ...(item.newTab === false ? { newTab: false } : {}),
+      ...videoActionExtras(item),
     });
   }
   return out;
@@ -585,6 +589,7 @@ function reactions(value: unknown): Reaction[] {
         delay: finite(trigger.delay, 800, 0, 600000),
         key: typeof trigger.key === 'string' ? normalizeKeyCombo(trigger.key) : '',
         ...(typeof trigger.wait === 'number' && finite(trigger.wait, 0, 0, 600000) > 0 ? { wait: finite(trigger.wait, 0, 0, 600000) } : {}),
+        ...videoTriggerExtras(trigger),
       },
       actions: actions(item.actions),
     });

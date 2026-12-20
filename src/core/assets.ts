@@ -7,7 +7,12 @@ export function referencedAssetHashes(doc: Document): string[] {
   for (const id in doc.nodes) {
     const node = doc.nodes[id];
     if (!node || node.type === 'PAGE') continue;
-    for (const paint of [...node.fills, ...node.strokes]) if (paint.type === 'IMAGE') hashes.add(paint.imageHash);
+    for (const paint of [...node.fills, ...node.strokes]) {
+      if (paint.type !== 'IMAGE') continue;
+      hashes.add(paint.imageHash);
+      // A video fill's video travels with its poster frame.
+      if (paint.video) hashes.add(paint.video.hash);
+    }
   }
   // Font files embedded in the document travel with it too.
   for (const hash in doc.assets) if (doc.assets[hash]?.font) hashes.add(hash);

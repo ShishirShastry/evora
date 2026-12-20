@@ -15,6 +15,7 @@ import {
   type ExportSetting,
   type ExportTarget,
   type NodeId,
+  exportsMediaStill,
 } from '../../core';
 import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
@@ -278,6 +279,7 @@ export function ExportSection({ ids, name }: { ids: readonly NodeId[]; name: str
       }
     >
       {!same && <p className="m-0 text-[11px] text-faint">The selected layers are exported in different ways. Each keeps its own.</p>}
+      {exportsMediaStill(doc, ids) && <p className="m-0 text-[11px] text-faint">Videos and animated GIFs are exported as their first frame.</p>}
       {same && settings.length === 0 && <p className="m-0 text-[11px] text-faint">Add a way to export: a size, a format and a suffix for the file’s name.</p>}
       {same && (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
