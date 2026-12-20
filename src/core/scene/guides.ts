@@ -20,6 +20,8 @@ export function hitGuide(guides: readonly Guide[], point: Point, tolerance: numb
   let best: number | null = null;
   let bestDistance = Infinity;
   guides.forEach((guide, index) => {
+    // A locked guide stays where it is put: it is not picked on the canvas.
+    if (guide.locked) return;
     const distance = Math.abs((guide.axis === 'X' ? point.x : point.y) - guide.position);
     if (distance <= tolerance && distance <= bestDistance) {
       best = index;

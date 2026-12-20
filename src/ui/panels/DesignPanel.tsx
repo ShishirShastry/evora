@@ -51,6 +51,7 @@ import { getCommand, styleText, updateLayers, type Command } from '../../state/c
 import { ColorField } from '../components/ColorField';
 import { MIXED, NumberField, type Mixed } from '../components/Fields';
 import { CornerFields } from './CornerFields';
+import { GuidesList } from './GuidesList';
 import { MaskSection, PathEffectsSection } from './ShapeExtrasSections';
 import { Icon, type IconName } from '../components/Icon';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
@@ -531,12 +532,13 @@ function PageProperties() {
           <button
             type="button"
             className="ev-button !h-7 flex-none !px-2.5 text-[11px]"
-            onClick={() => store.getState().apply('Remove all guides', (d) => patchNodes(d, { [pageId]: { guides: [] } }))}
+            onClick={() => store.getState().apply('Remove all guides', (d) => patchNodes(d, { [pageId]: { guides: page.guides.filter((guide) => guide.locked) } }))}
           >
             Remove all
           </button>
         </Row>
       )}
+      <GuidesList />
       <p className="m-0 text-[11px] text-faint">Select a layer to see its properties.</p>
     </Section>
   );

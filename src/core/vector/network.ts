@@ -547,6 +547,63 @@ function dropVertex(network: VectorNetwork, vertex: number, segments: VectorSegm
   };
 }
 
+/**
+ * One cubic from `fromVertex` to `toVertex` that follows the two curves
+ * through the removed point, keeping the directions the path leaves and
+ * arrives in (least squares on the handle lengths, after Schneider).
+ */
+function refitHealed(network: VectorNetwork, a: HandleRef, b: HandleRef, fromVertex: number, toVertex: number): { tangentStart: Point; tangentEnd: Point } | null {
+  const cubicFor = (ref: HandleRef, forward: boolean) => {
+    const c = segmentCubic(network, ref.segment);
+    // Oriented from the far end towards the removed point (forward) or away from it.
+    const towards = ref.end === 'end';
+    return towards === forward ? c : { p0: c.p3, p1: c.p2, p2: c.p1, p3: c.p0 };
+  };
+  const first = cubicFor(a, true);
+  const second = cubicFor(b, false);
+  const samples: Point[] = [];
+  const N = 16;
+  for (let i = 0; i <= N; i++) samples.push(cubicAt(first, i / N));
+  for (let i = 1; i <= N; i++) samples.push(cubicAt(second, i / N));
+  // Chord-length parameters.
+  const u: number[] = [0];
+  for (let i = 1; i < samples.length; i++) u.push((u[i - 1] as number) + Math.hypot((samples[i] as Point).x - (samples[i - 1] as Point).x, (samples[i] as Point).y - (samples[i - 1] as Point).y));
+  const total = u[u.length - 1] as number;
+  if (!(total > 1e-9)) return null;
+  const p0 = network.vertices[fromVertex] as Point;
+  const p3 = network.vertices[toVertex] as Point;
+  const unit = (v: Point, fallback: Point): Point => {
+    const l = Math.hypot(v.x, v.y);
+    if (l > 1e-9) return { x: v.x / l, y: v.y / l };
+    const fl = Math.hypot(fallback.x, fallback.y) || 1;
+    return { x: fallback.x / fl, y: fallback.y / fl };
+  };
+  const d1 = unit({ x: first.p1.x - first.p0.x, y: first.p1.y - first.p0.y }, { x: first.p3.x - p0.x, y: first.p3.y - p0.y });
+  const d2 = unit({ x: second.p2.x - second.p3.x, y: second.p2.y - second.p3.y }, { x: second.p0.x - p3.x, y: second.p0.y - p3.y });
+  let c00 = 0, c01 = 0, c11 = 0, x0 = 0, x1 = 0;
+  samples.forEach((p, i) => {
+    const t = (u[i] as number) / total;
+    const mt = 1 - t;
+    const b0 = mt * mt * mt, b1 = 3 * mt * mt * t, b2 = 3 * mt * t * t, b3 = t * t * t;
+    const a1 = { x: d1.x * b1, y: d1.y * b1 };
+    const a2 = { x: d2.x * b2, y: d2.y * b2 };
+    c00 += a1.x * a1.x + a1.y * a1.y;
+    c01 += a1.x * a2.x + a1.y * a2.y;
+    c11 += a2.x * a2.x + a2.y * a2.y;
+    const rx = p.x - (p0.x * (b0 + b1) + p3.x * (b2 + b3));
+    const ry = p.y - (p0.y * (b0 + b1) + p3.y * (b2 + b3));
+    x0 += rx * a1.x + ry * a1.y;
+    x1 += rx * a2.x + ry * a2.y;
+  });
+  const det = c00 * c11 - c01 * c01;
+  const chord = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+  let alpha = Math.abs(det) > 1e-12 ? (x0 * c11 - x1 * c01) / det : chord / 3;
+  let beta = Math.abs(det) > 1e-12 ? (c00 * x1 - c01 * x0) / det : chord / 3;
+  if (!(alpha > 1e-6) || !(beta > 1e-6) || !Number.isFinite(alpha) || !Number.isFinite(beta)) alpha = beta = chord / 3;
+  const round = (n: number): number => Math.round(n * 1000) / 1000 + 0;
+  return { tangentStart: { x: round(d1.x * alpha), y: round(d1.y * alpha) }, tangentEnd: { x: round(d2.x * beta), y: round(d2.y * beta) } };
+}
+
 function removeVertex(network: VectorNetwork, vertex: number): VectorNetwork {
   if (!network.vertices[vertex]) return network;
   const handles = handlesOf(network, vertex);
@@ -560,7 +617,12 @@ function removeVertex(network: VectorNetwork, vertex: number): VectorNetwork {
     };
     const from = far(a);
     const to = far(b);
-    const healed: VectorSegment = { start: from.vertex, end: to.vertex, tangentStart: from.tangent, tangentEnd: to.tangent };
+    let healed: VectorSegment = { start: from.vertex, end: to.vertex, tangentStart: from.tangent, tangentEnd: to.tangent };
+    // Where the path was curved, the joining curve is refitted to the shape that was there (Figma's heal distorts it).
+    if (!(isZero(from.tangent) && isZero(to.tangent)) || !isZero(getTangent(network, a)) || !isZero(getTangent(network, b))) {
+      const refit = refitHealed(network, a, b, from.vertex, to.vertex);
+      if (refit) healed = { ...healed, tangentStart: refit.tangentStart, tangentEnd: refit.tangentEnd };
+    }
     // A straight line from a point to itself is nothing, and so is a second
     // straight line between two points that already have one.
     const straight = isZero(from.tangent) && isZero(to.tangent);

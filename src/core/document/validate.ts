@@ -389,7 +389,10 @@ function guides(value: unknown): Guide[] {
   for (const item of value) {
     if (!isObject(item) || (item.axis !== 'X' && item.axis !== 'Y')) continue;
     if (typeof item.position !== 'number' || !Number.isFinite(item.position)) continue;
-    out.push({ axis: item.axis, position: item.position });
+    const guide: Guide = { axis: item.axis, position: item.position };
+    if (item.locked === true) guide.locked = true;
+    if (typeof item.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.color)) guide.color = item.color;
+    out.push(guide);
   }
   return out;
 }

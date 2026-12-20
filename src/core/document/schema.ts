@@ -449,6 +449,10 @@ interface NodeBase {
 export interface Guide {
   axis: 'X' | 'Y';
   position: number;
+  /** A locked guide cannot be dragged or removed on the canvas (optional). */
+  locked?: boolean;
+  /** A colour of its own, as CSS hex (optional; absent is the usual guide colour). */
+  color?: string;
 }
 
 export interface PageNode extends NodeBase {

@@ -75,10 +75,12 @@ function formatValue(value: number): string {
 export function drawGuides(ctx: CanvasRenderingContext2D, input: Pick<RulerInput, 'viewport' | 'size' | 'guides'>): void {
   if (input.guides.length === 0) return;
   const { viewport, size } = input;
-  ctx.strokeStyle = GUIDE_COLOR;
   ctx.lineWidth = 1;
-  ctx.beginPath();
   for (const guide of input.guides) {
+    // Each guide in its own colour, if it has one; a locked guide is dashed.
+    ctx.strokeStyle = guide.color ?? GUIDE_COLOR;
+    ctx.setLineDash?.(guide.locked ? [4, 3] : []);
+    ctx.beginPath();
     if (guide.axis === 'X') {
       const x = Math.round((guide.position - viewport.x) * viewport.zoom) + 0.5;
       ctx.moveTo(x, 0);
@@ -88,8 +90,9 @@ export function drawGuides(ctx: CanvasRenderingContext2D, input: Pick<RulerInput
       ctx.moveTo(0, y);
       ctx.lineTo(size.width, y);
     }
+    ctx.stroke();
   }
-  ctx.stroke();
+  ctx.setLineDash?.([]);
 }
 
 /** Draws the guides of frames, each a line across its frame and no further. Expects a context scaled to CSS pixels. */
