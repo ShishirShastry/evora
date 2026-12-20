@@ -52,7 +52,7 @@ export function listOverrides(doc: Document, instanceId: NodeId): { entries: Ove
     const source = doc.nodes[sourceId] as unknown as Record<string, unknown> | undefined;
     const layerId = sourceId === componentId ? instanceId : mirrorId(instanceId, sourceId);
     const shown = doc.nodes[layerId] as LayerNode | undefined;
-    for (const key in props) {
+    for (const key of Object.keys(props).sort()) {
       if (NESTED.has(key)) {
         // What was changed inside an instance inside this one counts, but is reset there.
         const inner = props[key] as Record<string, unknown> | undefined;
