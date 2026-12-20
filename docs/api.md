@@ -16,6 +16,11 @@ trash), `src/collab/versions.ts` (versions and branches),
 `src/collab/libraries.ts` (team libraries, the routes under
 [Libraries](#libraries)). The wire contract both sides share is `src/collab/protocol.ts`.
 
+For scripts and integrations there is also a **developer API** like Figma's
+REST API, under `/api/v1`, with personal access tokens, a file as JSON,
+pictures of layers drawn on the server and webhooks: see
+[Developer API](#developer-api-personal-access-tokens) and [Webhooks](#webhooks).
+
 - [The basics](#the-basics)
 - [Authentication](#authentication)
 - [Who may do what](#who-may-do-what)
@@ -37,6 +42,8 @@ trash), `src/collab/versions.ts` (versions and branches),
   - [Community](#community)
   - [Plugin directory](#plugin-directory)
   - [Libraries](#libraries)
+- [Developer API (personal access tokens)](#developer-api-personal-access-tokens)
+- [Webhooks](#webhooks)
 - [The live connection (WebSocket)](#the-live-connection-websocket)
 - [Known limits](#known-limits)
 
@@ -183,6 +190,10 @@ limit the route answers `429`.
 
 Once an address is limited on sign-in, even a correct password is refused until
 the window ends.
+
+The developer API under `/api/v1` has limits of its own, per token and per
+minute, which it reports in headers: see
+[Limits of the developer API](#limits-of-the-developer-api).
 
 **The client address** is the connection's own address. Behind a reverse
 proxy, turn on the trust-proxy setting so the address is read from
@@ -1039,6 +1050,164 @@ There is no publish route. These two routes read what is published.
 
 ---
 
+## Developer API (personal access tokens)
+
+A REST API for scripts and other services, like Figma's: read a shared file as
+JSON, get pictures of its layers, read and post comments, list versions, and
+manage [webhooks](#webhooks). It lives under `/api/v1` (server/developer.ts).
+
+### Personal access tokens
+
+Make one in the app: the avatar menu ▸ **Access tokens…** (a name, a scope and
+an expiry). The token is shown **once**; the server keeps only its SHA-256 and
+its last four characters. Send it in a header:
+
+```sh
+curl -H "X-Evora-Token: evp_…" https://evora.example.com/api/v1/me
+# or: -H "Authorization: Bearer evp_…"
+```
+
+| Scope | Allows |
+|---|---|
+| `read` | Every `GET` under `/api/v1` |
+| `write` (always with `read`) | Also posting comments and making, changing and removing webhooks |
+
+A token acts as the account that made it, with that account's access (a viewer
+of a file may read it and comment on it, as in the app) and no more. It works
+**only** under `/api/v1`: every other route answers `401` to it, and a token
+cannot make or revoke tokens. A token ends when it is revoked, when it expires
+(1 to 365 days, or never), or with its account; changing the password or
+"sign out everywhere" does not end it. The app's own session is accepted under
+`/api/v1` too, with both scopes. Guests and nobody in particular are refused.
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `GET /api/me/tokens` | | `AccessTokenInfo[]`: `{id, name, scopes, hint, createdAt, expiresAt, lastUsedAt}` |
+| `POST /api/me/tokens` | `{name, scopes?: ["read"] \| ["read","write"], expiresInDays?: 1..365 \| null}` | `201` `AccessTokenInfo` and `token` (shown this once) |
+| `DELETE /api/me/tokens/:id` | | `{}`; `404` for a token that is not yours |
+
+These three take a session, not a token. At most 50 tokens an account.
+
+### Routes
+
+`:key` is a shared file's ID (the `<id>` in `#/doc/<id>`).
+
+| Method and path | Scope | Answer |
+|---|---|---|
+| `GET /api/v1/me` | read | `{id, name, handle, email, scopes}` |
+| `GET /api/v1/files/:key?depth=N` | read | `{name, role, editorType, lastModified, version, document, styles, variables, variableCollections, assets, publication}`. `document` is the tree: `{id, name, type: "DOCUMENT", children: pages}`, each node with its properties as the app keeps them (`DOCUMENT_SCHEMA.md`) and its `children`, in layer order. `depth` (0 to 1000) stops the tree: a node below it carries `childCount` instead of `children`. |
+| `GET /api/v1/files/:key/nodes?ids=a,b&depth=N` | read | `{name, lastModified, version, nodes: {id: {document: subtree} \| null}}` (`null` for an ID that is not there) |
+| `GET /api/v1/images/:key?ids=a,b&format=png\|svg\|pdf&scale=S` | read | `{images: {id: url \| null}, err: null}`: for each node, the path to fetch its picture from (with the same token) |
+| `GET /api/v1/images/:key/:nodeId?format=png\|svg\|pdf&scale=S` | read | The picture itself: `image/png`, `image/svg+xml` or `application/pdf`. `scale` is 0.01 to 4 (default 1); a page draws all of it. `X-Evora-Image-Size` gives its size; `X-Evora-Render-Notes` says what was simplified. |
+| `GET /api/v1/files/:key/comments` | read | `{comments: [{id, file_key, parent_id, user: {id, handle, guest}, message, created_at, edited_at, resolved_at, client_meta: {x, y, node_id, page_id} \| null, reactions, order_id}]}`; a reply's `parent_id` is the first comment of its thread |
+| `POST /api/v1/files/:key/comments` | write | `{message, client_meta?: {x, y, node_id?, page_id?}, comment_id?}` → `201` the comment. With `comment_id` it replies in that comment's thread; otherwise it starts a thread on the node's page (or the first page). Everyone with the file open sees it at once. |
+| `GET /api/v1/files/:key/versions?page_size=N&before=id` | read | `{versions: [{id, label, description, kind, created_at, user}], pagination: {before?}}`, newest first, 1 to 100 a page (30 by default); pass `pagination.before` to get the next page |
+
+**Pictures** are drawn on the server with the app's own SVG and PDF export
+(`server/render.ts` runs the app's code from `src/`); a PNG is that SVG drawn by
+resvg with Inter. Text is laid out with an approximate measure of its font, so
+lines can break a little differently from the app; fonts other than Inter are
+drawn in Inter in a PNG. Effects that only the app's canvas draws (glass, grain,
+noise, texture, and any effect in a PDF that the export draws as a picture),
+pattern and shader fills are simplified, and `X-Evora-Render-Notes` says so. A
+server without `@resvg/resvg-wasm` (installed by `npm ci`, and in the image and
+the server bundle) answers a PNG with `501`; SVG and PDF still work.
+
+### Limits of the developer API
+
+| Limit | Default |
+|---|---|
+| Requests per token (or per account, for a session) | 600 a minute |
+| Pictures (`GET /api/v1/images/:key/:nodeId`) | 60 a minute, besides the above |
+| Comments posted | 30 a minute |
+| Node IDs in one request | 100 |
+| `depth` | 0 to 1000 |
+| `scale` | 0.01 to 4 |
+| A picture | 16,384 pixels a side, 64 million pixels |
+| A file's JSON | 64 MB (`413`: ask for `depth`, or for nodes) |
+| Tokens per account | 50 |
+
+Every answer under `/api/v1` carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`
+and `X-RateLimit-Reset` (seconds until the count starts again); beyond a limit
+the answer is `429` with `Retry-After`. The windows are one minute, kept in
+memory.
+
+## Webhooks
+
+A webhook tells another server when something happens to a file, or to any file
+of a workspace (Figma's "team"), as Figma's webhooks do (server/webhooks.ts).
+
+| Event | Sent when |
+|---|---|
+| `FILE_UPDATE` | A file changed and then stayed unchanged for 30 seconds: one event for a burst of edits |
+| `FILE_VERSION_UPDATE` | A named version was saved (also when a library is published, or before a restore or a merge) |
+| `FILE_COMMENT` | A comment or a reply was posted |
+| `LIBRARY_PUBLISH` | The file was published as a library (a new library version) |
+| `PING` | Once, when the webhook is made, to check the endpoint |
+
+| Method and path | Scope | Body / answer |
+|---|---|---|
+| `POST /api/v1/webhooks` | write | `{event_type, file_key \| team_id, endpoint, passcode?, description?, status?: "ACTIVE" \| "PAUSED"}` → `201` the webhook and its `secret` (shown this once) |
+| `GET /api/v1/webhooks?file_key=…` or `?team_id=…` | read | `{webhooks: Webhook[]}`; without either, the webhooks you made |
+| `GET /api/v1/webhooks/:id` | read | `Webhook`: `{id, event_type, context: "file" \| "team", context_id, endpoint, status, description, created_by: {id, handle}, created_at}` |
+| `PUT /api/v1/webhooks/:id` | write | `{endpoint?, passcode?, description?, status?}` → the webhook |
+| `DELETE /api/v1/webhooks/:id` | write | `{}` |
+| `GET /api/v1/webhooks/:id/requests` | read | `{requests: [{id, event_type, status: "pending" \| "delivered" \| "failed", attempts, next_attempt_at, created_at, delivered_at, payload, log: [{at, status, ms, error, response}]}]}`, the last 7 days, newest first |
+
+Making, seeing, changing or removing a webhook takes an **editor** of its file,
+or of its workspace for a team webhook (`team_id` is the workspace's ID); anyone
+else is told it does not exist (`404`). At most 20 webhooks a file or workspace.
+An event is sent only while the webhook's maker can still open the file.
+
+**What is sent.** A `POST` of JSON to the endpoint:
+
+```json
+{
+  "event_type": "FILE_COMMENT",
+  "webhook_id": "…",
+  "passcode": "what you gave",
+  "timestamp": "2026-12-21T09:30:00.000Z",
+  "file_key": "…",
+  "file_name": "Checkout",
+  "comment_id": "…",
+  "parent_id": "",
+  "comment": [{ "text": "Can we make this blue?" }],
+  "mentions": [{ "id": "…", "handle": "Ana" }],
+  "triggered_by": { "id": "…", "handle": "Sam", "guest": false },
+  "created_at": "…"
+}
+```
+
+`FILE_VERSION_UPDATE` carries `version_id`, `label`, `description`,
+`triggered_by` and `created_at`; `LIBRARY_PUBLISH` carries `library_version`
+and `description`; `FILE_UPDATE` only the common fields. With the request come
+`X-Evora-Event`, `X-Evora-Delivery` (the delivery's ID), `X-Evora-Webhook` and
+**`X-Evora-Signature: t=<unix seconds>,v1=<hex>`**, where `v1` is the
+HMAC-SHA256 of `"<t>.<the body>"` keyed with the webhook's secret. Check it, and
+refuse a `t` too far from now:
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(req.headers['x-evora-signature']) ?? [];
+const expected = createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex');
+const valid = v1 && timingSafeEqual(Buffer.from(v1), Buffer.from(expected)) && Math.abs(Date.now() / 1000 - Number(t)) < 300;
+```
+
+**Retries.** A `2xx` answer within 10 seconds is a delivery. Anything else (an
+error status, a redirect, which is not followed, a timeout, an endpoint that
+cannot be reached) is tried again after 10 s, 1 min, 5 min, 30 min, 2 h and
+6 h, then marked failed. Deliveries waiting are kept in the database and sent
+after a restart; a `FILE_UPDATE` still waiting for its file to be quiet when the
+server stops is not sent.
+
+**Endpoints** are `http` or `https` URLs without a user name or password. The
+server refuses an endpoint whose host is, or resolves to, an address on the
+machine itself or on a private network (loopback, `10/8`, `172.16/12`,
+`192.168/16`, link-local such as `169.254.169.254`, `fc00::/7` and the like),
+when the webhook is made and again on every delivery (the address actually
+connected to is checked). To send webhooks to a service on your own network,
+start the server with `--webhooks-allow-private` (`EVORA_WEBHOOKS_ALLOW_PRIVATE=1`).
+
 ## The live connection (WebSocket)
 
 Open documents stay in sync through one WebSocket per open document. Messages
@@ -1285,5 +1454,10 @@ These are known and listed in the project's handoff notes:
 - The server has no TLS of its own: put it behind a reverse proxy for the
   internet. It runs as one process, and registers are never compacted.
 
-This reference covers every route the API registers (98, plus the 4 email routes and the 2 library routes: 104, the same table the
-security tests walk), plus `GET /api/version` and the WebSocket at `/ws`.
+- Webhook secrets and passcodes are kept as they are in the database (the
+  server needs the secret to sign), so anyone who can read the data folder can
+  read them; access tokens are kept only as hashes.
+
+This reference covers every route the API registers (98, plus the 4 email routes, the 2 library routes, the 11 routes of the
+developer API and its tokens and the 6 webhook routes: 121, the same table the security tests walk), plus `GET /api/version` and
+the WebSocket at `/ws`.

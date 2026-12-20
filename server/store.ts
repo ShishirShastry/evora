@@ -178,6 +178,15 @@ export interface NotificationEvent {
   where: { docId?: string | null; threadId?: string | null; workspaceId?: string | null };
 }
 
+/**
+ * Something that happened to a document, for `Store.onEvent` (webhooks,
+ * server/webhooks.ts): told once the transaction it happened in is kept.
+ */
+export type StoreEvent =
+  | { type: 'change'; docId: string; keys: string[]; seq: number }
+  | { type: 'comment'; docId: string; threadId: string; commentId: string; author: { id: string; guest: boolean } }
+  | { type: 'version'; docId: string; versionId: string; kind: string; name: string; description: string; authorId: string | null };
+
 /** The workspace a file in the trash belongs to: one with no members, so that nobody can open it. */
 export const TRASH_WORKSPACE = 'trash';
 
@@ -1011,6 +1020,7 @@ export class Store {
         if (name && typeof name.v === 'string' && name.v.trim()) this.run(`UPDATE documents SET name = ? WHERE id = ?`, name.v.trim().slice(0, 200), docId);
         this.run(`UPDATE documents SET seq = ?, updated_at = ? WHERE id = ?`, seq, now(), docId);
         for (const hook of this.hooks) hook.afterApply?.(docId, [...kept.values()]);
+        this.emit({ type: 'change', docId, keys: [...kept.keys()], seq });
       }
       return { seq, kept: [...kept.values()].sort((a, b) => a.s - b.s) };
     });
@@ -1153,7 +1163,35 @@ export class Store {
       row.mentions,
       row.created_at,
     );
+    const thread = this.threadById(threadId);
+    if (thread) this.emit({ type: 'comment', docId: thread.doc_id, threadId, commentId: row.id, author });
     return row;
+  }
+
+  // -------------------------------------------------------------- events
+
+  private eventListeners: ((event: StoreEvent) => void)[] = [];
+
+  /** Runs `listener` for each change, comment and version, once the transaction it happened in is kept. */
+  onEvent(listener: (event: StoreEvent) => void): () => void {
+    this.eventListeners.push(listener);
+    return () => {
+      this.eventListeners = this.eventListeners.filter((other) => other !== listener);
+    };
+  }
+
+  /** Tells the listeners of `onEvent` about something, once the transaction under way is kept (never if it is undone). */
+  emit(event: StoreEvent): void {
+    if (this.eventListeners.length === 0) return;
+    this.afterCommit(() => {
+      for (const listener of this.eventListeners) {
+        try {
+          listener(event);
+        } catch (error) {
+          console.error(error);
+        }
+      }
+    });
   }
 
   // -------------------------------------------------------------- notifications

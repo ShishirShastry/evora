@@ -175,3 +175,16 @@ export class TestSocket {
     return this.closed;
   }
 }
+
+/**
+ * The registers of a document built with the app's own code (src/core), for
+ * tests that need a real design on the server. The app's modules are loaded
+ * by Vitest (they are written for a bundler, so the server's type check does
+ * not follow them: they are typed loosely here).
+ */
+export async function designRegisters(build: (core: any) => any, clientId = 'designer'): Promise<Register[]> {
+  const load = (path: string): Promise<any> => import(new URL(`../src/${path}`, import.meta.url).href);
+  const [core, registers] = await Promise.all([load('core/index.ts'), load('collab/registers.ts')]);
+  const doc = build(core);
+  return registers.registersFromDocument(doc, { last: makeClock(0, 0, clientId), clientId }) as Register[];
+}

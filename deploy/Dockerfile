@@ -47,14 +47,19 @@ ENV NODE_ENV=production \
 # package.json gives the version that /api/health and /api/version report.
 COPY --from=build /src/package.json ./package.json
 COPY --from=build /src/server ./server
-# The files of src/ that the server imports (server/deploy.test.ts checks this list against its imports).
-COPY --from=build /src/src/collab/protocol.ts ./src/collab/protocol.ts
-COPY --from=build /src/src/plugins/manifest.ts ./src/plugins/manifest.ts
+# The app's source: the server imports two of its files, and the developer API runs more of it (server/render.ts:
+# a file as JSON, pictures of layers); server/deploy.test.ts checks this against the server's imports.
+COPY --from=build /src/src ./src
+# The few packages that code needs (fractional-indexing), and for PNG pictures resvg and Inter.
+COPY --from=build /src/node_modules/fractional-indexing ./node_modules/fractional-indexing
+COPY --from=build /src/node_modules/@resvg/resvg-wasm ./node_modules/@resvg/resvg-wasm
+COPY --from=build /src/node_modules/@expo-google-fonts/inter ./node_modules/@expo-google-fonts/inter
 COPY --from=build /src/dist ./dist
 
 # The data (database and uploaded images) lives in a volume, owned by the unprivileged "node" user of the image;
 # /backups is a place for `node server/backup.ts --data /data --out /backups/<name>` (a second volume in docker-compose.yml).
 RUN rm -f server/*.test.ts server/testing.ts \
+ && find src -name '*.test.ts' -delete -o -name '*.test.tsx' -delete \
  && mkdir -p /data /backups \
  && chown node:node /data /backups
 VOLUME ["/data"]

@@ -81,6 +81,7 @@ export * from './fig/sha1';
 export * from './import/xml';
 export * from './import/pathData';
 export * from './import/svg';
+export * from './import/pdf';
 export * from './prototype/expression';
 export * from './prototype/stage';
 export * from './prototype/easing';

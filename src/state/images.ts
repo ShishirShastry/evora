@@ -6,8 +6,11 @@ import {
   isImageMimeType,
   nameFromFile,
   placementInParent,
+  PDF_PAGE_GAP,
+  placePdf,
   placeSvg,
   sha256Hex,
+  type ImportedPdf,
   type AssetInfo,
   type ImportedSvg,
   type NodeId,
@@ -96,6 +99,30 @@ export function placeSvgLayers(store: EditorStore, imported: ImportedSvg, name: 
   });
   if (frameId !== null) store.getState().setSelection([frameId]);
   return frameId;
+}
+
+/**
+ * Puts the pages read from a PDF file on the current page, one frame a page
+ * side by side, the first one's corner at `at` (page space) or the row centred
+ * on the middle of the view. The pictures' bytes must already be stored (and
+ * given to the image cache). One undo step. Returns the frames, selected.
+ */
+export function placePdfPages(store: EditorStore, imported: ImportedPdf, name: string, at?: Point): NodeId[] {
+  const state = store.getState();
+  const view = visibleRect(state.viewport, state.canvasSize);
+  const hasView = state.canvasSize.width > 0 && state.canvasSize.height > 0;
+  const centre = hasView ? { x: view.x + view.width / 2, y: view.y + view.height / 2 } : { x: 0, y: 0 };
+  const rowWidth = imported.pages.reduce((sum, page) => sum + page.width, 0) + Math.max(0, imported.pages.length - 1) * PDF_PAGE_GAP;
+  const rowHeight = Math.max(0, ...imported.pages.map((page) => page.height));
+  const corner = at ?? { x: Math.round(centre.x - rowWidth / 2), y: Math.round(centre.y - rowHeight / 2) };
+  let ids: NodeId[] = [];
+  store.getState().apply(imported.pages.length === 1 ? 'Import PDF' : `Import PDF (${imported.pages.length} pages)`, (doc) => {
+    const placed = placePdf(doc, state.pageId, imported, name, corner);
+    ids = placed.ids;
+    return placed.doc;
+  });
+  if (ids.length > 0) store.getState().setSelection(ids);
+  return ids;
 }
 
 /**

@@ -5,6 +5,7 @@ import { PopupMenu, type MenuItem } from '../components/Menu';
 import { AccountDialog, ChangeNameDialog, type AccountMode } from './AccountDialog';
 import { Avatar } from './Avatar';
 import { EmailSettingsDialog } from './Email';
+import { AccessTokensDialog } from './AccessTokens';
 import { useAccount, useGuest } from './hooks';
 
 interface AccountMenuProps {
@@ -22,7 +23,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
   const guest = useGuest();
   const button = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [dialog, setDialog] = useState<AccountMode | 'name' | 'email' | null>(null);
+  const [dialog, setDialog] = useState<AccountMode | 'name' | 'email' | 'tokens' | null>(null);
   const size = compact ? 24 : 28;
 
   const openMenu = (): void => {
@@ -46,6 +47,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
       { type: 'separator' },
       { label: 'Change name…', onSelect: () => setDialog('name') },
       { label: 'Email settings…', onSelect: () => setDialog('email') },
+      { label: 'Access tokens…', onSelect: () => setDialog('tokens') },
       { label: 'Sign out', onSelect: signOut },
     ];
   } else if (guest) {
@@ -80,6 +82,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
       {(dialog === 'signin' || dialog === 'signup') && <AccountDialog mode={dialog} onClose={() => setDialog(null)} />}
       {dialog === 'name' && account && <ChangeNameDialog current={account.user.name} onClose={() => setDialog(null)} />}
       {dialog === 'email' && account && <EmailSettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'tokens' && account && <AccessTokensDialog onClose={() => setDialog(null)} />}
     </>
   );
 }

@@ -69,6 +69,13 @@ them together with Phase 10.
 ### Changed
 
 - A slot's **Add instance…** menu lists every component that fits, preferred ones first (★), not only the preferred.
+- PDF import: **Import file…** turns a PDF into a new file, and a PDF dropped on the canvas (or placed with Place image…) lands in the open file, with one white frame per page. Vector paths become editable vectors (or rectangles), with fills, strokes, widths, caps, joins, dashes and opacity; each line of text becomes a text layer with its font family, weight, italic, size, colour and angle; pictures become image fills; axial and radial gradients become gradient fills; content clipped to a box goes in a clipping frame. What was left out or simplified (non-box clipping, soft masks, blend modes, tiling patterns, mesh gradients, annotations and form fields, invisible and vertical text, password-protected files) is listed. PDF.js (`pdfjs-dist`, Apache-2.0) reads the file, loaded only when a PDF is imported.
+- Developer API on the self-hosted server, like Figma's REST API, under `/api/v1`: personal access tokens (Account menu ▸ Access tokens…; read or read-and-write scope, an expiry, hashed at rest, revocable), a shared file as JSON (`depth`), nodes by ID, pictures of nodes drawn on the server as PNG, SVG or PDF at a scale, comments (read and post) and versions (paged). Rate limits per token reported in `X-RateLimit-*` headers, and size limits on IDs, depth, scale, pictures and JSON.
+- Webhooks for a file or a workspace: `FILE_UPDATE` (after the file is quiet), `FILE_VERSION_UPDATE`, `FILE_COMMENT`, `LIBRARY_PUBLISH` and a first `PING`; payloads signed with HMAC-SHA256 (`X-Evora-Signature`), a passcode, retries with backoff (10 s to 6 h, then failed), and a delivery log of the last 7 days. Endpoints on the server's machine or private networks are refused unless `--webhooks-allow-private` / `EVORA_WEBHOOKS_ALLOW_PRIVATE` is on.
+
+### Changed
+
+- The server's Docker image and bundle now carry the app's `src/` and three small packages (`fractional-indexing`, `@resvg/resvg-wasm`, Inter's TrueType files), which the developer API runs to build file JSON and draw pictures.
 
 ## [1.1.0] - 2026-12-20
 

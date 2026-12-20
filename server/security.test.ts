@@ -28,6 +28,8 @@ import * as versions from './versions.ts';
 import * as plugins from './plugins.ts';
 import * as community from './community.ts';
 import * as libraries from './libraries.ts';
+import * as developer from './developer.ts';
+import * as webhooks from './webhooks.ts';
 import { call, clock, newDoc, personalWorkspace, signUp, tempDir, testServer, TestSocket, type TestServer } from './testing.ts';
 import { makeBundle } from '../src/plugins/manifest.ts';
 
@@ -41,9 +43,9 @@ function routeTable(): string[] {
   const store = new Store(dir);
   const hub = new Hub(store, { heartbeatMs: 60_000 });
   try {
-    for (const part of [versions, plugins, community]) part.setup(store);
+    for (const part of [versions, plugins, community, developer, webhooks]) part.setup(store);
     const api = createApi(store, hub, {
-      extensions: [versions.extension, plugins.extension, community.extension, libraries.extension],
+      extensions: [versions.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension],
       version: 'test',
       maxJsonBytes: MB,
       maxUploadBytes: MB,
@@ -186,6 +188,25 @@ const ACCESS: Record<string, Persona[] | 'public'> = {
   // libraries.ts (a guest's list is empty: a library reached only through its link is not listed)
   'GET /api/libraries': [A],
   'GET /api/documents/:id/library': [A, O, G],
+  // developer.ts: personal access tokens (a session only), and the developer API (a token or a session; a viewer may read and comment)
+  'GET /api/me/tokens': [A, G],
+  'POST /api/me/tokens': [A, G],
+  'DELETE /api/me/tokens/:id': [A, O, G, V],
+  'GET /api/v1/me': [A, G],
+  'GET /api/v1/files/:key': [A, O, G],
+  'GET /api/v1/files/:key/nodes': [A, O, G],
+  'GET /api/v1/images/:key': [A, O, G],
+  'GET /api/v1/images/:key/:nodeId': [A, O, G],
+  'GET /api/v1/files/:key/comments': [A, O, G],
+  'POST /api/v1/files/:key/comments': [A, O, G],
+  'GET /api/v1/files/:key/versions': [A, O, G],
+  // webhooks.ts (editors of the file or workspace manage them)
+  'POST /api/v1/webhooks': [A, O, G, V],
+  'GET /api/v1/webhooks': [A, G],
+  'GET /api/v1/webhooks/:id': [A, O, G, V],
+  'PUT /api/v1/webhooks/:id': [A, O, G, V],
+  'DELETE /api/v1/webhooks/:id': [A, O, G, V],
+  'GET /api/v1/webhooks/:id/requests': [A, O, G, V],
 };
 
 interface World {
@@ -207,6 +228,8 @@ interface World {
   plugin: string;
   invite: string;
   notification: string;
+  token: string;
+  webhook: string;
 }
 
 let server: TestServer;
@@ -260,6 +283,14 @@ async function build(): Promise<World> {
   const outsiderWorkspace = await personalWorkspace(server, outsider.token);
   const outsiderDoc = (await newDoc(server, outsider.token, 'Mine')).id;
   const guest = await ok(call(server, 'POST', '/api/guests', { body: { name: 'Guest' } }));
+  const token = await ok(call(server, 'POST', '/api/me/tokens', { token: owner.token, body: { name: 'Owner script', scopes: ['read', 'write'] } }));
+  // A webhook of the owner's, written directly (making one checks its endpoint over DNS, and sends it a first event).
+  server.store.run(
+    `INSERT INTO webhooks (id, event_type, doc_id, workspace_id, endpoint, passcode, secret, status, description, created_by, created_at) VALUES ('ownerhook', 'FILE_COMMENT', ?, NULL, 'https://hooks.example.com/evora', '', 'secret', 'PAUSED', 'Owner only', ?, ?)`,
+    doc,
+    owner.user.id,
+    new Date().toISOString(),
+  );
 
   return {
     owner: { token: owner.token, id: owner.user.id, email: owner.user.email },
@@ -280,6 +311,8 @@ async function build(): Promise<World> {
     plugin: 'com.example.secure',
     invite: invite.token,
     notification: notes[0].id,
+    token: token.id,
+    webhook: 'ownerhook',
   };
 }
 
@@ -289,7 +322,13 @@ function requestFor(route: string, w: World): { method: string; path: string; bo
   // Parameters by the route they are in: the doc of a branch route is the branch.
   const branchRoute = /update-from-main|\/merge$|\/(un)?archive$/.test(pattern);
   const params: Record<string, string> = {
-    id: pattern.startsWith('/api/workspaces')
+    key: w.doc,
+    nodeId: 'page1',
+    id: pattern.startsWith('/api/me/tokens')
+      ? w.token
+      : pattern.startsWith('/api/v1/webhooks')
+        ? w.webhook
+        : pattern.startsWith('/api/workspaces')
       ? w.workspace
       : pattern.startsWith('/api/threads')
         ? w.thread
@@ -341,7 +380,12 @@ function requestFor(route: string, w: World): { method: string; path: string; bo
     'POST /api/workspaces/:id/projects': { name: 'Planted' },
     'PATCH /api/projects/:id': { name: 'Renamed' },
     'POST /api/documents/:id/move': { projectId: w.project },
+    'POST /api/me/tokens': { name: 'Planted', scopes: ['read', 'write'] },
+    'POST /api/v1/files/:key/comments': { message: 'Planted' },
+    'POST /api/v1/webhooks': { event_type: 'FILE_COMMENT', file_key: w.doc, endpoint: 'https://attacker.example.com/hook' },
+    'PUT /api/v1/webhooks/:id': { endpoint: 'https://attacker.example.com/hook', status: 'ACTIVE' },
   };
+  if (route === 'GET /api/v1/files/:key/nodes' || route === 'GET /api/v1/images/:key') return { method, path: `${path}?ids=page1`, body: bodies[route] };
   if (route === 'PUT /api/documents/:id/assets/:hash' || route === 'PUT /api/community/resources/:id/assets/:hash') return { method, path, body: PNG, headers: { 'Content-Type': 'image/png' } };
   if (route === 'PUT /api/community/resources/:id/cover') return { method, path, body: PNG, headers: { 'Content-Type': 'image/png' } };
   return { method, path, body: bodies[route] };
@@ -390,6 +434,27 @@ describe('authorization on every route', () => {
     }
     expect(failures).toEqual([]);
   }, 60_000);
+
+  it('refuses an outsider’s and a viewer’s personal access tokens on the developer API as it refuses their sessions', async () => {
+    const tokenOf = async (session: string): Promise<string> => (await ok(call(server, 'POST', '/api/me/tokens', { token: session, body: { name: 'Probe', scopes: ['read', 'write'] } }))).token;
+    const pats = { outsider: await tokenOf(world.outsider.token), viewer: await tokenOf(world.viewer.token) };
+    const failures: string[] = [];
+    for (const route of table.filter((r) => r.includes(' /api/v1/'))) {
+      const access = ACCESS[route];
+      if (!Array.isArray(access)) continue;
+      for (const persona of ['outsider', 'viewer'] as const) {
+        if (!access.includes(persona)) continue;
+        const { method, path, body } = requestFor(route, world);
+        const answer = await call(server, method, path, { body, headers: { 'X-Evora-Token': pats[persona] } });
+        if (!DENIED.includes(answer.status)) failures.push(`${route} with ${persona}'s token: ${answer.status}`);
+      }
+    }
+    expect(failures).toEqual([]);
+    // The tokens made here are taken away again, so that the check below finds the owner's alone.
+    for (const session of [world.outsider.token, world.viewer.token]) {
+      for (const t of (await call(server, 'GET', '/api/me/tokens', { token: session })).body) await call(server, 'DELETE', `/api/me/tokens/${t.id}`, { token: session });
+    }
+  });
 
   it('answers the public routes without a server error, to anyone', async () => {
     const failures: string[] = [];
@@ -443,6 +508,12 @@ describe('authorization on every route', () => {
     expect(notes.body.find((n: { id: string }) => n.id === world.notification)?.read).toBe(false);
     const files = await call(server, 'GET', `/api/workspaces/${world.workspace}/files`, { token: owner });
     expect(files.body.map((f: { name: string }) => f.name).sort()).toEqual(['Secret plans']);
+    const tokens = await call(server, 'GET', '/api/me/tokens', { token: owner });
+    expect(tokens.body.map((t: { id: string }) => t.id)).toEqual([world.token]);
+    const hook = await call(server, 'GET', `/api/v1/webhooks/${world.webhook}`, { token: owner });
+    expect(hook.body).toMatchObject({ endpoint: 'https://hooks.example.com/evora', status: 'PAUSED' });
+    const hooks = await call(server, 'GET', `/api/v1/webhooks?file_key=${world.doc}`, { token: owner });
+    expect(hooks.body.webhooks).toHaveLength(1);
   });
 });
 

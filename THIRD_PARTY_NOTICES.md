@@ -10,6 +10,19 @@ Evora ships with the following third-party material. Libraries used only to buil
 - Licence: SIL Open Font License, Version 1.1. The full text is in [`public/licenses/Inter-OFL-1.1.txt`](public/licenses/Inter-OFL-1.1.txt) and is served with the application at `/licenses/Inter-OFL-1.1.txt`.
 - How it is used: the font files are bundled unmodified by the build (`src/fonts.ts` imports the package's style sheets). They are not sold on their own.
 
+## PDF.js (pdfjs-dist)
+
+- What: Mozilla's PDF.js, which reads PDF files for **Import file…** and for PDFs dropped on the canvas. Evora uses its parser only (each page's drawing operations, fonts and pictures); it does not use its viewer.
+- Where it comes from: the npm package `pdfjs-dist` (version 6.5.438 at the time of writing), its "legacy" build (`legacy/build/pdf.mjs` and its worker `pdf.worker.min.mjs`), bundled unmodified by the build as files loaded only when a PDF is imported.
+- Copyright: Mozilla Foundation and the PDF.js contributors.
+- Licence: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0); the licence text is in `node_modules/pdfjs-dist/LICENSE`.
+
+## resvg and Inter on the collaboration server
+
+- What: `@resvg/resvg-wasm` (resvg compiled to WebAssembly) draws PNG pictures for the server's developer API, with Inter's TrueType files from `@expo-google-fonts/inter`. They are copied unmodified into the server's Docker image and bundle.
+- Copyright: the resvg authors (Yevhenii Reizner and contributors); 2016 The Inter Project Authors.
+- Licences: resvg, Mozilla Public License 2.0 (https://www.mozilla.org/MPL/2.0/; the package carries no licence file of its own); Inter, SIL Open Font License 1.1 (see above). `fractional-indexing`, which the server also copies in, is CC0-1.0.
+
 ## GSAP (website only)
 
 - What: the GSAP animation library and its ScrollTrigger plugin, version 3.15.1. They animate the project website's opening sequence and scroll effects. The Evora application does not use or ship them.

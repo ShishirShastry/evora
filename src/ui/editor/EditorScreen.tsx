@@ -5,6 +5,7 @@ import { VersionsMount } from '../versions/VersionsMount';
 import { FocusMount } from '../panels/FocusView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newSlotViolations, slotViolationMessage, getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point } from '../../core';
+import { getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, PdfImportError, newExportSetting, type FileMeta, type Point } from '../../core';
 import { currentAuth } from '../../collab/account';
 import { api, ApiError, errorMessage } from '../../collab/api';
 import { filesApi } from '../../collab/files';
@@ -22,6 +23,9 @@ import { loadSession, saveSession } from '../../persistence/session';
 import type { DocumentStorage } from '../../persistence/storage';
 import { clipboardText, commandForKey, getCommand, pasteClipboardText, pasteTokenClipText, runCommand, zoomToSelection, type AppActions } from '../../state/commands';
 import { imageTypeOf, importImageFiles, placeImages, placeSvgLayers } from '../../state/images';
+import { clipboardText, commandForKey, getCommand, pasteClipboardText, runCommand, zoomToSelection, type AppActions } from '../../state/commands';
+import { imageTypeOf, importImageFiles, placeImages, placePdfPages, placeSvgLayers } from '../../state/images';
+import { looksLikePdf, readPdfBytes, savePdfImages } from '../../persistence/pdf';
 import { importVideoFiles, isVideoFile, placeVideos } from '../../state/media';
 import { captureWithBrowser } from '../../engine/media/poster';
 import { createEditorStore, getSession, type EditorStore } from '../../state/editorStore';
@@ -419,6 +423,24 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       }
       for (const file of files) {
         if (isVideoFile(file)) continue;
+        // A PDF comes in as one frame a page, with its paths, text and pictures as layers.
+        if (looksLikePdf(file.name, file.type)) {
+          try {
+            const imported = await readPdfBytes(new Uint8Array(await file.arrayBuffer()), getBrowserMeasurer() ?? undefined);
+            await savePdfImages(storage, imported);
+            for (const [hash, image] of Object.entries(imported.images)) {
+              const copy = new Uint8Array(image.bytes.byteLength);
+              copy.set(image.bytes);
+              await images.put(hash, { mimeType: image.mimeType, bytes: copy.buffer }).catch(() => undefined);
+            }
+            placePdfPages(store, imported, nameFromFile(file.name), at);
+            for (const warning of imported.warnings) notes.push(`${file.name}: ${warning}`);
+          } catch (error) {
+            if (!(error instanceof PdfImportError)) throw error;
+            notes.push(`${file.name}: ${error.message}`);
+          }
+          continue;
+        }
         if (imageTypeOf(file) !== 'image/svg+xml') {
           pictures.push(file);
           continue;
@@ -434,7 +456,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       }
       const { imported, failed } = await importImageFiles(storage, images, pictures);
       placeImages(store, imported, at);
-      if (notes.length > 0) setNotice({ title: 'The SVG was imported as layers. Some of it could not be:', lines: notes });
+      if (notes.length > 0) setNotice({ title: 'The file was imported as layers. Some of it could not be:', lines: notes });
       if (failed > 0) {
         setNotice({
           title: failed === 1 ? 'One file could not be placed.' : `${failed} files could not be placed.`,

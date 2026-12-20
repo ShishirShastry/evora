@@ -2,8 +2,8 @@
 #
 #   sudo useradd --system --home /var/lib/evora --shell /usr/sbin/nologin evora
 #   sudo mkdir -p /opt/evora /var/lib/evora && sudo chown evora:evora /var/lib/evora
-#   # Copy the release into /opt/evora: package.json, server/, src/collab/protocol.ts,
-#   # src/plugins/manifest.ts and the built app in dist/ (docs/self-hosting.md, "Plain Node").
+#   # Copy the release into /opt/evora: package.json, server/, src/, node_modules/ (the server
+#   # bundle's), and the built app in dist/ (docs/self-hosting.md, "Plain Node").
 #   sudo cp deploy/evora.service /etc/systemd/system/evora.service
 #   sudo systemctl daemon-reload && sudo systemctl enable --now evora
 #   journalctl -u evora -f

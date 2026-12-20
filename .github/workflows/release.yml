@@ -393,18 +393,23 @@ jobs:
       - name: Build the web app
         run: npm run build
 
-      # The server has no npm dependencies (Node built-ins only); it imports two
-      # files from src/ that it shares with the app.
+      # The server needs nothing installed with npm: it runs on Node's built-ins and
+      # the app's own source (src/, for the developer API's file JSON and pictures),
+      # with the few packages that needs copied in (fractional-indexing; resvg and
+      # Inter for PNG pictures).
       - name: Make the bundle
         run: |
           name="evora-server-$VERSION"
           stage="$RUNNER_TEMP/$name"
-          mkdir -p "$stage/src/collab" "$stage/src/plugins"
+          mkdir -p "$stage/node_modules/@resvg" "$stage/node_modules/@expo-google-fonts"
           cp -R dist "$stage/dist"
           cp -R server "$stage/server"
           find "$stage/server" \( -name '*.test.ts' -o -name 'testing.ts' \) -delete
-          cp src/collab/protocol.ts "$stage/src/collab/"
-          cp src/plugins/manifest.ts "$stage/src/plugins/"
+          cp -R src "$stage/src"
+          find "$stage/src" \( -name '*.test.ts' -o -name '*.test.tsx' \) -delete
+          cp -R node_modules/fractional-indexing "$stage/node_modules/"
+          cp -R node_modules/@resvg/resvg-wasm "$stage/node_modules/@resvg/"
+          cp -R node_modules/@expo-google-fonts/inter "$stage/node_modules/@expo-google-fonts/"
           cp package.json LICENSE THIRD_PARTY_NOTICES.md README.md "$stage/"
           [ -d deploy ] && cp -R deploy "$stage/deploy"
           printf '%s\n' \

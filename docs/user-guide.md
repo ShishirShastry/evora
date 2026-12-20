@@ -128,14 +128,17 @@ In the desktop app, **Ctrl+S** saves to a file on your disk and **Ctrl+O** opens
 
 - **Evora files** (`.evora`, and `.opendesign` files from before the rename).
 - **Figma files** (`.fig`). The file becomes a new file on this device with its layers, components, instances, styles, variables, Auto Layout, constraints and prototype interactions. If anything in it could not be brought over, a **Figma file opened** dialog lists it before the file opens. Large files can take a few seconds.
+- **PDF files** (`.pdf`). The PDF becomes a new file with one white frame per page, side by side, named "*file* — Page *N*". Inside each page, every vector path is an editable vector layer (or a rectangle when it is one), with its fill, stroke, stroke width, caps, joins, dashes and opacity; every line of text is a text layer with its font (family, weight, italic), size, colour and angle; every picture is a rectangle with an image fill; gradients become linear or radial gradient fills; what was clipped to a box is in a frame that clips. If anything was left out or simplified, a dialog lists it before the file opens.
 
-**Into an open file:** choose **File ▸ Place image…** (**Ctrl+Shift+K**), drop files on the canvas, or paste from the clipboard. Evora takes PNG, JPEG, WebP, GIF and SVG.
+**Into an open file:** choose **File ▸ Place image…** (**Ctrl+Shift+K**), drop files on the canvas, or paste from the clipboard. Evora takes PNG, JPEG, WebP, GIF, SVG and PDF.
 
 - A picture becomes a rectangle with an image fill, at its natural size unless that would not fit in the view. It lands inside the frame under it.
 - An SVG file comes in as a frame of editable layers (rectangles, ellipses, vectors, groups, text and gradients). A notice lists anything it left out. If the SVG cannot be read that way, it is placed as a picture.
 - A GIF is placed as its first frame; an animated GIF can play on the canvas (see **Videos and GIFs** below) and plays in presented prototypes.
+- A GIF is placed as its first frame.
+- A PDF file comes in as one frame per page, as above, placed where you dropped it (or in the middle of the view), all selected; one **Undo** takes it out again. A notice lists anything it left out.
 
-Limits: PDF files cannot be imported. From SVG files, clipping paths (other than a plain rectangle around a group), masks, filters, patterns and embedded pictures are left out.
+Limits: From SVG files, clipping paths (other than a plain rectangle around a group), masks, filters, patterns and embedded pictures are left out. From PDF files: fonts are used by name, so text shows in a stand-in font when the font is not installed, and each line is its own text layer; clipping that is not a box is simplified to the box around it; soft masks, blend modes, tiling patterns and mesh gradients are simplified; annotations and form fields, invisible text (the searchable text over a scanned page) and vertical text are left out; files protected by a password cannot be opened. At most 500 pages and 50,000 layers are imported from one file, and pictures of up to 8192 × 8192 pixels.
 
 ### Saving a copy and exporting
 
@@ -738,9 +741,13 @@ Working together needs an Evora **collaboration server**. Anyone can run one, fo
 
 ### Accounts
 
-On the file browser, choose **Sign in**. The dialog has two tabs, **Sign in** and **Create account**. An account has a name, an email and a password of at least 8 characters. Once you are signed in, your avatar opens the account menu, with **Change name…** and **Sign out**. (A guest's menu has **Sign in…** and **Create an account…**.)
+On the file browser, choose **Sign in**. The dialog has two tabs, **Sign in** and **Create account**. An account has a name, an email and a password of at least 8 characters. Once you are signed in, your avatar opens the account menu, with **Change name…**, **Email settings…**, **Access tokens…** and **Sign out**. (A guest's menu has **Sign in…** and **Create an account…**.)
 
 **Continue with Google** appears in these dialogs when the server's owner has set it up (see the [self-hosting guide](self-hosting.md#continue-with-google)). In the desktop app it opens your browser to sign in with Google, then brings you back to Evora; your browser may ask whether to open Evora. It needs the team server at its public https address.
+
+### Access tokens, the developer API and webhooks
+
+**Access tokens…** in the account menu makes personal access tokens for the server's developer API, which scripts and other services use to read your shared files as JSON, get pictures of layers (PNG, SVG or PDF), read and post comments, list versions, and set up **webhooks** that tell another service when a file changes, gets a comment, a named version or a new library version. Give the token a name, choose **Read** or **Read and write** (write also posts comments and manages webhooks) and when it expires, then **Make token**. Copy it at once: it is shown only this once. The list shows each token's last four characters and when it was last used; **Revoke** ends it at once. A token can do only what your account can, and only through the developer API. How to use it: [Developer API](api.md#developer-api-personal-access-tokens) and [Webhooks](api.md#webhooks).
 
 ### Workspaces and roles
 

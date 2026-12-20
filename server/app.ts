@@ -10,7 +10,9 @@
  * - GET /api/version  -> {version, node, database}
  */
 import * as community from './community.ts';
+import * as developer from './developer.ts';
 import * as libraries from './libraries.ts';
+import * as webhooks from './webhooks.ts';
 import * as plugins from './plugins.ts';
 import * as versions from './versions.ts';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -58,6 +60,8 @@ export interface ServerOptions {
   shutdownMs?: number;
   /** Where email goes out (server/mail.ts): off when not given. Closed when the server stops. */
   mailer?: Mailer | null;
+  /** Webhooks (server/webhooks.ts): whether endpoints on this machine or a local network are allowed (off by default). */
+  webhooks?: webhooks.WebhookOptions;
 }
 
 export interface RunningServer {
@@ -98,9 +102,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const store = new Store(options.dataDir);
   const hub = new Hub(store, { heartbeatMs: options.heartbeatMs ?? 15_000 });
   // The parts built on the API: their tables, then their routes.
-  for (const part of [versions, plugins, community]) part.setup(store);
+  for (const part of [versions, plugins, community, developer, webhooks]) part.setup(store);
+  // Sends webhooks: hears the store's events and delivers them, trying again when an endpoint fails.
+  const dispatcher = new webhooks.WebhookDispatcher(store, options.webhooks);
   const api = createApi(store, hub, {
-    extensions: [versions.extension, plugins.extension, community.extension, libraries.extension],
+    extensions: [versions.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension],
     version,
     maxJsonBytes: options.maxJsonBytes ?? 2 * MB,
     maxUploadBytes: maxMessageBytes,
@@ -255,6 +261,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       // A database that cannot be checkpointed is still closed; SQLite finishes the log when it is next opened.
     }
     options.mailer?.close();
+    dispatcher.stop();
     store.close();
   }
 

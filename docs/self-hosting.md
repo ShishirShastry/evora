@@ -26,8 +26,11 @@ Node and systemd, behind HTTPS, with backups and monitoring.
 ## Requirements
 
 - **Node.js 24** (the server uses Node's own `node:sqlite` and runs its
-  TypeScript directly with Node's type stripping: there is nothing to compile
-  and no npm package is needed at run time). Building the app needs `npm` and
+  TypeScript directly with Node's type stripping: there is nothing to compile.
+  The developer API also runs some of the app's own code from `src/`, which
+  needs the small `fractional-indexing` package, and draws PNG pictures with
+  `@resvg/resvg-wasm` and Inter's font files; `npm ci` installs them, and the
+  Docker image and the server bundle carry them). Building the app needs `npm` and
   the project's development dependencies once.
 - Or **Docker** (any recent version with BuildKit, the default since Docker 23),
   which needs neither Node nor npm on the machine.
@@ -84,7 +87,8 @@ you trust.
 
 To install it as a service on Linux, copy what the Docker image holds to
 `/opt/evora` (`package.json`, `server/` without its `*.test.ts` files and
-`testing.ts`, `src/collab/protocol.ts`, `src/plugins/manifest.ts` and `dist/`),
+`testing.ts`, `src/`, `dist/`, and from `node_modules/` the folders
+`fractional-indexing`, `@resvg/resvg-wasm` and `@expo-google-fonts/inter`),
 then use the unit in `deploy/evora.service`; its comments list every step. It
 runs as a system user `evora`, may write only `/var/lib/evora`, reads its
 settings from `/etc/evora/evora.env`, and stops gracefully on
@@ -109,6 +113,7 @@ with a message saying which setting was wrong (exit code 1).
 | `--max-json-mb` | `EVORA_MAX_JSON_MB` | `2` | The largest JSON body of other requests, in MB. |
 | `--trust-proxy` | `EVORA_TRUST_PROXY` | off | Read the client's address from `X-Forwarded-For` (see [below](#trust-proxy)). Off by default. |
 | `--shutdown-seconds` | `EVORA_SHUTDOWN_SECONDS` | `10` | On SIGTERM or SIGINT, how long requests under way may take to finish before they are dropped (0 to 600). |
+| `--webhooks-allow-private` | `EVORA_WEBHOOKS_ALLOW_PRIVATE` | off | Lets [webhooks](api.md#webhooks) be sent to this machine and private networks (`1`, `true`, `yes` or `on`). Off, such endpoints are refused, so that someone who can make a webhook cannot use the server to reach services inside your network. |
 | (variable only) | `EVORA_SMTP_URL` | (email off) | The mail relay that sends Evora's email, with its account: `smtps://user:password@smtp.example.com:465` or `smtp://user:password@smtp.example.com:587` (see [Sending email](#sending-email)). Only ever read from the environment, because it holds a password. |
 | (variable only) | `EVORA_MAIL_FROM` | (email off) | The sender of that email: `noreply@example.com` or `Evora <noreply@example.com>`. Needed with `EVORA_SMTP_URL`, and both need `EVORA_PUBLIC_URL` for the links. |
 | (variable only) | `EVORA_MAIL_DAILY_LIMIT` | `100` | At most this many emails in any 24 hours, of every kind together; beyond it an email is not sent (the log says so) and nothing else changes. Keeps a relay billed by the message at its free tier. |
@@ -394,6 +399,12 @@ benchmarks.
 - The data folder holds password hashes (scrypt), hashed session tokens and
   everyone's files: keep its permissions tight (the systemd unit and the image
   run as unprivileged users) and keep backups as private as the data.
-- The server runs only Node's built-in modules: there are no third-party
-  packages to keep patched on the server itself; keep Node 24 (or the image)
-  up to date.
+- The server runs Node's built-in modules and the app's own code, with three
+  small packages for the developer API (`fractional-indexing`,
+  `@resvg/resvg-wasm`, Inter's fonts): keep Node 24 (or the image) up to date,
+  and update those with the app.
+- Webhooks send requests from the server to addresses people with an account
+  give. Endpoints on the server's machine and private networks are refused
+  unless `EVORA_WEBHOOKS_ALLOW_PRIVATE` is on; turn it on only when everyone
+  who can make a webhook may reach those services. Personal access tokens are
+  stored hashed; webhook secrets are stored as they are (they sign each event).

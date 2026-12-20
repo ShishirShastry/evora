@@ -16,6 +16,7 @@
  * | --max-json-mb           | EVORA_MAX_JSON_MB           | 2                |
  * | --trust-proxy           | EVORA_TRUST_PROXY           | off              |
  * | --shutdown-seconds      | EVORA_SHUTDOWN_SECONDS      | 10               |
+ * | --webhooks-allow-private| EVORA_WEBHOOKS_ALLOW_PRIVATE| off              |
  * | (variable only)         | EVORA_SMTP_URL              | (email off)      |
  * | (variable only)         | EVORA_MAIL_FROM             | (email off)      |
  * | (variable only)         | EVORA_MAIL_DAILY_LIMIT      | 100              |
@@ -48,6 +49,8 @@ export interface ServerConfig {
   fresh: boolean;
   /** Sending email (invitations, mentions, confirming addresses); null when it is off. */
   mail: MailConfig | null;
+  /** Whether webhooks may be sent to this machine and local networks (server/webhooks.ts). */
+  webhooksAllowPrivate: boolean;
 }
 
 /** Where mail goes and whom it is from. */
@@ -125,6 +128,7 @@ export function readConfig(args: string[], env: Record<string, string | undefine
         'max-json-mb': { type: 'string' },
         'trust-proxy': { type: 'string' },
         'shutdown-seconds': { type: 'string' },
+        'webhooks-allow-private': { type: 'boolean' },
         fresh: { type: 'boolean', default: false },
       },
       strict: true,
@@ -191,5 +195,9 @@ export function readConfig(args: string[], env: Record<string, string | undefine
 
   const mail = readMailConfig(env, publicUrl);
 
-  return { port, host: listenHost, dataDir, serveDir, publicUrl, google, maxUploadBytes, maxJsonBytes, trustProxy, shutdownMs, fresh, mail };
+  const privateText = (env.EVORA_WEBHOOKS_ALLOW_PRIVATE ?? '').trim().toLowerCase();
+  if (privateText && !['1', '0', 'true', 'false', 'yes', 'no', 'on', 'off'].includes(privateText)) throw new ConfigError(`webhooks allow private: "${env.EVORA_WEBHOOKS_ALLOW_PRIVATE}" is not on or off (1 or 0)`);
+  const webhooksAllowPrivate = values['webhooks-allow-private'] === true || ['1', 'true', 'yes', 'on'].includes(privateText);
+
+  return { port, host: listenHost, dataDir, serveDir, publicUrl, google, maxUploadBytes, maxJsonBytes, trustProxy, shutdownMs, fresh, mail, webhooksAllowPrivate };
 }

@@ -38,6 +38,16 @@ describe('deploy/Dockerfile', () => {
     for (const file of needed) expect(copied.some((path) => file === path || file.startsWith(`${path}/`)), `${file} is not copied into the image`).toBe(true);
   });
 
+  it('copies the app’s source and the packages the developer API runs it with (server/render.ts)', () => {
+    const copied = [...dockerfile.matchAll(/^COPY --from=build \/src\/(\S+) /gm)].map((found) => found[1] as string);
+    for (const path of ['src', 'node_modules/fractional-indexing', 'node_modules/@resvg/resvg-wasm', 'node_modules/@expo-google-fonts/inter']) expect(copied, path).toContain(path);
+    const render = readFileSync(resolve(root, 'server/render.ts'), 'utf8');
+    for (const path of ['collab/registers.ts', 'engine/export/export.ts', 'core/text/layout.ts']) {
+      expect(render).toContain(`'${path}'`);
+      expect(existsSync(resolve(root, 'src', path)), path).toBe(true);
+    }
+  });
+
   it('runs as a user that is not root, keeps data in a volume and checks its health', () => {
     expect(dockerfile).toMatch(/^USER node$/m);
     expect(dockerfile).toMatch(/^VOLUME \["\/data"\]$/m);

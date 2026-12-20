@@ -396,6 +396,8 @@ export function recordVersion(store: Store, doc: DocRow, kind: VersionKind, name
       encode(valuesOf(store, current.id)),
     );
     if (kind === 'auto') pruneVersions(store, current.id, nowMs);
+    // Webhooks (FILE_VERSION_UPDATE) hear of named versions.
+    if (kind === 'named') store.emit({ type: 'version', docId: row.doc_id, versionId: row.id, kind, name, description, authorId: row.author_guest ? null : row.author_id });
     return versionDto(store, row);
   });
 }

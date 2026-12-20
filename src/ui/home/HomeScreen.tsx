@@ -10,9 +10,10 @@ import { FileTable, FileToolbar, Glyph, useFilesStore, useListPrefs, useLocalFil
 import { useAccount } from '../collab/hooks';
 import { NotificationsBell } from '../collab/NotificationsBell';
 import { VerifyEmailNotice } from '../collab/Email';
-import { FigError, FileFormatError, FILE_EXTENSION, LEGACY_FILE_EXTENSIONS } from '../../core';
+import { FigError, FileFormatError, FILE_EXTENSION, LEGACY_FILE_EXTENSIONS, PdfImportError } from '../../core';
 import { pickFile } from '../../persistence/diskIO';
 import { importFigBytes, looksLikeFig } from '../../persistence/fig';
+import { importPdfBytes, looksLikePdf } from '../../persistence/pdf';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import { createFile, deleteFile, duplicateFile, importFileText, listFiles, renameFile } from '../../persistence/files';
 import { clearSession } from '../../persistence/session';
@@ -148,7 +149,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
       await action();
     } catch (cause) {
       setError(
-        cause instanceof FileFormatError || cause instanceof FigError
+        cause instanceof FileFormatError || cause instanceof FigError || cause instanceof PdfImportError
           ? cause.message
           : `That did not work. ${cause instanceof Error ? cause.message : ''}`,
       );
@@ -161,12 +162,20 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
       openLocal(file.id);
     });
 
-  // An Evora file or a Figma file, told apart by its name and its first bytes.
+  // An Evora file, a Figma file or a PDF, told apart by its name and its first bytes.
   const importFile = (): Promise<void> =>
     attempt(async () => {
-      const file = await pickFile([FILE_EXTENSION, ...LEGACY_FILE_EXTENSIONS, '.fig', 'application/json'].join(','));
+      const file = await pickFile([FILE_EXTENSION, ...LEGACY_FILE_EXTENSIONS, '.fig', '.pdf', 'application/pdf', 'application/json'].join(','));
       if (!file) return;
       const bytes = new Uint8Array(await file.arrayBuffer());
+      // A PDF: one frame a page, with its paths, text and pictures as layers.
+      if (looksLikePdf(file.name, file.type, bytes)) {
+        const { id, notConverted } = await importPdfBytes(storage, bytes, file.name, getBrowserMeasurer() ?? undefined);
+        await refresh();
+        if (notConverted.length > 0) setFigReport({ id, name: file.name, lines: notConverted });
+        else openLocal(id);
+        return;
+      }
       if (looksLikeFig(file.name, bytes)) {
         const { id, notConverted } = await importFigBytes(storage, bytes, file.name, getBrowserMeasurer() ?? undefined);
         await refresh();
