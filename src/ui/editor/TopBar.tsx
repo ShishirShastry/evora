@@ -230,7 +230,7 @@ export function ViewControls() {
   const present = getCommand('view.present') as Command;
 
   return (
-    <header className="flex flex-none flex-col gap-1.5 border-b border-line px-2 py-2">
+    <header className="flex flex-none flex-col gap-3 border-b border-line px-2 py-2">
       {/* Who is here, sharing and presenting, as Figma heads its properties panel. */}
       <div className="flex min-w-0 items-center gap-1">
         <PresenceAvatars />
