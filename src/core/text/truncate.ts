@@ -76,9 +76,9 @@ export function truncateMiddle<S>(head: readonly StyledPart<S>[], tail: readonly
     const style = first[h - 1]?.style ?? last[last.length - t]?.style ?? (head[0]?.style as S);
     return partsFrom([...first.slice(0, h), { char: ELLIPSIS, style }, ...last.slice(last.length - t)]);
   };
-  let turn = 0;
+  // Whichever side is longer gives up a character, the start winning a tie, so that both stay about as long.
   while ((h > 0 || t > 0) && measure(build()) > width + 0.01) {
-    if ((turn++ % 2 === 0 && h > 0) || t === 0) h--;
+    if (t === 0 || (h > 0 && h > t)) h--;
     else t--;
   }
   return build();
