@@ -27,6 +27,14 @@ them together with Phase 10.
 - **Export:** WebP and AVIF; “Ignore overlapping layers” and “Use absolute bounds”; Display P3; Basic or Detailed resampling; a preview with the file's size.
 - **Copy and paste:** Copy as PNG copies the whole selection at 2x; Paste over selection, Paste to replace, Copy and Paste properties, Copy link to selection; pasted SVG text becomes layers.
 - **Plugins:** `createNodeFromSvg`, `createImage`, `getImageBytes`, `booleanOperation`, `flatten`, plugin data and shared plugin data, and network access to the https addresses a manifest names.
+### Components
+- Override list on instances with before/after values, reset per property and per layer, and **Push changes to main component** (all, or one layer).
+- Searchable component picker with pictures, grid/list, Preferred and Related groups: **Shift+I** inserts, **Swap instance…** in the right-click menu swaps; drag from the Components list to the canvas (Alt swaps).
+- Variants: properties read from `Prop=Value` and slash names on combine, conflict warnings with a fix, default variant, matrix layout, true/false properties as toggles, reorder properties and rename values across a set; overrides on a variant switch follow Figma's rule, and Evora says how many were dropped.
+- Component properties: defaults, descriptions, preferred values (also by pattern, e.g. `Icons/*`), reordering; values kept across a swap by name and type; `.fig` import of defaults and descriptions.
+- Instances may override their Auto Layout gap, padding and alignment, text resizing and layout grids.
+- Select all instances, detach a nested instance, documentation links, opt-out of nested property exposure.
+- Libraries: publish notes, a change list with items to leave out, hide when publishing (also `.`/`_` names), per-asset updates in the core (`importLibrary(…, only)`).
 
 ## [0.3.0] - 2026-12-10
 

@@ -392,19 +392,31 @@ Changes to the component reach every instance. In an instance, double-click a la
 
 The Object menu also has **Go to component**, **Reset instance**, and **Detach instance** (**Ctrl+Alt+B**). In an instance's properties you can swap it for another component.
 
-The **Components** list shows the file's components. A slash in a name files it under a heading. Search by name or description, and click one to go to it.
+The **Components** list shows the file's components. A slash in a name files it under a heading. Search by name or description, and click one to go to it. Drag a row onto the canvas to place an instance there (into the frame under the pointer); hold **Alt** while dropping to swap the instance under the pointer instead.
 
-Limits: you cannot move, resize the layout of, or add layers to the inside of an instance. There is no way yet to push an instance's overrides back to its component.
+- **Insert component…** (**Shift+I**) and **Swap instance…** (right-click menu, or the button in an instance's properties) open a picker with fuzzy search (“btn pri” finds Button/Primary, short forms like *btn*, *img*, *nav* work), pictures of each component, a grid or list view, and groups: **Preferred**, **Related** (the same set or folder), then by folder. A set appears once, as its default variant.
+- **Overrides:** an instance's properties list every override, with the component's value beside the instance's. **Reset** resets one property; a layer inside an instance has **Reset all changes to this layer**.
+- **Push changes to main component** (Object menu, right-click, or **Push** per layer in the overrides list) writes the instance's changes into the component as one undo step; every other instance follows and keeps its own changes. Not for library components or instances inside instances.
+- **Select all instances** selects every instance of a component (or of any variant of a set).
+- **Detach instance** also works on an instance inside an instance: the outer one is detached first.
+- An instance may also change its own Auto Layout gap, padding and alignment, a text's resizing, and a frame's layout grids.
+- A component (or set) can have any number of **documentation links**, shown with its description on every instance, and can be **hidden when publishing** (so can any component whose name starts with `.` or `_`).
+
+Limits: you cannot move, resize, or add layers to the inside of an instance.
 
 ### Variants
 
 Select components and choose **Object ▸ Combine as variants**. They become a set. On the set, add, rename and remove **variant properties**, and use **Add variant**. An instance of a variant has a menu for each variant property.
 
-Limits: a set does not lay its variants out for you.
+Names become properties when combining: `Size=Small, State=Hover` gives two properties, and slash names (`Button/Primary`, `Button/Secondary`) give a set named `Button` with one property per part. On the set: a warning lists variants that clash (the same values, or a missing value) with **Fix conflicts**; **Default** chooses the default variant (the one at the top left, inserted for the set); **Arrange as matrix** lays the variants out in rows and columns by property. A variant property whose values are true/false (or yes/no, on/off) is a checkbox on instances.
+
+When an instance changes variant, an override is kept only where the two variants had the same value for that property (Figma's rule); texts and names are always kept. Evora says how many overrides were dropped.
 
 ### Component properties
 
 A component (or a set) can have **Boolean** (whether a layer shows), **Text** (what a text says) and **Instance swap** (which component an inner instance shows) properties. Bind a layer to a property in its **Component properties** section. Each instance then gets a switch, a text field or a menu.
+
+Each property can have a **default** (written to the bound layers and shown by new instances), a **description** (shown on hover on instances) and, for instance swap, **preferred values**: component names or patterns such as `Icons/*`, so new icons qualify by themselves. Preferred values are listed first (with a ★) and the search button beside the menu opens the picker. The ↑ button reorders properties. Property values are carried over a swap to a property of the same name and type. For an instance inside a component, **Show its properties on instances** decides whether instances of the outer component offer its properties; turned on explicitly, the instances inside it are offered too. `.fig` import keeps property defaults and descriptions.
 
 ### Styles
 
@@ -428,7 +440,7 @@ Limits: variables bind to solid colours, not to gradient stops or effects. Style
 
 **File ▸ Libraries…** shares components, styles and variables between files.
 
-- **This file**: **Publish**, **Publish changes** or **Unpublish**. In a shared file, publishing needs edit access, and the new version is offered to every file that uses the library.
+- **This file**: **Publish**, **Publish changes** or **Unpublish**. Before publishing, a checklist shows what is new, changed and removed since the last version; untick an item to leave it out this time (its previous version stays published). An optional note is kept with the version, with the list of what changed. In a shared file, publishing needs edit access, and the new version is offered to every file that uses the library.
 - **Used in this file**: the libraries this file has, with their version. **Update** takes a newer version when there is one; **Remove** takes the library out (instances become ordinary frames, and layers keep the look its styles and variables gave them).
 - **On this device**: the other published files on this computer, in this browser. **Add to this file** to use one.
 - **Team libraries**: the shared files published in your workspaces (and shared files others gave you access to), grouped by workspace, with what each holds and its version. **Add to this file** to use one. This needs an account: when you are not signed in the section says **Sign in to use your team's libraries**, and when the server cannot be reached it says you are offline, with **Try again**.
