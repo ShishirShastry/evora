@@ -17,6 +17,8 @@ import { useEditor, useEditorContext } from './EditorContext';
 import { CollabCanvasLayer } from '../collab/CanvasLayer';
 import { canvasMenu, layerMenu } from './menus';
 import { TextEditor } from './TextEditor';
+import { SpacingValueEditor } from './SpacingValueEditor';
+import type { SpacingEditRequest } from '../../engine/input/spacingHandles';
 import { toast } from '../plugins/state';
 import { FindBar } from './FindBar';
 import { useStore } from 'zustand';
@@ -56,6 +58,7 @@ export function CanvasView() {
   const sceneRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [spacingEdit, setSpacingEdit] = useState<SpacingEditRequest | null>(null);
   const editingTextId = useEditor((s) => s.editingTextId);
   const [memory, setMemory] = useState<MemoryLevel>(currentLevel);
   const simulation = useStore(viewModes, (modes) => modes.simulation);
@@ -121,6 +124,7 @@ export function CanvasView() {
       setCursor: (cursor) => {
         overlay.style.cursor = cursor;
       },
+      editSpacing: (request) => setSpacingEdit(request),
     });
     context.controller.current = controller;
 
@@ -189,6 +193,7 @@ export function CanvasView() {
         guides: controller.guides,
         distances: controller.distances,
         insertion: controller.insertion,
+        spacing: controller.spacing,
         distanceGuides: controller.distanceGuides,
         showLayoutGrids: state.showLayoutGrids,
         showRulers: state.showRulers,
@@ -411,6 +416,17 @@ export function CanvasView() {
         tabIndex={0}
       />
       <FindBar />
+      {spacingEdit && (
+        <SpacingValueEditor
+          key={`${spacingEdit.id}:${spacingEdit.screen.x}:${spacingEdit.screen.y}`}
+          store={store}
+          request={spacingEdit}
+          onDone={() => {
+            setSpacingEdit(null);
+            overlayRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
       {editingTextId && (
         <TextEditor key={editingTextId} id={editingTextId} onDone={() => overlayRef.current?.focus({ preventScroll: true })} />
       )}

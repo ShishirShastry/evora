@@ -32,6 +32,8 @@ import {
 import { ARC_HANDLE_RADIUS_PX, arcHandles } from '../input/arcHandles';
 import { RADIUS_HANDLE_RADIUS_PX, radiusHandles } from '../input/radiusHandles';
 import { drawMaskOutlines } from './maskOutlines';
+import { drawSpacingHandles } from './spacingOverlay';
+import type { SpacingOverlay } from '../input/spacingHandles';
 import { CONNECTOR_RADIUS_PX, connectionCurve, connectorHandle, type ConnectionCurve } from '../input/connections';
 import { GRADIENT_HANDLE_RADIUS_PX, gradientHandles } from '../input/gradientHandles';
 import { getSelectionFrame } from '../input/selectionFrame';
@@ -114,6 +116,8 @@ export interface OverlayInput {
    * from; `connecting` is a connection being dragged, to a point of the page.
    */
   prototype?: { connecting: { fromId: NodeId; to: Point } | null } | null;
+  /** The padding and gap handles of a selected Auto Layout frame, while the pointer is over it. */
+  spacing?: SpacingOverlay | null;
   /** Where a layer dragged inside an Auto Layout frame goes in its flow: a line across the layout. */
   insertion?: { from: Point; to: Point } | null;
   /** Set while the Inspect tab (Developer Mode) is open: notes on layers are shown as numbered pins, and what is marked for development says so. */
@@ -476,6 +480,9 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
       ctx.stroke();
     }
   }
+
+  // The padding and gap handles of a selected Auto Layout frame.
+  if (input.showHandles || input.spacing?.active) drawSpacingHandles(ctx, doc, selection, viewport, input.spacing);
 
   // A gradient being edited on the canvas: a line from where it starts to where it ends, with a handle on each.
   const gradient = gradientHandles(doc, input.paintEdit ?? null, viewport);

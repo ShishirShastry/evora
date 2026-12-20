@@ -7,6 +7,9 @@ import { TEXT_TRUNCATIONS, type LayerNode, type TextTruncation } from './schema'
  * byte what they were; a value that is damaged is dropped, which is the default.
  */
 export function normalizeLayoutExtras(layer: LayerNode, raw: Record<string, unknown>): void {
+  // Any layer: the aspect-ratio lock beside W and H.
+  if (raw.constrainProportions === true) layer.constrainProportions = true;
+  else delete layer.constrainProportions;
   if (layer.type === 'FRAME') {
     if (raw.strokesIncludedInLayout === true) layer.strokesIncludedInLayout = true;
     if (raw.itemReverseZIndex === true) layer.itemReverseZIndex = true;

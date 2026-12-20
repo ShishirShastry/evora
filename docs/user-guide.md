@@ -252,7 +252,9 @@ Select a shape to see its properties in the **Design** tab:
 - **Corner smoothing**: rounded corners can be smoothed into squircles (**iOS** sets Figma's 60%). For rectangles and frames, the corners button beside it smooths each corner separately.
 - **Radius handles**: a selected rectangle, polygon or star shows a dot inside its corners; drag it to round the corners (**Alt**: one corner of a rectangle only).
 - **Ellipses**: **Arc start**, **Arc sweep** and **Arc ratio** turn a circle into a slice, a ring or a piece of a ring. A selected ellipse also has handles on the canvas for this (when it is at least 48 pixels across on screen).
-- **Frames**: **Clip content** hides what spills over the edge.
+- **Frames**: **Clip content** hides what spills over the edge. **Resize to preset** sizes a frame to a device, slide, paper or social media preset (keeping it portrait or landscape), and the **Portrait** / **Landscape** buttons turn it.
+- **Constrain proportions**: the lock beside W and H keeps width and height in proportion when either is typed, when a resize handle is dragged (as if Shift were held), and when Auto Layout makes the layer **Fill container** across its width.
+- **Frame presets**: with the Frame tool (**F**) chosen, the Design tab lists presets in groups (Phone, Tablet, Desktop, Presentation, Watch, Paper, Social media). Click one to add a frame of that size in the middle of the view, or beside the selected frame.
 
 ### The Pen, vectors and points
 
@@ -409,11 +411,13 @@ The **Resizing** section sets each child's width and height to **Fixed**, **Hug 
 
 On the canvas, drag a child to change its place in the layout (a blue line shows where it goes), or use the arrow keys.
 
+**Padding and gap handles:** with an Auto Layout frame selected, move the pointer over it. A pink bar shows in each padding area and in each gap between items; the area under the pointer is shaded with its value. Drag a bar to change that padding or the gap (**Shift**: all four paddings; **Alt**: that side and the opposite one). Double-click a bar to type a value (arithmetic such as `+8` works; **Shift+Enter** sets all sides, **Alt+Enter** both opposite sides). Gaps are not shown when spacing is **Auto** or the layout wraps.
+
 In an instance you can change the layout's spacing and padding; direction and alignment stay the component's.
 
 Text can be cut short: in the **Text** section choose **Truncate end…** or **Truncate middle…** (keeps the end of a file name) and set **Lines** to the most lines to show (0 for no limit).
 
-Limits: padding and spacing are not shown or dragged on the canvas. A dragged child jumps to its new place instead of following the pointer. Children's strokes take up no room. There is no grid layout yet.
+Limits: A dragged child jumps to its new place instead of following the pointer. Children's strokes take up no room. There is no grid layout yet.
 
 ---
 

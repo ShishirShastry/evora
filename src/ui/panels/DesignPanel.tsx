@@ -10,6 +10,7 @@ import {
   isInFlow,
   isLayer,
   isPage,
+  lockedSize,
   lineBox,
   lineEndpoints,
   paintColor,
@@ -65,6 +66,7 @@ import { PaintList } from './PaintList';
 import { applyLive, Row, Section, SelectField, shared } from './panelParts';
 import { VectorSection } from './VectorSection';
 import { TextFitRow } from './TextFitRow';
+import { AspectLockButton, FramePresetRow, FramePresetsPanel, useFrameToolActive } from './FramePresets';
 
 const CORNER_NAMES = ['Top left', 'Top right', 'Bottom right', 'Bottom left'] as const;
 
@@ -554,6 +556,15 @@ export function DesignPanel() {
   const doc = useEditor((s) => s.doc);
   const selection = useEditor((s) => s.selection);
   const layers = useMemo(() => selection.map((id) => doc.nodes[id]).filter(isLayer), [doc, selection]);
+  // With the Frame tool active the panel lists frame presets, as Figma's does.
+  const frameTool = useFrameToolActive();
+  if (frameTool) {
+    return (
+      <aside aria-label="Design properties" className="h-full overflow-y-auto" data-text-tools>
+        <FramePresetsPanel />
+      </aside>
+    );
+  }
 
   if (layers.length === 0) {
     return (
@@ -606,12 +617,15 @@ export function DesignPanel() {
   /** Changes width and/or height, keeping each layer's top-left corner in place. */
   const setSize = (label: string, sized: { width?: number | ((w: number) => number); height?: number | ((h: number) => number) }): void => {
     const patches: Record<NodeId, LayerPatch> = {};
+    const locked = new Set<NodeId>();
     for (const layer of layers) {
       // A relative edit ("+10", "*2") works from each layer's own size.
-      const size = {
+      // A layer with its proportions locked changes the other side with the one typed in.
+      const size = lockedSize(layer, {
         width: typeof sized.width === 'function' ? sized.width(layer.width) : sized.width,
         height: typeof sized.height === 'function' ? sized.height(layer.height) : sized.height,
-      };
+      });
+      if (size.width !== undefined && size.height !== undefined) locked.add(layer.id);
       if (layer.type === 'LINE') {
         if (size.width === undefined) continue;
         // A line keeps its start point and direction; only its length changes.
@@ -628,7 +642,8 @@ export function DesignPanel() {
       let next = d;
       for (const id in patches) next = setLayerBox(next, id, patches[id] as LayerPatch);
       // A size typed in stands: the layers no longer hug or fill in that direction.
-      return releaseSizing(next, Object.keys(patches), { horizontal: sized.width !== undefined, vertical: sized.height !== undefined });
+      next = releaseSizing(next, Object.keys(patches), { horizontal: sized.width !== undefined, vertical: sized.height !== undefined });
+      return releaseSizing(next, [...locked], { horizontal: true, vertical: true });
     });
   };
 
@@ -676,6 +691,7 @@ export function DesignPanel() {
             onCommit={(height) => setSize('Resize', { height })}
             onCommitEach={(f) => setSize('Resize', { height: f })}
           />
+          {!anyLine && <AspectLockButton layers={layers} />}
         </Row>
         <Row>
           <NumberField
@@ -801,6 +817,7 @@ export function DesignPanel() {
             </Row>
           </>
         )}
+        {frames.length === layers.length && <FramePresetRow frames={frames} />}
         {frames.length === layers.length && (
           <label className={CHECK_LABEL}>
             <span className="relative flex flex-none">

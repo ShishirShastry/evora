@@ -1,3 +1,4 @@
+import { lockedHeightFor } from './aspectLock';
 import { patchNodes } from '../document/mutate';
 import {
   isFrame,
@@ -410,6 +411,9 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
 
     /** The height a child has when it does not fill. */
     const ownHeight = (node: LayerNode): number => {
+      // A layer with its proportions locked keeps them when the layout gives it a new width (by filling).
+      const locked = lockedHeightFor(node, widths.get(node.id));
+      if (locked !== null) return locked;
       if (nested(node)) return node.layoutSizingVertical === 'HUG' ? hugHeight(node) : node.height;
       return textHeight(node);
     };

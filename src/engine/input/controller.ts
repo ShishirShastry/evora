@@ -1,5 +1,6 @@
 import {
   addLayer,
+  isAspectLocked,
   applyToPoint,
   clean,
   collectSnapRects,
@@ -85,6 +86,7 @@ import { panBy, screenToWorld, zoomAt } from '../viewport';
 import { connectorHandleAt, connectTargetAt } from './connections';
 import { arcHandleAt, dragArcHandle, type ArcHandle } from './arcHandles';
 import { dragRadiusHandle, radiusHandleAt } from './radiusHandles';
+import { dragSpacing, overSpacingFrame, spacingHandleAt, spacingZoneAt, type SpacingOverlay, type SpacingEditRequest, type SpacingZoneKind } from './spacingHandles';
 import { cropUnderPointer, dragCrop } from './cropDrag';
 import { dragGradientHandle, gradientHandleAt, type GradientHandle } from './gradientHandles';
 import { getSelectionFrame, handleCursor, hitHandle, pointInSelectionFrame, type SelectionFrame } from './selectionFrame';
@@ -192,6 +194,8 @@ type Mode =
   /** One of the handles that shape an ellipse's arc is being dragged. */
   | { kind: 'arc'; id: NodeId; handle: ArcHandle; base: Document }
   | { kind: 'radius'; id: NodeId; corner: number; base: Document }
+  /** Dragging a padding or gap bar of an Auto Layout frame. */
+  | { kind: 'spacing'; id: NodeId; zone: SpacingZoneKind; key: string; startWorld: Point; base: Document }
   /** A prototype connection is being dragged from a layer: where the pointer is on the page, and the frame it is over. */
   | { kind: 'connect'; fromId: NodeId; to: Point; targetId: NodeId | null };
 
@@ -199,6 +203,8 @@ export interface ControllerHost {
   /** Called when the overlay (marquee, handles) needs repainting without a store change. */
   requestRender(): void;
   setCursor(cursor: string): void;
+  /** Asked to show a field for typing a padding or gap in (double-clicking its bar). Optional. */
+  editSpacing?(request: SpacingEditRequest): void;
 }
 
 /**
@@ -212,6 +218,8 @@ export class InteractionController {
   private spaceDown = false;
   /** Marquee rectangle in page space, read by the overlay renderer. */
   marquee: Rect | null = null;
+  /** The padding and gap handles shown, read by the overlay renderer. */
+  spacing: SpacingOverlay | null = null;
   /** Frame name labels from the last overlay paint, used for hit testing. */
   labels: FrameLabel[] = [];
   /** Smart guides for whatever is snapped right now, read by the overlay renderer. */
@@ -517,6 +525,11 @@ export class InteractionController {
       case 'crop':
         this.state.updateGesture(() => dragCrop(mode.base, mode.edit, mode.startWorld, world));
         return;
+      case 'spacing': {
+        const patch = dragSpacing(mode.base, mode.id, mode.zone, mode.startWorld, world, { all: e.shiftKey, opposite: e.altKey });
+        if (patch) this.state.updateGesture(() => patchNode(mode.base, mode.id, patch));
+        return;
+      }
       case 'radius': {
         const patch = dragRadiusHandle(mode.base, mode.id, mode.corner, world, e.altKey);
         if (patch) this.state.updateGesture(() => patchNode(mode.base, mode.id, patch));
@@ -594,6 +607,11 @@ export class InteractionController {
       case 'radius':
         state.commitGesture('Change corner radius');
         break;
+      case 'spacing':
+        state.commitGesture(mode.zone.kind === 'gap' ? 'Change gap' : 'Change padding');
+        this.setSpacingOverlay(null);
+        this.updateHover(e);
+        break;
       case 'connect': {
         // Dropped on a frame: a click on the layer goes there. Dropped anywhere else: nothing.
         const { fromId, targetId } = mode;
@@ -643,6 +661,7 @@ export class InteractionController {
     if (this.mode.kind !== 'idle') return;
     this.lastHover = null;
     this.clearDistances();
+    this.setSpacingOverlay(null);
     this.state.setHovered(null);
     this.vector.pointerLeave();
   }
@@ -717,10 +736,13 @@ export class InteractionController {
       return;
     }
     if (this.spaceDown || (state.tool !== 'move' && state.tool !== 'scale')) {
+      this.setSpacingOverlay(null);
       state.setHovered(null);
       this.host.setCursor(this.idleCursor());
       return;
     }
+    // The padding and gap handles of a selected Auto Layout frame, shown while the pointer is over it.
+    const spacingBar = this.updateSpacingHover(e);
     if (
       gradientHandleAt(state.doc, state.paintEdit, state.viewport, e) ||
       arcHandleAt(state.doc, state.selection, state.viewport, e) ||
@@ -740,6 +762,11 @@ export class InteractionController {
     if (frame && handle) {
       state.setHovered(null);
       this.host.setCursor(handleCursor(handle, frame));
+      return;
+    }
+    if (spacingBar) {
+      state.setHovered(null);
+      this.host.setCursor(spacingBar.zone.horizontal ? 'ns-resize' : 'ew-resize');
       return;
     }
     const world = this.toWorld(e);
@@ -771,6 +798,31 @@ export class InteractionController {
     // With Alt held, the distances from the selection to what the pointer is over.
     // And without it in Developer Mode, which is for measuring.
     if (e.altKey || state.rightTab === 'inspect') this.measureTo(target);
+  }
+
+  private setSpacingOverlay(next: SpacingOverlay | null): void {
+    const now = this.spacing;
+    if (now === next || (now && next && now.id === next.id && now.hot === next.hot && now.active === next.active)) return;
+    this.spacing = next;
+    this.host.requestRender();
+  }
+
+  /** Shows the padding and gap handles while the pointer is over a selected Auto Layout frame; returns the bar under it, if any. */
+  private updateSpacingHover(e: PointerInput): ReturnType<typeof spacingHandleAt> {
+    const state = this.state;
+    if (state.paintEdit || state.rightTab === 'inspect') {
+      this.setSpacingOverlay(null);
+      return null;
+    }
+    const id = overSpacingFrame(state.doc, state.selection, state.viewport, e);
+    if (!id) {
+      this.setSpacingOverlay(null);
+      return null;
+    }
+    const bar = spacingHandleAt(state.doc, state.selection, state.viewport, e);
+    const zone = bar ?? spacingZoneAt(state.doc, state.selection, state.viewport, e);
+    this.setSpacingOverlay({ id, hot: zone?.zone.key ?? null, active: false });
+    return bar;
   }
 
   private beginSelect(e: PointerInput): void {
@@ -850,6 +902,20 @@ export class InteractionController {
       state.beginGesture();
       state.setHovered(null);
       this.mode = { kind: 'radius', id: radius.id, corner: radius.corner, base: state.doc };
+      return;
+    }
+
+    // A padding or gap bar of a selected Auto Layout frame: drag to change it, double-click to type it in.
+    const spacingBar = state.paintEdit ? null : spacingHandleAt(state.doc, state.selection, state.viewport, e);
+    if (spacingBar) {
+      state.setHovered(null);
+      if (e.detail >= 2 && this.host.editSpacing) {
+        this.host.editSpacing({ id: spacingBar.id, zone: spacingBar.zone.zone, value: spacingBar.zone.value, screen: { x: e.x, y: e.y } });
+        return;
+      }
+      state.beginGesture();
+      this.mode = { kind: 'spacing', id: spacingBar.id, zone: spacingBar.zone.zone, key: spacingBar.zone.key, startWorld: world, base: state.doc };
+      this.setSpacingOverlay({ id: spacingBar.id, hot: spacingBar.zone.key, active: true });
       return;
     }
 
@@ -1022,6 +1088,9 @@ export class InteractionController {
     const single = frame.single ? getLayer(base, frame.single) : undefined;
     // The dragged edges snap to neighbouring layers, unless the box is rotated or proportions are locked.
     const firstParent = base.nodes[mode.ids[0] as NodeId]?.parentId;
+    // Layers with their proportions locked resize as though Shift were held.
+    const locked = mode.ids.every((id) => isAspectLocked(getLayer(base, id)));
+    if (locked) e = { ...e, shiftKey: true };
     if (firstParent && frame.rotation === 0 && !e.shiftKey && !e.altKey) {
       world = this.snapWorldPoint(world, base, [firstParent], new Set(mode.ids), { x: handle.hx !== 0, y: handle.hy !== 0 });
     } else this.guides = [];

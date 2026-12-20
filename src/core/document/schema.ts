@@ -557,6 +557,8 @@ interface LayerBase extends NodeBase {
    * polygons). Optional; absent is 0. 0.6 is the iOS look.
    */
   cornerSmoothing?: number | number[];
+  /** Optional, absent = false (no version bump): width and height keep their ratio when either is changed (the lock beside W and H). */
+  constrainProportions?: boolean;
   /** For a mask: by its alpha (absent, Figma's default), its outline (VECTOR) or its brightness (LUMINANCE). Optional. */
   maskType?: 'ALPHA' | 'VECTOR' | 'LUMINANCE';
   /** For a mask: show what it does not cover (Evora only). Optional; absent is false. */

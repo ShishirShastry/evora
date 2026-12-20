@@ -1048,6 +1048,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     const profile = cleanProfile(raw.strokeWidthProfile);
     if (profile) layer.strokeWidthProfile = profile;
     // The box of a vector is the bounding box of its curves.
+    normalizeLayoutExtras(layer, raw);
     return fitVectorNode(layer);
   } else if (layer.type === 'BOOLEAN_OPERATION') {
     layer.operation = oneOf(raw.operation, BOOLEAN_OPERATIONS, 'UNION');

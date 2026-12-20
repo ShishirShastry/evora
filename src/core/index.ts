@@ -41,6 +41,8 @@ export * from './layout/restore';
 export * from './layout/stacking';
 export * from './layout/insertion';
 export * from './layout/strokeInset';
+export * from './layout/aspectLock';
+export * from './ops/framePresets';
 export * from './components/instances';
 export * from './components/overrides';
 export * from './ops/components';

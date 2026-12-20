@@ -25,6 +25,12 @@ How to run and check the project: [README.md](README.md).
 - **Search** (`src/state/layerSearch.ts`, `src/ui/panels/LayerSearch.tsx`): `searchLayers(doc, query, {scope, pageId, kinds, textContent, matchCase})` walks pages in panel order; `layerKinds` maps nodes to filter kinds (FRAME kind COMPONENT/INSTANCE, image fills add IMAGE). The overlay sits over the tree inside `LayersPanel` (`section` is `relative`); command `edit.findLayers` (Ctrl+Alt+F, Edit menu) dispatches `LAYER_SEARCH_EVENT`. Ctrl+F stays the canvas text find bar.
 - **Batch rename** (`src/state/batchRename.ts`, `src/ui/editor/BatchRenameDialog.tsx`, mounted as `BatchRenameMount` in `EditorScreen`): `object.rename` is now Ctrl+R (Ctrl+Alt+R kept), enabled for any selection; several layers dispatch `BATCH_RENAME_EVENT`. Numbering follows panel order (`panelOrder`). Tests: `src/state/layerTools.test.ts` (incl. a no-duplicate-keys check over `COMMANDS`), `src/ui/panels/LayerSearch.test.tsx`.
 - Not done: Figma's "find within selection" scope, saved filters, highlighting matches in the tree itself.
+## Canvas layout conveniences (1.1, no schema bump)
+
+- **Padding/gap handles**: geometry, hit testing and drag maths in `src/engine/input/spacingHandles.ts`; drawn by `src/engine/render/spacingOverlay.ts` (`OverlayInput.spacing`); controller mode `spacing`, hover state `controller.spacing`, double-click calls the optional `ControllerHost.editSpacing`, which `CanvasView` answers with `ui/editor/SpacingValueEditor.tsx`. Only for one unrotated, unlocked Auto Layout frame; no gap handles for SPACE_BETWEEN or WRAP (nor `counterAxisSpacing`).
+- **Aspect lock**: optional `LayerBase.constrainProportions` (absent = off; read in `layoutExtras.ts`). Logic in `src/core/layout/aspectLock.ts`; used by DesignPanel `setSize`, controller `updateResize` (acts as Shift) and `autoLayout.ts` `ownHeight` (fill width → height follows). Fill height → width does not follow yet; `.fig` import/export does not carry it.
+- **Frame presets**: data and ops in `src/core/ops/framePresets.ts`; UI in `src/ui/panels/FramePresets.tsx` (the Design tab shows only the preset list while the Frame tool is active).
+- Tests: `src/layout-handles.test.ts`, `src/layout-handles-ui.test.tsx`.
 
 ## Editor UX, accessibility and drawing (2026-12-20)
 
