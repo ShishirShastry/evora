@@ -104,14 +104,19 @@ test('new text is set in the font that ships with the application, measured only
   await page.mouse.click(box.x + 200, box.y + 200);
   await page.keyboard.type('Hello bold world');
   await page.keyboard.press('Escape');
-  await expect(select(page, 'Font family')).toHaveValue('Inter');
+  const fontFamily = page.getByRole('button', { name: 'Font family' });
+  await expect(fontFamily).toHaveText('Inter');
   // The layer is exactly as wide as that text is in Inter, which is not what it is in Arial.
   const inter = await widthIn(INTER, 'Hello bold world');
   const arial = await widthIn('400 16px Arial', 'Hello bold world');
   expect(Math.ceil(inter)).not.toBe(Math.ceil(arial));
   await expect(field(page, 'Width')).toHaveValue(String(Math.ceil(inter)));
   // Another family is still a choice, and text set in it is measured in it.
-  await select(page, 'Font family').selectOption('Arial');
+  await fontFamily.click();
+  const fonts = page.getByRole('listbox', { name: 'Fonts' });
+  await fonts.getByRole('textbox', { name: 'Search fonts' }).fill('Arial');
+  await fonts.getByRole('option', { name: /^Arial/ }).first().click();
+  await expect(fontFamily).toHaveText('Arial');
   await expect(field(page, 'Width')).toHaveValue(String(Math.ceil(arial)));
   await canvas(page).focus();
   await page.keyboard.press('Control+z');
@@ -226,7 +231,9 @@ test('part of a text layer in a style of its own: from the panel, with shortcuts
     ['bold', '700', '40px'],
     [' world', '400', '16px'],
   ]);
-  expect((await stretches())[1]?.[3]).toBe('rgb(255, 0, 0)');
+  // The editor's own glyphs are see-through: the canvas draws the text being edited, the red word with it.
+  expect((await stretches())[1]?.[3]).toBe('var(--ev-text-ink, transparent)');
+  await expect.poll(async () => (await ink(page, region)).count).toBeGreaterThan(150);
   await expect(field(page, 'Font size')).toHaveValue('40');
   await expect(page.getByRole('combobox', { name: 'Font weight' })).toHaveValue('700');
 
@@ -296,7 +303,7 @@ test('part of a text layer in a style of its own: from the panel, with shortcuts
   await selected(page, 'Hello boLld world!');
   await page.getByRole('button', { name: "Use the layer's fill for the selected text" }).click();
   await expect(editor).toHaveCount(1);
-  expect((await stretches()).every((stretch) => stretch[3] !== 'rgb(255, 0, 0)')).toBe(true);
+  await expect.poll(async () => (await ink(page, region)).count).toBe(0);
   await editor.click();
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);

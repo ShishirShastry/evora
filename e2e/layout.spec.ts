@@ -47,7 +47,11 @@ async function setUp(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'New design file' }).click();
   await expect(canvas(page)).toBeVisible();
   // A 400 × 300 frame with a 100 × 80 rectangle 50px in from its top-left corner.
-  await page.keyboard.press('f');
+  // The file may still be taking the keyboard as it opens: press F until the Frame tool is on.
+  await expect(async () => {
+    await page.keyboard.press('f');
+    await expect(page.getByRole('button', { name: 'Frame', exact: true })).toHaveAttribute('aria-pressed', 'true', { timeout: 1000 });
+  }).toPass();
   await drag(page, [100, 100], [500, 400]);
   await page.keyboard.press('r');
   await drag(page, [150, 150], [250, 230]);

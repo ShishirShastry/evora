@@ -316,7 +316,7 @@ test('a row: spacing and padding, fill and hug, limits, and wrapping follow the 
     return [first, last];
   };
   await layer(page, 'Frame 1').click();
-  await expect(select(page, 'Alignment along the layout').locator('option')).toHaveText(['Left', 'Center', 'Right', 'Space between']);
+  await expect(select(page, 'Alignment along the layout').locator('option')).toHaveText(['Left', 'Center', 'Right', 'Space between', 'Space evenly', 'Space around']);
   await select(page, 'Alignment along the layout').selectOption('CENTER');
   expect(await firstAndLast()).toEqual([50, 220]);
   await select(page, 'Alignment along the layout').selectOption('MAX');
@@ -327,6 +327,14 @@ test('a row: spacing and padding, fill and hug, limits, and wrapping follow the 
   await expect(field(page, 'Spacing between items')).toHaveValue('Auto');
   expect(await colourAt(20 + 50 + 20, 45)).toEqual(WHITE);
   expect(await colourAt(20 + 50 + 40 + 50, 45)).toEqual(GREY);
+  // Without the gaps the squares take 200, which leaves 80. Evenly: four equal spaces of 20, at both ends as well as between.
+  await select(page, 'Alignment along the layout').selectOption('SPACE_EVENLY');
+  expect(await firstAndLast()).toEqual([40, 230]);
+  // Around: each square has the same space on both sides, so the ends get half a gap (80 / 3 / 2).
+  await select(page, 'Alignment along the layout').selectOption('SPACE_AROUND');
+  const [aroundFirst, aroundLast] = await firstAndLast();
+  expect(aroundFirst).toBeCloseTo(20 + 80 / 6, 0);
+  expect(aroundLast).toBeCloseTo(300 - 50 - 80 / 6, 0);
   await select(page, 'Alignment along the layout').selectOption('MIN');
   expect(await firstAndLast()).toEqual([20, 190]);
   await expect(field(page, 'Spacing between items')).toHaveValue('10');

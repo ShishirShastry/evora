@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
 export type MenuItem =
@@ -22,6 +22,29 @@ function focusSibling(current: HTMLElement, direction: 1 | -1): void {
   const index = items.indexOf(current);
   const next = items[(index + direction + items.length) % items.length];
   next?.focus();
+}
+
+/** Where a submenu hangs off its item: moved up as far as it must be to stay inside the window, and scrolled if taller than it. */
+function SubmenuPanel({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [style, setStyle] = useState<CSSProperties>({ top: -5 });
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const room = window.innerHeight - 8;
+    const over = rect.bottom - (window.innerHeight - 4);
+    if (over <= 0) return;
+    const lift = Math.min(over, rect.top - 4);
+    setStyle(rect.height > room ? { top: -5 - lift, maxHeight: room, overflowY: 'auto' } : { top: -5 - lift });
+  }, []);
+
+  return (
+    <div ref={ref} className="absolute left-full z-10 pl-1" style={style}>
+      {children}
+    </div>
+  );
 }
 
 function MenuList({ items, label, onClose, onBack, autoFocus }: MenuListProps) {
@@ -80,7 +103,7 @@ function MenuList({ items, label, onClose, onBack, autoFocus }: MenuListProps) {
                 <Icon name="chevronRight" size={12} />
               </span>
               {open && (
-                <div className="absolute left-full top-[-5px] z-10 pl-1">
+                <SubmenuPanel>
                   <MenuList
                     items={item.items}
                     label={item.label}
@@ -93,7 +116,7 @@ function MenuList({ items, label, onClose, onBack, autoFocus }: MenuListProps) {
                       ]?.focus();
                     }}
                   />
-                </div>
+                </SubmenuPanel>
               )}
             </div>
           );

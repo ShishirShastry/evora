@@ -408,10 +408,10 @@ test.describe.serial('collaboration', () => {
   test('a comment that mentions someone reaches them, with a notification', async () => {
     const { ada, ben } = people;
     await comment(ada.page, [60, 300], 'please look at the rectangle', 'Ben');
-    const pin = (page: Page): Locator => page.getByRole('button', { name: 'Comment by Ada: @Ben please look at the rectangle' });
-    await expect(pin(ada.page)).toBeVisible();
-    // Ben's canvas shows it at once.
-    await expect(pin(ben.page)).toBeVisible();
+    const pin = (page: Page): Locator => page.getByRole('button', { name: /^Comment by Ada( \(unread\))?: @Ben please look at the rectangle$/ });
+    await expect(pin(ada.page)).toHaveAccessibleName('Comment by Ada: @Ben please look at the rectangle');
+    // Ben's canvas shows it at once, as unread.
+    await expect(pin(ben.page)).toHaveAccessibleName('Comment by Ada (unread): @Ben please look at the rectangle');
 
     // In the file browser Ben is notified, and the notification opens the file at the comment.
     await ben.page.goto('/');
@@ -547,7 +547,7 @@ test.describe.serial('collaboration', () => {
 
     // A viewer may comment, and the owner sees it.
     await comment(cleo.page, [60, 400], 'Looks good');
-    await expect(ada.page.getByRole('button', { name: 'Comment by Cleo: Looks good' })).toBeVisible();
+    await expect(ada.page.getByRole('button', { name: /^Comment by Cleo( \(unread\))?: Looks good$/ })).toBeVisible();
     expect(await layerNames(ada.page)).toEqual(before);
   });
 
@@ -576,7 +576,7 @@ test.describe.serial('collaboration', () => {
       await expect(status(guest.page)).toHaveText('Synced');
       await expect(guest.page.getByText('View only', { exact: true })).toBeVisible();
       await sameLayers(ada.page, guest.page);
-      await expect(guest.page.getByRole('button', { name: 'Comment by Ada: @Ben please look at the rectangle' })).toBeVisible();
+      await expect(guest.page.getByRole('button', { name: /^Comment by Ada( \(unread\))?: @Ben please look at the rectangle$/ })).toBeVisible();
       await expect(ada.page.getByRole('button', { name: 'Follow Gil' })).toBeVisible();
       await expect(guest.page.getByRole('button', { name: 'Guest: Gil' })).toBeVisible();
       expect(guest.errors).toEqual([]);
@@ -631,7 +631,7 @@ test.describe.serial('collaboration', () => {
     expect((await layerNames(ada.page)).sort()).toEqual(all);
     await layer(ada.page, 'Rectangle 1').click();
     expect(await boxOf(ada.page)).toEqual(rectangle);
-    await expect(ada.page.getByRole('button', { name: 'Comment by Ada: @Ben please look at the rectangle' })).toBeVisible();
+    await expect(ada.page.getByRole('button', { name: /^Comment by Ada( \(unread\))?: @Ben please look at the rectangle$/ })).toBeVisible();
 
     // Another device: nothing of the file is kept there, so all of it comes from the server.
     const elsewhere = await arrive(browser, 'Ada');
@@ -645,8 +645,8 @@ test.describe.serial('collaboration', () => {
       expect((await layerNames(elsewhere.page)).sort()).toEqual(all);
       await layer(elsewhere.page, 'Rectangle 1').click();
       expect(await boxOf(elsewhere.page)).toEqual(rectangle);
-      await expect(elsewhere.page.getByRole('button', { name: 'Comment by Cleo: Looks good' })).toBeVisible();
-      await expect(elsewhere.page.getByRole('button', { name: 'Comment by Ada: @Ben please look at the rectangle' })).toBeVisible();
+      await expect(elsewhere.page.getByRole('button', { name: /^Comment by Cleo( \(unread\))?: Looks good$/ })).toBeVisible();
+      await expect(elsewhere.page.getByRole('button', { name: /^Comment by Ada( \(unread\))?: @Ben please look at the rectangle$/ })).toBeVisible();
       expect(elsewhere.errors).toEqual([]);
     } finally {
       await elsewhere.context.close();
