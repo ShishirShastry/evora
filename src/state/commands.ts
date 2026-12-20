@@ -1,5 +1,8 @@
 import { DRAW_COMMANDS } from './drawCommands';
+import { canOutlineText, outlineTextSelection } from './outlineText';
+import { getBrowserMeasurer } from '../engine/text/measure';
 import {
+  approximateMeasurer,
   addAutoLayout,
   containerAt,
   createComponent,
@@ -1678,6 +1681,13 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyO', ctrl: true, shift: true }],
     enabled: (state) => canOutlineStroke(state.doc, state.selection),
     run: ({ store }) => outlineStrokeSelection(store),
+  },
+  {
+    id: 'object.outlineText',
+    label: 'Outline text',
+    group: 'Object',
+    enabled: (state) => canOutlineText(state.doc, state.selection),
+    run: ({ store }) => void outlineTextSelection(store, getBrowserMeasurer() ?? approximateMeasurer),
   },
   {
     id: 'object.mask',

@@ -9,6 +9,7 @@ import {
   type TextNode,
   type TextRangeStyle,
 } from '../document/schema';
+import { readFontFeatures, readFontVariations } from './opentype';
 
 /**
  * Reading the optional typography details of text (added without a schema
@@ -65,6 +66,10 @@ export function readDetails(raw: Raw): TextDetailStyle {
   const c = colour(raw.textDecorationColor);
   if (c) out.textDecorationColor = c;
   if (typeof raw.textDecorationSkipInk === 'boolean') out.textDecorationSkipInk = raw.textDecorationSkipInk;
+  const features = readFontFeatures(raw.fontFeatures);
+  if (features) out.fontFeatures = features;
+  const variations = readFontVariations(raw.fontVariations);
+  if (variations) out.fontVariations = variations;
   return out;
 }
 

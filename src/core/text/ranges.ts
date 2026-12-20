@@ -1,4 +1,5 @@
 import { patchNodes } from '../document/mutate';
+import { mergeTagMaps } from './opentype';
 import type {
   Document,
   LayerPatch,
@@ -42,6 +43,8 @@ export const RANGE_STYLE_KEYS = [
   'hyperlink',
   'listType',
   'indentLevel',
+  'fontFeatures',
+  'fontVariations',
 ] as const;
 /** Keys whose values are colours, compared by their channels. */
 const COLOR_KEYS: ReadonlySet<string> = new Set(['color', 'textDecorationColor']);
@@ -63,13 +66,17 @@ export interface CharacterStyle extends TextStyle {
   /** Paragraph settings, read at the first character of a paragraph. */
   listType: TextListType;
   indentLevel: number;
+  /** OpenType features (layer's merged with the range's), or null/absent for the font's defaults. */
+  fontFeatures?: Record<string, number> | null;
+  /** Variable font axes, or null/absent for the font's defaults. */
+  fontVariations?: Record<string, number> | null;
 }
 
 /** A change to make to a range: values to set, and null for a colour to take away again. */
 export type RangeStylePatch = { [K in keyof TextRangeStyle]?: TextRangeStyle[K] | null };
 
 type BaseStyle = Pick<TextNode, 'fontFamily' | 'fontSize' | 'fontWeight' | 'italic' | 'letterSpacing' | 'textDecoration'> &
-  Partial<Pick<TextNode, 'lineHeight' | 'listType' | 'lineHeightPercent' | 'letterSpacingPercent' | 'textDecorationStyle' | 'textDecorationThickness' | 'textDecorationOffset' | 'textDecorationColor' | 'textDecorationSkipInk'>>;
+  Partial<Pick<TextNode, 'lineHeight' | 'listType' | 'lineHeightPercent' | 'letterSpacingPercent' | 'textDecorationStyle' | 'textDecorationThickness' | 'textDecorationOffset' | 'textDecorationColor' | 'textDecorationSkipInk' | 'fontFeatures' | 'fontVariations'>>;
 
 /** The layer's own style, which every character has unless a range says otherwise. */
 export function baseCharacterStyle(node: BaseStyle): CharacterStyle {
@@ -117,17 +124,26 @@ export function rangeCharacterStyle(node: BaseStyle, range: TextRangeStyle): Cha
     hyperlink: range.hyperlink ?? null,
     listType: range.listType ?? node.listType ?? 'NONE',
     indentLevel: range.indentLevel ?? 0,
+    fontFeatures: mergeTagMaps(node.fontFeatures, range.fontFeatures),
+    fontVariations: mergeTagMaps(node.fontVariations, range.fontVariations),
   };
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
+    // Feature and axis maps: the same tags with the same values.
+    if (!('r' in a) || !('r' in b)) return sameTagMap(a as Record<string, number>, b as Record<string, number>);
     const p = a as RGB;
     const q = b as RGB;
     return p.r === q.r && p.g === q.g && p.b === q.b;
   }
   return false;
+}
+
+function sameTagMap(a: Record<string, number>, b: Record<string, number>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
 function sameOverrides(a: TextRangeStyle, b: TextRangeStyle): boolean {
@@ -143,7 +159,8 @@ function tidyRange(start: number, end: number, style: RangeStylePatch): TextStyl
     const value = style[key];
     if (value === undefined || value === null) continue;
     const color = value as RGB;
-    (range as unknown as Record<string, unknown>)[key] = COLOR_KEYS.has(key) ? { r: color.r, g: color.g, b: color.b } : value;
+    if ((key === 'fontFeatures' || key === 'fontVariations') && Object.keys(value as object).length === 0) continue;
+    (range as unknown as Record<string, unknown>)[key] = COLOR_KEYS.has(key) ? { r: color.r, g: color.g, b: color.b } : typeof value === 'object' ? { ...(value as object) } : value;
     any = true;
   }
   return any ? range : null;

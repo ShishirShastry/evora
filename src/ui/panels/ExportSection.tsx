@@ -232,6 +232,16 @@ function SettingRow({ ids, setting, index }: { ids: readonly NodeId[]; setting: 
               Name each layer’s element (id)
             </label>
           )}
+          {setting.format === 'SVG' && (
+            <Row>
+              <span className={LABEL}>Text</span>
+              <select aria-label={`${label} SVG text`} className="ev-field min-w-0 flex-1" value={setting.svgText ?? 'TEXT'} onChange={(event) => change({ svgText: event.currentTarget.value === 'TEXT' ? undefined : (event.currentTarget.value as 'OUTLINE' | 'EMBED') })}>
+                <option value="TEXT">As text (fonts by name)</option>
+                <option value="OUTLINE">Outline text (glyph paths)</option>
+                <option value="EMBED">As text, fonts embedded</option>
+              </select>
+            </Row>
+          )}
           {setting.format === 'PDF' && (
             <>
               <Row>
@@ -245,7 +255,7 @@ function SettingRow({ ids, setting, index }: { ids: readonly NodeId[]; setting: 
                 <Row>
                   <span className={LABEL}>Text</span>
                   <select aria-label={`${label} PDF text`} className="ev-field min-w-0 flex-1" value={setting.pdfText} onChange={(event) => change({ pdfText: event.currentTarget.value as ExportSetting['pdfText'] })}>
-                    <option value="TEXT">As text, in a standard font (selectable)</option>
+                    <option value="TEXT">As text, fonts embedded (selectable)</option>
                     <option value="PICTURE">As pictures (exact look)</option>
                   </select>
                 </Row>

@@ -2,6 +2,10 @@ import { textOnPathSvg } from './textOnPath';
 import { imagePlacement, isGradient, type Effect, type GradientPaint, type ImagePaint, type Matrix, type Paint, type RGB } from '../../core';
 import { angularWedges, diamondQuadrants, drawnAsShapes, pathArea, type Area, type GradientSpace } from './gradients';
 import type { Clip, Segment, VectorFill, VectorGroup, VectorItem, VectorStroke, VectorText } from './vector';
+import type { CharacterStyle } from '../../core/text/ranges';
+import { featureSettingsCss, needsShaping, variationSettingsCss } from '../../core/text/opentype';
+import { outlineToSvgPath, runOutline, type ShapedRun } from '../text/shaping';
+import type { FaceUse } from './fontExport';
 
 /**
  * Writes a vector scene as SVG. Shapes are paths with the same outlines the
@@ -31,6 +35,17 @@ export interface SvgOptions {
   /** Give each layer's element an `id` made from the layer's name. */
   ids?: boolean;
   images?: Readonly<Record<string, SvgImage>>;
+  /**
+   * Text as text (TEXT, the default), as glyph outlines (OUTLINE), or as
+   * text with its faces embedded (EMBED). Outlines need `shape`; runs it
+   * cannot shape stay text. In EMBED, runs with OpenType features or variable
+   * axes are outlined (the embedded subsets have no feature tables).
+   */
+  textMode?: 'TEXT' | 'OUTLINE' | 'EMBED';
+  /** Shapes a run with its font's own glyphs (see `fontExport.ts`). */
+  shape?: (text: string, style: CharacterStyle) => ShapedRun | null;
+  /** Writes @font-face rules for the faces used, for EMBED. */
+  fontFaces?: (uses: Iterable<FaceUse>) => string;
 }
 
 const BLENDS: Record<string, string> = {
@@ -227,6 +242,9 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
   const text = (item: VectorText): string => {
     if (item.onPath) return textOnPathSvg(item, item.onPath, { fresh, defs, escape, num, hex, paintValue: (paint) => paintValue(paint, item.node.width, item.node.height, 'pixels') });
     const { node } = item;
+    const mode = options.textMode ?? 'TEXT';
+    // Outlined (and embedded, which may outline some runs) text is a group, not one <text>.
+    const outlined = mode !== 'TEXT' && options.shape !== undefined;
     const family = (name: string): string => escape(`${name}, Arial, Helvetica, sans-serif`);
     const spans = (colour: (own: RGB | null) => string | null, extra: string): string => {
       let out = '';
@@ -243,20 +261,42 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
           if (decoration && style.textDecorationThickness !== null) details.push(`text-decoration-thickness:${num(style.textDecorationThickness)}px`);
           if (decoration && style.textDecorationOffset !== null) details.push(`text-underline-offset:${num(style.textDecorationOffset)}px`);
           if (decoration && !style.textDecorationSkipInk) details.push('text-decoration-skip-ink:none');
+          const features = featureSettingsCss(style.fontFeatures);
+          if (features) details.push(`font-feature-settings:${features.replace(/"/g, "'")}`);
+          const variations = variationSettingsCss(style.fontVariations);
+          if (variations) details.push(`font-variation-settings:${variations.replace(/"/g, "'")}`);
           const css = details.length > 0 ? ` style="${details.join(';')}"` : '';
+          const outline = outlined && (mode === 'OUTLINE' || needsShaping(style.fontFeatures, style.fontVariations)) ? options.shape?.(run.text, style) : null;
+          if (outline) {
+            // The glyphs as paths, with an underline or strikethrough as a bar.
+            let shapes = `<path d="${outlineToSvgPath(runOutline(outline, run.x, line.baseline))}" ${paint}${extra}/>`;
+            const offset = style.textDecoration === 'UNDERLINE' ? (style.textDecorationOffset ?? style.fontSize * 0.12) : style.textDecoration === 'STRIKETHROUGH' ? -style.fontSize * 0.3 : null;
+            if (offset !== null) shapes += `<rect x="${num(run.x)}" y="${num(line.baseline + offset)}" width="${num(run.width)}" height="${num(style.textDecorationThickness ?? Math.max(1, style.fontSize / 16))}" ${paint}${extra}/>`;
+            out += style.hyperlink && run !== line.marker ? `<a href="${escape(style.hyperlink)}">${shapes}</a>` : shapes;
+            continue;
+          }
+          if (mode === 'EMBED') {
+            const faceKey = `${style.fontFamily}|${style.fontWeight}|${style.italic}`;
+            let use = faceUses.get(faceKey);
+            if (!use) faceUses.set(faceKey, (use = { family: style.fontFamily, weight: style.fontWeight, italic: style.italic, text: new Set() }));
+            for (const char of run.text) use.text.add(char);
+          }
           const span = `<tspan x="${num(run.x)}" y="${num(line.baseline)}" font-family="${family(style.fontFamily)}" font-size="${num(style.fontSize)}" font-weight="${style.fontWeight}"${style.italic ? ' font-style="italic"' : ''}${style.letterSpacing ? ` letter-spacing="${num(style.letterSpacing)}"` : ''}${decoration}${css}${line.direction === 'rtl' ? ' direction="rtl"' : ''} ${paint}${extra}>${escape(run.text)}</tspan>`;
           // A link in the text stays a link in the picture.
-          out += style.hyperlink && run !== line.marker ? `<a href="${escape(style.hyperlink)}">${span}</a>` : span;
+          const linked = style.hyperlink && run !== line.marker ? `<a href="${escape(style.hyperlink)}">${span}</a>` : span;
+          // Outside a <text> (outlined text is a group of paths), a span needs a <text> of its own.
+          out += outlined ? `<text xml:space="preserve">${linked}</text>` : linked;
         }
       }
       return out;
     };
     const flip = node.flipX || node.flipY ? ` transform="translate(${num(node.flipX ? node.width : 0)} ${num(node.flipY ? node.height : 0)}) scale(${node.flipX ? -1 : 1} ${node.flipY ? -1 : 1})"` : '';
+    const wrap = (inner: string): string => (outlined ? `<g${flip}>${inner}</g>` : `<text xml:space="preserve"${flip}>${inner}</text>`);
     // What is written so far: whole elements, and the spans of a <text> still open.
     let done = '';
     let open = '';
     const flush = (): void => {
-      if (open !== '') done += `<text xml:space="preserve"${flip}>${open}</text>`;
+      if (open !== '') done += wrap(open);
       open = '';
     };
     // The box the glyphs can reach, which an angular gradient has to cover.
@@ -270,7 +310,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
         // The wedges, shown only where the glyphs are.
         flush();
         const glyphs = spans((own) => (own === null ? 'fill="#ffffff"' : null), '');
-        if (glyphs !== '') done += maskWith(`<text xml:space="preserve"${flip}>${glyphs}</text>`, gradientShapes(paint, node.width, node.height, 'pixels', area), paint.opacity);
+        if (glyphs !== '') done += maskWith(wrap(glyphs), gradientShapes(paint, node.width, node.height, 'pixels', area), paint.opacity);
         if (index === 0) open += spans((own) => (own === null ? null : `fill="${hex(own)}"`), '');
         return;
       }
@@ -285,7 +325,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
         if (isGradient(paint) && drawnAsShapes(paint, 'pixels')) {
           flush();
           const outlines = spans(() => `fill="none" stroke="#ffffff" stroke-width="${num(node.strokeWeight)}" stroke-linejoin="round"`, '');
-          done += maskWith(`<text xml:space="preserve"${flip}>${outlines}</text>`, gradientShapes(paint, node.width, node.height, 'pixels', area), paint.opacity);
+          done += maskWith(wrap(outlines), gradientShapes(paint, node.width, node.height, 'pixels', area), paint.opacity);
           continue;
         }
         const value = paintValue(paint, node.width, node.height, 'pixels');
@@ -439,7 +479,12 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
     return item.kind === 'group' ? group(item) : item.kind === 'fill' ? fill(item) : item.kind === 'stroke' ? stroke(item) : text(item);
   }
 
+  const faceUses = new Map<string, FaceUse>();
   const body = group(scene);
+  if (faceUses.size > 0 && options.fontFaces) {
+    const css = options.fontFaces(faceUses.values());
+    if (css !== '') defs.unshift(`<style>${css}</style>`);
+  }
   const scale = options.scale ?? 1;
   const background = options.background ? `<rect width="${num(options.width)}" height="${num(options.height)}" fill="${hex(options.background)}"/>` : '';
   const svg =

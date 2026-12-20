@@ -1,4 +1,5 @@
 import { fontFileFace, sha256Hex, type AssetInfo, type Document } from '../../core';
+import { registerFontBytes } from './fontData';
 
 /** Where asset bytes are kept: the application's document storage satisfies this. */
 interface AssetStore {
@@ -81,6 +82,8 @@ export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, stora
     registered.add(hash);
     const asset = await storage.loadAsset(hash);
     if (!asset) continue;
+    // The bytes are kept for shaping (OpenType features, variable axes) and for embedding in PDF and SVG.
+    registerFontBytes(info.font.family, info.font.weight, info.font.italic, new Uint8Array(asset.bytes.slice(0)));
     const face = new FontFace(info.font.family, asset.bytes, { weight: String(info.font.weight), style: info.font.italic ? 'italic' : 'normal' });
     document.fonts.add(face);
     embeddedFamilies.add(info.font.family);

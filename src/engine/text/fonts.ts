@@ -1,4 +1,5 @@
 import { fontString, type Document } from '../../core';
+import { onFontDataChange } from './fontData';
 
 /**
  * Loading fonts. Text is measured and painted on a canvas, and a canvas uses
@@ -69,11 +70,16 @@ export async function loadFonts(fonts: readonly FontRequest[], timeoutMs = 4000)
  * stops it.
  */
 export function onFontsLoaded(callback: () => void): () => void {
-  if (typeof document === 'undefined' || !document.fonts) return () => undefined;
+  // Font files read for shaping (OpenType features, variable axes) count as loaded faces too.
+  const stopData = onFontDataChange(callback);
+  if (typeof document === 'undefined' || !document.fonts) return stopData;
   const handler = (event: Event): void => {
     const faces = (event as FontFaceSetLoadEvent).fontfaces;
     if (!faces || faces.length > 0) callback();
   };
   document.fonts.addEventListener('loadingdone', handler);
-  return () => document.fonts.removeEventListener('loadingdone', handler);
+  return () => {
+    stopData();
+    document.fonts.removeEventListener('loadingdone', handler);
+  };
 }

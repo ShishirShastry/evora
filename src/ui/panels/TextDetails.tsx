@@ -18,6 +18,7 @@ import { MIXED, NumberField, type Mixed } from '../components/Fields';
 import { useEditorContext } from '../editor/EditorContext';
 import { EDIT_LINK_EVENT } from '../editor/TextEditor';
 import { Row, SelectField, shared } from './panelParts';
+import { OpenTypeDetails } from './OpenTypeDetails';
 
 interface TextDetailsProps {
   layers: TextNode[];
@@ -210,6 +211,7 @@ export function TextDetails({ layers, font, style, set }: TextDetailsProps) {
               Hang punctuation
             </label>
           </Row>
+          <OpenTypeDetails font={font} style={style} />
         </>
       )}
     </div>

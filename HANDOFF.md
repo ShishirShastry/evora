@@ -102,6 +102,15 @@ The owner asked to start Phase 10 and approved Electron (the framework Figma's a
 - **`.fig`**: `src/core/fig/figVideo.ts` brings the video when the archive holds it (`videos/` or `images/` or a blob); `.fig` export writes the poster only.
 - **Tests**: `src/media.test.ts` (GIF decoding, validation, triggers/actions, player, playback with fake video elements, renderer frame hook, placing, `.fig`).
 - **Not done**: playing on hover on the editing canvas (poster only there); GIF playback on the editing canvas; two layers with the same video share one playback; no browser (Playwright) test with a real video; Dev Mode code ignores video; `Place image…` menu label unchanged.
+- **Not done**: Google Fonts (CSP blocks the hosts; needs a decision), bidi reordering inside a line, editor caret drawn from canvas geometry (the DOM still places the caret, so it can drift from the glyphs with paragraph spacing or per-paragraph indents), `.fig` import/export of links, % units and per-paragraph lists, per-range gradient fills, Dev Mode CSS for the new fields.
+## Fonts: OpenType, variable axes, real fonts in export (2026-12-20, no schema bump)
+
+- **Fields** (optional, read in `core/text/details.ts`): layer and range `fontFeatures` (tag → 0 off / 1.. on or alternate) and `fontVariations` (axis tag → value); ranges merge over the layer tag by tag (`mergeTagMaps`). `ExportSetting.svgText?: 'OUTLINE' | 'EMBED'` (absent = TEXT), accepted in `validate.ts`. Catalogue and CSS strings: `core/text/opentype.ts`.
+- **Engine**: new dependency `fontkit` (lazy `import()`), `engine/text/fontData.ts` holds face bytes (bundled Inter woff2, embedded document fonts, Local Font Access faces). `shaping.ts` shapes runs with features/axes; `measure.ts` measures them and `render/shapedText.ts` draws them glyph by glyph (`scene.ts` falls back to fillText when no face is loaded). Small caps etc. that a canvas can do natively use `fontVariantCaps`.
+- **Export**: `export/fontExport.ts` loads faces before export (`prepareExportFonts`) and shapes runs; `text/sfnt.ts` writes subset TrueType (glyf/loca/cmap/hmtx…). PDF writes Type0/CIDFontType2 + FontFile2 + ToUnicode; a run whose face is missing falls back to the standard fonts. SVG OUTLINE writes glyph paths, EMBED adds base64 `@font-face`.
+- **Outline text**: `state/outlineText.ts`, command `object.outlineText` (Object menu, layer menu); layers without a readable face are left as text (count returned, not yet shown to the user).
+- **Tests**: `src/fonts-opentype.test.ts` (catalogue, ranges, shaping with Inter, subset round-trip through fontkit, PDF/SVG export, outline text).
+- **Not done**: `.fig` import/export of features and axes, Dev Mode CSS for them, a notice when Outline text skips layers.
 
 ## Collaboration and files (2026-12-20)
 

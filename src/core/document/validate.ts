@@ -460,6 +460,7 @@ function exportSettings(value: unknown): ExportSetting[] {
       ...(item.useAbsoluteBounds === true ? { useAbsoluteBounds: true } : {}),
       ...(item.colorProfile === 'DISPLAY_P3' ? { colorProfile: 'DISPLAY_P3' as const } : {}),
       ...(item.resampling === 'BASIC' ? { resampling: 'BASIC' as const } : {}),
+      ...(item.svgText === 'OUTLINE' || item.svgText === 'EMBED' ? { svgText: item.svgText } : {}),
     });
   }
   return out;

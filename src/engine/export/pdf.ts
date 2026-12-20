@@ -1,6 +1,9 @@
 import { imagePlacement, isGradient, multiply, type BlendMode, type GradientPaint, type ImagePaint, type Matrix, type Paint, type RGB, type TextMeasurer } from '../../core';
 import { angularWedges, diamondQuadrants, drawnAsShapes, pathArea, type Area, type GradientSpace } from './gradients';
 import type { Clip, Segment, VectorFill, VectorGroup, VectorItem, VectorStroke, VectorText } from './vector';
+import type { CharacterStyle } from '../../core/text/ranges';
+import type { ShapedRun } from '../text/shaping';
+import type { FontSubset } from './fontExport';
 
 /**
  * Writes PDF files, with nothing but this file: the objects, the content
@@ -62,6 +65,14 @@ export interface PdfOptions {
   effectPictures?: Readonly<Record<string, EffectPictures>>;
   /** Measures text, to place each character where the design has it. Needed for text written as text. */
   measurer?: TextMeasurer;
+  /**
+   * Shapes a run with its font's own glyphs (see `fontExport.ts`). With it
+   * (and `subset`), text is written in its real fonts, embedded as subset
+   * TrueType fonts; runs it cannot shape use the standard fonts.
+   */
+  shape?: (text: string, style: CharacterStyle) => ShapedRun | null;
+  /** Writes a subset of a font with the given glyphs. */
+  subset?: (font: ShapedRun['font'], glyphIds: Iterable<number>, familyName: string) => FontSubset;
   /** Compresses a stream (zlib format). Without it streams are written as they are. */
   deflate?: (bytes: Uint8Array) => Promise<Uint8Array>;
   title?: string;
@@ -249,6 +260,18 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
       states.set(key, name);
     }
     return name;
+  };
+
+  /** Fonts embedded in the file: the glyphs used of each font (or variable instance), written at the end. */
+  const embedded = new Map<ShapedRun['font'], { name: string; id: number; family: string; glyphs: Map<number, string> }>();
+  const embeddedFont = (run: ShapedRun, family: string): { name: string; glyphs: Map<number, string> } => {
+    let entry = embedded.get(run.font);
+    if (!entry) {
+      entry = { name: `F${fonts.size + 1}`, id: file.reserve(), family, glyphs: new Map() };
+      embedded.set(run.font, entry);
+      fonts.set(`embedded:${fonts.size}`, entry);
+    }
+    return entry;
   };
 
   const font = (base: string): string => {
@@ -505,6 +528,22 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
           const set = pick(style.color);
           if (set === null) continue;
           ops += `q\n${set}`;
+          const shaped = options.subset ? options.shape?.(run.text, style) : null;
+          if (shaped) {
+            // In the real font, embedded: each glyph by its number, where the shaping put it.
+            const entry = embeddedFont(shaped, style.fontFamily);
+            ops += `BT /${entry.name} ${num(style.fontSize)} Tf\n`;
+            for (const glyph of shaped.glyphs) {
+              if (glyph.id === 0) continue;
+              if (!entry.glyphs.has(glyph.id)) entry.glyphs.set(glyph.id, glyph.text);
+              ops += `1 0 0 -1 ${num(run.x + glyph.x)} ${num(line.baseline + glyph.y)} Tm <${glyph.id.toString(16).padStart(4, '0')}> Tj\n`;
+            }
+            ops += 'ET\n';
+            const under = style.textDecoration === 'UNDERLINE' ? style.fontSize * 0.12 : style.textDecoration === 'STRIKETHROUGH' ? -style.fontSize * 0.3 : null;
+            if (under !== null) ops += `${num(run.x)} ${num(line.baseline + under)} ${num(run.width)} ${num(Math.max(1, style.fontSize / 16))} re f\n`;
+            ops += 'Q\n';
+            continue;
+          }
           const name = font(standardFont(style.fontFamily, style.fontWeight, style.italic));
           ops += `BT /${name} ${num(style.fontSize)} Tf\n`;
           // Each character goes where the design's own font puts it, so lines keep their length in the stand-in font.
@@ -633,6 +672,8 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
     pageIds.push(file.add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${num(page.width)} ${num(page.height)}] /Resources ${resourcesId} 0 R /Contents ${contentId} 0 R /Group << /S /Transparency /CS /DeviceRGB >>${annotEntry} >>`));
   }
 
+  writeEmbeddedFonts(file, embedded, options.subset);
+
   const entries = (items: readonly { name: string; id: number }[]): string => items.map((item) => `/${item.name} ${item.id} 0 R`).join(' ');
   const stateEntries = [...states.entries()]
     .map(([key, name]) => {
@@ -645,4 +686,70 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
   file.set(catalogId, `<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
   const infoId = file.add(`<< /Title ${pdfString(options.title ?? 'Untitled')} /Producer (Evora) /Creator (Evora) >>`);
   return { bytes: await file.write(catalogId, infoId, options.deflate), warnings: [...warnings] };
+}
+
+/** A name for a subset font: six capitals, a plus, and the family without spaces, as PDF asks. */
+function subsetName(family: string, index: number): string {
+  let tag = '';
+  let n = index;
+  for (let i = 0; i < 6; i++) {
+    tag += String.fromCharCode(65 + (n % 26));
+    n = Math.floor(n / 26) + i * 7;
+  }
+  const clean = family.replace(/[^A-Za-z0-9-]/g, '') || 'Font';
+  return `${tag}+${clean}`;
+}
+
+/** A ToUnicode map, so text copied from the PDF is the design's text. */
+function toUnicode(map: ReadonlyMap<number, string>): string {
+  const hex16 = (text: string): string => {
+    let out = '';
+    for (let i = 0; i < text.length; i++) out += text.charCodeAt(i).toString(16).padStart(4, '0');
+    return out;
+  };
+  const pairs = [...map].filter(([, text]) => text !== '');
+  let body = '';
+  for (let i = 0; i < pairs.length; i += 100) {
+    const chunk = pairs.slice(i, i + 100);
+    body += `${chunk.length} beginbfchar\n${chunk.map(([cid, text]) => `<${cid.toString(16).padStart(4, '0')}> <${hex16(text)}>`).join('\n')}\nendbfchar\n`;
+  }
+  return `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${body}endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n`;
+}
+
+/**
+ * Writes the embedded fonts: for each, a subset TrueType file (FontFile2), its
+ * descriptor, a CID font with the glyphs' widths, the Type 0 font the pages
+ * use, and a ToUnicode map. The pages wrote glyphs by their numbers in the
+ * whole font; the subset renumbers them, so the content keeps the old numbers
+ * as CIDs and a CIDToGIDMap stream maps each to its new glyph.
+ */
+function writeEmbeddedFonts(file: PdfFile, embedded: ReadonlyMap<ShapedRun['font'], { name: string; id: number; family: string; glyphs: Map<number, string> }>, subset: PdfOptions['subset']): void {
+  if (!subset) return;
+  let index = 0;
+  for (const [font, entry] of embedded) {
+    const cids = [...entry.glyphs.keys()].sort((a, b) => a - b);
+    const sub = subset(font, cids, entry.family);
+    const base = subsetName(entry.family, index++);
+    const k = 1000 / sub.unitsPerEm;
+    const fontFile = file.add({ dictionary: ` /Length1 ${sub.bytes.length}`, bytes: sub.bytes, compress: true });
+    const [x0, y0, x1, y1] = sub.bbox.map((v) => Math.round(v * k));
+    const descriptor = file.add(
+      `<< /Type /FontDescriptor /FontName /${base} /Flags 4 /FontBBox [${x0} ${y0} ${x1} ${y1}] /ItalicAngle 0 /Ascent ${Math.round(sub.ascent * k)} /Descent ${Math.round(sub.descent * k)} /CapHeight ${Math.round(sub.capHeight * k)} /StemV 80 /FontFile2 ${fontFile} 0 R >>`,
+    );
+    // CID (the glyph's number in the whole font) → glyph in the subset, two bytes each.
+    const maxCid = cids.length > 0 ? (cids[cids.length - 1] as number) : 0;
+    const map = new Uint8Array((maxCid + 1) * 2);
+    for (const cid of cids) {
+      const gid = sub.ids.get(cid) ?? 0;
+      map[cid * 2] = gid >> 8;
+      map[cid * 2 + 1] = gid & 0xff;
+    }
+    const cidToGid = file.add({ dictionary: '', bytes: map, compress: true });
+    const widths = cids.map((cid) => `${cid} [${Math.round((sub.advances[sub.ids.get(cid) ?? 0] ?? 0) * k)}]`).join(' ');
+    const cidFont = file.add(
+      `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${base} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptor} 0 R /DW 0 /W [${widths}] /CIDToGIDMap ${cidToGid} 0 R >>`,
+    );
+    const unicode = file.add({ dictionary: '', bytes: latin1(toUnicode(entry.glyphs)), compress: true });
+    file.set(entry.id, `<< /Type /Font /Subtype /Type0 /BaseFont /${base} /Encoding /Identity-H /DescendantFonts [${cidFont} 0 R] /ToUnicode ${unicode} 0 R >>`);
+  }
 }

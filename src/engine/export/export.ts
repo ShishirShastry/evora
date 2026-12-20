@@ -32,6 +32,7 @@ import { imageSmoothing } from '../render/paint';
 import { separateShadow } from './effects';
 import { exportPdf, writableAsPdfText, type EffectPictures, type PdfImage, type PdfPage, type PlacedPicture } from './pdf';
 import { exportSvg, type SvgImage } from './svg';
+import { exportShaper, prepareExportFonts, subsetFont, svgFontFaces, textEmbeddable } from './fontExport';
 import { buildVectorScene } from './vector';
 
 /**
@@ -283,6 +284,8 @@ export async function exportOne(doc: Document, target: ExportTarget, env: Export
     return { file: { name: target.fileName, mimeType, bytes, width: canvas.width, height: canvas.height }, warnings: [] };
   }
 
+  // The fonts' own files, for text written in its real fonts (PDF), as outlines or with embedded faces (SVG).
+  await prepareExportFonts(doc, drawnIds(doc, target.nodeId));
   // Pattern and shader fills become pictures in the vectors written; anything drawn as a picture is drawn from the design itself.
   const baked = await bakeProceduralPaints(doc, drawnIds(doc, target.nodeId), scale, env, warnings);
   const scene = (roots: readonly NodeId[] | null, at: { x: number; y: number }) => buildVectorScene(baked.doc, roots ?? { pageId: area.pageId }, { measurer: env.measurer, origin: at });
@@ -291,7 +294,7 @@ export async function exportOne(doc: Document, target: ExportTarget, env: Export
   Object.assign(assets.pdf, baked.pdf);
 
   if (setting.format === 'SVG') {
-    const out = exportSvg(scene(area.roots, origin), { width: area.bounds.width, height: area.bounds.height, scale, background: setting.background ? area.background : null, ids: setting.svgIds, images: assets.svg });
+    const out = exportSvg(scene(area.roots, origin), { width: area.bounds.width, height: area.bounds.height, scale, background: setting.background ? area.background : null, ids: setting.svgIds, images: assets.svg, textMode: setting.svgText ?? 'TEXT', shape: exportShaper, fontFaces: svgFontFaces });
     for (const warning of out.warnings) warnings.add(warning);
     return { file: { name: target.fileName, mimeType, bytes: new TextEncoder().encode(out.svg), width: area.bounds.width * scale, height: area.bounds.height * scale }, warnings: [...warnings] };
   }
@@ -328,12 +331,12 @@ export async function exportOne(doc: Document, target: ExportTarget, env: Export
     for (const id of ids) {
       const node = doc.nodes[id];
       if (!isLayer(node) || node.type !== 'TEXT' || !node.visible) continue;
-      if (setting.pdfText !== 'PICTURE' && writableAsPdfText(node.characters)) continue;
+      if (setting.pdfText !== 'PICTURE' && (textEmbeddable(node) || writableAsPdfText(node.characters))) continue;
       if (setting.pdfText !== 'PICTURE') warnings.add('Text with characters the standard PDF fonts do not have was written as a picture of the text.');
       textPictures[id] = textPicture(doc, node, env);
     }
   }
-  const out = await exportPdf(pages, { images: assets.pdf, textPictures, effectPictures, measurer: env.measurer, deflate: env.deflate, title: doc.nodes[target.nodeId]?.name });
+  const out = await exportPdf(pages, { images: assets.pdf, textPictures, effectPictures, measurer: env.measurer, shape: exportShaper, subset: (font, glyphs, family) => subsetFont(font, glyphs, family), deflate: env.deflate, title: doc.nodes[target.nodeId]?.name });
   for (const warning of out.warnings) warnings.add(warning);
   const first = pages[0] as PdfPage;
   return { file: { name: target.fileName, mimeType, bytes: out.bytes, width: first.width, height: first.height }, warnings: [...warnings] };

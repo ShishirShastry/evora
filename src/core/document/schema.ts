@@ -669,6 +669,8 @@ export interface ExportSetting {
   quality: number;
   /** SVG: give each layer's element an `id` made from its name. */
   svgIds: boolean;
+  /** SVG (optional, TEXT): text as text, as glyph outlines, or as text with its fonts embedded (subset, base64). */
+  svgText?: 'TEXT' | 'OUTLINE' | 'EMBED';
   /** PDF: shapes as vectors, or the whole thing as one picture (which keeps shadows and blurs). */
   pdfContent: 'VECTOR' | 'PICTURE';
   /** Vector PDF: text as text in the nearest standard font (it can be selected), or as pictures of the text (it looks exactly as designed). */
@@ -1433,6 +1435,10 @@ export interface TextDetailStyle {
   textDecorationColor?: RGB;
   /** Whether the underline breaks around descenders (on when absent). */
   textDecorationSkipInk?: boolean;
+  /** OpenType features, tag → 0 (off) or 1.. (on); absent = the font's defaults (see `core/text/opentype.ts`). */
+  fontFeatures?: Record<string, number>;
+  /** Variable font axes, tag → value (wght, wdth, slnt, opsz, custom); absent = the font's defaults. */
+  fontVariations?: Record<string, number>;
 }
 
 /**

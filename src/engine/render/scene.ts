@@ -1,3 +1,4 @@
+import { drawShapedRun } from './shapedText';
 import {
   approximateMeasurer,
   expandRect,
@@ -568,7 +569,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
 
   /** Fills the glyphs of one run, and its underline or strikethrough, with whatever the context is set to fill with. */
   const fillRun = (target: Ctx, run: TextRun, baseline: number): void => {
-    target.fillText(run.text, run.x, baseline);
+    if (!drawShapedRun(target, run, baseline, 'fill')) target.fillText(run.text, run.x, baseline);
     drawDecoration(target, run, baseline);
   };
 
@@ -627,7 +628,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
           c,
           node,
           () => true,
-          (run, baseline) => c.strokeText(run.text, run.x, baseline),
+          (run, baseline) => drawShapedRun(c, run, baseline, 'stroke') || c.strokeText(run.text, run.x, baseline),
         );
       };
       for (const paint of node.strokes) {
@@ -791,7 +792,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
           target,
           node,
           () => true,
-          (run, baseline) => target.fillText(run.text, run.x, baseline),
+          (run, baseline) => drawShapedRun(target, run, baseline, 'fill') || target.fillText(run.text, run.x, baseline),
         );
         if (mirrored) target.restore();
       }
@@ -1327,7 +1328,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
       if (grow !== 0) {
         c.lineJoin = 'round';
         c.globalCompositeOperation = grow > 0 ? 'source-over' : 'destination-out';
-        textRuns(c, node, () => true, (run, baseline) => c.strokeText(run.text, run.x, baseline));
+        textRuns(c, node, () => true, (run, baseline) => drawShapedRun(c, run, baseline, 'stroke') || c.strokeText(run.text, run.x, baseline));
       }
       if (mirrored) c.restore();
     } else {
@@ -1533,7 +1534,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     if (node.type === 'TEXT') {
       target.strokeRect(0, 0, node.width, node.height);
       target.strokeStyle = '#4a4a52';
-      textRuns(target, node, () => true, (run, baseline) => target.strokeText(run.text, run.x, baseline));
+      textRuns(target, node, () => true, (run, baseline) => drawShapedRun(target, run, baseline, 'stroke') || target.strokeText(run.text, run.x, baseline));
     } else if (node.type === 'LINE') {
       traceStrokePath(target, node);
       target.stroke();
