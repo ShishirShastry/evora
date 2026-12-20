@@ -575,6 +575,16 @@ A wrapping column needs its height before its width, since its height says where
 
 **Nesting.** A frame with a layout that is in the flow of another is laid out with it: the outer frame gives it its size where it fills, and takes its size where it hugs or is fixed. Widths are settled first, from the outside in, and heights after, because how tall a wrapped text or a wrapping row is depends on its width (a wrapping column is the exception described above). A frame with a layout that is not in a flow (on a page, in an ordinary frame or a group, rotated, hidden or `ABSOLUTE`) is laid out on its own, innermost first, and whatever contains it then sees it at its new size.
 
+#### Optional fields without a version change
+
+These fields may be absent; absent means the default, and `repairDocument` keeps them only when they hold a non-default, valid value. Older readers drop them and lay out as before.
+
+- `primaryAxisAlignItems` may also be `SPACE_EVENLY` (equal space before, between and after the items) or `SPACE_AROUND` (equal space on both sides of each item, so half at the edges); `counterAxisAlignContent` the same for the lines of a wrapping layout. Like `SPACE_BETWEEN` they are automatic spacing: never negative (items that overflow sit flush from the start), and a frame using one cannot hug along that axis.
+- Frame `strokesIncludedInLayout?: boolean` (absent = false). When true and the frame has a visible stroke, the stroke takes room inside the frame as padding does: its whole weight for an `INSIDE` stroke, half for `CENTER`, none for `OUTSIDE`, per side where `strokeSides` is set. Stored padding is not changed.
+- Frame `itemReverseZIndex?: boolean` (absent = false). Canvas stacking: the flow children are painted and hit-tested in reverse, with children taken out of the flow above them. The stacking order (`order`) is unchanged. Ignored while the frame has a mask child.
+- Text `textTruncation?: 'DISABLED' | 'ENDING' | 'MIDDLE'` (absent = DISABLED) and `maxLines?: number | null` (absent = null; an integer ≥ 1). The lines laid out are at most `maxLines`, and with truncation on and `textAutoResize` NONE, those that fit the box's height (at least one). With truncation on, the last line kept is cut so that it and "…" fit the width: at its end, or (MIDDLE) keeping the start of that line and the end of the text. A text that fits its height is as tall as the lines kept.
+- An instance may override `itemSpacing`, `counterAxisSpacing` and the four paddings of its component (§5.8).
+
 ### 5.8 Components and instances (version 18)
 
 A component and an instance are frames (`type: 'FRAME'`) whose `kind` says so, which is why everything that works on a frame (painting, clipping, constraints, Auto Layout) works on them unchanged. A **component** (`kind: 'COMPONENT'`) is the original: what is in it is made and arranged by the designer like the contents of any frame. An **instance** (`kind: 'INSTANCE'`) shows the component named by its `componentId` somewhere else.

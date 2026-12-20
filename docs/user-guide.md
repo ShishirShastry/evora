@@ -353,22 +353,29 @@ Limits: minimum and maximum sizes apply only in Auto Layout, not with constraint
 Auto Layout lays out a frame's children in a row or a column, like a flexbox in code.
 
 - **Add:** **Object ▸ Add Auto Layout** (**Shift+A**), or the **+** of the **Auto layout** section. A selected frame keeps everything where it is and reads its settings from the current spacing. Any other selection is wrapped in a new frame.
-- **Remove:** **Object ▸ Remove Auto Layout** (**Alt+Shift+A**), or the **−** of the section. Everything stays where it was.
+- **Remove:** **Object ▸ Remove Auto Layout** (**Alt+Shift+A**), or the **−** of the section. Everything stays where it was. **Remove all Auto Layout** does the same for every frame inside the selection too.
+- **Suggest:** **Object ▸ Suggest Auto Layout** (**Ctrl+Alt+Shift+A**) adds Auto Layout to the selected frames and every plain frame inside them whose children already sit in a neat row or column. Nothing moves by more than a pixel; frames with overlapping or unevenly spaced children are left alone. One undo step.
 
 The **Auto layout** section sets:
 
 - **Layout direction** (horizontal or vertical) and **Wrap**.
-- **Spacing between items**: a number, or **Auto** to spread items from edge to edge.
+- **Spacing between items**: a number, or **Auto** to spread items out. Choose how in **Alignment along the layout**: **Space between**, **Space evenly** (same space at the edges and between) or **Space around** (half the space at the edges).
 - Padding, as one value per axis or (with **Separate padding**) per side.
 - **Alignment along the layout** and **Alignment across the layout**, including **Stretch** and, for rows, **Text baseline**.
-- For a wrapping layout: **Spacing between lines** and **Line distribution**.
+- For a wrapping layout: **Spacing between lines** and **Line distribution** (packed, between, evenly or around).
 - **Reverse order**.
+- **Include strokes in layout**: the frame's own inside stroke (half of a centre stroke) takes room, like padding.
+- **Canvas stacking: first on top**: the first item is drawn above the next ones (handy for overlapping avatars). The layers panel keeps its order.
 
 The **Resizing** section sets each child's width and height to **Fixed**, **Hug contents** or **Fill container**, with minimum and maximum widths and heights. **Ignore auto layout** takes a child out of the flow.
 
-On the canvas, drag a child to change its place in the layout, or use the arrow keys.
+On the canvas, drag a child to change its place in the layout (a blue line shows where it goes), or use the arrow keys.
 
-Limits: there is no "space around". Padding and spacing are not shown or dragged on the canvas. A dragged child jumps to its new place instead of following the pointer. Strokes take up no room in a layout.
+In an instance you can change the layout's spacing and padding; direction and alignment stay the component's.
+
+Text can be cut short: in the **Text** section choose **Truncate end…** or **Truncate middle…** (keeps the end of a file name) and set **Lines** to the most lines to show (0 for no limit).
+
+Limits: padding and spacing are not shown or dragged on the canvas. A dragged child jumps to its new place instead of following the pointer. Children's strokes take up no room. There is no grid layout yet.
 
 ---
 

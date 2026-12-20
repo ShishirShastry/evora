@@ -14,6 +14,11 @@ them together with Phase 10.
 ### Added
 
 - **Memory limiter.** When the editor's memory use gets high, Evora keeps fewer canvas tiles, shader pictures and pattern tiles; when it gets very high it also lets go of off-screen tiles and GPU buffers, draws progressive blurs at lower quality, shows playing shader fills still and says so. Full quality comes back when memory drops. The desktop app measures the window's own memory. Off with `localStorage['evora.memGuard'] = 'off'`; budget with `evora.memLimit`.
+- Auto Layout: Space evenly and Space around (also for the lines of a wrapping layout), "Include strokes in layout", canvas stacking (first on top), and an insertion line while reordering inside a layout.
+- Text: truncation at the end or in the middle, and max lines.
+- Instances can override their layout's gap and padding.
+- Object → Suggest Auto Layout (Ctrl+Alt+Shift+A) and Remove all Auto Layout.
+- `.fig` export writes hug/fill, stretch, wrap, line gap, absolute children, min/max sizes, strokes in layout, stacking and truncation; CSS export writes evenly/around, line clamps and ellipsis.
 
 ## [0.3.0] - 2026-12-10
 
