@@ -426,6 +426,26 @@ export function AutoLayoutSection({ frames }: { frames: FrameNode[] }) {
         />
         Reverse order
       </label>
+      <label className={CHECK_ROW}>
+        <input
+          type="checkbox"
+          className={CHECKBOX}
+          aria-label="Include strokes in layout"
+          checked={frames.every((frame) => frame.strokesIncludedInLayout === true)}
+          onChange={(event) => set('Include strokes in layout', { strokesIncludedInLayout: event.currentTarget.checked })}
+        />
+        Include strokes in layout
+      </label>
+      <label className={CHECK_ROW}>
+        <input
+          type="checkbox"
+          className={CHECKBOX}
+          aria-label="First on top"
+          checked={frames.every((frame) => frame.itemReverseZIndex === true)}
+          onChange={(event) => set('Change canvas stacking', { itemReverseZIndex: event.currentTarget.checked })}
+        />
+        Canvas stacking: first on top
+      </label>
     </Section>
   );
 }

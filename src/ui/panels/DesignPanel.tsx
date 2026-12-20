@@ -58,6 +58,7 @@ import { ConstraintsSection, LayoutGridSection } from './LayoutSections';
 import { PaintList } from './PaintList';
 import { applyLive, Row, Section, SelectField, shared } from './panelParts';
 import { VectorSection } from './VectorSection';
+import { TextFitRow } from './TextFitRow';
 
 const CORNER_NAMES = ['Top left', 'Top right', 'Bottom right', 'Bottom left'] as const;
 
@@ -454,6 +455,7 @@ function TextSection({ layers }: { layers: TextNode[] }) {
           <option value="NONE">Fixed size</option>
         </select>
       </Row>
+      <TextFitRow layers={layers} />
       <Row>
         <select
           aria-label="Letter case"

@@ -61,6 +61,8 @@ import {
   rectCenter,
   rectsIntersect,
   removeAutoLayout,
+  removeAllAutoLayout,
+  suggestAutoLayout,
   reorderNodes,
   shiftInFlow,
   ungroupNodes,
@@ -469,6 +471,22 @@ export function addAutoLayoutSelection(store: EditorStore): void {
 export function removeAutoLayoutSelection(store: EditorStore): void {
   const { selection, apply } = store.getState();
   apply('Remove Auto Layout', (doc) => removeAutoLayout(doc, selection));
+}
+
+/**
+ * "Suggest Auto Layout": the selected frames, and every plain frame inside
+ * them whose children sit in a clean row or column, are given Auto Layout,
+ * innermost first, moving nothing by more than a pixel. One undo step.
+ */
+export function suggestAutoLayoutSelection(store: EditorStore): void {
+  const { selection, apply } = store.getState();
+  apply('Suggest Auto Layout', (doc) => suggestAutoLayout(doc, selection).doc);
+}
+
+/** "Remove all Auto Layout": off for the selected frames and every frame inside them; nothing moves. */
+export function removeAllAutoLayoutSelection(store: EditorStore): void {
+  const { selection, apply } = store.getState();
+  apply('Remove all Auto Layout', (doc) => removeAllAutoLayout(doc, selection));
 }
 
 /** Whether the selection is a single frame that lays out its children (a second "Add" would wrap it in another). */
@@ -1292,6 +1310,22 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyA', shift: true, alt: true }],
     enabled: hasAutoLayout,
     run: ({ store }) => removeAutoLayoutSelection(store),
+  },
+  {
+    id: 'object.suggestAutoLayout',
+    label: 'Suggest Auto Layout',
+    group: 'Object',
+    shortcut: 'Ctrl+Alt+Shift+A',
+    keys: [{ code: 'KeyA', ctrl: true, shift: true, alt: true }],
+    enabled: hasSelection,
+    run: ({ store }) => suggestAutoLayoutSelection(store),
+  },
+  {
+    id: 'object.removeAllAutoLayout',
+    label: 'Remove all Auto Layout',
+    group: 'Object',
+    enabled: hasSelection,
+    run: ({ store }) => removeAllAutoLayoutSelection(store),
   },
   {
     id: 'object.flatten',

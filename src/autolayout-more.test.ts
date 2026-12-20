@@ -317,3 +317,27 @@ describe('instance overrides of layout spacing', () => {
     expect(again.paddingTop).toBe(7);
   });
 });
+
+describe('the commands', () => {
+  it('runs Suggest and Remove all Auto Layout from the command list, each one undo step', async () => {
+    const { commandForKey, runCommand } = await import('./state/commands');
+    const store = createEditorStore(createDocument('C'));
+    const pageId = store.getState().pageId;
+    let frameId = '';
+    store.getState().apply('Build', (doc) => {
+      const f = addLayer(doc, 'FRAME', pageId, { x: 0, y: 0, width: 200, height: 60 });
+      const a = addLayer(f.doc, 'RECTANGLE', f.id, { x: 10, y: 10, width: 40, height: 40 });
+      const b = addLayer(a.doc, 'RECTANGLE', f.id, { x: 60, y: 10, width: 40, height: 40 });
+      frameId = f.id;
+      return b.doc;
+    });
+    store.getState().setSelection([frameId]);
+    const command = commandForKey({ code: 'KeyA', ctrlKey: true, metaKey: false, shiftKey: true, altKey: true } as unknown as KeyboardEvent);
+    expect(command?.id).toBe('object.suggestAutoLayout');
+    runCommand(command!, { store } as never);
+    expect((getLayer(store.getState().doc, frameId) as FrameNode).layoutMode).toBe('HORIZONTAL');
+    const { getCommand } = await import('./state/commands');
+    runCommand(getCommand("object.removeAllAutoLayout")!, { store } as never);
+    expect((getLayer(store.getState().doc, frameId) as FrameNode).layoutMode).toBe('NONE');
+  });
+});
