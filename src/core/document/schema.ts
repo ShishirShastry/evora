@@ -559,6 +559,11 @@ interface LayerBase extends NodeBase {
   devResources: DevResource[];
   /** How it is known in code, when it is a component that is. */
   codeConnect: CodeConnect | null;
+  /**
+   * Data plugins keep on the layer (optional): by plugin ID (or a shared
+   * namespace, prefixed "shared:"), then by key, text only. Figma's plugin data.
+   */
+  pluginData?: Record<string, Record<string, string>>;
 }
 
 // ------------------------------------------------------- export and handoff

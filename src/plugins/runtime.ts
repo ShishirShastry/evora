@@ -54,6 +54,16 @@ export const API_METHODS = [
   'setProperties',
   'remove',
   'group',
+  'createNodeFromSvg',
+  'booleanOperation',
+  'flatten',
+  'createImage',
+  'getImageBytes',
+  'getPluginData',
+  'getPluginDataKeys',
+  'setPluginData',
+  'getSharedPluginData',
+  'setSharedPluginData',
   'getComponents',
   'getStyles',
   'createStyle',
@@ -281,6 +291,12 @@ function inScript(source: string): string {
   return source.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
 }
 
+/** The policy of a plugin's frames: the sandbox's, with the addresses its manifest names (and the user saw before installing) open to fetch. */
+export function pluginCsp(allowed: readonly string[] = []): string {
+  const safe = allowed.filter((domain) => /^https:\/\/[a-z0-9.*:-]+$/.test(domain));
+  return safe.length === 0 ? SANDBOX_CSP : SANDBOX_CSP.replace("connect-src 'none'", `connect-src ${safe.join(' ')}`);
+}
+
 /** The document of a plugin's code sandbox: the runtime, then the plugin's code. Nothing is shown. */
 export function sandboxDocument(bundle: PluginBundle, command: string | null): string {
   const config: RuntimeConfig = {
@@ -292,7 +308,7 @@ export function sandboxDocument(bundle: PluginBundle, command: string | null): s
   };
   return [
     '<!doctype html><html><head><meta charset="utf-8">',
-    `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">`,
+    `<meta http-equiv="Content-Security-Policy" content="${pluginCsp(bundle.manifest.networkAccess?.allowedDomains)}">`,
     `<script>(function (window, parent, config) {${inScript(RUNTIME_SOURCE)}})(window, window.parent, ${inScript(JSON.stringify(config))});</script>`,
     `<script>${inScript(wrapPluginCode(bundle.code))}</script>`,
     '</head><body></body></html>',
@@ -304,7 +320,7 @@ export function sandboxDocument(bundle: PluginBundle, command: string | null): s
  * Evora's colours as CSS variables (`--evora-bg`, `--evora-text`, …) so a
  * plugin can look at home in both themes.
  */
-export function uiDocument(html: string, theme: 'dark' | 'light'): string {
+export function uiDocument(html: string, theme: 'dark' | 'light', allowedDomains: readonly string[] = []): string {
   const colors =
     theme === 'dark'
       ? '--evora-bg:#1c1c1f;--evora-panel:#141415;--evora-field:#1e1e21;--evora-line:#27272b;--evora-text:#f2f2f4;--evora-dim:#a0a0a8;--evora-accent:#0d99ff;--evora-danger:#ff5a5f;color-scheme:dark;'
@@ -312,7 +328,7 @@ export function uiDocument(html: string, theme: 'dark' | 'light'): string {
   const base = `<style>:root{${colors}}html,body{margin:0;background:var(--evora-bg);color:var(--evora-text);font:12px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;}</style>`;
   return [
     '<!doctype html><html><head><meta charset="utf-8">',
-    `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">`,
+    `<meta http-equiv="Content-Security-Policy" content="${pluginCsp(allowedDomains)}">`,
     base,
     '</head><body>',
     html,

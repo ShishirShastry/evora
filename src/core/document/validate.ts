@@ -440,6 +440,30 @@ function exportSettings(value: unknown): ExportSetting[] {
   return out;
 }
 
+/** The most text plugin data on one layer may hold, all of it together. */
+export const PLUGIN_DATA_LIMIT = 100_000;
+
+/** Plugins' data on a layer: text by key by plugin, kept only when there is some and within the limit. */
+function pluginDataOf(value: unknown): { pluginData?: Record<string, Record<string, string>> } {
+  if (!isObject(value)) return {};
+  const out: Record<string, Record<string, string>> = {};
+  let size = 0;
+  for (const owner of Object.keys(value)) {
+    const entries = value[owner];
+    if (!isObject(entries) || owner === '__proto__' || owner.length > 120) continue;
+    const kept: Record<string, string> = {};
+    for (const key of Object.keys(entries)) {
+      const text = entries[key];
+      if (typeof text !== 'string' || key === '__proto__' || key.length > 120) continue;
+      size += key.length + text.length;
+      if (size > PLUGIN_DATA_LIMIT) break;
+      kept[key] = text;
+    }
+    if (Object.keys(kept).length > 0) out[owner] = kept;
+  }
+  return Object.keys(out).length > 0 ? { pluginData: out } : {};
+}
+
 /** Notes for developers: each needs an ID. */
 function notes(value: unknown): Annotation[] {
   const out: Annotation[] = [];
@@ -838,6 +862,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     devStatus: oneOf(raw.devStatus, DEV_STATUSES, 'NONE'),
     annotations: notes(raw.annotations),
     devResources: devResources(raw.devResources),
+    ...pluginDataOf(raw.pluginData),
     codeConnect: isObject(raw.codeConnect)
       ? { component: typeof raw.codeConnect.component === 'string' ? raw.codeConnect.component : '', source: typeof raw.codeConnect.source === 'string' ? raw.codeConnect.source : '', snippet: typeof raw.codeConnect.snippet === 'string' ? raw.codeConnect.snippet : '' }
       : null,

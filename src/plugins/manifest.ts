@@ -63,6 +63,12 @@ export interface PluginManifest {
   main: string;
   /** The file the window's HTML is in, if the plugin has a window ("ui.html"). */
   ui: string | null;
+  /**
+   * The web addresses the plugin may fetch from (optional; absent means none):
+   * https origins such as "https://api.example.com", or "https://*.example.com".
+   * They are shown before installing, and nothing else can be reached.
+   */
+  networkAccess?: { allowedDomains: string[] };
 }
 
 /** An installable plugin: the manifest with the code and the window's HTML in it. */
@@ -151,7 +157,24 @@ export function validateManifest(raw: unknown): PluginManifest {
   const ui = raw.ui === undefined || raw.ui === null ? null : str(raw, 'ui', 100);
   if (ui !== null && !FILE.test(ui)) throw new PluginFormatError('The manifest\'s "ui" must be a file name, like "ui.html".');
   if (ui !== null && !permissions.includes('ui')) throw new PluginFormatError('A plugin with a window ("ui") must ask for the "ui" permission.');
-  return { id, name, version, description, author, kind, api, permissions, commands, widgets, main, ui };
+  const networkAccess = allowedDomains(raw.networkAccess);
+  return { id, name, version, description, author, kind, api, permissions, commands, widgets, main, ui, ...(networkAccess.length > 0 ? { networkAccess: { allowedDomains: networkAccess } } : {}) };
+}
+
+const DOMAIN = /^https:\/\/(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(:\d{1,5})?$/;
+
+/** The addresses a manifest's "networkAccess" allows, checked: https only, no paths, a wildcard only as the first part of a name. */
+function allowedDomains(raw: unknown): string[] {
+  if (raw === undefined || raw === null) return [];
+  if (!isObject(raw) || !Array.isArray(raw.allowedDomains)) throw new PluginFormatError('The manifest\'s "networkAccess" must be { "allowedDomains": ["https://…"] }.');
+  if (raw.allowedDomains.length > 20) throw new PluginFormatError('A plugin may name at most 20 addresses in "networkAccess".');
+  const out: string[] = [];
+  for (const item of raw.allowedDomains) {
+    const domain = typeof item === 'string' ? item.trim().toLowerCase().replace(/\/$/, '') : '';
+    if (!DOMAIN.test(domain)) throw new PluginFormatError(`"${String(item)}" is not an address a plugin may reach: write an https origin, like "https://api.example.com".`);
+    if (!out.includes(domain)) out.push(domain);
+  }
+  return out;
 }
 
 /** Makes a bundle from a manifest and the contents of its files, checking all of it. */

@@ -126,7 +126,17 @@ export function InstallDialog({ bundle, source }: { bundle: PluginBundle; source
               ))}
             </ul>
           )}
-          <p className={NOTE}>Plugins run apart from Evora and your other files, with no access to the network. They can do only what is listed here.</p>
+          {manifest.networkAccess && (
+            <div aria-label="Network access" className="flex flex-col gap-1">
+              <span className="text-ink">It may reach these addresses on the internet, and no others:</span>
+              <ul className="m-0 pl-4 text-dim">
+                {manifest.networkAccess.allowedDomains.map((domain) => (
+                  <li key={domain}>{domain}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className={NOTE}>Plugins run apart from Evora and your other files, {manifest.networkAccess ? 'reaching only the addresses above' : 'with no access to the network'}. They can do only what is listed here.</p>
         </section>
         {problem && (
           <p role="alert" className="m-0 text-danger">

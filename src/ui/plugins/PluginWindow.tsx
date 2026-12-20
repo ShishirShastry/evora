@@ -17,6 +17,8 @@ interface PluginWindowProps {
   html: string;
   handle: UiFrameHandle;
   onClose(): void;
+  /** The addresses its manifest lets it reach. */
+  allowedDomains?: readonly string[];
 }
 
 /**
@@ -26,12 +28,12 @@ interface PluginWindowProps {
  * only, an opaque origin, no network), which talks to the plugin through
  * `parent.postMessage({ pluginMessage })`.
  */
-export function PluginWindow({ title, width, height, html, handle, onClose }: PluginWindowProps) {
+export function PluginWindow({ title, width, height, html, handle, onClose, allowedDomains }: PluginWindowProps) {
   const theme = useEditor((s) => s.theme);
   const [place, setPlace] = useState(() => ({ x: Math.max(0, Math.min(Math.max(16, window.innerWidth - width - 280), window.innerWidth - width)), y: 72 }));
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   // The document is made once: a new theme or HTML would reload the window and lose what is in it.
-  const [srcDoc] = useState(() => uiDocument(html, theme));
+  const [srcDoc] = useState(() => uiDocument(html, theme, allowedDomains));
 
   useEffect(() => {
     // Kept inside the window when the window is resized.

@@ -1,3 +1,4 @@
+import { importImageFiles } from '../../state/images';
 import { useEffect, useRef } from 'react';
 import { useStore } from 'zustand';
 import { newExportSetting } from '../../core';
@@ -73,6 +74,17 @@ export function PluginsMount() {
         manifest,
         storage: pluginRegistry().storageFor(manifest.id),
         exporter,
+        addImage: async (bytes, mimeType) => {
+          const { imported } = await importImageFiles(storage, images, [{ name: 'Plugin image', type: mimeType, arrayBuffer: async () => bytes.slice().buffer }]);
+          const image = imported[0];
+          if (!image) throw new Error('The image could not be read.');
+          store.getState().addAssets({ [image.hash]: image.info });
+          return { hash: image.hash, width: image.info.width, height: image.info.height };
+        },
+        loadImage: async (hash) => {
+          const asset = await storage.loadAsset(hash);
+          return asset ? new Uint8Array(asset.bytes) : null;
+        },
         notify: (message, options) => toast(message, options.error, options.timeout),
         showUI: (options: UiOptions) => {
           if (!record.bundle.ui) {
@@ -231,7 +243,7 @@ export function PluginsMount() {
         .map((item) => {
           const entry = live.current.get(item.key);
           if (!entry || !entry.bundle.ui) return null;
-          return <PluginWindow key={item.key} title={item.ui!.title} width={item.ui!.width} height={item.ui!.height} html={entry.bundle.ui} handle={entry.ui} onClose={() => entry.session.close()} />;
+          return <PluginWindow key={item.key} title={item.ui!.title} width={item.ui!.width} height={item.ui!.height} html={entry.bundle.ui} handle={entry.ui} allowedDomains={entry.bundle.manifest.networkAccess?.allowedDomains} onClose={() => entry.session.close()} />;
         })}
       {(running.some((item) => !item.ui?.visible) || toasts.length > 0) && (
         <div className="pointer-events-none fixed bottom-[84px] left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">

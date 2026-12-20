@@ -67,6 +67,16 @@ For installing, the three are bundled into **one JSON file** with the extension 
 | `main` | The code's file name (default `main.js`). |
 | `ui` | The window's HTML file name, if it has a window. Needs the `ui` permission. |
 
+### Network access
+
+A plugin is cut off from the network unless its manifest names the addresses it needs, as https origins:
+
+```json
+"networkAccess": { "allowedDomains": ["https://api.example.com", "https://*.cdn.example.com"] }
+```
+
+They are shown before the plugin is installed, and the code and the window can `fetch` from them and nowhere else (their Content-Security-Policy's `connect-src`). At most 20; no paths, no plain http.
+
 ### Permissions
 
 A plugin can do only what its permissions allow. They are shown, in words, before it is installed, and every call is checked against them: a call without its permission is refused with an error that names the permission.
@@ -163,6 +173,12 @@ A solid paint is `{ "type": "SOLID", "color": { "r": 1, "g": 0.5, "b": 0 }, "opa
 | `createVariableCollection(name)` | a collection, with one mode |
 | `createVariable({ collectionId, type, name, value? })` | `type` is `COLOR`, `FLOAT`, `STRING` or `BOOLEAN`; `value` is given to every mode |
 | `setVariableValue(id, modeId, value)` | a value in one mode, of the variable's type, or `{ alias: otherVariableId }` |
+| `createNodeFromSvg(svgText, { parentId?, x?, y?, name? })` | SVG text as editable layers in a frame; answers with the frame |
+| `booleanOperation(ids, "UNION" \| "SUBTRACT" \| "INTERSECT" \| "EXCLUDE")`, `flatten(ids)` | combines layers, or turns them into one vector |
+| `createImage(bytes)` | keeps a PNG, JPEG, WebP or GIF with the file; answers `{ hash, width, height, paint }`, where `paint` is an image fill to give `setProperties` |
+| `getImageBytes(hash)` (`read`) | the bytes of an image of the file |
+| `setPluginData(id, key, text)`, `getPluginData(id, key)`, `getPluginDataKeys(id)` | text your plugin keeps on a layer, saved with the file; other plugins cannot read it. An empty text removes the key. At most 100,000 characters per layer |
+| `setSharedPluginData(id, namespace, key, text)`, `getSharedPluginData(id, namespace, key)` | the same, in a namespace every plugin can read |
 
 The properties a plugin can set: `name`, `visible`, `locked`, `x`, `y`, `width`, `height`, `rotation`, `opacity`, `fills`, `strokes`, `effects`, `strokeWeight`, `strokeAlign`, `blendMode`, `cornerRadius`, `clipsContent`, `constraints`, `description`; text: `characters`, `fontFamily`, `fontSize`, `fontWeight`, `italic`, `textAlign`, `verticalAlign`, `textAutoResize`, `letterSpacing`, `lineHeight`; Auto Layout: `layoutMode`, `itemSpacing`, `paddingLeft`, `paddingRight`, `paddingTop`, `paddingBottom`, `primaryAxisAlignItems`, `counterAxisAlignItems`, `layoutSizingHorizontal`, `layoutSizingVertical`. Any other property is refused, as is a value of the wrong type or a name a property cannot have; numbers out of range are brought into range, as when a file is opened.
 

@@ -39,6 +39,14 @@ import {
   STYLE_TYPES,
   VARIABLE_TYPES,
   widgetFrameOf,
+  booleanNodes,
+  flattenNodes,
+  imagePaint,
+  placeSvg,
+  readSvg,
+  SvgImportError,
+  PLUGIN_DATA_LIMIT,
+  type BooleanOperation,
   type DesignNode,
   type Document,
   type JsonValue,
@@ -52,6 +60,21 @@ import {
 } from '../core';
 import type { EditorStore } from '../state/editorStore';
 import type { Permission, PluginManifest } from './manifest';
+
+/** The owner shared plugin data is kept under: "shared:" and a namespace of letters, digits, "_" and ".". */
+function sharedNamespace(value: unknown): string {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_.]{3,60}$/.test(value)) throw new PluginApiError('A shared plugin data namespace is 3 to 60 letters, digits, "_" or ".".');
+  return `shared:${value}`;
+}
+
+/** The kind of an image file, from its first bytes. */
+export function sniffImageType(bytes: Uint8Array): string | null {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return 'image/gif';
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+  return null;
+}
 
 /** A call a plugin may not make, or made wrongly: the message is what the plugin's promise is rejected with. */
 export class PluginApiError extends Error {
@@ -89,6 +112,16 @@ export const METHOD_PERMISSIONS: Readonly<Record<string, Permission | null>> = {
   setProperties: 'write',
   remove: 'write',
   group: 'write',
+  createNodeFromSvg: 'write',
+  booleanOperation: 'write',
+  flatten: 'write',
+  createImage: 'write',
+  getImageBytes: 'read',
+  getPluginData: 'read',
+  getPluginDataKeys: 'read',
+  setPluginData: 'write',
+  getSharedPluginData: 'read',
+  setSharedPluginData: 'write',
   createStyle: 'write',
   updateStyle: 'write',
   createVariableCollection: 'write',
@@ -145,6 +178,10 @@ export interface PluginApiEnvironment {
   closeUI?(): void;
   /** Ends the plugin. */
   close?(message: string | null): void;
+  /** Keeps an image's bytes with the file (`createImage`). */
+  addImage?(bytes: Uint8Array, mimeType: string): Promise<{ hash: string; width: number; height: number }>;
+  /** The bytes of an image of the file (`getImageBytes`). */
+  loadImage?(hash: string): Promise<Uint8Array | null>;
 }
 
 /** A layer as a plugin sees it. */
@@ -473,7 +510,7 @@ export class PluginApi {
     if (!this.allows(needed)) {
       throw new PluginApiError(`${this.env.manifest.name} does not have the "${needed}" permission, which evora.${method} needs. Add it to the plugin's manifest.`);
     }
-    const [a, b, c] = args;
+    const [a, b, c, d] = args;
     const state = this.env.store.getState();
     switch (method) {
       case 'notify': {
@@ -585,6 +622,93 @@ export class PluginApi {
           return { doc: next, result: grouped.id };
         });
         return nodeInfo(this.doc(), this.doc().nodes[id] as DesignNode);
+      }
+
+      case 'createNodeFromSvg': {
+        if (typeof a !== 'string' || a.length > 5_000_000) throw new PluginApiError('createNodeFromSvg needs the SVG as text (at most 5 MB).');
+        let drawing: ReturnType<typeof readSvg>;
+        try {
+          drawing = readSvg(a);
+        } catch (error) {
+          throw new PluginApiError(error instanceof SvgImportError ? error.message : 'That is not an SVG drawing that can be read.');
+        }
+        const given = layerProps(b);
+        const id = this.change((doc) => {
+          const parentId = this.parentFor(b, doc);
+          const at = { x: typeof given.x === 'number' ? given.x : 0, y: typeof given.y === 'number' ? given.y : 0 };
+          const placed = placeSvg(doc, parentId, drawing, typeof given.name === 'string' ? given.name : 'SVG', at);
+          return { doc: placed.doc, result: placed.id };
+        });
+        return nodeInfo(this.doc(), this.doc().nodes[id] as DesignNode);
+      }
+      case 'booleanOperation':
+      case 'flatten': {
+        const ids = idsArg(a);
+        if (ids.length === 0) throw new PluginApiError(`${method} needs at least one layer.`);
+        for (const id of ids) this.layer(id);
+        const operation = method === 'booleanOperation' ? String(b ?? '').toUpperCase() : null;
+        if (operation !== null && !(['UNION', 'SUBTRACT', 'INTERSECT', 'EXCLUDE'] as const).includes(operation as BooleanOperation)) {
+          throw new PluginApiError('A boolean operation is one of UNION, SUBTRACT, INTERSECT and EXCLUDE.');
+        }
+        const id = this.change((doc) => {
+          const out = operation === null ? flattenNodes(doc, ids) : booleanNodes(doc, ids, operation as BooleanOperation);
+          if (!out) throw new PluginApiError(`Those layers cannot be ${operation === null ? 'flattened' : 'combined'}.`);
+          return { doc: out.doc, result: out.id };
+        });
+        return nodeInfo(this.doc(), this.doc().nodes[id] as DesignNode);
+      }
+      case 'createImage': {
+        const bytes = a instanceof Uint8Array ? a : a instanceof ArrayBuffer ? new Uint8Array(a) : Array.isArray(a) && a.length <= 50_000_000 ? Uint8Array.from(a as number[]) : null;
+        if (!bytes || bytes.length === 0) throw new PluginApiError('createImage needs the image file\'s bytes (a Uint8Array).');
+        const mimeType = sniffImageType(bytes);
+        if (!mimeType) throw new PluginApiError('createImage takes PNG, JPEG, WebP or GIF files.');
+        if (!this.env.addImage) throw new PluginApiError('Images cannot be added here.');
+        if (this.env.store.getState().readOnly) throw new PluginApiError('This file can only be viewed here, so plugins cannot change it.');
+        const image = await this.env.addImage(bytes, mimeType);
+        // The paint to use as a fill: { type: 'IMAGE', imageHash, … } with setProperties.
+        return { hash: image.hash, width: image.width, height: image.height, paint: imagePaint(image.hash) };
+      }
+      case 'getImageBytes': {
+        if (typeof a !== 'string' || !this.doc().assets[a]) throw new PluginApiError('getImageBytes needs the hash of an image of this file.');
+        if (!this.env.loadImage) throw new PluginApiError('Images cannot be read here.');
+        return this.env.loadImage(a);
+      }
+      case 'getPluginData':
+      case 'getPluginDataKeys':
+      case 'getSharedPluginData': {
+        const node = this.layer(a);
+        const owner = method === 'getSharedPluginData' ? sharedNamespace(b) : this.env.manifest.id;
+        const entries = node.pluginData?.[owner] ?? {};
+        if (method === 'getPluginDataKeys') return Object.keys(entries);
+        const key = method === 'getSharedPluginData' ? c : b;
+        if (typeof key !== 'string') throw new PluginApiError('Plugin data is read by a key, as text.');
+        return entries[key] ?? '';
+      }
+      case 'setPluginData':
+      case 'setSharedPluginData': {
+        const target = this.layer(a);
+        const shared = method === 'setSharedPluginData';
+        const owner = shared ? sharedNamespace(b) : this.env.manifest.id;
+        const key = shared ? c : b;
+        const value = shared ? d : c;
+        if (typeof key !== 'string' || !key || key.length > 120) throw new PluginApiError('A plugin data key is text of 1 to 120 characters.');
+        if (typeof value !== 'string') throw new PluginApiError('Plugin data is text: use JSON.stringify for anything else.');
+        this.change((doc) => {
+          const node = doc.nodes[target.id];
+          if (!isLayer(node)) throw new PluginApiError('That layer no longer exists.');
+          const entries = { ...(node.pluginData?.[owner] ?? {}) };
+          if (value === '') delete entries[key];
+          else entries[key] = value;
+          const all = { ...(node.pluginData ?? {}), [owner]: entries };
+          if (Object.keys(entries).length === 0) delete all[owner];
+          const size = Object.values(all).reduce((sum, group) => Object.entries(group).reduce((n, [k, v]) => n + k.length + v.length, sum), 0);
+          if (size > PLUGIN_DATA_LIMIT) throw new PluginApiError('A layer holds at most 100,000 characters of plugin data.');
+          const next = { ...node } as LayerNode;
+          if (Object.keys(all).length > 0) next.pluginData = all;
+          else delete next.pluginData;
+          return { doc: setNodes(doc, { [node.id]: next }), result: null };
+        });
+        return null;
       }
 
       // ---- components, styles and variables
