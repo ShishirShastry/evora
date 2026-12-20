@@ -40,6 +40,8 @@ import {
   lineEndpoints,
   moveNodesBy,
   nodesInRect,
+  deepNodesInRect,
+  getChildIds,
   patchNode,
   connect,
   rectCenter,
@@ -480,7 +482,8 @@ export class InteractionController {
       case 'marquee': {
         const rect = rectFromPoints(mode.startWorld, world);
         this.marquee = rect;
-        const inside = nodesInRect(this.state.doc, this.state.pageId, rect);
+        // Ctrl (Cmd) while dragging a marquee selects nested layers, as in Figma.
+        const inside = (e.ctrlKey ? deepNodesInRect : nodesInRect)(this.state.doc, this.state.pageId, rect);
         const merged = [...mode.baseSelection, ...inside.filter((id) => !mode.baseSelection.includes(id))];
         this.state.setSelection(merged);
         this.host.requestRender();
@@ -865,6 +868,10 @@ export class InteractionController {
         return;
       }
       target = deeper ?? target;
+    }
+    // Ctrl-drag over the background of a frame draws a marquee for nested layers rather than picking the frame.
+    if (target && e.ctrlKey && !label && isFrame(state.doc.nodes[target]) && getChildIds(state.doc, target).length > 0 && !state.selection.includes(target)) {
+      target = null;
     }
 
     if (target) {

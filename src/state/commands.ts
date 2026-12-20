@@ -79,6 +79,14 @@ import {
   type RangeStylePatch,
   type Rect,
   type ReorderMode,
+  hasSelectableChildren,
+  invertSelection,
+  SAME_PROPERTY_LABELS,
+  selectAllWithSame,
+  selectChildren,
+  selectParents,
+  selectSibling,
+  type SameProperty,
 } from '../core';
 import { copyProperties, pasteOverSelection, pasteProperties, pasteToReplace, type CopiedProperties } from '../core/ops/pasteSpecial';
 import { getSelectionFrame } from '../engine/input/selectionFrame';
@@ -334,23 +342,39 @@ function booleanCommand(operation: BooleanOperation, label: string, code: string
   };
 }
 
-/** The single selected vector layer whose points could be edited, if that is what is selected. */
+/** Shapes whose points can be edited directly: Enter converts them to a vector on the spot (Figma: no Flatten needed). */
+const POINT_EDITABLE_SHAPES = new Set(['POLYGON', 'STAR', 'RECTANGLE', 'ELLIPSE', 'LINE']);
+
+/** The single selected vector layer (or plain shape) whose points could be edited, if that is what is selected. */
 function editableVector(state: EditorState): NodeId | null {
   if (state.selection.length !== 1) return null;
   const node = state.doc.nodes[state.selection[0] as NodeId];
+  if (isLayer(node) && !node.locked && POINT_EDITABLE_SHAPES.has(node.type)) return node.id;
   return isVector(node) && !node.locked ? node.id : null;
 }
+
+/** A shape converted only to edit its points: left again without an edit, the conversion is undone. */
+let convertedForEdit: { id: NodeId; doc: unknown } | null = null;
 
 /** Starts editing the points of the selected vector, or finishes editing them. */
 export function toggleVectorEdit(store: EditorStore): void {
   const state = store.getState();
   if (state.vectorEdit) {
+    const untouched = convertedForEdit !== null && convertedForEdit.id === state.vectorEdit.id && convertedForEdit.doc === state.doc;
+    convertedForEdit = null;
     state.setVectorEdit(null);
+    if (untouched) store.getState().undo();
     if (store.getState().tool === 'pen') store.getState().setTool('move');
     return;
   }
   const id = editableVector(state);
-  if (id) state.setVectorEdit({ id, vertices: [] });
+  if (!id) return;
+  if (!isVector(state.doc.nodes[id])) {
+    state.apply('Edit points', (doc) => flattenNodes(doc, [id])?.doc ?? doc, { select: [id] });
+    if (!isVector(store.getState().doc.nodes[id])) return;
+    convertedForEdit = { id, doc: store.getState().doc };
+  }
+  store.getState().setVectorEdit({ id, vertices: [] });
 }
 
 /** Connects the two selected points with a straight segment, which is how two open ends are joined. */
@@ -1630,12 +1654,50 @@ export const COMMANDS: readonly Command[] = [
     enabled: (state) =>
       (state.selection.length === 1 && state.doc.nodes[state.selection[0] as NodeId]?.type === 'TEXT') ||
       state.vectorEdit !== null ||
-      editableVector(state) !== null,
+      editableVector(state) !== null ||
+      hasSelectableChildren(state.doc, state.selection),
     run: ({ store }) => {
       const state = store.getState();
       const only = state.selection.length === 1 ? state.doc.nodes[state.selection[0] as NodeId] : undefined;
       if (only?.type === 'TEXT') state.setEditingText(only.id);
+      else if (state.vectorEdit === null && editableVector(state) === null) state.setSelection(selectChildren(state.doc, state.selection));
       else toggleVectorEdit(store);
+    },
+  },
+  {
+    id: 'edit.selectParent',
+    label: 'Select parent',
+    group: 'Edit',
+    shortcut: 'Shift+Enter',
+    keys: [{ code: 'Enter', shift: true }, { code: 'NumpadEnter', shift: true }],
+    enabled: (state) => state.vectorEdit === null && state.selection.some((id) => isLayer(state.doc.nodes[state.doc.nodes[id]?.parentId as NodeId])),
+    run: ({ store }) => {
+      const state = store.getState();
+      state.setSelection(selectParents(state.doc, state.selection));
+    },
+  },
+  {
+    id: 'edit.selectNextSibling',
+    label: 'Select next layer',
+    group: 'Edit',
+    shortcut: 'Tab',
+    keys: [{ code: 'Tab' }],
+    enabled: (state) => state.vectorEdit === null && hasSelection(state),
+    run: ({ store }) => {
+      const state = store.getState();
+      state.setSelection(selectSibling(state.doc, state.selection, 1));
+    },
+  },
+  {
+    id: 'edit.selectPreviousSibling',
+    label: 'Select previous layer',
+    group: 'Edit',
+    shortcut: 'Shift+Tab',
+    keys: [{ code: 'Tab', shift: true }],
+    enabled: (state) => state.vectorEdit === null && hasSelection(state),
+    run: ({ store }) => {
+      const state = store.getState();
+      state.setSelection(selectSibling(state.doc, state.selection, -1));
     },
   },
   {

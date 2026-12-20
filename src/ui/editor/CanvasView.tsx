@@ -7,6 +7,7 @@ import { TileCache } from '../../engine/render/tiles';
 import { setGpuBlurEnabled } from '../../engine/render/gpu';
 import { addMemoryEstimator, currentLevel, maxTilesFor, subscribe as watchMemory, type MemoryLevel } from '../../engine/perf/memoryGuard';
 import { screenToWorld } from '../../engine/viewport';
+import { layersAtPoint } from '../../core';
 import { onFontsLoaded } from '../../engine/text/fonts';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import { registerEmbeddedFonts } from '../../engine/text/localFonts';
@@ -303,10 +304,13 @@ export function CanvasView() {
     const onContextMenu = (event: MouseEvent): void => {
       event.preventDefault();
       if (controller.isBusy) return;
-      const target = controller.contextTarget(toPointer(event, rectOf()));
+      const pointer = toPointer(event, rectOf());
+      const target = controller.contextTarget(pointer);
       const env = { store, app: context.app };
       const state = store.getState();
-      const items = target || state.selection.length > 0 ? layerMenu(env, state) : canvasMenu(env, state);
+      // Every layer under the pointer, for the "Select layer" submenu.
+      const under = layersAtPoint(state.doc, state.pageId, screenToWorld(state.viewport, pointer), 3 / state.viewport.zoom);
+      const items = target || state.selection.length > 0 ? layerMenu(env, state, under) : canvasMenu(env, state);
       setMenu({ x: event.clientX, y: event.clientY, items });
     };
 

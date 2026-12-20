@@ -19,10 +19,51 @@ export function commandItem(id: string, env: CommandEnv, state: EditorState, lab
 
 const separator: MenuItem = { type: 'separator' };
 
+const SAME_IDS = ['fill', 'stroke', 'effect', 'font', 'type', 'instance', 'style'].map((p) => `edit.selectSame.${p}`);
+
+function depthOf(state: EditorState, id: string): number {
+  let depth = 0;
+  let node = state.doc.nodes[id];
+  while (node && node.parentId && state.doc.nodes[node.parentId]?.type !== 'PAGE') {
+    depth += 1;
+    node = state.doc.nodes[node.parentId];
+  }
+  return depth;
+}
+
 /** The menu shown when right-clicking a layer on the canvas or in the layers panel. */
-export function layerMenu(env: CommandEnv, state: EditorState): MenuItem[] {
+export function layerMenu(env: CommandEnv, state: EditorState, under: readonly string[] = []): MenuItem[] {
   const item = (id: string, label?: string): MenuItem => commandItem(id, env, state, label);
+  // Figma's "Select layer": every layer under the pointer, deepest last.
+  const selectLayer: MenuItem[] =
+    under.length > 1
+      ? [
+          {
+            type: 'submenu',
+            label: 'Select layer',
+            items: under.map((id) => ({
+              label: `${'  '.repeat(Math.max(0, depthOf(state, id)))}${state.doc.nodes[id]?.name ?? id}`,
+              checked: state.selection.includes(id),
+              onSelect: () => env.store.getState().setSelection([id]),
+            })),
+          },
+          {
+            type: 'submenu',
+            label: 'Select all with same',
+            items: SAME_IDS.map((id) => item(id, getCommand(id)?.label.replace('Select all with same ', ''))),
+          },
+          separator,
+        ]
+      : [
+          {
+            type: 'submenu',
+            label: 'Select all with same',
+            items: SAME_IDS.map((id) => item(id, getCommand(id)?.label.replace('Select all with same ', ''))),
+          },
+          separator,
+        ];
   return [
+    ...selectLayer,
     item('edit.copy'),
     item('edit.copyAsPng'),
     item('edit.copyAsSvg'),
@@ -129,6 +170,9 @@ const MENU_ORDER: Record<Exclude<CommandGroup, 'Tools'>, string[]> = {
     'edit.selectSameEffect',
     'edit.selectSameFont',
     'edit.selectSameInstance',
+    'edit.selectParent',
+    'edit.selectNextSibling',
+    'edit.selectPreviousSibling',
     'edit.deselect',
   ],
   View: ['view.present', 'view.copyPrototypeLink', 'view.prototypeTab', 'view.inspectTab', 'view.annotate', 'view.annotations', '-', 'view.zoomIn', 'view.zoomOut', '-', 'view.zoomFit', 'view.zoomSelection', 'view.zoom100', '-', 'view.snapping', 'view.pixelSnap', 'view.rulers', 'view.layoutGrids', 'view.outline', 'view.hideUI', '-', 'view.simulate.none', 'view.simulate.protanopia', 'view.simulate.deuteranopia', 'view.simulate.tritanopia', 'view.simulate.achromatopsia', '-', 'view.lightTheme', 'view.followSystemTheme', 'view.enhancedContrast'],
