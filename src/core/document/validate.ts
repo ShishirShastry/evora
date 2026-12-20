@@ -52,6 +52,7 @@ import {
   type Variable,
   type VariableCollection,
   type VariableValue,
+  type VariableColor,
   GRADIENT_TYPES,
   IMAGE_SCALE_MODES,
   LAYER_TYPES,
@@ -629,6 +630,17 @@ function styleRefs(value: unknown): StyleRefs {
   return out;
 }
 
+/** The optional fields styles, variables and collections may have: bindings of a style's parts, and being hidden from publishing. */
+function tokenExtras(item: Raw): { boundVariables?: Record<string, string>; hiddenFromPublishing?: boolean } {
+  const out: { boundVariables?: Record<string, string>; hiddenFromPublishing?: boolean } = {};
+  if (item.hiddenFromPublishing === true) out.hiddenFromPublishing = true;
+  if (isObject(item.boundVariables)) {
+    const bound = stringMap(item.boundVariables);
+    if (Object.keys(bound).length > 0) out.boundVariables = bound;
+  }
+  return out;
+}
+
 /** The table of styles: an entry needs a known type; the parts a style has are checked like a layer's. */
 function styles(value: unknown): Record<string, Style> {
   const out: Record<string, Style> = {};
@@ -658,6 +670,7 @@ function styles(value: unknown): Record<string, Style> {
       effects: effects(item.effects),
       grids: layoutGrids(item.grids),
       remote: remoteOf(item.remote),
+      ...tokenExtras(item),
     };
   }
   return out;
@@ -678,7 +691,8 @@ function variableCollections(value: unknown): Record<string, VariableCollection>
       modes.push({ id: mode.id, name: typeof mode.name === 'string' && mode.name ? mode.name : 'Mode' });
     }
     if (modes.length === 0) continue;
-    out[id] = { id, name: typeof item.name === 'string' && item.name ? item.name : 'Collection', modes, remote: remoteOf(item.remote) };
+    out[id] = { id, name: typeof item.name === 'string' && item.name ? item.name : 'Collection', modes, remote: remoteOf(item.remote), ...tokenExtras(item) };
+    if (Array.isArray(item.variableOrder)) out[id].variableOrder = item.variableOrder.filter((entry): entry is string => typeof entry === 'string');
   }
   return out;
 }
@@ -698,7 +712,12 @@ function variables(value: unknown, collections: Record<string, VariableCollectio
     for (const mode of collection.modes) {
       const entry = given[mode.id];
       if (isObject(entry) && typeof entry.alias === 'string' && entry.alias) valuesByMode[mode.id] = { alias: entry.alias };
-      else if (type === 'COLOR') valuesByMode[mode.id] = rgb(entry, BLACK_RGB);
+      else if (type === 'COLOR') {
+        const color: VariableColor = rgb(entry, BLACK_RGB);
+        // Optional alpha.
+        if (isObject(entry) && typeof entry.a === 'number' && Number.isFinite(entry.a)) color.a = finite(entry.a, 1, 0, 1);
+        valuesByMode[mode.id] = color;
+      }
       else if (type === 'FLOAT') valuesByMode[mode.id] = finite(entry, 0, -1e6, 1e6);
       else if (type === 'STRING') valuesByMode[mode.id] = typeof entry === 'string' ? entry : '';
       else valuesByMode[mode.id] = entry === true;
@@ -712,6 +731,7 @@ function variables(value: unknown, collections: Record<string, VariableCollectio
       scopes: Array.isArray(item.scopes) ? item.scopes.filter((scope): scope is string => typeof scope === 'string') : [],
       valuesByMode,
       remote: remoteOf(item.remote),
+      ...tokenExtras(item),
     };
   }
   return out;

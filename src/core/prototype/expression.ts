@@ -8,6 +8,7 @@ import type { RGB } from '../document/schema';
  *   {name} == "Ada"      strings in single or double quotes
  *   not {open} and {count} >= 3
  *   #FF8800              a colour
+ *   {size:Large}         a variable's value in a mode of its collection, by name
  *
  * Numbers, strings, true and false, + - * / %, comparisons, and / or / not
  * (also && || !), and parentheses. `+` joins when either side is a string.
@@ -203,7 +204,7 @@ export function evaluate(source: string, lookup: (name: string) => Value | null)
 /** What is wrong with an expression as far as can be told without running it, or null. Variables are taken as given. */
 export function expressionProblem(source: string, names: readonly string[]): string | null {
   try {
-    evaluate(source, (name) => (names.includes(name) ? 1 : null));
+    evaluate(source, (name) => (names.includes(name) || names.includes(name.slice(0, Math.max(0, name.lastIndexOf(':'))).trim()) ? 1 : null));
     return null;
   } catch (error) {
     if (!(error instanceof ExpressionError)) throw error;

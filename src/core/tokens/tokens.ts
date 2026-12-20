@@ -6,8 +6,6 @@ import {
   type LayerNode,
   type LayerPatch,
   type NodeId,
-  type Paint,
-  type RGB,
   type Style,
   type StyleRefs,
   type StyleType,
@@ -16,6 +14,7 @@ import {
   type VariableValue,
 } from '../document/schema';
 import { setLayerBox } from '../ops/transform';
+import { changes, readPath as read, typesFor, writePath as write, type Resolved } from './paths';
 
 /**
  * Styles and variables: what a design system is made of. A style is a named
@@ -47,8 +46,42 @@ export const STYLE_TARGETS: Record<keyof StyleRefs, { type: StyleType; keys: rea
   grids: { type: 'GRID', keys: ['layoutGrids'] },
 };
 
-/** What a style gives the layer properties it sets. */
-function styleValues(style: Style, ref: keyof StyleRefs): Props {
+/** What a style gives the layer properties it sets, with the parts bound to variables resolved in the mode of the layer. */
+function styleValues(style: Style, ref: keyof StyleRefs, doc?: Document, nodeId?: NodeId): Props {
+  const values = staticStyleValues(style, ref);
+  if (!doc || nodeId === undefined || !style.boundVariables) return values;
+  return resolveStyleBindings(doc, style, ref, values, nodeId);
+}
+
+/** A style path ("paints.0", "text.fontSize") as a binding key of the layer property it sets for a kind of reference. */
+export function styleKeyToLayerKey(path: string, ref: keyof StyleRefs): string | null {
+  const [head, ...rest] = path.split('.');
+  if (head === 'paints' && (ref === 'fills' || ref === 'strokes')) return [ref, ...rest].join('.');
+  if (head === 'effects' && ref === 'effects') return path;
+  if (head === 'grids' && ref === 'grids') return ['layoutGrids', ...rest].join('.');
+  if (head === 'text' && ref === 'text' && rest.length === 1) return rest[0] as string;
+  return null;
+}
+
+function resolveStyleBindings(doc: Document, style: Style, ref: keyof StyleRefs, values: Props, nodeId: NodeId): Props {
+  // The style's values on a stand-in layer, so the same writers as for layers apply.
+  let stand = { type: ref === 'text' ? 'TEXT' : 'FRAME', fills: [], strokes: [], effects: [], layoutGrids: [], ...values } as unknown as LayerNode;
+  for (const path in style.boundVariables) {
+    const key = styleKeyToLayerKey(path, ref);
+    const variableId = style.boundVariables[path] as string;
+    const variable = doc.variables[variableId];
+    if (!key || !variable || !typesFor(key).includes(variable.type)) continue;
+    const value = resolveVariable(doc, variableId, nodeId);
+    if (value === null) continue;
+    const change = write(stand, key, value);
+    if (change) stand = { ...stand, ...change } as LayerNode;
+  }
+  const out: Props = {};
+  for (const key in values) out[key] = (stand as unknown as Props)[key];
+  return out;
+}
+
+function staticStyleValues(style: Style, ref: keyof StyleRefs): Props {
   if (ref === 'fills') return { fills: style.paints };
   if (ref === 'strokes') return { strokes: style.paints };
   if (ref === 'effects') return { effects: style.effects };
@@ -72,36 +105,111 @@ export interface Bindable {
   type: VariableType;
   /** The scope a variable must allow to be offered for this property. */
   scope: VariableScope;
+  /** The same in Figma's finer scopes, which a variable may use instead. */
+  figmaScope: FigmaScope;
 }
 
-export type VariableScope = 'FILL' | 'STROKE' | 'SIZE' | 'GAP' | 'RADIUS' | 'OPACITY' | 'TEXT' | 'VISIBILITY';
-export const VARIABLE_SCOPES: readonly VariableScope[] = ['FILL', 'STROKE', 'SIZE', 'GAP', 'RADIUS', 'OPACITY', 'TEXT', 'VISIBILITY'];
+export type VariableScope = 'FILL' | 'STROKE' | 'SIZE' | 'GAP' | 'RADIUS' | 'OPACITY' | 'TEXT' | 'VISIBILITY' | 'EFFECT';
+export const VARIABLE_SCOPES: readonly VariableScope[] = ['FILL', 'STROKE', 'SIZE', 'GAP', 'RADIUS', 'OPACITY', 'TEXT', 'VISIBILITY', 'EFFECT'];
+
+/** Figma's full list of variable scopes (Plugin API `VariableScope`); a variable may use these as well as Evora's coarse ones. */
+export const FIGMA_SCOPES = [
+  'ALL_SCOPES',
+  'TEXT_CONTENT',
+  'CORNER_RADIUS',
+  'WIDTH_HEIGHT',
+  'GAP',
+  'ALL_FILLS',
+  'FRAME_FILL',
+  'SHAPE_FILL',
+  'TEXT_FILL',
+  'STROKE_COLOR',
+  'STROKE_FLOAT',
+  'EFFECT_FLOAT',
+  'EFFECT_COLOR',
+  'OPACITY',
+  'FONT_FAMILY',
+  'FONT_STYLE',
+  'FONT_WEIGHT',
+  'FONT_SIZE',
+  'LINE_HEIGHT',
+  'LETTER_SPACING',
+  'PARAGRAPH_SPACING',
+  'PARAGRAPH_INDENT',
+  'FONT_VARIATIONS',
+] as const;
+export type FigmaScope = (typeof FIGMA_SCOPES)[number] | 'VISIBILITY';
+
+/** Whether a variable with these scopes is offered for a property. */
+export function scopeAllows(scopes: readonly string[], bindable: Pick<Bindable, 'scope' | 'figmaScope'>): boolean {
+  if (scopes.length === 0 || scopes.includes('ALL_SCOPES')) return true;
+  if (scopes.includes(bindable.scope) || scopes.includes(bindable.figmaScope)) return true;
+  return scopes.includes('ALL_FILLS') && (bindable.figmaScope === 'FRAME_FILL' || bindable.figmaScope === 'SHAPE_FILL' || bindable.figmaScope === 'TEXT_FILL');
+}
 
 /** The properties of a layer that can be bound to a variable, as the layer is now. */
 export function bindableKeys(node: LayerNode): Bindable[] {
   const out: Bindable[] = [];
-  node.fills.forEach((paint, index) => {
-    if (paint.type === 'SOLID') out.push({ key: `fills.${index}`, label: node.fills.length > 1 ? `Fill ${index + 1} colour` : 'Fill colour', type: 'COLOR', scope: 'FILL' });
+  const push = (key: string, label: string, type: VariableType, scope: VariableScope, figmaScope: FigmaScope): void => {
+    out.push({ key, label, type, scope, figmaScope });
+  };
+  const fillScope: FigmaScope = node.type === 'TEXT' ? 'TEXT_FILL' : node.type === 'FRAME' ? 'FRAME_FILL' : 'SHAPE_FILL';
+  for (const [prop, word] of [
+    ['fills', 'Fill'],
+    ['strokes', 'Stroke'],
+  ] as const) {
+    const paints = node[prop];
+    const scope: VariableScope = prop === 'fills' ? 'FILL' : 'STROKE';
+    const figma: FigmaScope = prop === 'fills' ? fillScope : 'STROKE_COLOR';
+    paints.forEach((paint, index) => {
+      const name = paints.length > 1 ? `${word} ${index + 1}` : word;
+      if (paint.type === 'SOLID') push(`${prop}.${index}`, `${name} colour`, 'COLOR', scope, figma);
+      if ('stops' in paint) paint.stops.forEach((_, stop) => push(`${prop}.${index}.stops.${stop}`, `${name} stop ${stop + 1} colour`, 'COLOR', scope, figma));
+      push(`${prop}.${index}.opacity`, `${name} opacity`, 'FLOAT', 'OPACITY', 'OPACITY');
+    });
+  }
+  push('width', 'Width', 'FLOAT', 'SIZE', 'WIDTH_HEIGHT');
+  if (node.type !== 'LINE') push('height', 'Height', 'FLOAT', 'SIZE', 'WIDTH_HEIGHT');
+  for (const key of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) push(key, key.replace(/^(min|max)(\w+)/, (_, a: string, b: string) => `${a === 'min' ? 'Minimum' : 'Maximum'} ${b.toLowerCase()}`), 'FLOAT', 'SIZE', 'WIDTH_HEIGHT');
+  push('opacity', 'Opacity', 'FLOAT', 'OPACITY', 'OPACITY');
+  push('visible', 'Visible', 'BOOLEAN', 'VISIBILITY', 'VISIBILITY');
+  if (node.type !== 'GROUP') push('strokeWeight', 'Stroke weight', 'FLOAT', 'STROKE', 'STROKE_FLOAT');
+  if (node.type === 'FRAME' || node.type === 'RECTANGLE') {
+    push('cornerRadius', 'Corner radius', 'FLOAT', 'RADIUS', 'CORNER_RADIUS');
+    ['Top left', 'Top right', 'Bottom right', 'Bottom left'].forEach((name, i) => push(`cornerRadii.${i}`, `${name} radius`, 'FLOAT', 'RADIUS', 'CORNER_RADIUS'));
+    for (const side of ['top', 'right', 'bottom', 'left']) push(`strokeSides.${side}`, `Stroke ${side}`, 'FLOAT', 'STROKE', 'STROKE_FLOAT');
+  }
+  node.effects.forEach((effect, index) => {
+    const name = node.effects.length > 1 ? `Effect ${index + 1}` : 'Effect';
+    if ('color' in effect) push(`effects.${index}.color`, `${name} colour`, 'COLOR', 'EFFECT', 'EFFECT_COLOR');
+    if (effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW') {
+      push(`effects.${index}.offsetX`, `${name} X`, 'FLOAT', 'EFFECT', 'EFFECT_FLOAT');
+      push(`effects.${index}.offsetY`, `${name} Y`, 'FLOAT', 'EFFECT', 'EFFECT_FLOAT');
+      push(`effects.${index}.spread`, `${name} spread`, 'FLOAT', 'EFFECT', 'EFFECT_FLOAT');
+    }
+    if ('radius' in effect || 'blur' in effect) push(`effects.${index}.radius`, `${name} blur`, 'FLOAT', 'EFFECT', 'EFFECT_FLOAT');
   });
-  node.strokes.forEach((paint, index) => {
-    if (paint.type === 'SOLID') out.push({ key: `strokes.${index}`, label: node.strokes.length > 1 ? `Stroke ${index + 1} colour` : 'Stroke colour', type: 'COLOR', scope: 'STROKE' });
-  });
-  out.push({ key: 'width', label: 'Width', type: 'FLOAT', scope: 'SIZE' });
-  if (node.type !== 'LINE') out.push({ key: 'height', label: 'Height', type: 'FLOAT', scope: 'SIZE' });
-  out.push({ key: 'opacity', label: 'Opacity', type: 'FLOAT', scope: 'OPACITY' });
-  out.push({ key: 'visible', label: 'Visible', type: 'BOOLEAN', scope: 'VISIBILITY' });
-  if (node.type !== 'GROUP') out.push({ key: 'strokeWeight', label: 'Stroke weight', type: 'FLOAT', scope: 'STROKE' });
-  if (node.type === 'FRAME' || node.type === 'RECTANGLE') out.push({ key: 'cornerRadius', label: 'Corner radius', type: 'FLOAT', scope: 'RADIUS' });
+  if (node.type === 'FRAME') {
+    node.layoutGrids.forEach((grid, index) => {
+      const name = node.layoutGrids.length > 1 ? `Grid ${index + 1}` : 'Grid';
+      const fields = grid.pattern === 'GRID' ? ['size'] : ['count', 'gutter', 'offset', 'sectionSize'];
+      for (const field of fields) push(`layoutGrids.${index}.${field}`, `${name} ${field === 'sectionSize' ? 'width' : field}`, 'FLOAT', 'GAP', 'GAP');
+    });
+  }
   if (node.type === 'FRAME' && node.layoutMode !== 'NONE') {
-    out.push({ key: 'itemSpacing', label: 'Spacing between items', type: 'FLOAT', scope: 'GAP' });
-    for (const side of ['Left', 'Right', 'Top', 'Bottom']) out.push({ key: `padding${side}`, label: `${side} padding`, type: 'FLOAT', scope: 'GAP' });
+    push('itemSpacing', 'Spacing between items', 'FLOAT', 'GAP', 'GAP');
+    if (node.layoutWrap === 'WRAP') push('counterAxisSpacing', 'Spacing between lines', 'FLOAT', 'GAP', 'GAP');
+    for (const side of ['Left', 'Right', 'Top', 'Bottom']) push(`padding${side}`, `${side} padding`, 'FLOAT', 'GAP', 'GAP');
   }
   if (node.type === 'TEXT') {
-    out.push({ key: 'characters', label: 'Text', type: 'STRING', scope: 'TEXT' });
-    out.push({ key: 'fontFamily', label: 'Font family', type: 'STRING', scope: 'TEXT' });
-    out.push({ key: 'fontSize', label: 'Font size', type: 'FLOAT', scope: 'TEXT' });
-    out.push({ key: 'lineHeight', label: 'Line height', type: 'FLOAT', scope: 'TEXT' });
-    out.push({ key: 'letterSpacing', label: 'Letter spacing', type: 'FLOAT', scope: 'TEXT' });
+    push('characters', 'Text', 'STRING', 'TEXT', 'TEXT_CONTENT');
+    push('fontFamily', 'Font family', 'STRING', 'TEXT', 'FONT_FAMILY');
+    push('fontSize', 'Font size', 'FLOAT', 'TEXT', 'FONT_SIZE');
+    push('fontWeight', 'Font weight', 'FLOAT', 'TEXT', 'FONT_WEIGHT');
+    push('italic', 'Italic', 'BOOLEAN', 'TEXT', 'FONT_STYLE');
+    push('lineHeight', 'Line height', 'FLOAT', 'TEXT', 'LINE_HEIGHT');
+    push('letterSpacing', 'Letter spacing', 'FLOAT', 'TEXT', 'LETTER_SPACING');
+    push('paragraphSpacing', 'Paragraph spacing', 'FLOAT', 'TEXT', 'PARAGRAPH_SPACING');
   }
   return out;
 }
@@ -167,7 +275,7 @@ export function modeFor(doc: Document, nodeId: NodeId, collectionId: string): st
  * there, following a variable that stands for another to the end. Null when
  * there is none (a variable that stands for itself, or for one that is gone).
  */
-export function resolveVariable(doc: Document, variableId: string, nodeId: NodeId): RGB | number | string | boolean | null {
+export function resolveVariable(doc: Document, variableId: string, nodeId: NodeId): Resolved | null {
   let variable: Variable | undefined = doc.variables[variableId];
   for (let step = 0; variable && step < 30; step++) {
     const mode = modeFor(doc, nodeId, variable.collectionId);
@@ -185,42 +293,33 @@ export function resolveVariable(doc: Document, variableId: string, nodeId: NodeI
   return null;
 }
 
-/** What a property of a layer is, read by its binding key. */
-function read(node: LayerNode, key: string): unknown {
-  const [prop, index] = key.split('.');
-  if (index !== undefined) {
-    const paint = (node as unknown as Record<string, Paint[]>)[prop as string]?.[Number(index)];
-    return paint && paint.type === 'SOLID' ? paint.color : undefined;
+
+/**
+ * The value of a variable in a named mode of its collection ("Dark"), or by
+ * mode ID, whatever mode applies at the node: what `{name:Dark}` reads in an
+ * expression. What it stands for is followed in the same mode when in the
+ * same collection, otherwise in the mode that applies at the node.
+ */
+export function resolveVariableInMode(doc: Document, variableId: string, mode: string, nodeId: NodeId): Resolved | null {
+  const variable = doc.variables[variableId];
+  const collection = variable ? doc.variableCollections[variable.collectionId] : undefined;
+  const chosen = collection?.modes.find((entry) => entry.id === mode) ?? collection?.modes.find((entry) => entry.name.toLowerCase() === mode.toLowerCase());
+  if (!variable || !chosen) return null;
+  const value = variable.valuesByMode[chosen.id];
+  if (value === undefined) return null;
+  if (typeof value === 'object' && value !== null && 'alias' in value) {
+    const next = doc.variables[value.alias];
+    if (!next || next.type !== variable.type) return null;
+    return next.collectionId === variable.collectionId ? resolveVariableInMode(doc, next.id, chosen.id, nodeId) : resolveVariable(doc, next.id, nodeId);
   }
-  if (key === 'opacity') return Math.round(node.opacity * 10000) / 100;
-  return (node as unknown as Props)[key];
+  return value;
 }
 
-/** The change to a layer that gives a property, by its binding key, a value. Null when the value does not fit it. */
-function write(node: LayerNode, key: string, value: RGB | number | string | boolean): LayerPatch | null {
-  const [prop, index] = key.split('.');
-  if (index !== undefined) {
-    const paints = (node as unknown as Record<string, Paint[]>)[prop as string];
-    const paint = paints?.[Number(index)];
-    if (!paint || paint.type !== 'SOLID' || typeof value !== 'object') return null;
-    return { [prop as string]: paints.map((entry, i) => (i === Number(index) ? { ...paint, color: { ...value } } : entry)) } as LayerPatch;
-  }
-  if (typeof value === 'object') return null;
-  if (key === 'opacity') return typeof value === 'number' ? { opacity: Math.min(1, Math.max(0, value / 100)) } : null;
-  if (key === 'visible') return typeof value === 'boolean' ? { visible: value } : null;
-  if (key === 'characters' || key === 'fontFamily') return typeof value === 'string' && (key === 'characters' || value.trim() !== '') ? ({ [key]: value } as LayerPatch) : null;
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  // Sizes and weights are not negative; a font is at least a pixel.
-  const least = key === 'fontSize' || key === 'lineHeight' || key === 'width' || key === 'height' ? 1 : key === 'letterSpacing' ? -200 : 0;
-  return { [key]: Math.max(least, value) } as LayerPatch;
-}
-
-/** Whether a variable of a type can be bound to a property, by its binding key. */
-function typeFor(key: string): VariableType {
-  if (key.includes('.')) return 'COLOR';
-  if (key === 'visible') return 'BOOLEAN';
-  if (key === 'characters' || key === 'fontFamily') return 'STRING';
-  return 'FLOAT';
+/** Splits "name:Mode" into the variable name and the mode, or null when there is no ":". */
+export function splitModeReference(reference: string): { name: string; mode: string } | null {
+  const at = reference.lastIndexOf(':');
+  if (at <= 0 || at === reference.length - 1) return null;
+  return { name: reference.slice(0, at).trim(), mode: reference.slice(at + 1).trim() };
 }
 
 /**
@@ -264,7 +363,7 @@ export function applyTokens(previous: Document, doc: Document, capture: boolean)
         delete styleRefs[ref];
         continue;
       }
-      const values = styleValues(style, ref);
+      const values = styleValues(style, ref, doc, id);
       const now = node as unknown as Props;
       const differs = target.keys.some((key) => !same(now[key], values[key]));
       if (differs && was && was.styleRefs[ref] === node.styleRefs[ref] && same(previous.styles[style.id], style)) {
@@ -283,7 +382,7 @@ export function applyTokens(previous: Document, doc: Document, capture: boolean)
 
     for (const key of bound) {
       const variable = doc.variables[node.boundVariables[key] as string];
-      if (!variable || variable.type !== typeFor(key)) {
+      if (!variable || !typesFor(key).includes(variable.type)) {
         delete boundVariables[key];
         continue;
       }
@@ -294,18 +393,18 @@ export function applyTokens(previous: Document, doc: Document, capture: boolean)
       if (key === 'height' && node.layoutSizingVertical !== 'FIXED') continue;
       const value = resolveVariable(doc, variable.id, id);
       if (value === null) continue;
-      const current = read({ ...node, ...(patch as LayerPatch) } as LayerNode, key);
-      if (same(current, value)) continue;
+      const merged = { ...node, ...(patch as LayerPatch) } as LayerNode;
+      const change = write(merged, key, value);
+      if (!change || !changes(merged, change)) continue;
       if (was && was.boundVariables[key] === node.boundVariables[key]) {
-        const then = read(was, key);
+        const prior = resolveVariable(previous, variable.id, id);
+        const then = prior === null ? null : write(was, key, prior);
         // In step before the edit, with a value that has not changed since: the edit changed the layer, which unbinds it.
-        if (same(then, resolveVariable(previous, variable.id, id)) && same(then, value) && !same(current, then)) {
+        if (then && !changes(was, then) && same(prior, value) && !same(read(merged, key), read(was, key))) {
           delete boundVariables[key];
           continue;
         }
       }
-      const change = write({ ...node, ...(patch as LayerPatch) } as LayerNode, key, value);
-      if (!change) continue;
       if (key === 'width' || key === 'height') sizes.push([id, change as { width?: number; height?: number }]);
       else Object.assign(patch, change);
     }

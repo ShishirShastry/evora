@@ -17,7 +17,8 @@ import {
   type VariableValue,
 } from '../document/schema';
 import { createId } from '../ids';
-import { bindableKeys, STYLE_TARGETS, styleFits, TEXT_STYLE_KEYS } from '../tokens/tokens';
+import { typesFor } from '../tokens/paths';
+import { bindableKeys, scopeAllows, STYLE_TARGETS, styleFits, TEXT_STYLE_KEYS } from '../tokens/tokens';
 
 /**
  * What the user does with styles and variables: making, changing and
@@ -141,11 +142,16 @@ export function listCollections(doc: Document): VariableCollection[] {
   return Object.values(doc.variableCollections).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
 }
 
-/** The variables of a collection, by name. */
+/** The variables of a collection, in the collection's own order where it has one, then by name. */
 export function listVariables(doc: Document, collectionId?: string): Variable[] {
+  const rank = (variable: Variable): number => {
+    const order = doc.variableCollections[variable.collectionId]?.variableOrder;
+    const index = order ? order.indexOf(variable.id) : -1;
+    return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+  };
   return Object.values(doc.variables)
     .filter((variable) => collectionId === undefined || variable.collectionId === collectionId)
-    .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+    .sort((a, b) => (a.collectionId === b.collectionId ? rank(a) - rank(b) : 0) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
 }
 
 /** Makes a collection of variables, with one mode to begin with. */
@@ -178,12 +184,16 @@ function blank(type: VariableType): VariableValue {
   return type === 'COLOR' ? { r: 0, g: 0, b: 0 } : type === 'FLOAT' ? 0 : type === 'STRING' ? '' : false;
 }
 
-/** Adds a mode to a collection. Every variable in it starts the new mode with the value it has in the first. */
-export function addMode(doc: Document, collectionId: string, name?: string): { doc: Document; id: string } | null {
+/**
+ * Adds a mode to a collection. Every variable in it starts the new mode with
+ * the value it has in the first mode, or in `copyFrom` when given (which is
+ * how a mode is duplicated).
+ */
+export function addMode(doc: Document, collectionId: string, name?: string, copyFrom?: string): { doc: Document; id: string } | null {
   const collection = doc.variableCollections[collectionId];
   if (!collection || collection.remote) return null;
   const mode = { id: createId(), name: uniqueName(collection.modes.map((entry) => entry.name), name ?? `Mode ${collection.modes.length + 1}`) };
-  const first = (collection.modes[0] as { id: string }).id;
+  const first = copyFrom && collection.modes.some((entry) => entry.id === copyFrom) ? copyFrom : (collection.modes[0] as { id: string }).id;
   const changed: Record<string, Variable> = {};
   for (const variable of listVariables(doc, collectionId)) {
     changed[variable.id] = { ...variable, valuesByMode: { ...variable.valuesByMode, [mode.id]: variable.valuesByMode[first] ?? blank(variable.type) } };
@@ -243,8 +253,8 @@ export function createVariable(doc: Document, collectionId: string, type: Variab
   return { doc: setTable(doc, 'variables', { [variable.id]: variable }), id: variable.id };
 }
 
-/** Changes a variable's name, description or the kinds of property it is offered for. */
-export function updateVariable(doc: Document, variableId: string, change: Partial<Pick<Variable, 'name' | 'description' | 'scopes'>>): Document {
+/** Changes a variable's name, description, the kinds of property it is offered for, or whether it is published. */
+export function updateVariable(doc: Document, variableId: string, change: Partial<Pick<Variable, 'name' | 'description' | 'scopes' | 'hiddenFromPublishing'>>): Document {
   const variable = doc.variables[variableId];
   if (!variable || variable.remote) return doc;
   const name = change.name !== undefined ? change.name.trim() || variable.name : variable.name;
@@ -302,7 +312,8 @@ export function deleteVariable(doc: Document, variableId: string): Document {
 export function variablesFor(doc: Document, node: LayerNode, key: string): Variable[] {
   const bindable = bindableKeys(node).find((entry) => entry.key === key);
   if (!bindable) return [];
-  return listVariables(doc).filter((variable) => variable.type === bindable.type && (variable.scopes.length === 0 || variable.scopes.includes(bindable.scope)));
+  const types = typesFor(key);
+  return listVariables(doc).filter((variable) => types.includes(variable.type) && scopeAllows(variable.scopes, bindable));
 }
 
 /**

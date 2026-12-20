@@ -1,4 +1,5 @@
 import { isComponent, mirrorId, setOf } from '../components/instances';
+import { publishedTokens } from '../tokens/publishing';
 import { createPage } from '../document/factory';
 import { patchNodes, setNodes, setTable } from '../document/mutate';
 import { isFrame, isLayer, isPage, type DesignNode, type Document, type LayerNode, type LibraryRef, type NodeId, type PageNode, type Publication } from '../document/schema';
@@ -113,7 +114,8 @@ export function publishContent(doc: Document, options: PublishOptions = {}): Con
     }
   }
   roots.sort();
-  return { roots, nodes, styles: doc.styles, variables: doc.variables, variableCollections: doc.variableCollections, assets: doc.assets };
+  // Styles and variables hidden from publishing stay out, unless something published needs them.
+  return { roots, nodes, ...publishedTokens(doc, nodes), assets: doc.assets };
 }
 
 /** The root a node of a publication is under. */

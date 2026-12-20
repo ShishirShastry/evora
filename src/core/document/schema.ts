@@ -890,6 +890,14 @@ export interface Style {
   grids: LayoutGrid[];
   /** The library (a document ID) this style was imported from; null for a style of this document. */
   remote: string | null;
+  /**
+   * Optional: parts of the style bound to variables, by path ("paints.0",
+   * "paints.0.stops.1", "effects.0.color", "text.fontSize", "grids.0.count").
+   * They resolve in the mode of each layer that uses the style.
+   */
+  boundVariables?: Readonly<Record<string, string>>;
+  /** Optional: kept out of the library when the document is published. */
+  hiddenFromPublishing?: boolean;
 }
 
 /** Which style a layer uses for what. */
@@ -905,7 +913,12 @@ export type VariableType = 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN';
 export const VARIABLE_TYPES: readonly VariableType[] = ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN'];
 
 /** A value of a variable in one mode: a colour, number, string or switch, or another variable that it stands for. */
-export type VariableValue = RGB | number | string | boolean | { alias: string };
+export type VariableValue = VariableColor | number | string | boolean | { alias: string };
+
+/** A colour variable's value: a colour with an optional alpha (0..1), which sets the opacity of what it is bound to. */
+export interface VariableColor extends RGB {
+  a?: number;
+}
 
 /** A named value that properties of layers can be bound to, with a value for each mode of its collection. */
 export interface Variable {
@@ -919,6 +932,8 @@ export interface Variable {
   valuesByMode: Readonly<Record<string, VariableValue>>;
   /** The library this variable was imported from; null for a variable of this document. */
   remote: string | null;
+  /** Optional: kept out of the library when the document is published. */
+  hiddenFromPublishing?: boolean;
 }
 
 /** A group of variables that share modes: "Light" and "Dark", say. The first mode is the one that applies where none is chosen. */
@@ -928,6 +943,10 @@ export interface VariableCollection {
   modes: { id: string; name: string }[];
   /** The library this collection was imported from; null for a collection of this document. */
   remote: string | null;
+  /** Optional: the order its variables are listed in, by ID; those not named follow by name. */
+  variableOrder?: string[];
+  /** Optional: kept out of the library (with its variables) when the document is published. */
+  hiddenFromPublishing?: boolean;
 }
 
 /** Which library a page holds, and which published version of it. */

@@ -6,7 +6,7 @@ import { swapInstances } from '../ops/components';
 import { hitTestDeepest } from '../scene/hitTest';
 import { getAncestorIds, getChildIds, getDescendantIds, getPageIdOf, getWorldBounds } from '../scene/tree';
 import type { TextMeasurer } from '../text/layout';
-import { modeFor, resolveVariable } from '../tokens/tokens';
+import { modeFor, resolveVariable, resolveVariableInMode, splitModeReference } from '../tokens/tokens';
 import { evaluate, ExpressionError, truthy, valueText, type Value } from './expression';
 import { durationOf } from './easing';
 import { carryScroll, momentumStep, placeManualOverlay, resetComponentStates, scrollbarFor, type Scrollbar } from './navigation';
@@ -350,9 +350,15 @@ export class Player {
    */
   private lookupAt(nodeId: NodeId): (name: string) => Value | null {
     return (name) => {
+      const at = this.doc.nodes[nodeId] ? nodeId : this.scene.screenId;
       const variable = this.variableNamed(name);
-      if (!variable) return null;
-      return resolveVariable(this.doc, variable.id, this.doc.nodes[nodeId] ? nodeId : this.scene.screenId);
+      if (!variable) {
+        // {name:Mode} reads the variable's value in a mode of its collection.
+        const split = splitModeReference(name);
+        const named = split ? this.variableNamed(split.name) : undefined;
+        return split && named ? resolveVariableInMode(this.doc, named.id, split.mode, at) : null;
+      }
+      return resolveVariable(this.doc, variable.id, at);
     };
   }
 
