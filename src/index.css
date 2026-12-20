@@ -463,3 +463,40 @@ select.ev-field option {
 :root[data-contrast="more"] :focus-visible {
   outline-width: 3px !important;
 }
+
+/* Soft, raised (neumorphic) round button: light from the top left, shade to the bottom right. */
+.ev-neu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--ev-ink);
+  background: var(--ev-panel);
+  box-shadow: 3px 3px 7px rgba(0, 0, 0, 0.55), -2px -2px 6px rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  transition: box-shadow 160ms ease, transform 120ms ease, color 160ms ease;
+}
+.ev-neu-button:hover {
+  box-shadow: 4px 4px 9px rgba(0, 0, 0, 0.6), -3px -3px 8px rgba(255, 255, 255, 0.08);
+}
+.ev-neu-button:active {
+  transform: scale(0.96);
+  box-shadow: inset 3px 3px 6px rgba(0, 0, 0, 0.55), inset -2px -2px 5px rgba(255, 255, 255, 0.06);
+}
+.ev-neu-button:focus-visible {
+  outline: 2px solid var(--ev-accent, #0d99ff);
+  outline-offset: 2px;
+}
+:root[data-theme="light"] .ev-neu-button {
+  background: #eef0f3;
+  box-shadow: 3px 3px 7px rgba(163, 177, 198, 0.6), -3px -3px 7px rgba(255, 255, 255, 0.9);
+}
+:root[data-theme="light"] .ev-neu-button:hover {
+  box-shadow: 4px 4px 9px rgba(163, 177, 198, 0.7), -4px -4px 9px rgba(255, 255, 255, 1);
+}
+:root[data-theme="light"] .ev-neu-button:active {
+  box-shadow: inset 3px 3px 6px rgba(163, 177, 198, 0.6), inset -3px -3px 6px rgba(255, 255, 255, 0.9);
+}

@@ -1100,6 +1100,7 @@ export const COMMANDS: readonly Command[] = [
     run: ({ app }) => app.placeImage(),
   },
   { id: 'file.home', label: 'Back to files', group: 'File', run: ({ app }) => app.goHome() },
+  { id: 'file.backHome', label: 'Back to home', group: 'File', run: ({ app }) => app.goHome() },
   { id: 'file.share', label: 'Share…', group: 'File', run: ({ app }) => app.share?.() },
   { id: 'file.libraries', label: 'Libraries…', group: 'File', run: ({ app }) => app.openLibraries?.() },
   { id: 'file.export', label: 'Export…', group: 'File', shortcut: 'Ctrl+Shift+E', keys: [{ code: 'KeyE', ctrl: true, shift: true }], run: ({ app }) => app.openExport?.() },

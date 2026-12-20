@@ -117,6 +117,7 @@ export function menuSpec(platform: string): SpecMenu[] {
       separator,
       ...(mac ? [] : [command('desktop.settings', 'Collaboration…'), separator]),
       command('file.home', 'Back to files'),
+      command('file.backHome', 'Back to home'),
       { kind: 'special', id: 'closeWindow', label: mac ? 'Close window' : 'Close window', accelerator: mac ? 'Cmd+W' : 'Ctrl+W' },
       ...(mac ? [] : [{ kind: 'special', id: 'quit', label: 'Exit', accelerator: 'Alt+F4' } as SpecialItem]),
     ],

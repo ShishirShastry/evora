@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { errorMessage } from '../../collab/api';
-import { getCommand, setZoom, type Command } from '../../state/commands';
+import { getCommand, runCommand, setZoom, type Command } from '../../state/commands';
 import type { SaveStatus, ToolId } from '../../state/editorStore';
 import { NumberField, TextEdit } from '../components/Fields';
 import { Icon, Logo, type IconName } from '../components/Icon';
@@ -90,6 +90,19 @@ export function FileHeader() {
 
   return (
     <header className="flex flex-none items-center gap-1.5 border-b border-line px-2 py-2">
+      {/* Back to the home screen (the file browser), as File > Back to home. */}
+      <button
+        type="button"
+        className="ev-neu-button flex-none"
+        aria-label="Back to home"
+        title="Back to home"
+        onClick={() => {
+          const home = getCommand('file.backHome');
+          if (home) runCommand(home, env);
+        }}
+      >
+        <Icon name="chevronLeft" size={14} />
+      </button>
       <button
         ref={menuButton}
         type="button"

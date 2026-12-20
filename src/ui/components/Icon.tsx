@@ -17,6 +17,7 @@ export type IconName =
   | 'eyeOff'
   | 'lock'
   | 'unlock'
+  | 'chevronLeft'
   | 'chevronRight'
   | 'chevronDown'
   | 'plus'
@@ -98,6 +99,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <path {...s} d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1" />
     </>
   ),
+  chevronLeft: <path {...s} d="M10 3.5L5.5 8 10 12.5" />,
   chevronRight: <path {...s} d="M6 3.5L10.5 8 6 12.5" />,
   chevronDown: <path {...s} d="M3.5 6L8 10.5 12.5 6" />,
   plus: <path {...s} d="M8 3v10M3 8h10" />,
