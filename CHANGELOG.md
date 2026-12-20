@@ -11,6 +11,10 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
+Evora 1.1 closes the biggest remaining gaps with Figma: video, grid layout, slots, real fonts in exports, OpenType, Figma Draw–style tools, device frames and a motion timeline.
+
 ### Added
 
 - Layers panel search (`Ctrl+Alt+F` or the magnifier): by name on this page or all pages, type filters, optional text-content search, results with page and path, keyboard navigation, Select all.
@@ -27,8 +31,6 @@ them together with Phase 10.
 - Animated GIFs play in prototypes (exports keep the first frame; the Export section says so).
 - Prototype video triggers ("After video ends", "Video hits time") and a Video action (play, pause, toggle, mute, unmute, toggle mute, jump to time, jump forward or backward).
 - `.fig` video fills come in with their video when the file holds it.
-### Added (Draw tools, 1.1)
-
 - Brush tool (B): stretch brushes (Ink, Marker, Comet, Ribbon, Dry bristle, Twin line) and scatter brushes (Dots, Stars, Sparkle, Leaves, Confetti) with size, spacing, angle and jitter; pen pressure sets the width. The brush is a stroke setting, so the path stays editable; export and Outline stroke turn it into paths.
 - Text on a path (Object → Draw → Put text on path): offset, side, alignment and baseline shift; the path stays an ordinary, editable vector. Canvas, hit testing, SVG (`textPath`) and PDF.
 - Shape builder tool (Shift+M): click or drag across regions of overlapping shapes to merge them, Alt to remove them; one undo step each.
@@ -40,6 +42,15 @@ them together with Phase 10.
 - **OpenType features and variable fonts.** Type details lists the features the font has (ligatures, number styles, fractions, slashed zero, small caps, superscript/subscript, stylistic sets, character variants) per layer or per selected text, and a slider for each variable axis. Text that needs them is shaped from the font's own file (fontkit, loaded on first use).
 - **Real fonts in exports.** Vector PDFs embed subset TrueType fonts with a ToUnicode map instead of Helvetica/Times/Courier. SVG export can write text by font name, as outlines, or with subset fonts embedded as `@font-face`.
 - **Outline text** (Object menu and layer menu) turns text layers into vectors from their glyph outlines.
+
+### Changed
+
+- File menu: **Back to home** (beside Back to files), and a soft round back button beside the logo in the file header.
+- Long menu runs (Select all with same, Colour vision, Theme) open as submenus, and a submenu moves up or scrolls to stay inside the window.
+
+### Fixed
+
+- Browser tests follow the 1.0 features (Space evenly/around, the font picker, unread comment pins, canvas-drawn text in the editor).
 
 ## [1.0.1] - 2026-12-20
 

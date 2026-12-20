@@ -162,11 +162,14 @@ test('a frame and a circle exported as PNG, JPG, SVG and PDF, a page, and a batc
   const pdf = file.bytes.toString('latin1');
   expect(pdf.startsWith('%PDF-1.4')).toBe(true);
   expect(pdf).toContain('/MediaBox [0 0 200 100]');
-  expect(pdf).toContain('/BaseFont /Helvetica');
+  expect(pdf).toMatch(/\/BaseFont \/[A-Z]{6}\+Inter/); // the real font, embedded as a subset
   expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true);
   const content = pdfStreams(file.bytes).join('\n');
   expect(content).toContain('1 0 0 rg\n0 0 m\n60 0 l\n60 40 l\n0 40 l\nh\nf');
-  expect(content).toMatch(/Tm \(H\) Tj\n1 0 0 -1 [\d.]+ [\d.]+ Tm \(i\) Tj/);
+  // The text, in glyph codes of the embedded font, and a ToUnicode map back to "H" and "i" so it copies as text.
+  expect(content).toMatch(/Tm <[0-9a-f]{4}> Tj\n1 0 0 -1 [\d.]+ [\d.]+ Tm <[0-9a-f]{4}> Tj/);
+  expect(content).toContain('<0048>');
+  expect(content).toContain('<0069>');
 
   // The page as a whole: everything on it, 350 × 100.
   await click(page, [600, 420]);

@@ -760,7 +760,7 @@ test('a column that wraps carries on in further columns, and breaks again when i
   await layer(page, 'Frame 1').click();
   await page.getByRole('button', { name: 'Add Auto Layout' }).click();
   await expect(select(page, 'Layout direction')).toHaveValue('VERTICAL');
-  await expect(select(page, 'Layout direction').locator('option')).toHaveText(['Horizontal', 'Vertical']);
+  await expect(select(page, 'Layout direction').locator('option')).toHaveText(['Horizontal', 'Vertical', 'Grid']);
   await expect(checkbox(page, 'Wrap')).not.toBeChecked();
   expect(await boxOf(page)).toMatchObject({ w: 300, h: 260 });
   /** The box of the blue bar, the last in the column, as the panel shows it; the frame is selected again afterwards. */
