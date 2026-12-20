@@ -8,8 +8,10 @@ import {
   getPages,
   isGradient,
   isLayer,
+  markChanged,
   restoreLayout,
   type AssetInfo,
+  type AnnotationCategory,
   type Document,
   type DocumentPatch,
   type NodeId,
@@ -98,6 +100,12 @@ export interface EditorState {
   showLayoutGrids: boolean;
   /** Whether the rulers, and with them the page's guides, are shown. A user preference. */
   showRulers: boolean;
+  /** Developer Mode: draw the pins of notes on the canvas. */
+  showAnnotations: boolean;
+  /** Developer Mode: only the notes of these categories are drawn and listed; all when null. */
+  annotationCategories: AnnotationCategory[] | null;
+  /** Developer Mode: a request from the canvas or a shortcut (Shift+T) to start a note on the selected layer; the Inspect panel takes it. */
+  annotateRequest: number;
   /**
    * Which tab of the right sidebar is open. With Prototype open, the canvas
    * shows the connections between layers; with Inspect open (Developer
@@ -179,6 +187,10 @@ export interface EditorActions {
   setPixelSnap(pixelSnap: boolean): void;
   setShowLayoutGrids(show: boolean): void;
   setShowRulers(show: boolean): void;
+  setShowAnnotations(show: boolean): void;
+  setAnnotationCategories(categories: AnnotationCategory[] | null): void;
+  /** Opens Developer Mode on the selection and asks the Inspect panel to start a note (Shift+T). */
+  requestAnnotation(): void;
   setRightTab(tab: 'design' | 'prototype' | 'inspect'): void;
   setTheme(theme: Theme): void;
   /** Renames the file. Not an undo step, like renaming a file anywhere else. */
@@ -290,7 +302,8 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
   const viewports = { ...(session?.viewports ?? {}) };
   const measurer = options.measurer ?? approximateMeasurer;
   /** Restores what follows from content: text sizes, vector boxes, group bounds and every Auto Layout frame. */
-  const normalize = (previous: Document, next: Document): Document => restoreLayout(previous, next, measurer);
+  // After layout, a layer that was handed to developers and has been edited since is marked as changed.
+  const normalize = (previous: Document, next: Document): Document => markChanged(previous, restoreLayout(previous, next, measurer));
 
   return createStore<EditorState & EditorActions>()((set, get) => {
     /** Switches page (if needed) and selection after a history step or page change. */
@@ -346,6 +359,9 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       pixelSnap: options.pixelSnap ?? true,
       showLayoutGrids: options.showLayoutGrids ?? true,
       showRulers: options.showRulers ?? false,
+      showAnnotations: true,
+      annotationCategories: null,
+      annotateRequest: 0,
       rightTab: 'design',
       theme: options.theme === 'light' ? 'light' : 'dark',
       undoStack: [],
@@ -529,6 +545,19 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
 
       setShowRulers(show) {
         if (get().showRulers !== show) set({ showRulers: show });
+      },
+
+      setShowAnnotations(show) {
+        if (get().showAnnotations !== show) set({ showAnnotations: show });
+      },
+
+      setAnnotationCategories(categories) {
+        set({ annotationCategories: categories && categories.length > 0 ? [...categories] : null });
+      },
+
+      requestAnnotation() {
+        get().setRightTab('inspect');
+        set({ showAnnotations: true, annotateRequest: get().annotateRequest + 1 });
       },
 
       setRightTab(tab) {

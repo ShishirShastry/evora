@@ -1,9 +1,10 @@
 import { instanceOf, isInstance, propsOf, setOf } from '../components/instances';
-import { isFrame, isLayer, type BlurEffect, type Document, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
+import { isFrame, isLayer, type AnnotationProperty, type BlurEffect, type Document, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
 import type { Rect } from '../math/geometry';
-import { getWorldBounds } from '../scene/tree';
-import { resolveVariable } from '../tokens/tokens';
-import { cssColor, cssVariableName } from './code';
+import { getChildIds, getWorldBounds } from '../scene/tree';
+import { modeFor as modeOf, resolveVariable } from '../tokens/tokens';
+import { cssColor, variableCodeName } from './code';
+import { interactionsOf } from './interactions';
 
 /**
  * What a developer is told about a layer: every figure and name read off
@@ -187,6 +188,30 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
       }),
   );
 
+  // A text with stretches styled differently: each stretch, with what it changes.
+  if (node.type === 'TEXT' && node.styleRanges.length > 0) {
+    section(
+      'Text ranges',
+      node.styleRanges.map((range) => {
+        const text = node.characters.slice(range.start, range.end);
+        const parts: string[] = [];
+        if (range.fontFamily !== undefined) parts.push(range.fontFamily);
+        if (range.fontSize !== undefined) parts.push(px(range.fontSize));
+        if (range.fontWeight !== undefined) parts.push(String(range.fontWeight));
+        if (range.italic) parts.push('italic');
+        if (range.letterSpacing !== undefined) parts.push(`tracking ${px(range.letterSpacing)}`);
+        if (range.textDecoration && range.textDecoration !== 'NONE') parts.push(range.textDecoration.toLowerCase());
+        if (range.color) parts.push(cssColor(range.color));
+        return { label: `“${text.length > 18 ? `${text.slice(0, 17)}…` : text}”`, value: parts.join(', ') || 'Same as the text', color: range.color };
+      }),
+    );
+  }
+
+  section(
+    'Interactions',
+    interactionsOf(doc, id).map((row) => ({ label: row.trigger, value: [row.action, row.destination, row.motion].filter(Boolean).join(' · ') })),
+  );
+
   // The component it is, or is an instance of, and what the instance is set to.
   const instance = isInstance(node) ? node : instanceOf(doc, id);
   const componentId = instance?.componentId ?? (isFrame(node) && node.kind === 'COMPONENT' ? node.id : null);
@@ -211,12 +236,201 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
     if (!variable) continue;
     const value = resolveVariable(doc, variable.id, id);
     const shown = value === null ? 'no value' : typeof value === 'object' ? cssColor(value) : String(value);
-    tokens.push({ label: variable.name, value: `${shown} (${cssVariableName(variable.name)})`, color: value !== null && typeof value === 'object' ? value : undefined });
+    const chain = aliasChain(doc, variable.id, id);
+    const via = chain.length > 1 ? `${chain.slice(1).join(' → ')} → ` : '';
+    tokens.push({ label: variable.name, value: `${via}${shown} (${variableCodeName(variable, 'WEB').replace(/^var\((.*)\)$/, '$1')})`, color: value !== null && typeof value === 'object' ? value : undefined });
   }
   for (const ref of ['fills', 'strokes', 'text', 'effects', 'grids'] as const) {
     const style = doc.styles[node.styleRefs[ref] ?? ''];
     if (style) tokens.push({ label: `${{ fills: 'Fill', strokes: 'Stroke', text: 'Text', effects: 'Effect', grids: 'Grid' }[ref]} style`, value: style.name });
   }
   section('Variables and styles', tokens);
+
+  // For a layer with others in it: every colour used in it, as Figma's "Selection colors".
+  if (getChildIds(doc, id).length > 0) section('Selection colours', selectionColors(doc, id).map((entry) => ({ label: `${entry.count}×`, value: entry.hex, color: entry.color, token: entry.token })));
   return sections;
+}
+
+/** The variables a variable stands for, in turn, in the mode that applies to a layer: its own name first, then each alias to the one with a value. */
+export function aliasChain(doc: Document, variableId: string, nodeId: NodeId): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  let variable = doc.variables[variableId];
+  while (variable && !seen.has(variable.id) && out.length < 30) {
+    seen.add(variable.id);
+    out.push(variable.name);
+    const collection = doc.variableCollections[variable.collectionId];
+    const modeId = modeOf(doc, nodeId, variable.collectionId) ?? collection?.modes[0]?.id;
+    const value = modeId === undefined ? undefined : variable.valuesByMode[modeId];
+    if (!value || typeof value !== 'object' || !('alias' in value)) break;
+    variable = doc.variables[value.alias];
+  }
+  return out;
+}
+
+/** The box model of a layer, as browser developer tools draw it: the space round it in its parent, its border, its padding, and its content. */
+export interface BoxModel {
+  margin: { top: number; right: number; bottom: number; left: number } | null;
+  border: { top: number; right: number; bottom: number; left: number };
+  padding: { top: number; right: number; bottom: number; left: number };
+  content: { width: number; height: number };
+}
+
+export function boxModel(doc: Document, id: NodeId): BoxModel | null {
+  const node = doc.nodes[id];
+  if (!isLayer(node)) return null;
+  const stroked = node.strokeWeight > 0 && node.strokes.some((paint) => paint.visible) && node.type !== 'TEXT' && node.strokeAlign !== 'OUTSIDE';
+  const sides = node.strokeSides;
+  const border = !stroked ? { top: 0, right: 0, bottom: 0, left: 0 } : sides ? { ...sides } : { top: node.strokeWeight, right: node.strokeWeight, bottom: node.strokeWeight, left: node.strokeWeight };
+  // Inside strokes take room from the box; centred ones half.
+  const share = node.strokeAlign === 'CENTER' ? 0.5 : 1;
+  for (const key of ['top', 'right', 'bottom', 'left'] as const) border[key] = round(border[key] * share);
+  const padding = isFrame(node) && node.layoutMode !== 'NONE' ? { top: node.paddingTop, right: node.paddingRight, bottom: node.paddingBottom, left: node.paddingLeft } : { top: 0, right: 0, bottom: 0, left: 0 };
+  return {
+    margin: spacingInParent(doc, id),
+    border,
+    padding,
+    content: { width: round(Math.max(0, node.width - border.left - border.right - padding.left - padding.right)), height: round(Math.max(0, node.height - border.top - border.bottom - padding.top - padding.bottom)) },
+  };
+}
+
+/** The value of a property pinned to a note, read from the layer now: it stays live as the design changes. */
+export function annotationPropertyValue(doc: Document, id: NodeId, prop: AnnotationProperty): string {
+  const node = doc.nodes[id];
+  if (!isLayer(node)) return '';
+  const fields = node as unknown as Record<string, unknown>;
+  const variable = (key: string): string => {
+    const name = doc.variables[node.boundVariables[key] ?? '']?.name;
+    return name ? ` (${name})` : '';
+  };
+  switch (prop) {
+    case 'width':
+    case 'height':
+      return `${px(node[prop])}${variable(prop)}`;
+    case 'minWidth':
+    case 'maxWidth':
+    case 'minHeight':
+    case 'maxHeight':
+      return node[prop] === null ? 'None' : px(node[prop] as number);
+    case 'fills':
+    case 'strokes': {
+      const paints = node[prop].filter((paint) => paint.visible);
+      if (paints.length === 0) return 'None';
+      return paints.map((paint, index) => paintRow(doc, node, prop, node[prop].indexOf(paint) ?? index, paint)).map((row) => (row.token ? `${row.value} (${row.token})` : row.value)).join(', ');
+    }
+    case 'strokeWeight':
+      return `${px(node.strokeWeight)}${variable('strokeWeight')}`;
+    case 'effects':
+      return node.effects.filter((effect) => effect.visible).map((effect) => effect.type.toLowerCase().replace(/_/g, ' ')).join(', ') || 'None';
+    case 'cornerRadius':
+      return node.type === 'FRAME' || node.type === 'RECTANGLE' ? (node.cornerRadii ? node.cornerRadii.map(px).join(' ') : `${px(node.cornerRadius)}${variable('cornerRadius')}`) : '—';
+    case 'opacity':
+      return `${Math.round(node.opacity * 100)}%`;
+    case 'textStyle':
+      return doc.styles[node.styleRefs.text ?? '']?.name ?? 'None';
+    case 'fontSize':
+    case 'lineHeight':
+    case 'letterSpacing':
+      if (node.type !== 'TEXT') return '—';
+      return fields[prop] === null ? 'Auto' : `${px(fields[prop] as number)}${variable(prop)}`;
+    case 'fontFamily':
+    case 'fontWeight':
+    case 'textAlign':
+      return node.type === 'TEXT' ? String(fields[prop]).toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) : '—';
+    case 'itemSpacing':
+      return isFrame(node) && node.layoutMode !== 'NONE' ? `${px(node.itemSpacing)}${variable('itemSpacing')}` : '—';
+    case 'padding':
+      return isFrame(node) && node.layoutMode !== 'NONE' ? [node.paddingTop, node.paddingRight, node.paddingBottom, node.paddingLeft].map(px).join(' ') : '—';
+    case 'layoutMode':
+      return isFrame(node) ? (node.layoutMode === 'NONE' ? 'None' : node.layoutMode === 'HORIZONTAL' ? 'Horizontal' : 'Vertical') : '—';
+    case 'alignItems':
+      return isFrame(node) && node.layoutMode !== 'NONE' ? `${node.primaryAxisAlignItems.toLowerCase()} / ${node.counterAxisAlignItems.toLowerCase()}` : '—';
+    case 'mainComponent': {
+      const instance = isInstance(node) ? node : instanceOf(doc, id);
+      const component = instance?.componentId ? doc.nodes[instance.componentId] : undefined;
+      return component?.name ?? 'None';
+    }
+  }
+}
+
+export const ANNOTATION_PROPERTY_LABELS: Record<AnnotationProperty, string> = {
+  width: 'Width',
+  height: 'Height',
+  minWidth: 'Min width',
+  maxWidth: 'Max width',
+  minHeight: 'Min height',
+  maxHeight: 'Max height',
+  fills: 'Fill',
+  strokes: 'Stroke',
+  strokeWeight: 'Stroke weight',
+  effects: 'Effects',
+  cornerRadius: 'Corner radius',
+  opacity: 'Opacity',
+  fontFamily: 'Font',
+  fontSize: 'Font size',
+  fontWeight: 'Font weight',
+  lineHeight: 'Line height',
+  letterSpacing: 'Letter spacing',
+  textAlign: 'Text align',
+  textStyle: 'Text style',
+  itemSpacing: 'Gap',
+  padding: 'Padding',
+  layoutMode: 'Auto layout',
+  alignItems: 'Alignment',
+  mainComponent: 'Main component',
+};
+
+/**
+ * What several selected layers have: for each property, the value they all
+ * share, or "Mixed" with how many values there are.
+ */
+export function inspectSelection(doc: Document, ids: readonly NodeId[]): InspectRow[] {
+  const layers = ids.map((id) => doc.nodes[id]).filter(isLayer);
+  if (layers.length === 0) return [];
+  const rows: InspectRow[] = [{ label: 'Layers', value: String(layers.length) }];
+  const shared = (label: string, read: (node: LayerNode) => string | null): void => {
+    const values = layers.map(read).filter((value): value is string => value !== null);
+    if (values.length === 0) return;
+    const unique = [...new Set(values)];
+    rows.push({ label, value: unique.length === 1 ? (unique[0] as string) : `Mixed (${unique.length} values)` });
+  };
+  shared('Width', (node) => px(node.width));
+  shared('Height', (node) => px(node.height));
+  shared('Opacity', (node) => `${Math.round(node.opacity * 100)}%`);
+  shared('Fill', (node) => {
+    const paint = node.fills.find((each) => each.visible);
+    return paint?.type === 'SOLID' ? cssColor(paint.color, paint.opacity) : paint ? paint.type.toLowerCase() : 'none';
+  });
+  shared('Corner radius', (node) => (node.type === 'FRAME' || node.type === 'RECTANGLE' ? px(node.cornerRadius) : null));
+  shared('Font', (node) => (node.type === 'TEXT' ? `${node.fontFamily} ${node.fontWeight} ${px(node.fontSize)}` : null));
+  const bounds = layers.map((node) => getWorldBounds(doc, node.id));
+  const left = Math.min(...bounds.map((b) => b.x));
+  const top = Math.min(...bounds.map((b) => b.y));
+  const right = Math.max(...bounds.map((b) => b.x + b.width));
+  const bottom = Math.max(...bounds.map((b) => b.y + b.height));
+  rows.push({ label: 'Selection box', value: `${round(right - left)} × ${round(bottom - top)} at ${round(left)}, ${round(top)}` });
+  return rows;
+}
+
+/** Every solid colour used in a layer and everything in it, most used first, with the variable or style each comes from: Figma's "Selection colors". */
+export function selectionColors(doc: Document, id: NodeId): { color: RGB; hex: string; count: number; token?: string }[] {
+  const found = new Map<string, { color: RGB; hex: string; count: number; token?: string }>();
+  const visit = (each: NodeId): void => {
+    const node = doc.nodes[each];
+    if (!isLayer(node) || !node.visible) return;
+    for (const key of ['fills', 'strokes'] as const) {
+      node[key].forEach((paint, index) => {
+        if (!paint.visible || paint.type !== 'SOLID') return;
+        const hex = cssColor(paint.color, paint.opacity);
+        const token = doc.variables[node.boundVariables[`${key}.${index}`] ?? '']?.name ?? doc.styles[node.styleRefs[key] ?? '']?.name;
+        const entry = found.get(hex) ?? { color: paint.color, hex, count: 0 };
+        entry.count++;
+        if (token && !entry.token) entry.token = token;
+        found.set(hex, entry);
+      });
+    }
+    for (const child of getChildIds(doc, each)) visit(child);
+  };
+  visit(id);
+  return [...found.values()].sort((a, b) => b.count - a.count || a.hex.localeCompare(b.hex));
 }

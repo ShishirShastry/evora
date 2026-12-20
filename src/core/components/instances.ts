@@ -151,7 +151,7 @@ export const ROOT_OVERRIDABLE: readonly string[] = [
 ];
 
 /** What a layer inside an instance does not take from the layer it mirrors: who it is, and where the layout has put it. */
-const NOT_COPIED = new Set(['id', 'parentId', 'order', 'sourceId', 'exportSettings', 'devStatus', 'annotations', 'devResources', 'codeConnect']);
+const NOT_COPIED = new Set(['id', 'parentId', 'order', 'sourceId', 'exportSettings', 'devStatus', 'devHandoff', 'annotations', 'devResources', 'codeConnect']);
 const GEOMETRY: readonly string[] = ['x', 'y', 'width', 'height', 'rotation'];
 
 type Props = Record<string, unknown>;

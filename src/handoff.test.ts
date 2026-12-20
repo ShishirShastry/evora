@@ -198,7 +198,7 @@ describe('inspection', () => {
     const ink = make(c.store, (doc) => createVariable(doc, collection, 'COLOR', 'ink', BLUE));
     act(c.store, (doc) => bindVariable(doc, [c.label], 'fills.0', ink));
     const find = (id: NodeId, title: string) => inspectLayer(now(c.store), id).find((section) => section.title === title)?.rows;
-    expect(inspectLayer(now(c.store), c.card).map((section) => section.title)).toEqual(['Layout', 'Auto Layout', 'Colours']);
+    expect(inspectLayer(now(c.store), c.card).map((section) => section.title)).toEqual(['Layout', 'Auto Layout', 'Colours', 'Selection colours']);
     expect(find(c.card, 'Layout')).toEqual([{ label: 'Width', value: '240px', token: undefined }, { label: 'Height', value: '80px', token: undefined }, { label: 'X', value: '40px' }, { label: 'Y', value: '60px' }, { label: 'Corner radius', value: '12px', token: undefined }]);
     expect(find(c.card, 'Auto Layout')).toEqual([
       { label: 'Direction', value: 'Horizontal' },
