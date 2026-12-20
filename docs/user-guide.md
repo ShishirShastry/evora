@@ -451,7 +451,16 @@ Variables can be colours, numbers, strings or booleans, grouped in collections.
 - With a layer selected, the **Variables** section binds a property to a variable (**Bind a property…**, then the variable). On a frame, it also chooses the mode of each collection that has more than one.
 - The page's mode is chosen under **Local variables**.
 
-Limits: variables bind to solid colours, not to gradient stops or effects. Styles and variables do not travel when you copy layers into another file. There is no token (JSON) import or export yet.
+- On any layer (not only frames), the **Variables** section chooses the mode of each collection with more than one. A layer with a mode chosen shows it as a small tag in the layers panel.
+- Almost every property can be bound: solid colours, gradient stops, each paint's opacity, shadow colour, offset, blur and spread, blur radius, layout-grid count, gutter, offset and width, each corner, each stroke side, minimum and maximum sizes, font weight, italic, paragraph spacing. A number can be bound to a text (it is written without trailing noise) and a "true"/"false" string to visibility.
+- A colour variable has an alpha (the per-cent field beside it). Bound to a paint, it sets the paint's opacity too.
+- In the dialog: **Search** (name, value or group), filter by type, **Unused** and **Broken aliases**; **Duplicate** a variable, a mode (**+** by its name) or a collection; **★** makes a mode the default (it moves first, and layers on "Auto" follow it); **Hide from publishing** on a collection or (under **Details**) on a variable.
+- **Import tokens…** reads W3C design-token (DTCG) JSON files, one per mode (the mode is taken from the file name, e.g. `Theme.Dark.tokens.json`), or a CSS file of custom properties. With a collection open, tokens are matched to it by name; otherwise a new collection is made. **Export tokens…** writes DTCG JSON (one file per mode), CSS custom properties (default modes in `:root`, others under `[data-<collection>="<mode>"]`), SCSS, a Tailwind theme, SwiftUI or Jetpack Compose constants.
+- With layers selected, **Create variables from selection** makes a variable of every distinct raw colour, radius and spacing in them and binds it. On a frame, **Preview all … modes** places a copy of the frame for each other mode beside it.
+- In a prototype expression, `{size:Large}` reads a variable's value in a named mode.
+- A style can take parts of its value from variables (plugins: `setStyleBoundVariable`), so one colour style is light in a light frame and dark in a dark one.
+
+Limits: styles and variables do not travel when you copy layers into another file, and there is no "swap library" yet. Text ranges cannot be bound or given a text style. Bound variables are not written into exported `.fig` files.
 
 ### Libraries
 

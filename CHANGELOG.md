@@ -56,6 +56,12 @@ them together with Phase 10.
 - Contrast checker in the colour picker: WCAG 2 ratio with AA/AAA verdicts, APCA Lc, the backdrop worked out from the layers underneath, and one-click fixes that keep the hue; the colour in OKLCH.
 - Theme: follow the system, enhanced contrast (also automatic from the system), and canvas selection colours that follow the theme.
 - Variable-width strokes: width profiles on vectors (taper, bulge, brush, leaf), drawn on the canvas and in SVG/PDF export and outline stroke; the Pencil records pen pressure as a width profile.
+- Variables: bind gradient stops, paint opacity, shadow colour/offset/blur/spread, blur radius, layout-grid fields, each corner radius, each stroke side, min/max sizes, wrap spacing, font weight, italic, paragraph spacing; numbers into text and "true"/"false" strings into visibility. Colour variables have alpha. Figma's full scope list is accepted.
+- Styles can be bound to variables (a colour or text style follows each layer's mode). Styles can be made from scratch and duplicated.
+- Design tokens: W3C DTCG import (one file per mode, into a new or existing collection, aliases, report) and export; CSS custom properties import; export to CSS (per mode), SCSS, Tailwind, SwiftUI and Compose.
+- Variable manager: search and filters (type, unused, broken alias), duplicate variables, modes and collections, reorder, groups (rename, regroup), regex bulk rename, choose the default mode, hide variables, collections and styles from publishing.
+- Modes: choose a mode on any layer; mode tag in the layers panel; `{name:Mode}` in expressions; "Preview all modes" puts a copy of a frame in each mode side by side; "Create variables from selection" turns raw colours, radii and spacings into bound variables.
+- Plugin API: `setBoundVariable`, `setVariableMode`, `addMode`/`renameMode`/`removeMode`, `updateVariable`, `deleteVariable`, `resolveVariable`, `applyStyle`, `setStyleBoundVariable`, `importTokens`, `exportTokens`.
 
 ## [0.3.0] - 2026-12-10
 
