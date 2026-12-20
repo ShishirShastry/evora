@@ -386,8 +386,9 @@ export type LayoutWrap = 'NO_WRAP' | 'WRAP';
 export const LAYOUT_WRAPS: readonly LayoutWrap[] = ['NO_WRAP', 'WRAP'];
 
 /** Where children sit along the direction of the layout: at its start, middle or end, or spread out from end to end. */
-export type PrimaryAxisAlign = 'MIN' | 'CENTER' | 'MAX' | 'SPACE_BETWEEN';
-export const PRIMARY_AXIS_ALIGNS: readonly PrimaryAxisAlign[] = ['MIN', 'CENTER', 'MAX', 'SPACE_BETWEEN'];
+/** SPACE_EVENLY and SPACE_AROUND (optional, no version bump): the Evenly and Around kinds of automatic spacing. */
+export type PrimaryAxisAlign = 'MIN' | 'CENTER' | 'MAX' | 'SPACE_BETWEEN' | 'SPACE_EVENLY' | 'SPACE_AROUND';
+export const PRIMARY_AXIS_ALIGNS: readonly PrimaryAxisAlign[] = ['MIN', 'CENTER', 'MAX', 'SPACE_BETWEEN', 'SPACE_EVENLY', 'SPACE_AROUND'];
 
 /**
  * Where children sit across the direction of the layout: at its start, middle
@@ -399,8 +400,8 @@ export type CounterAxisAlign = 'MIN' | 'CENTER' | 'MAX' | 'STRETCH' | 'BASELINE'
 export const COUNTER_AXIS_ALIGNS: readonly CounterAxisAlign[] = ['MIN', 'CENTER', 'MAX', 'STRETCH', 'BASELINE'];
 
 /** How the lines of a wrapping row are spaced: by the frame's line spacing, or spread out from top to bottom. */
-export type CounterAxisAlignContent = 'AUTO' | 'SPACE_BETWEEN';
-export const COUNTER_AXIS_ALIGN_CONTENTS: readonly CounterAxisAlignContent[] = ['AUTO', 'SPACE_BETWEEN'];
+export type CounterAxisAlignContent = 'AUTO' | 'SPACE_BETWEEN' | 'SPACE_EVENLY' | 'SPACE_AROUND';
+export const COUNTER_AXIS_ALIGN_CONTENTS: readonly CounterAxisAlignContent[] = ['AUTO', 'SPACE_BETWEEN', 'SPACE_EVENLY', 'SPACE_AROUND'];
 
 /**
  * What decides a layer's size along one axis: the size it was given, what is
@@ -958,6 +959,13 @@ export interface FrameNode extends LayerBase {
   /** Lays the children out from the top of the stack to the bottom, instead of from the bottom to the top. */
   itemsReversed: boolean;
   /**
+   * Optional, absent = false (no version bump). The frame's own stroke takes room inside it, as padding does:
+   * an inside stroke its whole weight, a centred one half of it (Figma's "Include strokes in layout").
+   */
+  strokesIncludedInLayout?: boolean;
+  /** Optional, absent = false. Canvas stacking: the first item of the flow is drawn on top, not the last. */
+  itemReverseZIndex?: boolean;
+  /**
    * A widget (schema 26): this frame is drawn by a widget plugin from the
    * widget's state, and its children are the layers the plugin's render made
    * from it. Null for every frame that is not a widget.
@@ -1116,7 +1124,17 @@ export interface TextNode extends LayerBase {
    * and no two neighbours alike.
    */
   styleRanges: TextStyleRange[];
+  /**
+   * Optional, absent = DISABLED (no version bump). How text that does not fit is cut short with an ellipsis:
+   * at its end (ENDING, as Figma) or in its middle (MIDDLE, for file names and paths).
+   */
+  textTruncation?: TextTruncation;
+  /** Optional, absent = null. The most lines the text shows; the rest is cut (with an ellipsis when truncating). */
+  maxLines?: number | null;
 }
+
+export type TextTruncation = 'DISABLED' | 'ENDING' | 'MIDDLE';
+export const TEXT_TRUNCATIONS: readonly TextTruncation[] = ['DISABLED', 'ENDING', 'MIDDLE'];
 
 /** A point of a vector layer, in the layer's own space: (0, 0) is the top-left corner of its box. */
 export interface VectorVertex {
@@ -1303,6 +1321,8 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   paddingTop?: number;
   paddingBottom?: number;
   itemsReversed?: boolean;
+  strokesIncludedInLayout?: boolean;
+  itemReverseZIndex?: boolean;
   widget?: WidgetData | null;
   pointCount?: number;
   innerRadius?: number;

@@ -2,6 +2,7 @@ import { createId } from '../ids';
 import { fitVectorNode } from '../vector/fit';
 import { freshKeys } from '../order';
 import { createLayer, createPage, DEFAULT_PAGE_BACKGROUND, textLayoutSizing } from './factory';
+import { normalizeLayoutExtras } from './layoutExtras';
 import {
   ARROW_TYPES,
   BLEND_MODES,
@@ -900,6 +901,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.operation = oneOf(raw.operation, BOOLEAN_OPERATIONS, 'UNION');
     layer.network = vectorNetwork(raw.network);
   }
+  normalizeLayoutExtras(layer, raw);
   return layer;
 }
 

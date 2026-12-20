@@ -1,3 +1,4 @@
+import { spreads } from '../layout/flow';
 import { instanceOf, isInstance, propsOf, setOf } from '../components/instances';
 import { isFrame, isGradient, isLayer, type CodeConnect, type Document, type FrameNode, type GradientPaint, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
 import { getChildIds } from '../scene/tree';
@@ -105,11 +106,12 @@ export function cssFor(doc: Document, id: NodeId): string {
     add('display', 'flex');
     add('flex-direction', `${node.layoutMode === 'HORIZONTAL' ? 'row' : 'column'}${node.itemsReversed ? '-reverse' : ''}`);
     if (node.layoutWrap === 'WRAP') add('flex-wrap', 'wrap');
-    const justify = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between' }[node.primaryAxisAlignItems];
+    const justify = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between', SPACE_EVENLY: 'space-evenly', SPACE_AROUND: 'space-around' }[node.primaryAxisAlignItems];
     const align = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', STRETCH: 'stretch', BASELINE: node.layoutMode === 'HORIZONTAL' ? 'baseline' : 'flex-start' }[node.counterAxisAlignItems];
     add('justify-content', justify);
     add('align-items', align);
-    if (node.primaryAxisAlignItems !== 'SPACE_BETWEEN' && node.itemSpacing !== 0) {
+    if (node.layoutWrap === 'WRAP' && node.counterAxisAlignContent !== 'AUTO') add('align-content', node.counterAxisAlignContent.toLowerCase().replace('_', '-'));
+    if (!spreads(node.primaryAxisAlignItems) && node.itemSpacing !== 0) {
       const gap = bound(doc, node, 'itemSpacing', px(node.itemSpacing));
       add('gap', node.layoutWrap === 'WRAP' && node.counterAxisSpacing !== node.itemSpacing ? (node.layoutMode === 'HORIZONTAL' ? `${px(node.counterAxisSpacing)} ${gap}` : `${gap} ${px(node.counterAxisSpacing)}`) : gap);
     }
@@ -293,8 +295,8 @@ export function composeFor(doc: Document, id: NodeId): string {
   const modifier = `modifier = Modifier\n${modifiers.map((entry) => `        ${entry}`).join('\n')}`;
   if (isFrame(node) && getChildIds(doc, id).length > 0) {
     const children = getChildIds(doc, id).map((childId) => `    // ${doc.nodes[childId]?.name ?? ''}`);
-    const align = { MIN: 'Start', CENTER: 'Center', MAX: 'End', SPACE_BETWEEN: 'SpaceBetween' }[node.primaryAxisAlignItems];
-    const spaced = node.primaryAxisAlignItems === 'SPACE_BETWEEN' ? 'Arrangement.SpaceBetween' : node.itemSpacing !== 0 ? `Arrangement.spacedBy(${dp(node.itemSpacing)})` : `Arrangement.${align === 'Start' ? (node.layoutMode === 'VERTICAL' ? 'Top' : 'Start') : align === 'End' ? (node.layoutMode === 'VERTICAL' ? 'Bottom' : 'End') : 'Center'}`;
+    const align = { MIN: 'Start', CENTER: 'Center', MAX: 'End', SPACE_BETWEEN: 'SpaceBetween', SPACE_EVENLY: 'SpaceEvenly', SPACE_AROUND: 'SpaceAround' }[node.primaryAxisAlignItems];
+    const spaced = spreads(node.primaryAxisAlignItems) ? `Arrangement.${align}` : node.itemSpacing !== 0 ? `Arrangement.spacedBy(${dp(node.itemSpacing)})` : `Arrangement.${align === 'Start' ? (node.layoutMode === 'VERTICAL' ? 'Top' : 'Start') : align === 'End' ? (node.layoutMode === 'VERTICAL' ? 'Bottom' : 'End') : 'Center'}`;
     const head = node.layoutMode === 'HORIZONTAL' ? `Row(\n    horizontalArrangement = ${spaced},\n    ${modifier},\n) {` : node.layoutMode === 'VERTICAL' ? `Column(\n    verticalArrangement = ${spaced},\n    ${modifier},\n) {` : `Box(\n    ${modifier},\n) {`;
     return [head, ...children, '}'].join('\n');
   }

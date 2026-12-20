@@ -14,7 +14,8 @@ import { applyConstraints, clean, resizeFromTopLeft, setLayerBox } from '../ops/
 import { getAncestorIds, getChildIds } from '../scene/tree';
 import { layoutText, type TextMeasurer } from '../text/layout';
 import { scaleNetwork } from '../vector/network';
-import { breakLines, clampSize, distribute, extent, lineSizes, placeAcross, placeAlong, type FlowItem } from './flow';
+import { withStrokeInsets } from './strokeInset';
+import { breakLines, clampSize, distribute, extent, lineSizes, placeAcross, placeAlong, spreads, type FlowAlign, type FlowItem } from './flow';
 
 /**
  * Auto Layout. A frame with a layout direction places its children itself:
@@ -121,9 +122,9 @@ export function stretchedAcross(doc: Document, node: LayerNode | undefined): 'ho
  * the lines of a wrapping layout are spread out with automatic gaps.
  */
 export function canHug(frame: FrameNode, axis: Axis): boolean {
-  if (mainAxis(frame) === axis) return frame.primaryAxisAlignItems !== 'SPACE_BETWEEN';
+  if (mainAxis(frame) === axis) return !spreads(frame.primaryAxisAlignItems);
   if (frame.counterAxisAlignItems === 'STRETCH') return false;
-  return !(frame.layoutWrap === 'WRAP' && frame.counterAxisAlignContent === 'SPACE_BETWEEN');
+  return !(frame.layoutWrap === 'WRAP' && spreads(frame.counterAxisAlignContent));
 }
 
 /**
@@ -540,9 +541,9 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
       // A child that a stretch does not reach sits at the start, across the layout; so does one in a column aligned on the baseline.
       const baseline = frame.counterAxisAlignItems === 'BASELINE';
       const across: 'MIN' | 'CENTER' | 'MAX' = frame.counterAxisAlignItems === 'CENTER' || frame.counterAxisAlignItems === 'MAX' ? frame.counterAxisAlignItems : 'MIN';
-      const spread = frame.layoutWrap === 'WRAP' && frame.counterAxisAlignContent === 'SPACE_BETWEEN';
+      const spread: FlowAlign | null = frame.layoutWrap === 'WRAP' && spreads(frame.counterAxisAlignContent) ? frame.counterAxisAlignContent : null;
       if (frame.layoutMode === 'HORIZONTAL') {
-        const tops = placeAlong(own.sizes, innerHeight, frame.counterAxisSpacing, spread ? 'SPACE_BETWEEN' : across);
+        const tops = placeAlong(own.sizes, innerHeight, frame.counterAxisSpacing, spread ?? across);
         own.rows.forEach((row, line) => {
           const lefts = placeAlong(
             row.map((index) => (rooms[index] as { width: number }).width),
@@ -559,7 +560,7 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
           });
         });
       } else {
-        const lefts = placeAlong(own.sizes, innerWidth, frame.counterAxisSpacing, spread ? 'SPACE_BETWEEN' : across);
+        const lefts = placeAlong(own.sizes, innerWidth, frame.counterAxisSpacing, spread ?? across);
         own.rows.forEach((row, line) => {
           const tops = placeAlong(
             row.map((index) => (rooms[index] as { height: number }).height),
@@ -691,6 +692,11 @@ export function applyAutoLayout(doc: Document, measurer: TextMeasurer): Document
   }
   if (!any) return doc;
 
+  return withStrokeInsets(doc, (padded) => layoutAll(padded, measurer));
+}
+
+/** `applyAutoLayout` once strokes that take room have been made part of the padding. */
+function layoutAll(doc: Document, measurer: TextMeasurer): Document {
   let next = settleSizing(doc);
   // The frames to start a pass from: those that no other frame's pass reaches.
   const roots: { id: NodeId; depth: number }[] = [];

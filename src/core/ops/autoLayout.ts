@@ -15,6 +15,7 @@ import {
 import { transformedBounds, unionRects, type Point, type Rect } from '../math/geometry';
 import { applyToPoint, invert, multiply } from '../math/matrix';
 import { belongsToFlow, canHug, flowChildren, isAutoLayout, isInFlow } from '../layout/autoLayout';
+import { spreads } from '../layout/flow';
 import { freshKeys } from '../order';
 import { getChildIds, getLocalMatrix, getWorldMatrix, sortByPaintOrder, topLevelIds } from '../scene/tree';
 import { reparentNodes } from './arrange';
@@ -43,7 +44,7 @@ interface Arrangement {
 }
 
 /** Reads the direction, spacing and alignment off boxes as they are now, so that switching Auto Layout on moves as little as possible. */
-function readArrangement(rects: readonly Rect[]): Arrangement {
+export function readArrangement(rects: readonly Rect[]): Arrangement {
   const centreX = rects.map((rect) => rect.x + rect.width / 2);
   const centreY = rects.map((rect) => rect.y + rect.height / 2);
   const spread = (values: number[]): number => (values.length > 0 ? Math.max(...values) - Math.min(...values) : 0);
@@ -103,7 +104,7 @@ function stackAs(doc: Document, ids: readonly NodeId[]): Document {
  * put in the stacking order they come in along the direction, since that is
  * the order a frame lays them out in. The frame then hugs them.
  */
-function convertFrame(doc: Document, frame: FrameNode): Document {
+export function convertFrame(doc: Document, frame: FrameNode): Document {
   const all = getChildIds(doc, frame.id);
   const placed = all.filter((id) => {
     const child = doc.nodes[id];
@@ -242,12 +243,12 @@ export type LayoutSpacing = number | 'AUTO';
  * end, equal gaps between.
  */
 export function itemSpacingOf(frame: FrameNode): LayoutSpacing {
-  return frame.primaryAxisAlignItems === 'SPACE_BETWEEN' ? 'AUTO' : frame.itemSpacing;
+  return spreads(frame.primaryAxisAlignItems) ? 'AUTO' : frame.itemSpacing;
 }
 
 /** The spacing between the lines of a frame that wraps: a fixed gap, or AUTO when the lines are spread out. */
 export function lineSpacingOf(frame: FrameNode): LayoutSpacing {
-  return frame.counterAxisAlignContent === 'SPACE_BETWEEN' ? 'AUTO' : frame.counterAxisSpacing;
+  return spreads(frame.counterAxisAlignContent) ? 'AUTO' : frame.counterAxisSpacing;
 }
 
 /**
@@ -261,8 +262,9 @@ export function setItemSpacing(doc: Document, ids: readonly NodeId[], spacing: L
   for (const id of ids) {
     const frame = doc.nodes[id];
     if (!isAutoLayout(frame)) continue;
-    if (spacing === 'AUTO') patches[id] = { primaryAxisAlignItems: 'SPACE_BETWEEN' };
-    else patches[id] = { itemSpacing: spacing, ...(frame.primaryAxisAlignItems === 'SPACE_BETWEEN' ? { primaryAxisAlignItems: 'MIN' as const } : {}) };
+    // Switching to Auto keeps an Evenly or Around kind that is already chosen.
+    if (spacing === 'AUTO') patches[id] = spreads(frame.primaryAxisAlignItems) ? {} : { primaryAxisAlignItems: 'SPACE_BETWEEN' };
+    else patches[id] = { itemSpacing: spacing, ...(spreads(frame.primaryAxisAlignItems) ? { primaryAxisAlignItems: 'MIN' as const } : {}) };
   }
   return patchNodes(doc, patches);
 }

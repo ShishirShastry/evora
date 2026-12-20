@@ -51,6 +51,8 @@ function alignmentNames(direction: Direction | Mixed): {
       ['CENTER', 'Center'],
       ['MAX', end as string],
       ['SPACE_BETWEEN', 'Space between'],
+      ['SPACE_EVENLY', 'Space evenly'],
+      ['SPACE_AROUND', 'Space around'],
     ],
     across: [
       ['MIN', top as string],
@@ -66,6 +68,8 @@ function alignmentNames(direction: Direction | Mixed): {
 const LINES: readonly (readonly [CounterAxisAlignContent, string])[] = [
   ['AUTO', 'Packed together'],
   ['SPACE_BETWEEN', 'Space between'],
+  ['SPACE_EVENLY', 'Space evenly'],
+  ['SPACE_AROUND', 'Space around'],
 ];
 
 /** Display only: a checkbox with its words beside it, as one target. */
@@ -76,7 +80,7 @@ const NOTE = 'm-0 rounded-[var(--ev-radius)] bg-field px-2.5 py-2 text-[11px] le
 /** Display only: a short caption above a field. */
 const CAPTION = 'text-[11px] leading-none text-dim';
 
-const PREVIEW_JUSTIFY: Record<PrimaryAxisAlign, string> = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between' };
+const PREVIEW_JUSTIFY: Record<PrimaryAxisAlign, string> = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between', SPACE_EVENLY: 'space-evenly', SPACE_AROUND: 'space-around' };
 // Bars have no text, so a baseline is their bottom edge; a column has no baseline and keeps to the start.
 const PREVIEW_ALIGN: Record<CounterAxisAlign, string> = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', STRETCH: 'stretch', BASELINE: 'flex-end' };
 const PREVIEW_SIZES = [0.45, 0.8, 0.6] as const;

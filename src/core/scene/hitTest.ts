@@ -14,6 +14,7 @@ import { distanceToNetwork, pointInNetworkFill } from '../vector/network';
 import { outlineNetwork } from '../vector/shapes';
 import { effectiveRadii, hasArc, hasVisiblePaint, outlinePoints } from './shapes';
 import { getAncestorIds, getChildIds, getWorldBounds, getWorldCorners, getWorldMatrix } from './tree';
+import { paintOrderChildIds } from '../layout/stacking';
 
 function inBox(p: Point, width: number, height: number, grow: number): boolean {
   return p.x >= -grow && p.y >= -grow && p.x <= width + grow && p.y <= height + grow;
@@ -140,7 +141,7 @@ function maskCovers(doc: Document, mask: LayerNode, point: Point): boolean {
  */
 export function hitTestDeepest(doc: Document, pageId: NodeId, point: Point, tolerance = 0): NodeId | null {
   const search = (parentId: NodeId): NodeId | null => {
-    const children = getChildIds(doc, parentId);
+    const children = paintOrderChildIds(doc, parentId);
     for (let i = children.length - 1; i >= 0; i--) {
       const id = children[i] as NodeId;
       const node = doc.nodes[id];

@@ -2,6 +2,7 @@ import {
   approximateMeasurer,
   expandRect,
   getChildIds,
+  paintOrderChildIds,
   getWorldBounds,
   getWorldMatrix,
   getWorldRotation,
@@ -1376,7 +1377,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
   };
 
   const drawChildren = (target: Ctx, parentId: NodeId): void => {
-    const ids = getChildIds(doc, parentId);
+    const ids = paintOrderChildIds(doc, parentId);
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i] as NodeId;
       const node = doc.nodes[id];

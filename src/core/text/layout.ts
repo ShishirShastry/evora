@@ -3,6 +3,7 @@ import type { Document, LayerPatch, NodeId, TextNode } from '../document/schema'
 import { rotatePoint } from '../math/geometry';
 import { clean } from '../ops/transform';
 import { baseCharacterStyle, rangeCharacterStyle, type CharacterStyle } from './ranges';
+import { keptLineCount, truncateEnd, truncateMiddle } from './truncate';
 
 /** The font properties that decide how wide a run of text is. */
 export interface TextStyle {
@@ -267,8 +268,9 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
     wrappedLines.forEach((tokens, i) => rows.push({ tokens, paragraph: index, first: i === 0, wrapped: i < wrappedLines.length - 1 }));
   });
 
-  const measured = rows.map((row) => {
-    const parts = merged(partsOf(row.tokens));
+  type Row = (typeof rows)[number];
+  const measureRow = (row: Row, given?: Part[]) => {
+    const parts = given ?? merged(partsOf(row.tokens));
     const widths = parts.map((part) => measurer.width(part.text, part.style));
     // An empty line is as tall as text at that place would be.
     const styles = parts.length > 0 ? parts.map((part) => part.style) : [styleAt((paragraphs[row.paragraph] as { start: number }).start)];
@@ -282,7 +284,28 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
       descent = Math.max(descent, metrics.descent);
     }
     return { row, parts, widths, width: widths.reduce((sum, w) => sum + w, 0), height, ascent, descent };
-  });
+  };
+  let measured = rows.map((row) => measureRow(row));
+
+  // Max lines and truncation: only the lines kept are placed, the last cut short with an ellipsis.
+  const truncation = node.textTruncation ?? 'DISABLED';
+  if ((node.maxLines ?? null) !== null || truncation !== 'DISABLED') {
+    const keep = keptLineCount(
+      measured.map((line) => line.height),
+      node.maxLines,
+      truncation !== 'DISABLED' && node.textAutoResize === 'NONE' ? node.height : null,
+    );
+    if (keep < measured.length) {
+      const last = measured[keep - 1] as (typeof measured)[number];
+      const room = Math.max(1, (node.textAutoResize === 'WIDTH_AND_HEIGHT' ? Math.max(...measured.map((line) => line.width)) : node.width) - indent);
+      const measure = (parts: readonly Part[]): number => widthOf(parts, measurer);
+      let cut: Part[] | null = null;
+      if (truncation === 'ENDING') cut = truncateEnd(last.parts, room, measure);
+      else if (truncation === 'MIDDLE') cut = truncateMiddle(last.parts, merged(measured.slice(keep).flatMap((line) => line.parts)), room, measure);
+      measured = measured.slice(0, keep);
+      if (cut) measured[keep - 1] = measureRow({ ...last.row, wrapped: false }, merged(cut));
+    }
+  }
 
   const width = Math.max(0, ...measured.map((line) => line.width)) + indent;
   // Space between paragraphs comes after the last line of each paragraph but the last.

@@ -17,7 +17,12 @@ export interface FlowItem {
 }
 
 /** Where the items of a row sit along it, or across it. */
-export type FlowAlign = 'MIN' | 'CENTER' | 'MAX' | 'SPACE_BETWEEN';
+export type FlowAlign = 'MIN' | 'CENTER' | 'MAX' | 'SPACE_BETWEEN' | 'SPACE_EVENLY' | 'SPACE_AROUND';
+
+/** Whether an alignment spreads the items out, so that the gaps are whatever the room leaves ("Auto" spacing). */
+export function spreads(align: string): align is 'SPACE_BETWEEN' | 'SPACE_EVENLY' | 'SPACE_AROUND' {
+  return align === 'SPACE_BETWEEN' || align === 'SPACE_EVENLY' || align === 'SPACE_AROUND';
+}
 
 /** A size kept between a minimum and a maximum. Where the two disagree the minimum wins, as in CSS. */
 export function clampSize(size: number, min: number, max: number): number {
@@ -113,6 +118,15 @@ export function placeAlong(sizes: readonly number[], available: number, gap: num
     // Without room to spare, or with a single item, they simply follow one another from the start.
     const spare = available - total;
     between = sizes.length > 1 && spare > 0 ? spare / (sizes.length - 1) : 0;
+  } else if (align === 'SPACE_EVENLY' || align === 'SPACE_AROUND') {
+    // Evenly: the same space before, between and after. Around: each item has the same space on both sides,
+    // so the edges get half a gap. Never negative: items that overflow sit flush from the start.
+    const spare = available - total;
+    const n = sizes.length;
+    if (n > 0 && spare > 0) {
+      between = align === 'SPACE_EVENLY' ? spare / (n + 1) : spare / n;
+      start = align === 'SPACE_EVENLY' ? between : between / 2;
+    } else between = 0;
   } else {
     const content = total + gaps(sizes.length, gap);
     if (align === 'CENTER') start = (available - content) / 2;

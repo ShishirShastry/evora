@@ -279,7 +279,7 @@ function swiftView(doc: Document, node: LayerNode, isRoot: boolean): string[] {
 
   const lines: string[] = [];
   if (laidOut && frame) {
-    const between = frame.primaryAxisAlignItems === 'SPACE_BETWEEN';
+    const between = frame.primaryAxisAlignItems.startsWith('SPACE_');
     const spacing = between ? 0 : round(frame.itemSpacing);
     const stack =
       frame.layoutMode === 'HORIZONTAL'
@@ -406,8 +406,8 @@ function composeView(doc: Document, node: LayerNode, isRoot: boolean, offset: bo
   const named = row ? { MIN: 'Start', CENTER: 'CenterHorizontally', MAX: 'End' } : { MIN: 'Top', CENTER: 'CenterVertically', MAX: 'Bottom' };
   const plain = row ? { MIN: 'Start', CENTER: 'Center', MAX: 'End' } : { MIN: 'Top', CENTER: 'Center', MAX: 'Bottom' };
   const arrangement =
-    along === 'SPACE_BETWEEN'
-      ? 'Arrangement.SpaceBetween'
+    along === 'SPACE_BETWEEN' || along === 'SPACE_EVENLY' || along === 'SPACE_AROUND'
+      ? `Arrangement.${{ SPACE_BETWEEN: 'SpaceBetween', SPACE_EVENLY: 'SpaceEvenly', SPACE_AROUND: 'SpaceAround' }[along]}`
       : frame.itemSpacing !== 0
         ? `Arrangement.spacedBy(${dp(frame.itemSpacing)}${along === 'MIN' ? '' : `, Alignment.${named[along]}`})`
         : `Arrangement.${plain[along]}`;

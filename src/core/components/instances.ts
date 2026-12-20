@@ -115,10 +115,23 @@ const ROOT_COPIED: readonly string[] = [
   'paddingBottom',
   'itemsReversed',
   'overflow',
+  'strokesIncludedInLayout',
+  'itemReverseZIndex',
 ];
 
-/** Of those, the ones an instance may have its own way: its look. Its layout is always the component's. */
-const ROOT_OVERRIDABLE: readonly string[] = ROOT_COPIED.slice(0, 12);
+/**
+ * Of those, the ones an instance may have its own way: its look, and the spacing of its layout (gap, gap between
+ * lines and padding), as in Figma. Its direction, wrapping, alignment and order are always the component's.
+ */
+const ROOT_OVERRIDABLE: readonly string[] = [
+  ...ROOT_COPIED.slice(0, 12),
+  'itemSpacing',
+  'counterAxisSpacing',
+  'paddingLeft',
+  'paddingRight',
+  'paddingTop',
+  'paddingBottom',
+];
 
 /** What a layer inside an instance does not take from the layer it mirrors: who it is, and where the layout has put it. */
 const NOT_COPIED = new Set(['id', 'parentId', 'order', 'sourceId', 'exportSettings', 'devStatus', 'annotations', 'devResources', 'codeConnect']);
