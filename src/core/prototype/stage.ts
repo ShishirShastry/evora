@@ -176,7 +176,7 @@ export function smartAnimate(fromDoc: Document, fromId: NodeId, toDoc: Document,
       let match: NodeId | undefined = before.includes(childId) && !used.has(childId) && fromDoc.nodes[childId]?.type === child.type ? childId : undefined;
       match ??= before.find((id) => !used.has(id) && fromDoc.nodes[id]?.name === child.name && fromDoc.nodes[id]?.type === child.type);
       if (match === undefined) {
-        out[childId] = { ...child, opacity: child.opacity * p };
+        out[childId] = { ...child, opacity: child.opacity * Math.min(1, Math.max(0, p)) };
         continue;
       }
       used.add(match);
@@ -188,7 +188,7 @@ export function smartAnimate(fromDoc: Document, fromId: NodeId, toDoc: Document,
       const gone = fromDoc.nodes[goneId];
       if (!isLayer(gone)) continue;
       const ghost = (id: NodeId): NodeId => `ghost:${id}`;
-      out[ghost(goneId)] = { ...gone, id: ghost(goneId), parentId: bId, opacity: gone.opacity * (1 - p) };
+      out[ghost(goneId)] = { ...gone, id: ghost(goneId), parentId: bId, opacity: gone.opacity * Math.min(1, Math.max(0, 1 - p)) };
       for (const id of getDescendantIds(fromDoc, goneId)) {
         const node = fromDoc.nodes[id];
         if (isLayer(node)) out[ghost(id)] = { ...node, id: ghost(id), parentId: ghost(node.parentId) };
