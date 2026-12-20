@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   addAnnotation,
   approximateMeasurer,
@@ -23,6 +23,28 @@ import {
   setDevStatus,
   swiftFor,
   updateAnnotation,
+  ANNOTATION_CATEGORIES,
+  ANNOTATION_LABELS,
+  ANNOTATION_PROPERTIES,
+  ANNOTATION_PROPERTY_LABELS,
+  annotationPropertyValue,
+  boxModel,
+  CODE_TARGET_LABELS,
+  CODE_TARGETS,
+  devStatusCounts,
+  diffLines,
+  handoffChanges,
+  inheritedHandoff,
+  inspectSelection,
+  layerCodeFor,
+  tailwindClasses,
+  tailwindFor,
+  type AnnotationCategory,
+  type AnnotationProperty,
+  type CodeOptions,
+  type CodeTarget,
+  type DevStatusSort,
+  type Annotation,
   type DevStatus,
   type Document,
   type ExportTarget,
@@ -39,6 +61,8 @@ import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { exportEnvironment, runExport } from '../editor/exporting';
 import { Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
+import { setDevSettings, useDevSettings, type CodeScope } from './devSettings';
+import { Markdown } from './Markdown';
 
 /**
  * The Inspect tab: Developer Mode. What it says about the selected layer is
@@ -47,13 +71,13 @@ import { CommitInput } from './TokenSections';
  * code mapping it edits are kept on the layer in the document.
  */
 
-const STATUS_LABELS: Record<DevStatus, string> = { NONE: 'Not marked', READY: 'Ready for development', COMPLETED: 'Completed' };
-type Language = 'CSS' | 'SWIFT' | 'COMPOSE';
-const LANGUAGE_LABELS: Record<Language, string> = { CSS: 'CSS', SWIFT: 'iOS (SwiftUI)', COMPOSE: 'Android (Compose)' };
+const STATUS_LABELS: Record<DevStatus, string> = { NONE: 'Not marked', READY: 'Ready for development', CHANGED: 'Changed since ready', COMPLETED: 'Completed' };
+const STATUS_DOT: Record<DevStatus, string> = { NONE: 'bg-faint', READY: 'bg-accent', CHANGED: 'bg-warning', COMPLETED: 'bg-success' };
 /** What the code is written for: the selected layer alone, or it with everything in it. */
-type Scope = 'LAYER' | 'FRAME';
-const SCOPE_LABELS: Record<Scope, string> = { LAYER: 'This layer', FRAME: 'Whole frame' };
-const SCREEN_LABELS: Record<Language, string> = { CSS: 'HTML and CSS', SWIFT: 'iOS (SwiftUI)', COMPOSE: 'Android (Compose)' };
+const SCOPE_LABELS: Record<CodeScope, string> = { LAYER: 'This layer', FRAME: 'Whole frame' };
+/** Targets whose code always has the layer with everything in it. */
+const NESTED_TARGETS: ReadonlySet<CodeTarget> = new Set(['REACT', 'REACT_CSS', 'VUE', 'ANDROID_XML', 'FLUTTER']);
+const SCREEN_LABELS: Partial<Record<CodeTarget, string>> = { CSS: 'HTML and CSS', TAILWIND: 'HTML with Tailwind' };
 
 /** A layer drawn by the export engine as an SVG element in its own box: how a whole frame's HTML shows vectors and other drawings. */
 function svgOfLayer(doc: Document, id: NodeId): string | null {
@@ -64,10 +88,19 @@ function svgOfLayer(doc: Document, id: NodeId): string | null {
   return exportSvg(scene, { width: node.width, height: node.height }).svg;
 }
 
-/** The code for a layer with everything in it, in one language. */
-function screenCode(doc: Document, id: NodeId, language: Language): string {
-  if (language === 'CSS') return htmlPageFor(doc, id, { svgFor: (layerId) => svgOfLayer(doc, layerId) });
-  return language === 'SWIFT' ? swiftScreenFor(doc, id) : composeScreenFor(doc, id);
+/** The code for a layer, in one target, for it alone or with everything in it, in the units and formats of the code settings. */
+export function codeFor(doc: Document, id: NodeId, target: CodeTarget, whole: boolean, options: CodeOptions, svgFor?: (layerId: NodeId) => string | null): string {
+  const screen = { svgFor, code: options };
+  if (whole) {
+    if (target === 'CSS') return htmlPageFor(doc, id, screen);
+    if (target === 'TAILWIND') return tailwindFor(doc, id, screen);
+    if (target === 'SWIFT') return swiftScreenFor(doc, id, options);
+    if (target === 'COMPOSE') return composeScreenFor(doc, id, options);
+  }
+  if (target === 'SWIFT') return swiftFor(doc, id, options);
+  if (target === 'COMPOSE') return composeFor(doc, id, options);
+  if (target === 'TAILWIND') return tailwindClasses(cssFor(doc, id, options).split('\n'));
+  return layerCodeFor(doc, id, target, options, screen);
 }
 
 /** How far a layer is from each edge of its frame, drawn as Dev Mode draws it: the four distances round a box. */
@@ -135,18 +168,35 @@ function CodeBlock({ label, code }: { label: string; code: string }) {
 function LayerInspect({ layer }: { layer: LayerNode }) {
   const { store, storage, images } = useEditorContext();
   const doc = useEditor((s) => s.doc);
-  const [language, setLanguage] = useState<Language>('CSS');
-  const [scope, setScope] = useState<Scope>('LAYER');
+  const annotateRequest = useEditor((s) => s.annotateRequest);
+  const settings = useDevSettings();
+  const { target, scope, options } = settings;
   const [note, setNote] = useState('');
+  const [noteCategory, setNoteCategory] = useState<AnnotationCategory | ''>('');
   const [link, setLink] = useState({ name: '', url: '' });
   const [exported, setExported] = useState('');
+  const [comparing, setComparing] = useState(false);
+  const [copied, setCopied] = useState('');
+  const noteInput = useRef<HTMLInputElement>(null);
+  const seenRequest = useRef(annotateRequest);
+  useEffect(() => {
+    // Shift+T (Annotate selection) asks for a note: the field for a new one is focused.
+    if (annotateRequest !== seenRequest.current) {
+      seenRequest.current = annotateRequest;
+      noteInput.current?.focus();
+      noteInput.current?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [annotateRequest]);
   const sections = useMemo(() => inspectLayer(doc, layer.id), [doc, layer.id]);
-  const whole = scope === 'FRAME' && hasScreenCode(doc, layer.id);
-  const code = useMemo(
-    () => (whole ? screenCode(doc, layer.id, language) : language === 'CSS' ? cssFor(doc, layer.id) : language === 'SWIFT' ? swiftFor(doc, layer.id) : composeFor(doc, layer.id)),
-    [doc, layer.id, language, whole],
-  );
+  const canWhole = hasScreenCode(doc, layer.id);
+  const whole = NESTED_TARGETS.has(target) || (scope === 'FRAME' && canWhole);
+  const svgFor = (layerId: NodeId): string | null => svgOfLayer(doc, layerId);
+  const code = useMemo(() => codeFor(doc, layer.id, target, whole, options, svgFor), [doc, layer.id, target, whole, options]);
   const toFrame = useMemo(() => distanceToFrame(doc, layer.id), [doc, layer.id]);
+  const box = useMemo(() => boxModel(doc, layer.id), [doc, layer.id]);
+  const inherited = useMemo(() => inheritedHandoff(doc, layer.id), [doc, layer.id]);
+  const changes = useMemo(() => (comparing ? handoffChanges(doc, layer.id) : null), [comparing, doc, layer.id]);
+  const codeDiff = useMemo(() => (changes ? diffLines(codeFor(changes.before, layer.id, target, whole, options), code) : []), [changes, layer.id, target, whole, options, code]);
   const mapped = codeConnectFor(doc, layer.id);
   const isComponent = isFrame(layer) && (layer.kind === 'COMPONENT' || layer.kind === 'COMPONENT_SET');
   const connect = layer.codeConnect ?? { component: '', source: '', snippet: '' };
@@ -156,13 +206,17 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
       .then((out) => setExported(out.files.length === 0 ? (out.warnings[0] ?? 'Nothing was exported.') : `Exported ${out.files.map((file) => file.name).join(', ')}.`))
       .catch(() => setExported('The export failed.'));
   };
+  const copyValue = (label: string, value: string): void => copyText(value, () => setCopied(`Copied ${label}: ${value}`));
   const own = exportTargetsOf(doc, [layer.id]);
+  const handoff = layer.devHandoff;
+  const setStatus = (status: DevStatus, statusNote?: string): void => store.getState().apply('Change development status', (d) => setDevStatus(d, [layer.id], status, { note: statusNote ?? (status === layer.devStatus ? handoff?.note : '') }));
+  const setOption = (change: Partial<CodeOptions>): void => setDevSettings({ options: change });
   return (
     <>
       <Section title={layer.name}>
         <Row>
           <span className="w-14 flex-none text-dim">Status</span>
-          <select aria-label="Development status" className="ev-field min-w-0 flex-1" value={layer.devStatus} onChange={(event) => store.getState().apply('Change development status', (d) => setDevStatus(d, [layer.id], event.currentTarget.value as DevStatus))}>
+          <select aria-label="Development status" className="ev-field min-w-0 flex-1" value={layer.devStatus} onChange={(event) => setStatus(event.currentTarget.value as DevStatus)}>
             {DEV_STATUSES.map((status) => (
               <option key={status} value={status}>
                 {STATUS_LABELS[status]}
@@ -170,10 +224,57 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
             ))}
           </select>
         </Row>
+        {layer.devStatus !== 'NONE' && (
+          <>
+            <CommitInput label="Status note" value={handoff?.note ?? ''} className="w-full" placeholder={layer.devStatus === 'COMPLETED' ? 'Done with changes? Say what changed' : 'A note with the status'} onCommit={(text) => setStatus(layer.devStatus, text)} />
+            {handoff?.markedAt && (
+              <p className={NOTE}>
+                Marked {new Date(handoff.markedAt).toLocaleString()}
+                {handoff.markedBy ? ` by ${handoff.markedBy}` : ''}.
+              </p>
+            )}
+            {layer.devStatus === 'CHANGED' && (
+              <Row>
+                <button type="button" className="ev-button !h-7 flex-1 !px-2" onClick={() => setStatus('READY')}>
+                  Mark ready again
+                </button>
+                <button type="button" className="ev-button !h-7 flex-1 !px-2" onClick={() => setStatus('COMPLETED')}>
+                  Mark completed
+                </button>
+              </Row>
+            )}
+            {handoff?.snapshot && (
+              <button type="button" aria-pressed={comparing} className="ev-button !h-7 !px-2" onClick={() => setComparing(!comparing)}>
+                {comparing ? 'Hide changes' : 'Compare changes since ready'}
+              </button>
+            )}
+          </>
+        )}
       </Section>
+      {changes && (
+        <Section title="Changes since marked ready">
+          {changes.changes.length === 0 && <p className={EMPTY}>Nothing has changed since it was marked ready.</p>}
+          <ul aria-label="Changed layers" className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {changes.changes.map((change) => (
+              <li key={change.id} className={`flex flex-col gap-1 px-2.5 py-1.5 ${WELL}`}>
+                <span className="flex items-center gap-2">
+                  <span className={`text-[10.5px] font-semibold uppercase tracking-wide ${change.kind === 'added' ? 'text-success' : change.kind === 'removed' ? 'text-danger' : 'text-warning'}`}>{change.kind}</span>
+                  <span className="min-w-0 flex-1 truncate">{change.name}</span>
+                </span>
+                {change.props.map((prop) => (
+                  <span key={prop.prop} className="break-words text-[11px] text-dim">
+                    {prop.prop}: <span className="text-danger line-through">{prop.before}</span> → <span className="text-success">{prop.after}</span>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+          {codeDiff.some((line) => !line.startsWith('  ')) && <CodeBlock label={`${CODE_TARGET_LABELS[target]} code changes`} code={codeDiff.join('\n')} />}
+        </Section>
+      )}
       {sections.map((section) => (
         <Section key={section.title} title={section.title}>
-          {/* Label and value in pairs, like a spec sheet: one hairline between each. */}
+          {/* Label and value in pairs, like a spec sheet: one hairline between each. A click on a value copies it. */}
           <dl className={`m-0 flex flex-col divide-y divide-line/60 px-2.5 py-0.5 ${WELL}`} aria-label={section.title}>
             {section.rows.map((row, index) => (
               <div key={index} className="flex items-start gap-2 py-[6px]">
@@ -181,8 +282,14 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
                 <dd className="m-0 flex min-w-0 flex-1 items-start gap-1.5 break-words text-ink">
                   {row.color && <span aria-hidden className="mt-px h-3.5 w-3.5 flex-none rounded-[4px] border border-line" style={{ background: cssColor(row.color) }} />}
                   <span className="min-w-0 select-text tabular-nums">
-                    {row.value}
-                    {row.token && <span className="ml-1.5 rounded-[5px] bg-selected px-1.5 py-px text-[11px] font-medium text-accent">{row.token}</span>}
+                    <button type="button" title="Copy" aria-label={`Copy ${row.label}: ${row.value}`} className="cursor-copy border-0 bg-transparent p-0 text-left text-inherit hover:text-accent" onClick={() => copyValue(row.label, row.value)}>
+                      {row.value}
+                    </button>
+                    {row.token && (
+                      <button type="button" title="Copy the token name" aria-label={`Copy token ${row.token}`} className="ml-1.5 cursor-copy rounded-[5px] border-0 bg-selected px-1.5 py-px text-[11px] font-medium text-accent" onClick={() => copyValue('token', row.token as string)}>
+                        {row.token}
+                      </button>
+                    )}
                   </span>
                 </dd>
               </div>
@@ -190,6 +297,16 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
           </dl>
         </Section>
       ))}
+      {copied && (
+        <p role="status" aria-label="Copied value" className="m-0 truncate px-3 text-[11px] text-dim">
+          {copied}
+        </p>
+      )}
+      {box && (box.padding.top || box.padding.right || box.padding.bottom || box.padding.left || box.border.top || box.margin) && (
+        <Section title="Box model">
+          <BoxModelView box={box} />
+        </Section>
+      )}
       {toFrame && toFrame.frameId !== layer.parentId && (
         // When the layer is in a group, the edges of the frame round it are not those of its parent.
         <Section title="Distance to the frame's edges">
@@ -198,34 +315,35 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
         </Section>
       )}
       <Section title="Code">
-        {hasScreenCode(doc, layer.id) && (
+        {canWhole && !NESTED_TARGETS.has(target) && (
           <div role="radiogroup" aria-label="Code for" className="ev-segmented">
-            {(Object.keys(SCOPE_LABELS) as Scope[]).map((entry) => (
+            {(Object.keys(SCOPE_LABELS) as CodeScope[]).map((entry) => (
               <button
                 key={entry}
                 type="button"
                 role="radio"
                 aria-checked={scope === entry}
                 className={`h-6 min-w-0 flex-1 cursor-pointer rounded-[7px] border-0 font-medium transition-[color,background-color,box-shadow] duration-150 ${scope === entry ? 'bg-[image:var(--ev-button)] text-ink shadow-[var(--ev-raise)]' : 'bg-transparent text-dim hover:text-ink'}`}
-                onClick={() => setScope(entry)}
+                onClick={() => setDevSettings({ scope: entry })}
               >
                 {SCOPE_LABELS[entry]}
               </button>
             ))}
           </div>
         )}
-        <select aria-label="Code language" className="ev-field" value={language} onChange={(event) => setLanguage(event.currentTarget.value as Language)}>
-          {(Object.keys(LANGUAGE_LABELS) as Language[]).map((entry) => (
+        <select aria-label="Code language" className="ev-field" value={target} onChange={(event) => setDevSettings({ target: event.currentTarget.value as CodeTarget })}>
+          {CODE_TARGETS.map((entry) => (
             <option key={entry} value={entry}>
-              {LANGUAGE_LABELS[entry]}
+              {CODE_TARGET_LABELS[entry]}
             </option>
           ))}
         </select>
-        <CodeBlock label={whole ? `${SCREEN_LABELS[language]} code for the whole frame` : `${LANGUAGE_LABELS[language]} code`} code={code} />
+        <CodeSettings options={options} onChange={setOption} />
+        <CodeBlock label={whole ? `${SCREEN_LABELS[target] ?? CODE_TARGET_LABELS[target]} code for the whole frame` : `${CODE_TARGET_LABELS[target]} code`} code={code} />
         {whole ? (
-          <p className={NOTE}>{language === 'CSS' ? 'Every layer in it as an element with a class named after it: Auto Layout as flexbox, other layers placed absolutely, vectors as inline SVG, images by their file name.' : 'Every layer in it, nested as it is in the design: Auto Layout as stacks with their spacing and padding, other layers moved to their places. Vectors and images are named as assets to export.'}</p>
+          <p className={NOTE}>{target === 'CSS' || target === 'TAILWIND' || target === 'REACT' || target === 'REACT_CSS' || target === 'VUE' ? 'Every layer in it as an element: Auto Layout as flexbox, other layers placed absolutely, vectors as inline SVG, images by their file name.' : 'Every layer in it, nested as it is in the design: Auto Layout as stacks with their spacing and padding, other layers moved to their places. Vectors and images are named as assets to export.'}</p>
         ) : (
-          language !== 'CSS' && <p className={NOTE}>A starting point written from this layer’s properties: the nearest view and modifiers, not a finished screen.</p>
+          target !== 'CSS' && target !== 'TAILWIND' && <p className={NOTE}>A starting point written from this layer’s properties: the nearest view and modifiers, not a finished screen.</p>
         )}
       </Section>
       {(mapped || isComponent) && (
@@ -270,32 +388,102 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
         )}
       </Section>
       <Section title="Annotations">
+        {inherited.annotations.length > 0 && (
+          <ul aria-label={`Annotations from ${inherited.from}`} className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {inherited.annotations.map((annotation) => (
+              <li key={annotation.id} className={`flex flex-col gap-1 px-2.5 py-1.5 ${WELL}`}>
+                <AnnotationBody doc={doc} layerId={layer.id} annotation={annotation} />
+                <span className="text-[11px] text-faint">From {inherited.from}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0 empty:hidden">
           {layer.annotations.map((annotation, index) => (
-            <li key={annotation.id} className="flex items-center gap-1.5">
-              <CommitInput label={`Annotation ${index + 1}`} value={annotation.text} onCommit={(text) => store.getState().apply('Change annotation', (d) => updateAnnotation(d, layer.id, annotation.id, text))} />
-              <button type="button" className="ev-icon-button flex-none" aria-label={`Remove annotation ${index + 1}`} title="Remove" onClick={() => store.getState().apply('Remove annotation', (d) => removeAnnotation(d, layer.id, annotation.id))}>
-                <Icon name="close" />
-              </button>
+            <li key={annotation.id} className={`flex flex-col gap-1.5 p-1.5 ${WELL}`}>
+              <div className="flex items-center gap-1.5">
+                <CommitInput label={`Annotation ${index + 1}`} value={annotation.text} onCommit={(text) => store.getState().apply('Change annotation', (d) => updateAnnotation(d, layer.id, annotation.id, text))} />
+                <button type="button" className="ev-icon-button flex-none" aria-label={`Remove annotation ${index + 1}`} title="Remove" onClick={() => store.getState().apply('Remove annotation', (d) => removeAnnotation(d, layer.id, annotation.id))}>
+                  <Icon name="close" />
+                </button>
+              </div>
+              <AnnotationBody doc={doc} layerId={layer.id} annotation={annotation} />
+              <Row>
+                <select aria-label={`Category of annotation ${index + 1}`} className="ev-field min-w-0 flex-1" value={annotation.category ?? ''} onChange={(event) => store.getState().apply('Change annotation', (d) => updateAnnotation(d, layer.id, annotation.id, { category: (event.currentTarget.value || null) as AnnotationCategory | null }))}>
+                  <option value="">No category</option>
+                  {ANNOTATION_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>
+                      {ANNOTATION_LABELS[category]}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={`Pin a property to annotation ${index + 1}`}
+                  className="ev-field min-w-0 flex-1"
+                  value=""
+                  onChange={(event) => {
+                    const prop = event.currentTarget.value as AnnotationProperty;
+                    if (prop) store.getState().apply('Change annotation', (d) => updateAnnotation(d, layer.id, annotation.id, { properties: [...(annotation.properties ?? []), prop] }));
+                  }}
+                >
+                  <option value="">+ Property</option>
+                  {ANNOTATION_PROPERTIES.filter((prop) => !annotation.properties?.includes(prop)).map((prop) => (
+                    <option key={prop} value={prop}>
+                      {ANNOTATION_PROPERTY_LABELS[prop]}
+                    </option>
+                  ))}
+                </select>
+              </Row>
+              {(annotation.properties?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {annotation.properties?.map((prop) => (
+                    <button key={prop} type="button" className="ev-button !h-6 !px-2 text-[11px]" aria-label={`Unpin ${ANNOTATION_PROPERTY_LABELS[prop]}`} onClick={() => store.getState().apply('Change annotation', (d) => updateAnnotation(d, layer.id, annotation.id, { properties: (annotation.properties ?? []).filter((each) => each !== prop) }))}>
+                      {ANNOTATION_PROPERTY_LABELS[prop]} ×
+                    </button>
+                  ))}
+                </div>
+              )}
             </li>
           ))}
         </ul>
         <form
-          className="flex items-center gap-1.5"
+          className="flex flex-col gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             if (note.trim() === '') return;
-            store.getState().apply('Add annotation', (d) => addAnnotation(d, layer.id, note.trim())?.doc ?? d);
+            store.getState().apply('Add annotation', (d) => addAnnotation(d, layer.id, note.trim(), noteCategory ? { category: noteCategory } : {})?.doc ?? d);
             setNote('');
           }}
         >
-          <input aria-label="New annotation" className="ev-field min-w-0 flex-1" placeholder="A note for developers" value={note} onChange={(event) => setNote(event.currentTarget.value)} onKeyDown={(event) => event.stopPropagation()} />
-          <button type="submit" className="ev-button !h-7 flex-none !px-3" disabled={note.trim() === ''}>
-            Add
-          </button>
+          <Row>
+            <input ref={noteInput} aria-label="New annotation" className="ev-field min-w-0 flex-1" placeholder="A note for developers (Markdown)" value={note} onChange={(event) => setNote(event.currentTarget.value)} onKeyDown={(event) => event.stopPropagation()} />
+            <button type="submit" className="ev-button !h-7 flex-none !px-3" disabled={note.trim() === ''}>
+              Add
+            </button>
+          </Row>
+          <select aria-label="Category of the new annotation" className="ev-field" value={noteCategory} onChange={(event) => setNoteCategory(event.currentTarget.value as AnnotationCategory | '')}>
+            <option value="">No category</option>
+            {ANNOTATION_CATEGORIES.map((category) => (
+              <option key={category} value={category}>
+                {ANNOTATION_LABELS[category]}
+              </option>
+            ))}
+          </select>
         </form>
       </Section>
       <Section title="Development resources">
+        {inherited.devResources.length > 0 && (
+          <ul aria-label={`Links from ${inherited.from}`} className={`m-0 flex list-none flex-col p-0.5 ${WELL}`}>
+            {inherited.devResources.map((resource) => (
+              <li key={resource.id} className="ev-row flex h-7 items-center gap-1.5 rounded-[7px] pl-2">
+                <a className="min-w-0 flex-1 truncate text-accent underline-offset-2 hover:underline" href={safeUrl(resource.url) ?? undefined} target="_blank" rel="noreferrer noopener" title={resource.url}>
+                  {resource.name}
+                </a>
+                <span className="flex-none pr-2 text-[11px] text-faint">from {inherited.from}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <ul className={`m-0 flex list-none flex-col p-0.5 empty:hidden ${WELL}`}>
           {layer.devResources.map((resource) => (
             <li key={resource.id} className="ev-row flex h-7 items-center gap-1.5 rounded-[7px] pl-2 hover:bg-hover">
@@ -330,12 +518,123 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
   );
 }
 
+/** A note as read: its category, its text with Markdown, and the live values of the properties pinned to it. */
+function AnnotationBody({ doc, layerId, annotation }: { doc: Document; layerId: NodeId; annotation: Annotation }) {
+  return (
+    <div className="flex flex-col gap-1 px-1 leading-[1.45]">
+      {annotation.category && <span className="text-[10.5px] font-semibold uppercase tracking-wide text-dim">{ANNOTATION_LABELS[annotation.category]}</span>}
+      <Markdown text={annotation.text} className="flex flex-col gap-1 break-words" />
+      {annotation.properties?.map((prop) => (
+        <span key={prop} className="text-[11px] text-dim">
+          {ANNOTATION_PROPERTY_LABELS[prop]}: <span className="text-ink">{annotationPropertyValue(doc, layerId, prop)}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The box model, nested as browser developer tools draw it: the space round the layer, its border, its padding, its content. */
+function BoxModelView({ box }: { box: NonNullable<ReturnType<typeof boxModel>> }) {
+  const ring = (label: string, sides: { top: number; right: number; bottom: number; left: number } | null, tone: string, inner: React.ReactNode) => (
+    <div role="group" aria-label={label} className={`grid grid-cols-[auto_1fr_auto] items-center gap-1 rounded-[6px] border border-dashed px-1.5 py-1 text-center text-[11px] tabular-nums ${tone}`}>
+      <span className="col-span-3 flex justify-between text-faint">
+        <span>{label}</span>
+        <span>{sides ? sides.top : '–'}</span>
+        <span />
+      </span>
+      <span>{sides ? sides.left : '–'}</span>
+      {inner}
+      <span>{sides ? sides.right : '–'}</span>
+      <span className="col-span-3">{sides ? sides.bottom : '–'}</span>
+    </div>
+  );
+  return ring(
+    'Margin',
+    box.margin,
+    'border-line',
+    ring('Border', box.border, 'border-warning/60', ring('Padding', box.padding, 'border-success/60', <span className="rounded-[4px] bg-selected px-1 py-0.5 text-ink">{box.content.width} × {box.content.height}</span>)),
+  );
+}
+
+/** Units, scales and colour format for the code, kept for this person on this device. */
+function CodeSettings({ options, onChange }: { options: CodeOptions; onChange: (change: Partial<CodeOptions>) => void }) {
+  return (
+    <details className={`px-2.5 py-1.5 ${WELL}`}>
+      <summary className="cursor-pointer text-dim">Code settings</summary>
+      <div className="mt-2 flex flex-col gap-1.5">
+        <Row>
+          <span className="w-20 flex-none text-dim">CSS unit</span>
+          <select aria-label="CSS unit" className="ev-field min-w-0 flex-1" value={options.cssUnit} onChange={(event) => onChange({ cssUnit: event.currentTarget.value as CodeOptions['cssUnit'] })}>
+            <option value="px">px</option>
+            <option value="rem">rem</option>
+          </select>
+          <input aria-label="Root font size in pixels" type="number" min={1} className="ev-field w-14 flex-none" value={options.remBase} disabled={options.cssUnit !== 'rem'} onChange={(event) => onChange({ remBase: Number(event.currentTarget.value) || 16 })} onKeyDown={(event) => event.stopPropagation()} />
+        </Row>
+        {options.cssUnit === 'rem' && (
+          <label className="flex items-center gap-2 text-dim">
+            <input type="checkbox" checked={options.remTextOnly} onChange={(event) => onChange({ remTextOnly: event.currentTarget.checked })} />
+            rem for type only
+          </label>
+        )}
+        <Row>
+          <span className="w-20 flex-none text-dim">iOS unit</span>
+          <select aria-label="iOS unit" className="ev-field min-w-0 flex-1" value={options.iosUnit} onChange={(event) => onChange({ iosUnit: event.currentTarget.value as CodeOptions['iosUnit'] })}>
+            <option value="pt">pt</option>
+            <option value="px">px</option>
+          </select>
+          <input aria-label="iOS unit scale" type="number" min={0.25} step={0.25} className="ev-field w-14 flex-none" value={options.iosScale} onChange={(event) => onChange({ iosScale: Number(event.currentTarget.value) || 1 })} onKeyDown={(event) => event.stopPropagation()} />
+        </Row>
+        <Row>
+          <span className="w-20 flex-none text-dim">Android</span>
+          <select aria-label="Android unit" className="ev-field min-w-0 flex-1" value={options.androidUnit} onChange={(event) => onChange({ androidUnit: event.currentTarget.value as CodeOptions['androidUnit'] })}>
+            <option value="dp">dp</option>
+            <option value="px">px</option>
+          </select>
+          <select aria-label="Android text unit" className="ev-field w-14 flex-none" value={options.androidTextUnit} onChange={(event) => onChange({ androidTextUnit: event.currentTarget.value as CodeOptions['androidTextUnit'] })}>
+            <option value="sp">sp</option>
+            <option value="dp">dp</option>
+            <option value="px">px</option>
+          </select>
+          <input aria-label="Android unit scale" type="number" min={0.25} step={0.25} className="ev-field w-14 flex-none" value={options.androidScale} onChange={(event) => onChange({ androidScale: Number(event.currentTarget.value) || 1 })} onKeyDown={(event) => event.stopPropagation()} />
+        </Row>
+        <Row>
+          <span className="w-20 flex-none text-dim">Colours</span>
+          <select aria-label="Colour format" className="ev-field min-w-0 flex-1" value={options.colorFormat} onChange={(event) => onChange({ colorFormat: event.currentTarget.value as CodeOptions['colorFormat'] })}>
+            <option value="HEX">Hex</option>
+            <option value="RGB">RGB</option>
+            <option value="HSL">HSL</option>
+            <option value="OKLCH">OKLCH</option>
+          </select>
+        </Row>
+        <label className="flex items-center gap-2 text-dim">
+          <input type="checkbox" checked={options.variables} onChange={(event) => onChange({ variables: event.currentTarget.checked })} />
+          Name variables (var(), code syntax)
+        </label>
+      </div>
+    </details>
+  );
+}
+
+const STATUS_FILTERS: { label: string; statuses: DevStatus[] | null }[] = [
+  { label: 'All', statuses: null },
+  { label: 'Ready', statuses: ['READY'] },
+  { label: 'Changed', statuses: ['CHANGED'] },
+  { label: 'Completed', statuses: ['COMPLETED'] },
+];
+
+/** The ready-for-development view: every marked layer in the file, with a count of each status, filtered and sorted. */
 function PageInspect() {
   const { store } = useEditorContext();
   const doc = useEditor((s) => s.doc);
   const pageId = useEditor((s) => s.pageId);
-  const marked = useMemo(() => devStatusList(doc), [doc]);
-  const notes = useMemo(() => annotationsOn(doc, pageId), [doc, pageId]);
+  const showAnnotations = useEditor((s) => s.showAnnotations);
+  const categories = useEditor((s) => s.annotationCategories);
+  const [filter, setFilter] = useState(0);
+  const [sort, setSort] = useState<DevStatusSort>('PAGE');
+  const counts = useMemo(() => devStatusCounts(doc), [doc]);
+  const wanted = STATUS_FILTERS[filter]?.statuses ?? null;
+  const marked = useMemo(() => devStatusList(doc, { statuses: wanted ?? undefined, sort }), [doc, wanted, sort]);
+  const notes = useMemo(() => annotationsOn(doc, pageId, categories ?? undefined), [doc, pageId, categories]);
   const go = (page: NodeId, layerId: NodeId): void => {
     store.getState().setPage(page);
     store.getState().setSelection([layerId]);
@@ -346,12 +645,34 @@ function PageInspect() {
         <p className={`m-0 px-3 py-2.5 leading-[1.5] text-dim ${WELL}`}>Select a layer to see its measurements, colours, type and code. Move the pointer over another layer to measure the distance to it. The canvas does not move or resize layers while this tab is open.</p>
       </Section>
       <Section title="Development status">
-        {marked.length === 0 && <p className={EMPTY}>Nothing is marked yet. Select a frame and choose “Ready for development”.</p>}
+        <div role="radiogroup" aria-label="Show statuses" className="ev-segmented">
+          {STATUS_FILTERS.map((entry, index) => {
+            const count = entry.statuses ? entry.statuses.reduce((sum, status) => sum + counts[status], 0) : counts.READY + counts.CHANGED + counts.COMPLETED;
+            return (
+              <button
+                key={entry.label}
+                type="button"
+                role="radio"
+                aria-checked={filter === index}
+                className={`h-6 min-w-0 flex-1 cursor-pointer rounded-[7px] border-0 text-[11px] font-medium ${filter === index ? 'bg-[image:var(--ev-button)] text-ink shadow-[var(--ev-raise)]' : 'bg-transparent text-dim hover:text-ink'}`}
+                onClick={() => setFilter(index)}
+              >
+                {entry.label} {count}
+              </button>
+            );
+          })}
+        </div>
+        <select aria-label="Sort marked layers" className="ev-field" value={sort} onChange={(event) => setSort(event.currentTarget.value as DevStatusSort)}>
+          <option value="PAGE">By page</option>
+          <option value="RECENT">Most recently marked</option>
+          <option value="NAME">By name</option>
+        </select>
+        {marked.length === 0 && <p className={EMPTY}>{counts.READY + counts.CHANGED + counts.COMPLETED === 0 ? 'Nothing is marked yet. Select a frame and choose “Ready for development”.' : 'Nothing has this status.'}</p>}
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label="Marked for development">
           {marked.map(({ pageId: page, layer }) => (
             <li key={layer.id} className="-mx-1.5">
               <button type="button" className={`${LINK_ROW} h-7 items-center gap-2`} onClick={() => go(page, layer.id)}>
-                <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none rounded-full ${layer.devStatus === 'COMPLETED' ? 'bg-success' : 'bg-accent'}`} />
+                <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none rounded-full ${STATUS_DOT[layer.devStatus]}`} />
                 <span className="min-w-0 flex-1 truncate">{layer.name}</span>
                 <span className="flex-none text-[11px] text-dim">{STATUS_LABELS[layer.devStatus]}</span>
               </button>
@@ -360,6 +681,30 @@ function PageInspect() {
         </ul>
       </Section>
       <Section title="Annotations on this page">
+        <label className="flex items-center gap-2 text-dim">
+          <input type="checkbox" checked={showAnnotations} onChange={(event) => store.getState().setShowAnnotations(event.currentTarget.checked)} />
+          Show annotations on the canvas
+        </label>
+        <div role="group" aria-label="Annotation categories" className="flex flex-wrap gap-1">
+          {ANNOTATION_CATEGORIES.map((category) => {
+            const on = categories === null || categories.includes(category);
+            return (
+              <button
+                key={category}
+                type="button"
+                aria-pressed={on}
+                className={`ev-button !h-6 !px-2 text-[11px] ${on ? '' : 'opacity-50'}`}
+                onClick={() => {
+                  const current = categories ?? [...ANNOTATION_CATEGORIES];
+                  const next = on ? current.filter((each) => each !== category) : [...current, category];
+                  store.getState().setAnnotationCategories(next.length === ANNOTATION_CATEGORIES.length ? null : next.length === 0 ? [] : next);
+                }}
+              >
+                {ANNOTATION_LABELS[category]}
+              </button>
+            );
+          })}
+        </div>
         {notes.length === 0 && <p className={EMPTY}>No annotations on this page.</p>}
         <ol className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label="Annotations on this page">
           {notes.map((placed) => (
@@ -367,12 +712,37 @@ function PageInspect() {
               <button type="button" className={`${LINK_ROW} items-start gap-2 py-1.5 leading-[1.45]`} onClick={() => go(pageId, placed.layerId)}>
                 <span className="min-w-4 flex-none text-right tabular-nums text-dim">{placed.number}.</span>
                 <span className="min-w-0 flex-1 break-words">
+                  {placed.annotation.category && <span className="mr-1 text-[10.5px] font-semibold uppercase text-dim">{ANNOTATION_LABELS[placed.annotation.category]}</span>}
                   {placed.annotation.text} <span className="text-dim">({isLayer(doc.nodes[placed.layerId]) ? doc.nodes[placed.layerId]?.name : ''})</span>
                 </span>
               </button>
             </li>
           ))}
         </ol>
+      </Section>
+    </>
+  );
+}
+
+/** Several layers selected: what they share, or "Mixed", and their CSS one after the other. */
+function SelectionInspect({ ids, doc }: { ids: NodeId[]; doc: Document }) {
+  const settings = useDevSettings();
+  const rows = useMemo(() => inspectSelection(doc, ids), [doc, ids]);
+  const code = useMemo(() => ids.map((id) => `/* ${doc.nodes[id]?.name ?? ''} */\n${codeFor(doc, id, settings.target === 'CSS' || settings.target === 'TAILWIND' || settings.target === 'SWIFT' || settings.target === 'COMPOSE' || settings.target === 'UIKIT' ? settings.target : 'CSS', false, settings.options)}`).join('\n\n'), [doc, ids, settings]);
+  return (
+    <>
+      <Section title="Selection">
+        <dl className={`m-0 flex flex-col divide-y divide-line/60 px-2.5 py-0.5 ${WELL}`} aria-label="Selection">
+          {rows.map((row) => (
+            <div key={row.label} className="flex items-start gap-2 py-[6px]">
+              <dt className="w-[84px] flex-none text-dim">{row.label}</dt>
+              <dd className="m-0 min-w-0 flex-1 select-text break-words tabular-nums text-ink">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+      <Section title="Code">
+        <CodeBlock label="Code for the selected layers" code={code} />
       </Section>
     </>
   );
@@ -386,11 +756,7 @@ export function InspectPanel() {
     <aside aria-label="Inspect" className="h-full overflow-y-auto" data-text-tools>
       {layers.length === 0 && <PageInspect />}
       {layers.length === 1 && <LayerInspect key={(layers[0] as LayerNode).id} layer={layers[0] as LayerNode} />}
-      {layers.length > 1 && (
-        <Section title="Inspect">
-          <p className={EMPTY}>Select one layer to inspect it.</p>
-        </Section>
-      )}
+      {layers.length > 1 && <SelectionInspect ids={layers.map((layer) => layer.id)} doc={doc} />}
     </aside>
   );
 }

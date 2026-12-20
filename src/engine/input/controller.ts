@@ -75,7 +75,7 @@ import {
   type SnapTargets,
 } from '../../core';
 import type { EditorStore, PaintEdit, ToolId } from '../../state/editorStore';
-import { hitFrameLabel, type FrameLabel } from '../render/overlay';
+import { hitFrameLabel, hitStatusChip, type FrameLabel } from '../render/overlay';
 import { RULER_SIZE } from '../render/rulers';
 import { panBy, screenToWorld, zoomAt } from '../viewport';
 import { connectorHandleAt, connectTargetAt } from './connections';
@@ -762,7 +762,8 @@ export class InteractionController {
 
     // In Developer Mode the canvas is for looking: a click selects the layer under it, however deep, and nothing is dragged.
     if (state.rightTab === 'inspect') {
-      const target = hitFrameLabel(this.labels, e) ?? hitTestDeepest(state.doc, state.pageId, world, tolerance);
+      // A status tag selects the layer it is on; a frame's label selects the frame.
+      const target = hitStatusChip(state.doc, state.pageId, state.viewport, e) ?? hitFrameLabel(this.labels, e) ?? hitTestDeepest(state.doc, state.pageId, world, tolerance);
       state.setSelection(target ? [target] : []);
       return;
     }

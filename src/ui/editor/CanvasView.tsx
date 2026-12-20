@@ -199,6 +199,8 @@ export function CanvasView() {
         paintEdit: state.paintEdit,
         prototype: state.rightTab === 'prototype' ? { connecting: controller.connecting } : null,
         inspect: state.rightTab === 'inspect',
+        annotations: state.showAnnotations,
+        annotationCategories: state.annotationCategories,
       });
       controller.labels = result.labels;
     };

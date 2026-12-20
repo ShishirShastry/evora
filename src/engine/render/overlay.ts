@@ -3,6 +3,8 @@ import {
   applyToPoint,
   connectionsOn,
   devStatusList,
+  ANNOTATION_COLORS,
+  type AnnotationCategory,
   flowsOf,
   getWorldBounds,
   frameGuides,
@@ -111,28 +113,55 @@ export interface OverlayInput {
   insertion?: { from: Point; to: Point } | null;
   /** Set while the Inspect tab (Developer Mode) is open: notes on layers are shown as numbered pins, and what is marked for development says so. */
   inspect?: boolean;
+  /** With `inspect`: draw the pins of notes (on unless false). */
+  annotations?: boolean;
+  /** With `inspect`: only the notes of these categories; all when absent. */
+  annotationCategories?: readonly AnnotationCategory[] | null;
 }
 
-/** What Developer Mode shows on the canvas: a numbered pin for each note, at the top-right corner of its layer, and the status of what is marked. */
-function drawInspect(ctx: Ctx, input: OverlayInput): void {
-  const { doc, pageId, viewport } = input;
-  ctx.font = '600 11px Inter, system-ui, sans-serif';
-  ctx.textBaseline = 'middle';
+const STATUS_TEXT: Record<string, string> = { READY: 'Ready for dev', CHANGED: 'Changed', COMPLETED: 'Completed' };
+const STATUS_COLOR: Record<string, string> = { READY: '#1f9d55', CHANGED: '#d97706', COMPLETED: '#6b7280' };
+
+/** Where the status tag of each marked layer on a page is, on screen: above its top-right corner. The width is worked out from the text, so drawing and clicking agree. */
+export function statusChips(doc: Document, pageId: NodeId, viewport: Viewport): { id: NodeId; rect: Rect; text: string; color: string }[] {
+  const out: { id: NodeId; rect: Rect; text: string; color: string }[] = [];
   for (const { pageId: page, layer } of devStatusList(doc)) {
     if (page !== pageId) continue;
     const bounds = getWorldBounds(doc, layer.id);
     const corner = worldToScreen(viewport, { x: bounds.x + bounds.width, y: bounds.y });
-    const text = layer.devStatus === 'READY' ? 'Ready for dev' : 'Completed';
-    const width = ctx.measureText(text).width + 12;
-    ctx.fillStyle = layer.devStatus === 'READY' ? '#1f9d55' : '#6b7280';
-    ctx.fillRect(corner.x - width, corner.y - 22, width, 18);
+    const text = STATUS_TEXT[layer.devStatus] ?? '';
+    const width = Math.round(text.length * 6.4) + 12;
+    out.push({ id: layer.id, rect: { x: corner.x - width, y: corner.y - 22, width, height: 18 }, text, color: STATUS_COLOR[layer.devStatus] ?? '#6b7280' });
+  }
+  return out;
+}
+
+/** The marked layer whose status tag is under a point on screen, if any: clicking a tag selects its layer. */
+export function hitStatusChip(doc: Document, pageId: NodeId, viewport: Viewport, point: { x: number; y: number }): NodeId | null {
+  const chips = statusChips(doc, pageId, viewport);
+  for (let index = chips.length - 1; index >= 0; index--) {
+    const { id, rect } = chips[index] as (typeof chips)[number];
+    if (point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height) return id;
+  }
+  return null;
+}
+
+/** What Developer Mode shows on the canvas: a numbered pin for each note, at the top-right corner of its layer, coloured by its category, and the status of what is marked. */
+function drawInspect(ctx: Ctx, input: OverlayInput): void {
+  const { doc, pageId, viewport } = input;
+  ctx.font = '600 11px Inter, system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  for (const chip of statusChips(doc, pageId, viewport)) {
+    ctx.fillStyle = chip.color;
+    ctx.fillRect(chip.rect.x, chip.rect.y, chip.rect.width, chip.rect.height);
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'left';
-    ctx.fillText(text, corner.x - width + 6, corner.y - 13);
+    ctx.fillText(chip.text, chip.rect.x + 6, chip.rect.y + 9);
   }
+  if (input.annotations === false) return;
   const perLayer = new Map<NodeId, number>();
   ctx.textAlign = 'center';
-  for (const placed of annotationsOn(doc, pageId)) {
+  for (const placed of annotationsOn(doc, pageId, input.annotationCategories ?? undefined)) {
     const bounds = getWorldBounds(doc, placed.layerId);
     const corner = worldToScreen(viewport, { x: bounds.x + bounds.width, y: bounds.y });
     // Several notes on one layer sit side by side.
@@ -141,12 +170,12 @@ function drawInspect(ctx: Ctx, input: OverlayInput): void {
     const x = corner.x - index * 20;
     ctx.beginPath();
     ctx.arc(x, corner.y, 9, 0, Math.PI * 2);
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = placed.annotation.category ? ANNOTATION_COLORS[placed.annotation.category] : '#f59e0b';
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    ctx.fillStyle = '#1a1a1a';
+    ctx.fillStyle = placed.annotation.category ? '#ffffff' : '#1a1a1a';
     ctx.fillText(String(placed.number), x, corner.y + 0.5);
   }
   ctx.textAlign = 'left';

@@ -1315,6 +1315,22 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store }) => store.getState().setRightTab(store.getState().rightTab === 'inspect' ? 'design' : 'inspect'),
   },
   {
+    id: 'view.annotate',
+    label: 'Annotate selection',
+    group: 'View',
+    shortcut: 'Shift+T',
+    keys: [{ code: 'KeyT', shift: true }],
+    enabled: hasSelection,
+    run: ({ store }) => store.getState().requestAnnotation(),
+  },
+  {
+    id: 'view.annotations',
+    label: 'Show annotations',
+    group: 'View',
+    checked: (state) => state.showAnnotations,
+    run: ({ store }) => store.getState().setShowAnnotations(!store.getState().showAnnotations),
+  },
+  {
     id: 'view.rulers',
     label: 'Rulers and guides',
     group: 'View',
