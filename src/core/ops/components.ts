@@ -1,4 +1,4 @@
-import { inComponent, isComponent, isInstance } from '../components/instances';
+import { inComponent, isComponent, isInstance, propsOf } from '../components/instances';
 import { createLayer } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import { isFrame, isLayer, isPage, type Document, type FrameNode, type LayerNode, type LayerPatch, type NodeId } from '../document/schema';
@@ -170,12 +170,29 @@ function namePath(doc: Document, rootId: NodeId, id: NodeId): string {
   return names.join('/');
 }
 
+/** Overrides a variant switch keeps whatever the two variants have: what a designer typed or named. */
+const KEPT_ON_VARIANT_SWITCH = new Set(['characters', 'name', 'styleRanges', 'overrides', 'propValues', 'componentId']);
+
+export interface SwapOptions {
+  /**
+   * Figma's rule for a variant switch: an override is kept only where the
+   * overridden property had the same value in both variants (so a fill set
+   * on a Default state is not carried onto a Hover state that has its own).
+   * Texts, names and nested instance choices are always kept.
+   */
+  variantRule?: boolean;
+  /** Filled with the number of overrides dropped, so the interface can say so (Figma drops them silently). */
+  report?: { dropped: number };
+}
+
 /**
  * Shows another component in instances. What was changed in an instance is
  * kept wherever the new component has a layer of the same kind and name in
- * the same place; the rest has nothing to apply to and is dropped.
+ * the same place; the rest has nothing to apply to and is dropped. Values
+ * for component properties are carried over to a property of the same name
+ * and type on the new component.
  */
-export function swapInstances(doc: Document, ids: readonly NodeId[], componentId: NodeId): Document {
+export function swapInstances(doc: Document, ids: readonly NodeId[], componentId: NodeId, options: SwapOptions = {}): Document {
   const target = doc.nodes[componentId];
   if (!isComponent(target)) return doc;
   const targets = new Map<string, NodeId>();
@@ -187,7 +204,20 @@ export function swapInstances(doc: Document, ids: readonly NodeId[], componentId
     }
   };
   walk(componentId);
+  const newProps = propsOf(doc, componentId);
   const patches: Record<NodeId, LayerPatch> = {};
+  let dropped = 0;
+  const keep = (props: Readonly<Record<string, unknown>>, from: NodeId, to: NodeId): Record<string, unknown> => {
+    if (!options.variantRule) return { ...props };
+    const was = doc.nodes[from] as unknown as Record<string, unknown> | undefined;
+    const now = doc.nodes[to] as unknown as Record<string, unknown> | undefined;
+    const out: Record<string, unknown> = {};
+    for (const key in props) {
+      if (KEPT_ON_VARIANT_SWITCH.has(key) || !was || !now || JSON.stringify(was[key]) === JSON.stringify(now[key])) out[key] = props[key];
+      else dropped++;
+    }
+    return out;
+  };
   for (const id of ids) {
     const node = doc.nodes[id];
     if (!isInstance(node) || node.componentId === componentId || node.componentId === null) continue;
@@ -195,10 +225,27 @@ export function swapInstances(doc: Document, ids: readonly NodeId[], componentId
     const overrides: Record<NodeId, Readonly<Record<string, unknown>>> = {};
     for (const sourceId in node.overrides) {
       const props = node.overrides[sourceId] as Readonly<Record<string, unknown>>;
-      if (sourceId === node.componentId) overrides[componentId] = props;
-      else {
+      if (sourceId === node.componentId) {
+        const kept = keep(props, node.componentId, componentId);
+        if (Object.keys(kept).length > 0) overrides[componentId] = kept;
+      } else {
         const match = targets.get(namePath(doc, node.componentId, sourceId));
-        if (match) overrides[match] = props;
+        if (match) {
+          const kept = keep(props, sourceId, match);
+          if (Object.keys(kept).length > 0) overrides[match] = kept;
+        } else if (options.variantRule) dropped += Object.keys(props).length;
+      }
+    }
+    // Property values go to the property of the same name and type, where the new component has one.
+    const oldProps = propsOf(doc, node.componentId);
+    const propValues: Record<string, boolean | string> = {};
+    for (const propId in node.propValues) {
+      const value = node.propValues[propId] as boolean | string;
+      if (newProps.some((prop) => prop.id === propId)) propValues[propId] = value;
+      else {
+        const was = oldProps.find((prop) => prop.id === propId);
+        const same = was ? newProps.find((prop) => prop.name === was.name && prop.type === was.type) : undefined;
+        if (same) propValues[same.id] = value;
       }
     }
     // An instance that was the size of its component is the size of the new one; a size of its own it keeps.
@@ -206,7 +253,8 @@ export function swapInstances(doc: Document, ids: readonly NodeId[], componentId
     const size: LayerPatch = {};
     if (isFrame(old) && node.width === old.width) size.width = target.width;
     if (isFrame(old) && node.height === old.height) size.height = target.height;
-    patches[id] = { componentId, overrides, ...size };
+    patches[id] = { componentId, overrides, propValues, ...size };
   }
+  if (options.report) options.report.dropped += dropped;
   return patchNodes(doc, patches);
 }

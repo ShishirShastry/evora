@@ -581,8 +581,20 @@ function publication(value: unknown): Publication | null {
     variables: record(value.variables),
     variableCollections: record(value.variableCollections),
     assets: record(value.assets),
+    ...(typeof value.notes === 'string' && value.notes ? { notes: value.notes.slice(0, 20000) } : {}),
+    ...(isObject(value.changes)
+      ? {
+          changes: {
+            added: strings(value.changes.added),
+            modified: strings(value.changes.modified),
+            removed: strings(value.changes.removed),
+          },
+        }
+      : {}),
   };
 }
+
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string').slice(0, 5000) : []);
 
 /** Which styles a layer uses: IDs, as strings, for the kinds of style there are. */
 function styleRefs(value: unknown): StyleRefs {
@@ -691,7 +703,12 @@ function componentProps(value: unknown): ComponentProp[] {
     if (!isObject(item) || typeof item.id !== 'string' || !item.id || seen.has(item.id)) continue;
     if (!(COMPONENT_PROP_TYPES as readonly unknown[]).includes(item.type)) continue;
     seen.add(item.id);
-    out.push({ id: item.id, name: typeof item.name === 'string' && item.name ? item.name : 'Property', type: item.type as ComponentProp['type'] });
+    const prop: ComponentProp = { id: item.id, name: typeof item.name === 'string' && item.name ? item.name : 'Property', type: item.type as ComponentProp['type'] };
+    // Optional parts (no schema change: absent in older files).
+    if (prop.type === 'BOOLEAN' ? typeof item.defaultValue === 'boolean' : typeof item.defaultValue === 'string') prop.defaultValue = item.defaultValue as boolean | string;
+    if (typeof item.description === 'string' && item.description) prop.description = item.description.slice(0, 10000);
+    if (prop.type === 'INSTANCE_SWAP' && Array.isArray(item.preferred)) prop.preferred = item.preferred.filter((entry): entry is string => typeof entry === 'string' && entry !== '').slice(0, 500);
+    out.push(prop);
   }
   return out;
 }
@@ -886,6 +903,12 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.componentProps = componentProps(raw.componentProps);
     layer.variantProps = stringMap(raw.variantProps);
     layer.propValues = layer.kind === 'INSTANCE' ? propValues(raw.propValues) : {};
+    if (Array.isArray(raw.docLinks)) {
+      const links = raw.docLinks.filter(isObject).filter((link) => typeof link.url === 'string' && link.url).map((link) => ({ title: typeof link.title === 'string' ? link.title.slice(0, 500) : '', url: (link.url as string).slice(0, 2000) }));
+      if (links.length > 0) layer.docLinks = links.slice(0, 50);
+    }
+    if (raw.exposeProps === false || raw.exposeProps === true) layer.exposeProps = raw.exposeProps;
+    if (raw.hiddenFromPublishing === true) layer.hiddenFromPublishing = true;
     layer.layoutMode = oneOf(raw.layoutMode, LAYOUT_MODES, 'NONE');
     layer.layoutWrap = oneOf(raw.layoutWrap, LAYOUT_WRAPS, 'NO_WRAP');
     layer.primaryAxisAlignItems = oneOf(raw.primaryAxisAlignItems, PRIMARY_AXIS_ALIGNS, 'MIN');

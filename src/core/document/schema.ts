@@ -899,6 +899,16 @@ export interface Publication {
   variableCollections: Readonly<Record<string, VariableCollection>>;
   /** The image assets those use. */
   assets: Readonly<Record<string, AssetInfo>>;
+  /** Optional: what the publisher wrote about this version. */
+  notes?: string;
+  /** Optional: the names of what was added, changed and removed since the version before. */
+  changes?: PublicationChanges;
+}
+
+export interface PublicationChanges {
+  added: string[];
+  modified: string[];
+  removed: string[];
 }
 
 /** What a component property can decide about a layer: whether it shows, what a text says, which component an instance shows. */
@@ -920,6 +930,18 @@ export interface ComponentProp {
   id: string;
   name: string;
   type: ComponentPropType;
+  /** Optional: the value instances start with (written to the bound layers in the component too). */
+  defaultValue?: boolean | string;
+  /** Optional: what the property is for, shown beside it on instances. */
+  description?: string;
+  /** Optional, instance swap only: the components offered first, by ID, or by name pattern ("Icons/*"). */
+  preferred?: string[];
+}
+
+/** A titled link from a component to its documentation (Storybook, a spec, a site). */
+export interface DocLink {
+  title: string;
+  url: string;
 }
 
 /**
@@ -952,6 +974,12 @@ export interface FrameNode extends LayerBase {
   variantProps: Readonly<Record<string, string>>;
   /** An instance's values for its component's properties, by property ID. A property not named here is as the component has it. */
   propValues: Readonly<Record<string, boolean | string>>;
+  /** Optional, on a component or set: links to its documentation, shown on every instance. */
+  docLinks?: DocLink[];
+  /** Optional, on an instance inside a component: false hides its properties from instances of the outer component (they show by default). */
+  exposeProps?: boolean;
+  /** Optional, on a component or set: left out when the file is published as a library. */
+  hiddenFromPublishing?: boolean;
   clipsContent: boolean;
   /** Which way the frame's content scrolls in a prototype. */
   overflow: Overflow;
@@ -1336,6 +1364,9 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   componentProps?: ComponentProp[];
   variantProps?: Readonly<Record<string, string>>;
   propValues?: Readonly<Record<string, boolean | string>>;
+  docLinks?: DocLink[];
+  exposeProps?: boolean;
+  hiddenFromPublishing?: boolean;
   layoutMode?: LayoutMode;
   layoutWrap?: LayoutWrap;
   primaryAxisAlignItems?: PrimaryAxisAlign;

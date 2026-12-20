@@ -8,6 +8,7 @@ import { invert, multiply } from '../math/matrix';
 import { getAncestorIds, getChildIds, getWorldMatrix, sortByPaintOrder, topLevelIds } from '../scene/tree';
 import { reparentNodes } from './arrange';
 import { swapInstances } from './components';
+import { inferVariantProps } from './variantTools';
 import { duplicateNodes } from './nodes';
 import { insertionKeys } from './ordering';
 import { clean } from './transform';
@@ -64,8 +65,9 @@ function variantName(values: Readonly<Record<string, string>>): string {
 
 /**
  * Combines components into a component set: a new frame round them, in which
- * each is a variant told apart by the value of one property, to begin with
- * its own name. Returns the set, or null when the selection is not one or
+ * each is a variant. Properties are read from the names where they are
+ * written as "Prop=Value" or as slash names (`inferVariantProps`); otherwise
+ * each is told apart by one property, to begin with its own name. Returns the set, or null when the selection is not one or
  * more components that are not yet in a set and share a parent.
  */
 export function createComponentSet(doc: Document, ids: readonly NodeId[]): { doc: Document; id: NodeId } | null {
@@ -101,14 +103,13 @@ export function createComponentSet(doc: Document, ids: readonly NodeId[]): { doc
   let next = setNodes(patchNodes(doc, rekeyed), { [set.id]: set });
   next = reparentNodes(next, selected, set.id);
   const patches: Record<NodeId, LayerPatch> = {};
-  const used = new Set<string>();
+  // Names say the properties where they can: "Size=Small, State=Hover", or "Button/Primary" (Figma's rules).
+  const inferred = inferVariantProps(components.map((component) => component.name));
   components.forEach((component, index) => {
-    let value = components.length === 1 ? 'Default' : component.name;
-    while (used.has(value)) value = `${value} ${index + 1}`;
-    used.add(value);
-    const variantProps = { 'Property 1': value };
+    const variantProps = inferred.props[index] as Record<string, string>;
     patches[component.id] = { variantProps, name: variantName(variantProps) };
   });
+  if (inferred.setName) patches[set.id] = { name: inferred.setName };
   return { doc: patchNodes(next, patches), id: set.id };
 }
 
@@ -210,10 +211,12 @@ export function findVariant(doc: Document, setId: NodeId, current: Readonly<Reco
 
 /**
  * Makes instances show the variant with another value for a variant
- * property. What was changed in an instance, and what its component
- * properties are set to, is kept, as in any swap.
+ * property. What its component properties are set to is kept, as in any
+ * swap; an override is kept where the overridden property is the same in
+ * both variants, and always for texts and names (Figma's rule). `report`
+ * counts what was dropped.
  */
-export function setInstanceVariant(doc: Document, ids: readonly NodeId[], name: string, value: string): Document {
+export function setInstanceVariant(doc: Document, ids: readonly NodeId[], name: string, value: string, report?: { dropped: number }): Document {
   let next = doc;
   for (const id of ids) {
     const instance = next.nodes[id];
@@ -222,7 +225,7 @@ export function setInstanceVariant(doc: Document, ids: readonly NodeId[], name: 
     const set = setOf(next, instance.componentId);
     if (!isComponent(component) || !set) continue;
     const variant = findVariant(next, set.id, component.variantProps, name, value);
-    if (variant) next = swapInstances(next, [id], variant.id);
+    if (variant) next = swapInstances(next, [id], variant.id, { variantRule: true, report });
   }
   return next;
 }
@@ -350,5 +353,8 @@ export function instancePropValue(doc: Document, instanceId: NodeId, propId: str
     }
     return null;
   };
-  return find(instance.componentId);
+  const found = find(instance.componentId);
+  if (found !== null) return found;
+  // No layer is bound to it: its stored default, if it has one.
+  return propsOf(doc, instance.componentId).find((prop) => prop.id === propId)?.defaultValue ?? null;
 }

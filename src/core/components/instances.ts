@@ -65,6 +65,18 @@ export const OVERRIDABLE: readonly string[] = [
   'variableModes',
   // What it does in a prototype.
   'reactions',
+  // How a text grows, and a frame's layout grids (Figma lets an instance change both).
+  'textAutoResize',
+  'layoutGrids',
+  // The spacing, padding and alignment of an Auto Layout frame inside the component.
+  'itemSpacing',
+  'counterAxisSpacing',
+  'paddingLeft',
+  'paddingRight',
+  'paddingTop',
+  'paddingBottom',
+  'primaryAxisAlignItems',
+  'counterAxisAlignItems',
 ];
 
 /** What a component property can decide about a layer, and the type of property that decides it. */
@@ -120,17 +132,22 @@ const ROOT_COPIED: readonly string[] = [
 ];
 
 /**
- * Of those, the ones an instance may have its own way: its look, and the spacing of its layout (gap, gap between
- * lines and padding), as in Figma. Its direction, wrapping, alignment and order are always the component's.
+ * Of those, the ones an instance may have its own way: its look, and (as in
+ * Figma) the spacing, padding, alignment and order of its Auto Layout. Its
+ * direction and wrapping stay the component's.
  */
-const ROOT_OVERRIDABLE: readonly string[] = [
+export const ROOT_OVERRIDABLE: readonly string[] = [
   ...ROOT_COPIED.slice(0, 12),
+  'primaryAxisAlignItems',
+  'counterAxisAlignItems',
+  'counterAxisAlignContent',
   'itemSpacing',
   'counterAxisSpacing',
   'paddingLeft',
   'paddingRight',
   'paddingTop',
   'paddingBottom',
+  'itemsReversed',
 ];
 
 /** What a layer inside an instance does not take from the layer it mirrors: who it is, and where the layout has put it. */
