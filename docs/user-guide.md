@@ -287,9 +287,21 @@ The **Text** section sets the font family, weight, size, line height, letter spa
 
 **Styling part of a text.** While editing, select some characters. The section becomes **Text (selected part)** and changes only that part: font, weight, size, letter spacing, decoration, italic and its own colour. **Ctrl+B**, **Ctrl+I** and **Ctrl+U** switch bold, italic and underline.
 
-**Fonts.** The Inter typeface ships with Evora, so it looks the same everywhere. You can also use the fonts installed on your computer, but someone without that font will see a fallback.
+**Fonts.** The Inter typeface ships with Evora, so it looks the same everywhere. The font menu is searchable and shows each family in its own face, with the fonts used in the file first. **Show installed fonts** lists every font on your computer (the browser asks once; Chrome, Edge and the desktop app). **Upload font…** takes a `.ttf`, `.otf`, `.woff` or `.woff2` file and embeds it in the document, so the file looks the same on any machine and in `.evora` copies. A font the file uses that is not available here is marked with a warning sign; click it for **Replace fonts**, which swaps it throughout the file, styled parts and text styles included.
 
-Limits: no text on a path. A list applies to the whole text layer. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
+**Links.** Select text and press **Shift+Ctrl+U**, or type in the **Link** field: a web address, `mailto:`, `tel:` or `#layer-id`. Pasting a web address over selected text links it. Links stay clickable in exported SVG and PDF. Typing right after a link does not extend it.
+
+**Lists and paragraphs.** Lists apply per paragraph: **Ctrl+Shift+8** bulleted, **Ctrl+Shift+7** numbered, or type `- ` or `1. ` at the start of a line. **Tab** and **Shift+Tab** (or **Ctrl+]** and **Ctrl+[**) nest an item up to five levels; bullets and numbers change by level (1, a, i). Enter in an empty item ends the list. **Type details** sets line height and letter spacing as a % of the size (per selected part too), a first-line paragraph indent, list spacing, wrap style (auto, balance, or pretty, which avoids a lone last word), vertical trim to cap height, text direction (auto-detects right-to-left scripts) and hanging punctuation.
+
+**Decorations.** With underline or strikethrough on, choose solid, dotted, dashed, wavy or double, a thickness, an underline offset, a colour of its own, and whether the underline skips descenders (on by default). **Ctrl+Shift+X** switches strikethrough.
+
+**Find and replace.** **Ctrl+F** searches the text of all pages, this page or the selection, with match case, whole words and regular expressions (replacements can use `$1`). Replace all is one undo step and leaves locked layers alone.
+
+**Spell check.** Text you are editing is spell-checked; in the desktop app right-click a marked word for suggestions or to add it to the dictionary.
+
+Line breaking keeps emoji and Indic conjuncts whole and breaks Chinese and Japanese between characters (never before 。、 and similar). While you edit, the canvas keeps drawing the text exactly as it is laid out; the editor on top only shows the caret and selection.
+
+Limits: no text on a path or outlined text; OpenType features and variable font axes are not yet set; right-to-left support places runs right to left but does not yet reorder mixed-direction text within a line. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
 
 ### Fills, strokes and effects
 

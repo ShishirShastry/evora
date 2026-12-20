@@ -35,6 +35,12 @@ them together with Phase 10.
 - Instances may override their Auto Layout gap, padding and alignment, text resizing and layout grids.
 - Select all instances, detach a nested instance, documentation links, opt-out of nested property exposure.
 - Libraries: publish notes, a change list with items to leave out, hide when publishing (also `.`/`_` names), per-asset updates in the core (`importLibrary(…, only)`).
+- Text: searchable font menu with installed fonts (Local Font Access) and uploaded fonts embedded in the document; missing-font warning and Replace fonts.
+- Text: links on parts of text (Shift+Ctrl+U, paste a URL), kept as links in SVG and PDF.
+- Text: line height and letter spacing in % and per selected part; per-paragraph lists with five nesting levels (Tab, Ctrl+Shift+7/8, `- ` and `1. `), list spacing, paragraph indent, hanging punctuation.
+- Text: underline styles (dotted, dashed, wavy, double), thickness, offset, colour and skip ink; balance and pretty wrapping; vertical trim; Ctrl+Shift+X strikethrough.
+- Text: find and replace (Ctrl+F) across the file with case, whole-word and regex options; spell check while editing (desktop suggestions in the context menu).
+- Text: grapheme-safe line breaking (emoji, Indic), CJK breaking with kinsoku, basic right-to-left paragraphs; the editor no longer shifts text when editing starts.
 
 ## [0.3.0] - 2026-12-10
 
