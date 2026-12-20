@@ -69,6 +69,15 @@ them together with Phase 10.
 - Structured annotations: categories with colours, pinned properties with live values, Markdown, a filter by category, View ▸ Show annotations, and Shift+T (Annotate selection). Instances show their component's notes and links.
 - Inspect: text ranges, prototype interactions (and `cursor`/`transition` in CSS), a box model, selection colours, alias chains of variables, click-to-copy on every value and token, and inspection of several selected layers.
 - The ready-for-development view counts, filters (All, Ready, Changed, Completed) and sorts (page, name, most recent) what is marked; status tags on the canvas are clickable.
+### Canvas and vectors
+- Number fields evaluate arithmetic (`10*3+2`), relative edits (`+10`, `*2`, `Mixed+100` on each layer) and scrub by dragging their label (one undo step).
+- Selection: Enter / Shift+Enter / Tab / Shift+Tab walk the tree, Ctrl+Shift+A inverts, Ctrl-marquee selects nested layers, right-click "Select layer" and "Select all with same" (fill, stroke, effect, font, type, instance, style/variable).
+- Scale tool (K) scales strokes, radii, effects, text and children; Ctrl while resizing a frame ignores its children's constraints.
+- Corner radius on polygons, stars and vectors (and per point), corner smoothing (squircles, per corner, iOS preset), on-canvas radius handles.
+- Enter edits the points of any shape without a separate Flatten; deleting a point refits the healed curve.
+- Live, undoable Offset path and Simplify path effects on vectors.
+- Mask types (vector, luminance), invert mask, View ▸ Mask outlines with clickable masks.
+- Ruler guides can be typed, locked and coloured.
 
 ## [0.3.0] - 2026-12-10
 

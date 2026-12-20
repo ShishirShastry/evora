@@ -102,6 +102,9 @@ for (const item of items) {
       return m ? m[2].replace(/\\\\/g, '\\') : undefined;
     };
     commands.push({ id: field('id'), label: field('label'), group: field('group'), shortcut: field('shortcut') });
+  } else if (item.startsWith('...')) {
+    // Generated commands (such as "Select all with same …") have no shortcuts of their own.
+    continue;
   } else {
     throw new Error(`Unrecognised command entry: ${item.slice(0, 60)}`);
   }

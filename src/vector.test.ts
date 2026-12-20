@@ -269,11 +269,14 @@ describe('vector networks', () => {
       { x: 100, y: 0 },
       { x: 150, y: 0 },
     ]);
-    // The neighbours are joined and keep their own handles.
-    expect(healed.segments).toEqual([
-      { start: 0, end: 1, tangentStart: { x: 10, y: -30 }, tangentEnd: { x: -10, y: 30 } },
-      { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-    ]);
+    // The neighbours are joined; the curve is refitted to the shape that was there, leaving and arriving in the same directions.
+    const [joined, rest] = healed.segments;
+    expect([joined?.start, joined?.end, rest?.start, rest?.end]).toEqual([0, 1, 1, 2]);
+    const along = (t: { x: number; y: number }, d: { x: number; y: number }): number => (t.x * d.y - t.y * d.x) / Math.hypot(t.x, t.y);
+    expect(along(joined!.tangentStart, { x: 10, y: -30 })).toBeCloseTo(0, 3);
+    expect(along(joined!.tangentEnd, { x: -10, y: 30 })).toBeCloseTo(0, 3);
+    expect(joined!.tangentStart.y).toBeLessThan(0);
+    expect(rest).toEqual({ start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } });
     expect(networkGeometry(healed).chains).toHaveLength(1);
 
     // A closed triangle that loses a corner would be a line there and back, which is one line.

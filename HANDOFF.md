@@ -101,6 +101,21 @@ Figma's newer effects and fills, with Figma's own property names so `.fig` files
 - **Tests.** `src/effects.test.ts` (validation, migration from 27, grain, CPU texture and glass, bounds, shaders, panel conversions, handoff); `e2e/effects-gpu.spec.ts` (pixels of each on the real canvas).
 - **Limits.** No on-canvas handles for a progressive blur's ends (set by angle in the panel). A shader that plays only plays in prototypes, not on the editing canvas. Shader fills on strokes and text are drawn over the layer's box, so a stroke outside the box is not covered. Timings were measured only with software WebGL (SwiftShader), where a frame with a large progressive blur takes tens of milliseconds; on a real GPU it should be far less, but it has not been measured.
 
+## Canvas and vector editing (December 2026, unreleased)
+
+From the canvas and vectors gap audit. No schema version bump: every new field is optional and checked in `src/core/document/validateExtras.ts` (called once from `validate.ts`); see the migration note kept with the patches (`migrations-vectors.md`).
+
+- **Number fields** (`src/core/math/expression.ts`, `NumberField` in `Fields.tsx`): arithmetic, relative and per-layer Mixed edits (`onCommitEach`), label scrubbing folded into one undo step (`historyMark`/`squashHistory` in the store, `FieldHistoryContext` provided by `RightSidebar`). Per-layer relative edits are wired for X, Y, W, H, rotation and the new radius fields.
+- **Selection** (`src/core/scene/select.ts`): same-property, invert, tree walking, deep marquee, `layersAtPoint` for the "Select layer" submenu (`layerMenu` takes the layers under the pointer).
+- **Scale tool** (`src/core/ops/rescale.ts`, tool `scale`, K); **Ctrl-resize** (`setLayerBox(..., { ignoreConstraints })`).
+- **Corners** (`src/core/vector/corners.ts`): `cornerRadius` on POLYGON/STAR/VECTOR, `VectorVertex.cornerRadius`, `cornerSmoothing` (number or per corner) on any layer; drawn by `traceLayerPath`, and part of `shapeNetwork`, so flatten, booleans, outline stroke and export follow. The smoothing curve approximates Figma's squircle (not its exact published construction). Radius handles: `src/engine/input/radiusHandles.ts` (rectangles, polygons, stars; not frames, whose corners pick their contents). UI: `src/ui/panels/CornerFields.tsx`, point radius in `VectorSection`.
+- **Path effects** (`src/core/vector/pathEffects.ts`): `VectorNode.pathEffects { offset, simplify }`, live in `displayNetworkOf`; the offset outline is fitted to within about a unit.
+- **Masks** (`src/engine/render/maskModes.ts`, `maskOutlines.ts`): `maskType`, `maskInverted`, `showMaskOutlines` in the store, `masks` option of `selectionTargetAt`. Canvas only: SVG and vector PDF export still write alpha masks, and the no-compositing fallback clip ignores inversion.
+- **Guides**: `Guide.locked`, `Guide.color`; `src/ui/panels/GuidesList.tsx`.
+- **Point editing**: Enter converts plain shapes to vectors on the spot (undone if left untouched); `removeVertices` refits curved heals (`refitHealed` in `network.ts`).
+- **.fig import** reads `cornerSmoothing` and polygon/star/vector radii (export does not write them).
+- **Not done** from the audit: per-point caps/joins/mirroring, stored regions and the paint bucket, bounding box and snapping for points, "Divide", strokes in booleans, text to outlines (no glyph parser), on-canvas radius handles for frames, polygon handle for point count.
+
 ## Release 0.2.0 (2026-11-18)
 
 The first two items of the owner's gap list (prototype links, email and Google in the desktop app; team libraries), released as 0.2.0 on 2026-11-18. The owner put item 3 (live co-editing inside one text box) on hold.

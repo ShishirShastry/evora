@@ -224,6 +224,12 @@ Drag to draw, or click for a default size. Hold **Shift** for a square, a circle
 
 Hidden and locked layers cannot be clicked on the canvas.
 
+**Moving round the selection.** **Enter** selects the children of a selected frame or group, **Shift+Enter** its parent, **Tab** and **Shift+Tab** the next and previous layer beside it. **Ctrl+Shift+A** inverts the selection among its siblings. **Ctrl**-drag a box to select nested layers inside frames and groups. Right-click a layer for **Select layer** (every layer under the pointer) and **Select all with same** fill, stroke, effect, font, layer type, instance or style and variable (also in the Edit menu).
+
+**Number fields.** Type sums (`10*3+2`), or start with an operator to change the value: `+10`, `-=5`, `*2`, `/2`. With several layers selected and the field showing Mixed, `+100` (or `Mixed+100`) adds 100 to each layer's own value. Drag a field's label (X, W, R…) sideways to scrub the value: **Shift** for steps of 10, **Alt** for tenths; one drag is one undo step.
+
+**Scale tool (K).** Resizing with the Scale tool keeps proportions and scales everything inside: stroke weights, corner radii, dashes, effects, text sizes, Auto Layout gaps and padding, and the children of frames. **Ctrl** while resizing a frame with the Move tool keeps its children where they are, ignoring their constraints.
+
 ### Layers and pages
 
 The **Layers** panel shows the current page as a tree. You can select, rename, show or hide, lock or unlock, expand or collapse layers, and drag them to reorder or nest them. Right-click for the context menu. It stays quick with thousands of layers.
@@ -237,7 +243,9 @@ The **Pages** section lists the file's pages. Use **Add page**, or right-click a
 Select a shape to see its properties in the **Design** tab:
 
 - **Position and size**: X, Y, width, height, rotation and corner radius. Choose **Separate corner radii** to set each corner.
-- **Polygons and stars**: the point count, and for stars the inner radius.
+- **Polygons and stars**: the point count, and for stars the inner radius. Polygons, stars and vectors have a **Corner radius** too.
+- **Corner smoothing**: rounded corners can be smoothed into squircles (**iOS** sets Figma's 60%). For rectangles and frames, the corners button beside it smooths each corner separately.
+- **Radius handles**: a selected rectangle, polygon or star shows a dot inside its corners; drag it to round the corners (**Alt**: one corner of a rectangle only).
 - **Ellipses**: **Arc start**, **Arc sweep** and **Arc ratio** turn a circle into a slice, a ring or a piece of a ring. A selected ellipse also has handles on the canvas for this (when it is at least 48 pixels across on screen).
 - **Frames**: **Clip content** hides what spills over the edge.
 
@@ -249,7 +257,9 @@ Select a shape to see its properties in the **Design** tab:
 
 **Flatten to vector** (**Ctrl+E**) turns rectangles, ellipses, lines, polygons and stars into a vector you can reshape.
 
-**Editing points.** Double-click a vector, or select it and press **Enter** (or choose **Object ▸ Edit points**).
+**Editing points.** Double-click a vector, or select it and press **Enter** (or choose **Object ▸ Edit points**). **Enter** on a rectangle, ellipse, line, polygon or star edits its points too, turning it into a vector; leaving again without a change turns it back. With points selected, **Point corner radius** rounds just those points (a vector's own **Corner radius** rounds all of them). Deleting a point in a curved path refits the joining curve to the shape that was there.
+
+**Path effects** (vectors): **Offset** grows or shrinks the shape and **Simplify** smooths it into fewer curves. Both are live: the points stay as you drew them, and you can change or remove the effect at any time. **Apply to points** bakes them in.
 
 - Click, **Shift**-click or drag a box to select points. **Ctrl+A** selects all of them.
 - Drag points or segments to move them. The arrow keys nudge the selected points.
@@ -355,7 +365,11 @@ With layers selected, use the **Arrange** menu or the buttons in the Design tab:
 
 **Layout grids.** A frame can have column, row and grid layouts (the **Layout grid** section). They are guides only, never part of the design. **View ▸ Show layout grids** (**Shift+G**) shows or hides them.
 
-Limits: a guide cannot be typed in as a number or locked. Nothing snaps inside a rotated frame.
+**Typed, locked and coloured guides.** With nothing selected, the Page section lists the page's guides: type a position, give a guide its own colour, or lock it so it cannot be dragged (a locked guide is dashed). **Add vertical guide** and **Add horizontal guide** add one at a typed position.
+
+**Masks.** A selected mask has a **Mask** section: **Alpha** (as before), **Vector** (its outline, whatever its paint) or **Luminance** (bright shows, dark hides), and **Invert** to show what the mask does not cover. **View ▸ Mask outlines** draws every mask in green and lets you click a mask on the canvas.
+
+Limits: nothing snaps inside a rotated frame. Mask types and inverted masks are drawn on the canvas and in PNG, JPG and picture PDFs; SVG and vector PDF export draw them as alpha masks.
 
 ---
 
@@ -838,6 +852,7 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Group | Command | Shortcut | Where else to find it |
 |---|---|---|---|
 | Tools | Move | `V` | Tool dock |
+| Tools | Scale | `K` | Tool dock |
 | Tools | Hand | `H` | Tool dock |
 | Tools | Frame | `F` | Tool dock |
 | Tools | Rectangle | `R` | Tool dock |
@@ -864,6 +879,7 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Edit | Select inverse | `Ctrl+Shift+A` | Main menu ▸ Edit |
 | Edit | Select matching layers | `Ctrl+Alt+A` | Main menu ▸ Edit |
 | Edit | Paste to replace | `Ctrl+Shift+R` | Main menu ▸ Edit |
+| Edit | Invert selection | `Ctrl+Shift+A` | Main menu ▸ Edit |
 | Edit | Deselect / cancel | `Esc` | Main menu ▸ Edit |
 | Edit | Nudge left | `←` | Shortcut only |
 | Edit | Nudge right | `→` | Shortcut only |
@@ -873,6 +889,9 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Edit | Nudge right by 10 | `Shift+→` | Shortcut only |
 | Edit | Nudge up by 10 | `Shift+↑` | Shortcut only |
 | Edit | Nudge down by 10 | `Shift+↓` | Shortcut only |
+| Edit | Select parent | `Shift+Enter` | Main menu ▸ Edit |
+| Edit | Select next layer | `Tab` | Main menu ▸ Edit |
+| Edit | Select previous layer | `Shift+Tab` | Main menu ▸ Edit |
 | Object | Bring to front | `]` | Main menu ▸ Object |
 | Object | Bring forward | `Ctrl+]` | Main menu ▸ Object |
 | Object | Send backward | `Ctrl+[` | Main menu ▸ Object |
