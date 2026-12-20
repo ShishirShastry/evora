@@ -21,6 +21,7 @@ import { Dialog } from '../components/Dialog';
 import { TextEdit } from '../components/Fields';
 import { Icon, Logo, Wordmark } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
+import { ThumbnailImage } from './Thumbnail';
 
 interface HomeScreenProps {
   storage: DocumentStorage;
@@ -47,7 +48,7 @@ function FileThumbnail({ file }: { file: FileSummary }) {
   return (
     <div
       aria-hidden="true"
-      className="m-1.5 mb-0 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-[9px] bg-field shadow-[var(--ev-sunk)]"
+      className="relative m-1.5 mb-0 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-[9px] bg-field shadow-[var(--ev-sunk)]"
       style={{
         backgroundImage: `radial-gradient(90% 80% at 50% 115%, hsl(${hue} 90% 58% / 0.26), transparent 70%), radial-gradient(rgba(127, 127, 140, 0.16) 1px, transparent 1.3px)`,
         backgroundSize: '100% 100%, 14px 14px',
@@ -63,6 +64,7 @@ function FileThumbnail({ file }: { file: FileSummary }) {
       >
         {initial}
       </span>
+      <ThumbnailImage id={file.id} />
     </div>
   );
 }

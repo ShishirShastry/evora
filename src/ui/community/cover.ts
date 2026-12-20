@@ -12,9 +12,15 @@ export const COVER_WIDTH = 640;
  * first, so that it is in the picture. Null when the page has nothing on it
  * (or the picture cannot be made here).
  */
-export async function renderCover(doc: Document, loadAsset: (hash: string) => Promise<{ mimeType: string; bytes: ArrayBuffer } | null>): Promise<Uint8Array | null> {
+export async function renderCover(
+  doc: Document,
+  loadAsset: (hash: string) => Promise<{ mimeType: string; bytes: ArrayBuffer } | null>,
+  /** A layer to draw instead of the first page (a file's chosen thumbnail frame), and the width; the cover's by default. */
+  options: { nodeId?: string | null; width?: number } = {},
+): Promise<Uint8Array | null> {
   const page = getPages(doc).find((candidate) => !candidate.library) ?? getPages(doc)[0];
-  if (!page) return null;
+  const target = options.nodeId && doc.nodes[options.nodeId] ? options.nodeId : page?.id;
+  if (!target) return null;
   const images = new ImageCache(loadAsset);
   for (const hash of Object.keys(doc.assets)) {
     const asset = await loadAsset(hash).catch(() => null);
@@ -23,7 +29,7 @@ export async function renderCover(doc: Document, loadAsset: (hash: string) => Pr
   try {
     const { file } = await exportOne(
       doc,
-      { nodeId: page.id, fileName: 'cover.png', setting: newExportSetting({ format: 'PNG', constraint: { type: 'WIDTH', value: COVER_WIDTH }, background: true }) },
+      { nodeId: target, fileName: 'cover.png', setting: newExportSetting({ format: 'PNG', constraint: { type: 'WIDTH', value: options.width ?? COVER_WIDTH }, background: true }) },
       {
         measurer: getBrowserMeasurer() ?? approximateMeasurer,
         images,

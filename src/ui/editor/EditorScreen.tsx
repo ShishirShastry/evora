@@ -33,6 +33,7 @@ import { Logo } from '../components/Icon';
 import { CollabContext } from '../collab/CollabContext';
 import { goToThread } from '../collab/CommentsPanel';
 import { followFileLinks } from '../../state/fileLinks';
+import { exportRenderer, setThumbnailFrame, startThumbnailWriter } from '../home/Thumbnail';
 import { CollabDialogs, toggleCommentTool } from '../collab/EditorChrome';
 import { useAccount, useGuest } from '../collab/hooks';
 import { GuestPrompt } from '../collab/Screens';
@@ -366,6 +367,14 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
     store.getState().setSelection(found);
     zoomToSelection(store);
   }, [store]);
+  // The file browser's thumbnail of this file, drawn a few seconds after changes (src/ui/home/Thumbnail.tsx).
+  const thumbnails = useRef<ReturnType<typeof startThumbnailWriter> | null>(null);
+  useEffect(() => {
+    const loader = sharedId === null ? (hash: string) => storage.loadAsset(hash) : cloudAssetLoader({ docId: sharedId, auth: currentAuth(), storage });
+    const writer = startThumbnailWriter(store, sharedId ?? store.getState().doc.id, exportRenderer(loader));
+    thumbnails.current = writer;
+    return () => writer.stop();
+  }, [store, storage, sharedId]);
   // Opened by a link to layers or a page: go there once they are in (src/state/fileLinks.ts).
   useEffect(() => followFileLinks(store), [store]);
   // Opened from a notification: once the comments are read, go to the one it is about.
@@ -552,6 +561,7 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       saveNow: () => void saver.current?.flush(),
       share: () => session.openShare(),
       commentTool: () => toggleCommentTool(session),
+      setThumbnail: (nodeId) => void setThumbnailFrame(sharedId ?? store.getState().doc.id, nodeId, thumbnails.current),
       saveAs: () => setSaveAsOpen(true),
       placeImage: () => {
         void pickImageFiles().then((files) => (files.length > 0 ? placeFiles(files) : undefined));

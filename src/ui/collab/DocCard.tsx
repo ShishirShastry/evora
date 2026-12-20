@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { Avatar } from './Avatar';
 import { timeAgo } from './hooks';
+import { ThumbnailImage } from '../home/Thumbnail';
 
 /** The hues a card's thumbnail is lit with, as for the files on this device. */
 const HUES = [211, 258, 326, 18, 160, 190, 42];
@@ -75,6 +76,7 @@ export function DocGrid({ docs, onOpen, menuFor, onRename, label, branchesOf = d
                 >
                   {initial}
                 </span>
+                <ThumbnailImage id={doc.id} />
                 <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-elevated/90 px-1.5 py-0.5 text-[10.5px] text-dim shadow-[var(--ev-raise)]">
                   <Icon name="users" size={11} />
                   Shared

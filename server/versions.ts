@@ -497,16 +497,22 @@ export function setup(store: Store): void {
   store.db.exec(SCHEMA);
   if (hooked.has(store)) return;
   hooked.add(store);
+  /** Each document's sequence number before the change being applied (read in beforeApply, used in afterApply). */
+  const seqBefore = new Map<string, number>();
   store.addDocHooks({
     // Every change to a document goes through `applyRegisters` (the live connection, renames over HTTP, restores and merges):
     // an automatic version is made first when one is due, in the same transaction.
     beforeApply: (docId) => {
       checkpointIfDue(store, docId);
+      seqBefore.set(docId, Number(store.docById(docId)?.seq ?? 0));
     },
     // Publishing a library records a named version, so what each library version held can be looked at and restored.
     afterApply: (docId, kept) => {
       const publication = kept.find((register) => register.k === 'd:publication')?.v as { version?: unknown } | null | undefined;
-      if (!publication || typeof publication !== 'object' || typeof publication.version !== 'number') return;
+      const before = seqBefore.get(docId) ?? 0;
+      seqBefore.delete(docId);
+      // A file made with its content (shared from this device, duplicated) is not being published now.
+      if (before === 0 || !publication || typeof publication !== 'object' || typeof publication.version !== 'number') return;
       const doc = store.docById(docId);
       if (doc) recordVersion(store, doc, 'named', `Published library version ${publication.version}`, 'Recorded when the library was published.', null);
     },

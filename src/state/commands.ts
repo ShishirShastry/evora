@@ -943,6 +943,8 @@ export interface AppActions {
   openActions?(): void;
   /** Replaces the selection with a picture of it (an image-filled rectangle). */
   rasterize?(): void;
+  /** Makes a layer the file's thumbnail in the file browser (null: the first page again). */
+  setThumbnail?(nodeId: string | null): void;
 }
 
 export interface CommandEnv {
@@ -1140,6 +1142,19 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store, app }) => {
       if (copySelection(store)) app.copyToSystemClipboard?.();
     },
+  },
+  {
+    id: 'file.setThumbnail',
+    label: 'Set as thumbnail',
+    group: 'File',
+    enabled: (state) => state.selection.length === 1,
+    run: ({ store, app }) => app.setThumbnail?.(store.getState().selection[0] ?? null),
+  },
+  {
+    id: 'file.resetThumbnail',
+    label: 'Use first page as thumbnail',
+    group: 'File',
+    run: ({ app }) => app.setThumbnail?.(null),
   },
   {
     id: 'edit.copyLink',

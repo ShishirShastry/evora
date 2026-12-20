@@ -114,6 +114,10 @@ const ACCESS: Record<string, Persona[] | 'public'> = {
   'DELETE /api/threads/:id': [A, O, G, V],
   'PATCH /api/comments/:id': [A, O, G, V],
   'DELETE /api/comments/:id': [A, O, G, V],
+  'POST /api/comments/:id/reactions': [A, O, G],
+  'GET /api/documents/:id/reads': [A, O, G],
+  'POST /api/threads/:id/read': [A, O, G],
+  'DELETE /api/threads/:id/read': [A, O, G],
   'GET /api/notifications': [A],
   'POST /api/notifications/read': [A],
   // versions.ts
@@ -123,6 +127,7 @@ const ACCESS: Record<string, Persona[] | 'public'> = {
   'PATCH /api/documents/:id/versions/:versionId': [A, O, G, V],
   'DELETE /api/documents/:id/versions/:versionId': [A, O, G, V],
   'POST /api/documents/:id/versions/:versionId/restore': [A, O, G, V],
+  'POST /api/documents/:id/versions/:versionId/duplicate': [A, O, G, V],
   'GET /api/workspaces/:id/deleted-documents': [A, O, G, V],
   'POST /api/workspaces/:id/deleted-documents/:docId/recover': [A, O, G, V],
   'DELETE /api/workspaces/:id/deleted-documents/:docId': [A, O, G, V],
@@ -133,6 +138,8 @@ const ACCESS: Record<string, Persona[] | 'public'> = {
   'POST /api/documents/:id/update-from-main': [A, O, G, V],
   'GET /api/documents/:id/merge': [A, O, G],
   'POST /api/documents/:id/merge': [A, O, G, V],
+  'POST /api/documents/:id/archive': [A, O, G, V],
+  'POST /api/documents/:id/unarchive': [A, O, G, V],
   // plugins.ts
   'GET /api/plugins/directory': 'public',
   'POST /api/plugins/directory': [A, O, G, V],
@@ -280,7 +287,7 @@ async function build(): Promise<World> {
 function requestFor(route: string, w: World): { method: string; path: string; body?: unknown; headers?: Record<string, string> } {
   const [method, pattern] = route.split(' ') as [string, string];
   // Parameters by the route they are in: the doc of a branch route is the branch.
-  const branchRoute = /update-from-main|\/merge$/.test(pattern);
+  const branchRoute = /update-from-main|\/merge$|\/(un)?archive$/.test(pattern);
   const params: Record<string, string> = {
     id: pattern.startsWith('/api/workspaces')
       ? w.workspace
@@ -324,6 +331,7 @@ function requestFor(route: string, w: World): { method: string; path: string; bo
     'POST /api/documents/:id/branches': { name: 'Planted' },
     'POST /api/documents/:id/update-from-main': { resolutions: {} },
     'POST /api/documents/:id/merge': { resolutions: {} },
+    'POST /api/comments/:id/reactions': { emoji: 'tada' },
     'POST /api/plugins/directory': {
       bundle: makeBundle({ id: 'com.example.secure', name: 'Taken over', version: '9.0.0', author: 'Someone else', kind: 'plugin', api: 1, permissions: [] }, 'evora.closePlugin();', null),
     },

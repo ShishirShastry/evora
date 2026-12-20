@@ -121,6 +121,7 @@ export function layerMenu(env: CommandEnv, state: EditorState, under: readonly s
     item('object.toggleLocked'),
     separator,
     item('view.zoomSelection'),
+    item('file.setThumbnail'),
     ...moveToPageItems(env, state),
     separator,
     { ...item('edit.delete'), danger: true } as MenuItem,
@@ -149,7 +150,7 @@ export function canvasMenu(env: CommandEnv, state: EditorState): MenuItem[] {
 }
 
 const MENU_ORDER: Record<Exclude<CommandGroup, 'Tools'>, string[]> = {
-  File: ['file.home', '-', 'file.share', 'file.placeImage', 'file.libraries', 'file.export', '-', 'file.save', 'file.saveAs'],
+  File: ['file.home', '-', 'file.share', 'file.placeImage', 'file.libraries', 'file.export', '-', 'file.setThumbnail', 'file.resetThumbnail', '-', 'file.save', 'file.saveAs'],
   Edit: [
     'edit.undo',
     'edit.redo',

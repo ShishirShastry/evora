@@ -9,6 +9,7 @@ import { timeAgo } from '../collab/hooks';
 import { Dialog } from '../components/Dialog';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { BranchList, BranchToggle, Confirm, ErrorNote, FileTable, FileToolbar, Glyph, useListPrefs, useLocalFileMarks, useOpenBranches, type BranchRow, type FileRow } from './parts';
+import { ThumbnailImage } from '../home/Thumbnail';
 
 /**
  * The file browser's pages for advanced file management: Recents,
@@ -62,6 +63,7 @@ export function FileCards({ rows, label }: { rows: FileRow[]; label: string }) {
                 >
                   {Array.from(row.name.trim())[0]?.toUpperCase() ?? ''}
                 </span>
+                <ThumbnailImage id={row.id} />
                 {row.favorite && (
                   <span className="absolute left-2 top-2 text-favorite">
                     <Glyph name="starFilled" size={14} />
