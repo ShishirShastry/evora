@@ -83,3 +83,4 @@ export * from './ops/vector';
 export * from './tokens/paths';
 export * from './tokens/publishing';
 export * from './ops/variableManager';
+export * from './tokens/dtcg';
