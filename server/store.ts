@@ -488,6 +488,12 @@ export class Store {
   private depth = 0;
   /** The server's own clock, for changes it makes itself (a document renamed over HTTP). */
   private clock: ClockState = { last: makeClock(0, 0, 'server'), clientId: 'server' };
+  /**
+   * Whether a document's link works for someone now (server/sharing.ts: a
+   * link that has expired, or needs a password they have not given, gives
+   * nothing). Unset: every link works.
+   */
+  linkGate: ((doc: DocRow, who: Identity) => boolean) | null = null;
 
   constructor(dataDir: string) {
     this.dataDir = dataDir;
@@ -797,7 +803,7 @@ export class Store {
    * their role in its workspace, and what its link gives anyone (guests included).
    */
   roleOn(doc: DocRow, who: Identity): Role | null {
-    let role = linkRole(doc.link_access);
+    let role = this.linkGate && !this.linkGate(doc, who) ? null : linkRole(doc.link_access);
     if (who.kind === 'user') {
       role = strongerRole(role, this.docMemberRole(doc.id, who.user.id));
       role = strongerRole(role, this.workspaceRole(doc.workspace_id, who.user.id));
@@ -809,7 +815,7 @@ export class Store {
   roleOfPerson(doc: DocRow, id: string, guest: boolean): Role | null {
     if (guest) {
       const row = this.guestById(id);
-      return row ? linkRole(doc.link_access) : null;
+      return row ? this.roleOn(doc, { kind: 'guest', guest: row }) : null;
     }
     const user = this.userById(id);
     return user ? this.roleOn(doc, { kind: 'user', user, sessionHash: '' }) : null;

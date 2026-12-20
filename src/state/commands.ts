@@ -1,5 +1,6 @@
 import { DRAW_COMMANDS } from './drawCommands';
 import { openAnimationExport } from './animationExport';
+import { commandRestricted } from './shareRestrictions';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
 import {
@@ -2072,6 +2073,8 @@ export function commandForKey(event: KeyLike): Command | undefined {
 /** Runs a command if it is currently enabled. Returns whether it ran. */
 export function runCommand(command: Command, env: CommandEnv): boolean {
   if (command.enabled && !command.enabled(env.store.getState())) return false;
+  // A shared file whose viewers may not copy, export or use Dev Mode (src/state/shareRestrictions.ts).
+  if (commandRestricted(command.id)) return false;
   command.run(env);
   return true;
 }

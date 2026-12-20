@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { copyPrototypeLink, planPrototypeLink } from '../prototype/links';
 import { InviteForm, MembersList } from './Members';
 import { copyText } from './hooks';
+import { SharingControls } from './SharingControls';
 
 export const LINK_ACCESS_OPTIONS: { value: LinkAccess; label: string; hint: string }[] = [
   { value: 'none', label: 'No one', hint: 'Only the people invited can open it.' },
@@ -219,6 +220,17 @@ export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, or
             </div>
           )}
         </section>
+        {signedIn && (
+          <SharingControls
+            api={api}
+            info={info}
+            role={role}
+            linkAccess={linkAccess}
+            origin={origin ?? linkOrigin()}
+            people={[...(members?.members ?? []), ...throughWorkspace]}
+            onInfo={onInfo}
+          />
+        )}
         <p className="m-0 border-t border-line pt-3 text-center text-[11px] text-dim">Free · unlimited people. Everyone can edit, view and comment at no cost.</p>
       </div>
     </Dialog>

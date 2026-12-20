@@ -1,4 +1,5 @@
 import { menuItems as pluginMenuItems } from '../plugins/menu';
+import { commandRestricted } from '../../state/shareRestrictions';
 import { menuItems as versionMenuItems } from '../versions/menu';
 import { COMMANDS, getCommand, runCommand, type Command, type CommandEnv, type CommandGroup } from '../../state/commands';
 import type { EditorState } from '../../state/editorStore';
@@ -12,7 +13,7 @@ export function commandItem(id: string, env: CommandEnv, state: EditorState, lab
   return {
     label: label ?? command.label,
     shortcut: command.shortcut,
-    disabled: command.enabled ? !command.enabled(state) : false,
+    disabled: (command.enabled ? !command.enabled(state) : false) || commandRestricted(command.id),
     checked: command.checked?.(state),
     onSelect: () => void runCommand(command, env),
   };

@@ -1,4 +1,5 @@
 import { createInstance, getPageIdOf, getPages, isComponent, libraryOf, type NodeId } from '../../core';
+import { commandRestricted } from '../../state/shareRestrictions';
 import { COMMANDS, runCommand, zoomToSelection, type CommandEnv } from '../../state/commands';
 import type { EditorState } from '../../state/editorStore';
 import type { MenuItem } from '../components/Menu';
@@ -59,7 +60,7 @@ export function actionIndex(env: CommandEnv, state: EditorState): ActionEntry[] 
       label: command.label,
       section: command.group,
       shortcut: command.shortcut,
-      disabled: command.enabled ? !command.enabled(state) : false,
+      disabled: (command.enabled ? !command.enabled(state) : false) || commandRestricted(command.id),
       checked: command.checked?.(state),
       keywords: KEYWORDS[command.id],
       run: () => void runCommand(command, env),

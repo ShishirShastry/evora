@@ -31,6 +31,7 @@ import * as community from './community.ts';
 import * as libraries from './libraries.ts';
 import * as developer from './developer.ts';
 import * as webhooks from './webhooks.ts';
+import * as sharing from './sharing.ts';
 import { call, clock, newDoc, personalWorkspace, signUp, tempDir, testServer, TestSocket, type TestServer } from './testing.ts';
 import { makeBundle } from '../src/plugins/manifest.ts';
 
@@ -47,6 +48,9 @@ function routeTable(): string[] {
     for (const part of [versions, reviews, plugins, community, developer, webhooks]) part.setup(store);
     const api = createApi(store, hub, {
       extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension],
+    for (const part of [versions, plugins, community, developer, webhooks, sharing]) part.setup(store);
+    const api = createApi(store, hub, {
+      extensions: [versions.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension, sharing.extension],
       version: 'test',
       maxJsonBytes: MB,
       maxUploadBytes: MB,
@@ -214,6 +218,17 @@ const ACCESS: Record<string, Persona[] | 'public'> = {
   'PUT /api/v1/webhooks/:id': [A, O, G, V],
   'DELETE /api/v1/webhooks/:id': [A, O, G, V],
   'GET /api/v1/webhooks/:id/requests': [A, O, G, V],
+  // sharing.ts (settings by editors; a link's status and an embed's setting to anyone; requests by accounts; transfer by an owner)
+  'GET /api/documents/:id/sharing': [A, O, G],
+  'PATCH /api/documents/:id/sharing': [A, O, G, V],
+  'GET /api/documents/:id/link': 'public',
+  'POST /api/documents/:id/unlock': [A],
+  'POST /api/documents/:id/access-requests': [A, G],
+  'GET /api/documents/:id/access-requests': [A, O, G, V],
+  'POST /api/access-requests/:id/grant': [A, O, G, V],
+  'POST /api/access-requests/:id/deny': [A, O, G, V],
+  'POST /api/documents/:id/transfer': [A, O, G, V],
+  'GET /api/embed/:id': 'public',
 };
 
 interface World {
@@ -237,6 +252,7 @@ interface World {
   notification: string;
   token: string;
   webhook: string;
+  accessRequest: string;
 }
 
 let server: TestServer;
@@ -299,7 +315,12 @@ async function build(): Promise<World> {
     new Date().toISOString(),
   );
 
+  // Someone asks the owner for access: the routes that answer requests have one to refuse.
+  const requester = await signUp(server, 'Requester');
+  const asked = await ok(call(server, 'POST', `/api/documents/${doc}/access-requests`, { token: requester.token, body: { role: 'editor', message: 'Please' } }));
+
   return {
+    accessRequest: asked.id,
     owner: { token: owner.token, id: owner.user.id, email: owner.user.email },
     viewer: { token: viewer.token, id: viewer.user.id, email: viewer.user.email },
     outsider: { token: outsider.token, id: outsider.user.id, workspace: outsiderWorkspace, doc: outsiderDoc },
@@ -331,7 +352,9 @@ function requestFor(route: string, w: World): { method: string; path: string; bo
   const params: Record<string, string> = {
     key: w.doc,
     nodeId: 'page1',
-    id: pattern.startsWith('/api/me/tokens')
+    id: pattern.startsWith('/api/access-requests')
+      ? w.accessRequest
+      : pattern.startsWith('/api/me/tokens')
       ? w.token
       : pattern.startsWith('/api/v1/webhooks')
         ? w.webhook
@@ -393,6 +416,11 @@ function requestFor(route: string, w: World): { method: string; path: string; bo
     'POST /api/v1/files/:key/comments': { message: 'Planted' },
     'POST /api/v1/webhooks': { event_type: 'FILE_COMMENT', file_key: w.doc, endpoint: 'https://attacker.example.com/hook' },
     'PUT /api/v1/webhooks/:id': { endpoint: 'https://attacker.example.com/hook', status: 'ACTIVE' },
+    'PATCH /api/documents/:id/sharing': { restrictViewers: false, embed: 'any', password: 'planted', linkScope: 'prototype' },
+    'POST /api/documents/:id/unlock': { password: 'guess' },
+    'POST /api/documents/:id/access-requests': { role: 'editor' },
+    'POST /api/access-requests/:id/grant': { role: 'owner' },
+    'POST /api/documents/:id/transfer': { userId: w.outsider.id },
   };
   if (route === 'GET /api/v1/files/:key/nodes' || route === 'GET /api/v1/images/:key') return { method, path: `${path}?ids=page1`, body: bodies[route] };
   if (route === 'PUT /api/documents/:id/assets/:hash' || route === 'PUT /api/community/resources/:id/assets/:hash') return { method, path, body: PNG, headers: { 'Content-Type': 'image/png' } };
@@ -523,6 +551,12 @@ describe('authorization on every route', () => {
     expect(hook.body).toMatchObject({ endpoint: 'https://hooks.example.com/evora', status: 'PAUSED' });
     const hooks = await call(server, 'GET', `/api/v1/webhooks?file_key=${world.doc}`, { token: owner });
     expect(hooks.body.webhooks).toHaveLength(1);
+    // Sharing: no settings were made, the request is still waiting, and the owner still owns the file.
+    const shared = await call(server, 'GET', `/api/documents/${world.doc}/sharing`, { token: owner });
+    expect(shared.body.settings).toEqual({ linkScope: 'file', hasPassword: false, expiresAt: null, embed: 'off', embedOrigins: [], restrictViewers: false });
+    const requests = await call(server, 'GET', `/api/documents/${world.doc}/access-requests`, { token: owner });
+    expect(requests.body.map((r: { id: string; status: string }) => [r.id, r.status])).toEqual([[world.accessRequest, 'pending']]);
+    expect(doc.body.owner.id).toBe(world.owner.id);
   });
 });
 

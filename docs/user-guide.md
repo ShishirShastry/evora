@@ -813,6 +813,18 @@ Choose **Copy link** to copy it. Someone without an account who opens the link i
 
 People who may only view see a **View only** badge in the file header, and only the Move and Hand tools.
 
+**Sharing controls** (owners and editors, under the link in the Share dialog; free for every file):
+
+- **The link opens: The prototype only.** People who open the link see the prototype, not the file (they can still comment). People invited to the file are not limited.
+- **Password.** Type one and choose **Set**: whoever opens the link gives it once. **Change** asks everyone again; **Remove** takes it away. Wrong passwords are limited (10 per person in 15 minutes).
+- **Link expires.** Pick a date and time; after it the link opens nothing (and people who had it open only through the link are disconnected). **Never** takes the date away.
+- **Viewers can't copy, export or use Dev Mode.** For viewers of the file, copying, **Copy as**, **Export**, the Export sections, saving a copy and the **Inspect** tab are off, and the server refuses them the developer API and duplicating.
+- **Embed.** Choose **Only these sites** (one address per line, like `https://blog.example.com`, then **Save sites**) or **Any site**, pick **Prototype** or **File**, and **Copy embed code**: an `<iframe>` of `/embed/<id>`. Only the sites allowed can show it; an embed opens for whom the link lets in, and its visitors join as guests.
+- **Requests for access.** Someone signed in who opens a file they cannot open can **Request access** (to view or edit, with a note). Owners get a notification; the request is listed in the Share dialog with **Grant** (with the role you choose) and **Deny**, and the person asking is told.
+- **Transfer ownership** (owners): choose a person who is in the file or its workspace, **Transfer**, then **Yes, transfer**. They become the owner; you stay as an editor.
+
+Opening a link that needs a password shows a **Password** field; an expired link says so.
+
 ### Live editing
 
 Shared files open at an address like `#/doc/<id>`. Everyone's changes reach everyone else as they are made.

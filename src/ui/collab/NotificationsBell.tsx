@@ -32,6 +32,14 @@ export function notificationTitle(notification: Notification): string {
       return `${who} merged your branch`;
     default:
       return `${who} sent you a notification`;
+    case 'access-request':
+      return `${who} asked for access to a file`;
+    case 'access-granted':
+      return `${who} gave you access to a file`;
+    case 'access-denied':
+      return `${who} declined your request for access`;
+    case 'ownership':
+      return `${who} made you the owner of a file`;
   }
 }
 

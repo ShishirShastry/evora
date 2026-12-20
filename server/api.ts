@@ -166,7 +166,16 @@ export interface ApiKit {
   text(body: Record<string, unknown>, key: string, max: number): string;
   optionalText(body: Record<string, unknown>, key: string, max: number): string | undefined;
   maxUploadBytes: number;
+  /**
+   * Adds a check run by `docOf` once someone's role in a document is known
+   * (server/sharing.ts: prototype-only links, viewers who may not copy); it
+   * throws an HttpError to refuse. `ctx.route` says which route is asking.
+   */
+  guardDocs(guard: DocGuard): void;
 }
+
+/** A check of a request on a document, after access (see `ApiKit.guardDocs`). */
+export type DocGuard = (ctx: Ctx, doc: DocRow, role: Role) => void;
 
 /** A part of the server that adds routes. */
 export type ApiExtension = (kit: ApiKit) => Route<Ctx>[];
@@ -182,6 +191,8 @@ export interface Ctx {
    */
   stale: string | null;
   ip: string;
+  /** The route answering, as "METHOD /api/path/:param" (as the route table has it). */
+  route: string;
   /** The JSON body, up to the usual limit unless another is given. */
   json(limit?: number): Promise<Record<string, unknown>>;
 }
@@ -340,10 +351,14 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
     throw new HttpError(403, 'You do not have access to this document');
   }
 
+  const docGuards: DocGuard[] = [];
+
   function docOf(ctx: Ctx, id: string): { doc: DocRow; role: Role } {
     const doc = store.docById(id);
     if (!doc) throw new HttpError(404, 'There is no such document');
-    return { doc, role: access(ctx, doc) };
+    const held = access(ctx, doc);
+    for (const guard of docGuards) guard(ctx, doc, held);
+    return { doc, role: held };
   }
 
   function info(doc: DocRow, who: Identity): DocInfo {
@@ -1209,6 +1224,7 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
     text,
     optionalText,
     maxUploadBytes: options.maxUploadBytes,
+    guardDocs: (guard) => void docGuards.push(guard),
   };
   for (const extension of options.extensions ?? []) routes.push(...extension(kit));
   // Email: confirming addresses and the mention setting (server/email.ts); the routes exist with email off too.
@@ -1228,6 +1244,7 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
         who,
         stale,
         ip: clientAddress(req),
+        route: `${found.route.method} /${found.route.parts.join('/')}`,
         json: (limit = options.maxJsonBytes) => readJson(req, limit),
       };
       const result = await found.route.handler(ctx, found.params);

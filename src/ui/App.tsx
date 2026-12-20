@@ -10,6 +10,8 @@ import { HomeScreen } from './home/HomeScreen';
 import { parsePresentHash } from './prototype/links';
 import { PrototypeScreen } from './prototype/PrototypeScreen';
 import { parseFileLink } from '../state/fileLinks';
+import { parseEmbedPath } from '../collab/sharing';
+import { EmbedScreen } from './collab/EmbedScreen';
 
 type Route =
   | { screen: 'home'; view: HomeView }
@@ -82,6 +84,8 @@ export function parseRoute(full: string): Route {
 
 export function App({ storage }: { storage: DocumentStorage }) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
+  // `/embed/<id>?mode=…`: a shared file framed by another site (src/ui/collab/EmbedScreen.tsx).
+  const [embed] = useState(() => parseEmbedPath(window.location.pathname, window.location.search));
 
   useEffect(() => {
     const onHashChange = (): void => setRoute(parseRoute(window.location.hash));
@@ -94,6 +98,7 @@ export function App({ storage }: { storage: DocumentStorage }) {
     else window.location.hash = hash;
   };
 
+  if (embed) return <EmbedScreen storage={storage} docId={embed.docId} mode={embed.mode} />;
   if (route.screen === 'prototype') {
     return <PrototypeScreen key={`${route.id}/${route.startId ?? ''}`} storage={storage} fileId={route.id} startId={route.startId} onExit={() => go(`#/file/${route.id}`)} onShare={() => go(`#/file/${route.id}/share`)} />;
   }

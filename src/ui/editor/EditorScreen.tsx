@@ -49,6 +49,8 @@ import { exportRenderer, setThumbnailFrame, startThumbnailWriter } from '../home
 import { CollabDialogs, toggleCommentTool } from '../collab/EditorChrome';
 import { useAccount, useGuest } from '../collab/hooks';
 import { GuestPrompt } from '../collab/Screens';
+import { AccessGate } from '../collab/AccessGate';
+import { SharingSync } from '../collab/SharingSync';
 import { createCollabSession, type CollabSession } from '../collab/session';
 import { PanelResizer } from '../components/PanelResizer';
 import { RightSidebar } from '../panels/RightSidebar';
@@ -271,7 +273,12 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
 
   if (load.status === 'identify') return <GuestPrompt onReady={() => setAttempt((count) => count + 1)} onBack={onExit} />;
   if (load.status === 'ready') {
-    return <Editor key={docId} storage={storage} store={load.store} meta={meta} repairs={[]} onExit={onExit} shared={{ docId, seq: load.seq, threadId }} />;
+    return (
+      <>
+        <SharingSync docId={docId} store={load.store} />
+        <Editor key={docId} storage={storage} store={load.store} meta={meta} repairs={[]} onExit={onExit} shared={{ docId, seq: load.seq, threadId }} />
+      </>
+    );
   }
   return (
     <main className="flex h-full flex-col items-center justify-center gap-4 text-center">
@@ -285,6 +292,7 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
           {load.denied && <p className="m-0 text-dim">Ask someone who can share it to invite you, or to open its link to anyone. Sharing is free.</p>}
         </div>
       )}
+      {load.status === 'error' && load.denied && <AccessGate docId={docId} signedIn={account !== null} onUnlocked={() => setAttempt((count) => count + 1)} />}
       {load.status === 'error' && (
         <div className="flex gap-2">
           <button type="button" className="ev-button" onClick={() => setAttempt((count) => count + 1)}>

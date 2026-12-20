@@ -231,6 +231,9 @@ export function createApi(options: ApiOptions = {}) {
     markNotificationsRead: (ids: string[]) => json<Record<string, never>>('POST', '/notifications/read', { ids }),
 
     health: () => json<{ ok: true; version: string; uptime: number; db: 'ok' }>('GET', '/health'),
+
+    /** Any JSON route under the API, with the same credentials and errors: for parts with routes of their own (src/collab/sharing.ts). */
+    request: <T>(method: string, path: string, body?: unknown) => json<T>(method, path, body),
   };
 }
 

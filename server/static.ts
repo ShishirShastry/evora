@@ -51,7 +51,7 @@ const TYPES: Record<string, string> = {
  * - Never framed by another site (`frame-ancestors 'none'`), no plugins
  *   (`object-src 'none'`), no `<base>` elsewhere, forms only to this site.
  */
-export function appCsp(host: string | undefined): string {
+export function appCsp(host: string | undefined, frameAncestors = "'none'"): string {
   const safeHost = host && /^[A-Za-z0-9.\-:[\]]+$/.test(host) ? host : null;
   const sockets = safeHost ? ` ws://${safeHost} wss://${safeHost}` : '';
   return [
@@ -68,7 +68,7 @@ export function appCsp(host: string | undefined): string {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${frameAncestors}`,
   ].join('; ');
 }
 
@@ -81,10 +81,15 @@ function fileAt(path: string): { size: number } | null {
   }
 }
 
-/** Answers a request for the built app from `root`. */
-export function serveStatic(root: string, req: IncomingMessage, res: ServerResponse): void {
+/**
+ * Answers a request for the built app from `root`. `frameAncestors` is for an
+ * embed (`/embed/<id>`, server/sharing.ts): the sites that may show it in a
+ * frame, as the file's embed setting allows; never framed otherwise.
+ */
+export function serveStatic(root: string, req: IncomingMessage, res: ServerResponse, frameAncestors?: string): void {
   securityHeaders(req, res);
-  res.setHeader('Content-Security-Policy', appCsp(req.headers.host));
+  res.setHeader('Content-Security-Policy', appCsp(req.headers.host, frameAncestors));
+  if (frameAncestors && frameAncestors !== "'none'") res.removeHeader('X-Frame-Options');
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Method not allowed');

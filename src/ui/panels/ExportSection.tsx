@@ -26,6 +26,7 @@ import { formatBytes } from './exportPreview';
 import { Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
 import { AnimationExportButton } from '../editor/AnimationExportDialog';
+import { useCopyRestricted } from '../collab/useSharing';
 
 /**
  * Export: the ways the selected layers (or the page) are exported, kept on
@@ -274,8 +275,11 @@ export function ExportSection({ ids, name }: { ids: readonly NodeId[]; name: str
   const { store } = useEditorContext();
   const doc = useEditor((s) => s.doc);
   const exporter = useExporter();
+  const restricted = useCopyRestricted();
   const first = doc.nodes[ids[0] as NodeId];
   if (!first) return null;
+  // A shared file whose viewers may not export (its sharing settings).
+  if (restricted) return null;
   const settings = first.exportSettings;
   // Several layers show their settings only when they have the same ones.
   const same = ids.every((id) => JSON.stringify(doc.nodes[id]?.exportSettings) === JSON.stringify(settings));

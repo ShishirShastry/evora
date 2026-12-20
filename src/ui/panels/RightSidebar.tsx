@@ -7,6 +7,7 @@ import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { DesignPanel } from './DesignPanel';
 import { InspectPanel } from './InspectPanel';
 import { PrototypePanel } from './PrototypePanel';
+import { useCopyRestricted } from '../collab/useSharing';
 
 /**
  * The right sidebar: the Design, Prototype and Inspect (Developer Mode) tabs and the panel of the one that is chosen,
@@ -15,7 +16,10 @@ import { PrototypePanel } from './PrototypePanel';
 export function RightSidebar() {
   const { store } = useEditorContext();
   const session = useCollab();
-  const tab = useEditor((s) => s.rightTab);
+  const chosen = useEditor((s) => s.rightTab);
+  // Dev Mode (Inspect) is off for viewers of a file that restricts them (its sharing settings).
+  const noInspect = useCopyRestricted();
+  const tab = noInspect && chosen === 'inspect' ? 'design' : chosen;
   const comments = useCollabState((s) => s.commentsTab);
   const openCount = useCollabState((s) => {
     let count = 0;
@@ -32,11 +36,13 @@ export function RightSidebar() {
     }),
     [store],
   );
-  const tabs = [
-    ['design', 'Design'],
-    ['prototype', 'Prototype'],
-    ['inspect', 'Inspect'],
-  ] as const;
+  const tabs = (
+    [
+      ['design', 'Design'],
+      ['prototype', 'Prototype'],
+      ['inspect', 'Inspect'],
+    ] as const
+  ).filter(([id]) => !(noInspect && id === 'inspect'));
   return (
     <>
       <div className="flex-none border-b border-line px-2 py-2">

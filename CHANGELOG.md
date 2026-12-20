@@ -25,6 +25,7 @@ them together with Phase 10.
 - Crop mode for image fills, as in Figma: double-click an image or choose **Crop**; drag the image, its edge and corner handles (Shift keeps proportions) and the crop box's handles (the layer resizes, the image stays); **Enter** applies. Tiled images get a handle on their first tile that sets the tile size.
 - A blend mode for each fill and stroke paint (the **Blend** row of a paint), drawn on the canvas and written to SVG, PDF, CSS (`background-blend-mode`) and `.fig` (`Paint.blendMode`).
 - Slices: the **Slice** tool (**S**) draws `SLICE` layers that export whatever shows in their box, with their own export settings, listed in **File ▸ Export…** and kept in `.fig` files as Figma SLICE nodes. Export settings of every layer are now written to `.fig`.
+- Sharing controls for shared files: links that open the prototype only, link passwords (hashed, limited attempts) and expiry, embed code with an `/embed/<id>` route and allowed sites, requests for access (notify owners, grant or deny), transferring ownership, and a setting that keeps viewers from copying, exporting and Dev Mode (in the app and on the server).
 
 ## [1.2.0] - 2026-12-21
 

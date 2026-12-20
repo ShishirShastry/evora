@@ -16,6 +16,7 @@ import * as webhooks from './webhooks.ts';
 import * as plugins from './plugins.ts';
 import * as versions from './versions.ts';
 import * as reviews from './reviews.ts';
+import * as sharing from './sharing.ts';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { readFileSync } from 'node:fs';
@@ -108,6 +109,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const dispatcher = new webhooks.WebhookDispatcher(store, options.webhooks);
   const api = createApi(store, hub, {
     extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension],
+  for (const part of [versions, plugins, community, developer, webhooks, sharing]) part.setup(store);
+  // Sends webhooks: hears the store's events and delivers them, trying again when an endpoint fails.
+  const dispatcher = new webhooks.WebhookDispatcher(store, options.webhooks);
+  const api = createApi(store, hub, {
+    extensions: [versions.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension, sharing.extension],
     version,
     maxJsonBytes: options.maxJsonBytes ?? 2 * MB,
     maxUploadBytes: maxMessageBytes,
@@ -165,7 +171,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     if (path === API_BASE || path.startsWith(`${API_BASE}/`)) {
       void api(req, res);
     } else if (options.serveDir) {
-      serveStatic(options.serveDir, req, res);
+      // An embed of a file: other sites may frame it as far as the file's embed setting says (server/sharing.ts).
+      serveStatic(options.serveDir, req, res, path.startsWith('/embed/') ? sharing.frameAncestors(store, path) : undefined);
     } else {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('This is the Evora collaboration server: the app talks to it under /api and /ws.');

@@ -187,6 +187,8 @@ limit the route answers `429`.
 | Invitation emails | 50 | Account | Invitations by email beyond this are still made, without an email |
 | Wrong email links | 50 | Client address | `POST /api/auth/verify-email` with a token that is wrong, used or expired |
 | Wrong passwords for a new address | 10 | Account | `PATCH /api/me/email` with `email` |
+| Wrong link passwords | 10 | Person and file | `POST /api/documents/:id/unlock` (also 50 per client address, for any file) |
+| Requests for access | 30 | Account | `POST /api/documents/:id/access-requests` |
 
 Once an address is limited on sign-in, even a correct password is refused until
 the window ends.
@@ -731,6 +733,51 @@ routes exist either way; `mail` in the answer says which.
 - **Registers** gives the whole document as it is now, with the server's
   latest sequence number `seq`. This is a snapshot; to follow changes live, use
   the WebSocket.
+
+### Sharing controls
+
+| Route | Access | Body | Answer |
+|---|---|---|---|
+| `GET /api/documents/:id/sharing` | Can open | — | `{scope, copyRestricted, canManage, settings}` (`settings` for editors with an account, otherwise `null`) |
+| `PATCH /api/documents/:id/sharing` | Editor, with an account | `{linkScope?, password?, expiresAt?, embed?, embedOrigins?, restrictViewers?}` | as `GET` |
+| `GET /api/documents/:id/link` | Anyone, for a file whose link is on (`404` otherwise) | — | `{passwordRequired, unlocked, expired, scope}` |
+| `POST /api/documents/:id/unlock` | A guest or an account | `{password}` | `{ok: true}`; `403` wrong, `429` too many, `410` expired |
+| `POST /api/documents/:id/access-requests` | Account | `{role?: "viewer"\|"editor", message?}` | `201 {id, role, status}`; `409` when you have that access |
+| `GET /api/documents/:id/access-requests` | Editor, with an account | — | `AccessRequest[]` (pending) |
+| `POST /api/access-requests/:id/grant` | Editor of the file (owner to make owners) | `{role?}` | `AccessRequest` |
+| `POST /api/access-requests/:id/deny` | Editor of the file | — | `AccessRequest` |
+| `POST /api/documents/:id/transfer` | Owner, with an account | `{userId}` | `DocInfo` |
+| `GET /api/embed/:id` | Anyone | — | `{embed: boolean}` |
+
+- **`settings`**: `linkScope` `"file"` or `"prototype"`; `hasPassword` (the
+  password is kept only as a scrypt hash and never sent back); `expiresAt` (ISO
+  time or `null`); `embed` `"off"`, `"any"` or `"listed"` with `embedOrigins`
+  (up to 20 origins like `https://site.example`); `restrictViewers`.
+- **Prototype-only links.** With `linkScope: "prototype"` and `linkAccess:
+  "view"`, someone whose only access is the link may use only
+  `GET /api/documents/:id`, `…/registers`, `…/assets/:hash`, `…/threads`
+  (read and start), `…/reads`, `…/branch`, `…/sharing`, favourites and
+  recents; everything else on the file answers `403 "This link opens the
+  prototype only"`. Members of the file or its workspace are not limited.
+- **Passwords and expiry** apply to the link only. Before the password is given
+  (`unlock`) or after `expiresAt`, the link gives nothing (`403` as for no
+  access); open live connections that held access only through it are closed.
+  A new password needs to be given again by everyone.
+- **`restrictViewers`**: viewers get `403` from `GET /api/v1/files/:key`,
+  `…/nodes`, `GET /api/v1/images/:key` (and `/:nodeId`), and
+  `POST /api/documents/:id/duplicate`; the app turns off copying, exporting
+  and Dev Mode for them.
+- **Requests for access** notify the file's owners (`access-request`); the
+  person asking is told with `access-granted` or `access-denied`. Granting
+  adds them to the file with the role asked for, or the one given.
+- **Transfer**: the new owner must be a member of the file or its workspace;
+  they become its owner and the former owner an editor (`ownership`
+  notification).
+- **Embeds**: `/embed/<id>?mode=file|prototype` (served with the app) carries
+  `Content-Security-Policy: frame-ancestors` from the file's setting (`'none'`
+  when embedding is off or the link is off or expired, `*` for any site,
+  `'self'` and the listed origins otherwise). Every other page of the app is
+  never framed.
 
 ### Images
 

@@ -8,6 +8,8 @@ import type { StoredAsset, DocumentStorage } from '../../persistence/storage';
 import { AccountDialog } from '../collab/AccountDialog';
 import { useAccount, useGuest } from '../collab/hooks';
 import { GuestPrompt } from '../collab/Screens';
+import { AccessGate } from '../collab/AccessGate';
+import { sharingApi } from '../../collab/sharing';
 import { DeviceFrame } from './DeviceFrame';
 import { deviceArtwork, devicePreset, presentationScale, rgbCss, screenSize } from '../../core/prototype/devices';
 import type { PrototypeSettings } from '../../core/document/motionTypes';
@@ -119,6 +121,8 @@ interface PrototypeScreenProps {
   loadShared?: (docId: string) => Promise<{ doc: Document; fromCache?: boolean }>;
   /** The collaboration API (tests give their own). */
   api?: EvoraApi;
+  /** What the way out says, when it is not back to the editor (an embed opens the file in Evora). */
+  exitLabel?: string;
 }
 
 /** Every flow of the document, with the page it is on. */
@@ -217,7 +221,7 @@ function statusOf(error: unknown): number {
  * lets anyone view. Someone with neither an account nor a guest name is
  * first asked for one; someone refused is told why and what to do.
  */
-function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome, loadShared, api = defaultApi }: PrototypeScreenProps) {
+function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome, loadShared, api = defaultApi, exitLabel }: PrototypeScreenProps) {
   const account = useAccount();
   const guest = useGuest();
   const identity = account?.token ?? guest?.guestToken ?? null;
@@ -225,6 +229,8 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
   const [attempt, setAttempt] = useState(0);
   const [signIn, setSignIn] = useState(false);
   const [linkAccess, setLinkAccess] = useState<LinkAccess | null>(null);
+  /** Someone who may open only the prototype (a prototype-only link) has no editor to go back to. */
+  const [prototypeOnly, setPrototypeOnly] = useState(false);
   const accountToken = account?.token ?? null;
 
   useEffect(() => {
@@ -258,6 +264,10 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
       .getDocument(docId)
       .then((info) => !cancelled && setLinkAccess(info.linkAccess))
       .catch(() => undefined);
+    sharingApi(api)
+      .info(docId)
+      .then((info) => !cancelled && setPrototypeOnly(info.scope === 'prototype'))
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -267,7 +277,7 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
   const home = onHome ?? onExit;
 
   if (load.status === 'identify') return <GuestPrompt api={api} onReady={() => setAttempt((count) => count + 1)} onBack={home} />;
-  if (load.status === 'ready') return <Viewer loadAsset={loadAsset} doc={load.doc} startId={startId} onExit={onExit} target={{ kind: 'shared', docId, linkAccess }} offline={load.fromCache} />;
+  if (load.status === 'ready') return <Viewer loadAsset={loadAsset} doc={load.doc} startId={startId} onExit={prototypeOnly && !exitLabel ? home : onExit} exitLabel={exitLabel ?? (prototypeOnly ? 'Back to files' : undefined)} target={{ kind: 'shared', docId, linkAccess }} offline={load.fromCache} />;
   const notice = load.status === 'refused' ? refusalNotice(load.code, { signedIn: account !== null, name: account?.user.name ?? null }, load.code === 401 || load.code === 403 || load.code === 404 ? '' : load.message) : null;
   return (
     <Backdrop pulse={load.status === 'loading'}>
@@ -293,6 +303,9 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
           </button>
         </div>
       )}
+      {load.status === 'refused' && (load.code === 401 || load.code === 403) && (
+        <AccessGate docId={docId} api={api} signedIn={account !== null} onUnlocked={() => setAttempt((count) => count + 1)} />
+      )}
       {signIn && (
         <AccountDialog
           api={api}
@@ -316,6 +329,7 @@ function Viewer({
   doc,
   startId,
   onExit,
+  exitLabel = 'Back to the editor',
   target,
   offline = false,
 }: {
@@ -323,6 +337,8 @@ function Viewer({
   doc: Document;
   startId?: string;
   onExit: () => void;
+  /** What the way out says: the editor, or (prototype-only, an embed) the files. */
+  exitLabel?: string;
   target: LinkTarget;
   /** The shared file is the copy kept on this device, as the server could not be reached: said in the bar. */
   offline?: boolean;
@@ -580,7 +596,7 @@ function Viewer({
         <header className="ev-dock mx-3 mt-3 flex flex-none flex-wrap items-center justify-end gap-1 !p-2" aria-label="Prototype controls">
           <button type="button" className="ev-button !h-7 flex-none !gap-0.5 !pl-1.5 !pr-2.5" onClick={onExit}>
             <Glyph name="chevronLeft" />
-            Back to the editor
+            {exitLabel}
           </button>
           <Divider />
           {/* Where you are: the file, and the screen of it that is showing. It takes the room the controls leave. */}
