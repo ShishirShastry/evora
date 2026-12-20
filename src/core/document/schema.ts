@@ -1351,6 +1351,18 @@ export interface VectorNode extends LayerBase {
   /** The arrowheads at the loose ends of its open paths: where each was started, and where it ended. */
   startArrow: ArrowType;
   endArrow: ArrowType;
+  /**
+   * Optional (added without a schema version change; absent means a stroke of
+   * even width). The stroke's width along each run of the path, as multiples
+   * of `strokeWeight`: a taper, a bulge, or what a pen's pressure drew.
+   */
+  strokeWidthProfile?: WidthPoint[] | null;
+}
+
+/** A point of a width profile: how far along the path (0..1), and the width there as a multiple of the stroke weight (0..20). */
+export interface WidthPoint {
+  position: number;
+  width: number;
 }
 
 /** How a boolean group combines the shapes in it. */
@@ -1509,6 +1521,7 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   arcRatio?: number;
   startArrow?: ArrowType;
   endArrow?: ArrowType;
+  strokeWidthProfile?: WidthPoint[] | null;
 } & Partial<Omit<TextNode, keyof LayerBase>>;
 
 export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'exportSettings'>>;

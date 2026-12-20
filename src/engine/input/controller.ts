@@ -97,6 +97,8 @@ export interface PointerInput {
   ctrlKey: boolean;
   /** Click count: 2 for a double-click. */
   detail: number;
+  /** A pen's pressure, 0..1, when the pointer is a pen; absent for a mouse or a finger. */
+  pressure?: number;
 }
 
 /**

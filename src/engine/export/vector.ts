@@ -1,4 +1,5 @@
 import {
+  widthProfileOf,
   getChildIds,
   getLocalMatrix,
   getWorldMatrix,
@@ -21,6 +22,7 @@ import {
   type TextMeasurer,
   type TextNode,
 } from '../../core';
+import { traceVariableStroke } from '../render/variableStroke';
 import { strokeSideBands, arrowHeads, fillRuleOf, traceArrowHead, traceLayerPath, traceStrokePath, type PathContext } from '../render/paint';
 import { strokeAlignOf } from '../render/scene';
 
@@ -276,6 +278,15 @@ function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: R
       if (!visible(paint)) continue;
       const fill: VectorFill = { kind: 'fill', path: area, rule: 'nonzero', paint, width: node.width, height: node.height };
       group.items.push(inside ? { kind: 'group', layerId: null, name: '', matrix: IDENTITY, opacity: 1, blend: 'NORMAL', effects: [], clip: { path: inside, rule: 'nonzero' }, mask: null, items: [fill] } : fill);
+    }
+  } else if (node.strokeWeight > 0 && node.strokes.some(visible) && widthProfileOf(node)) {
+    // A stroke of varying width is written as the filled shape it paints.
+    const recorder = new PathRecorder();
+    const runs: { path: Segment[]; rule: FillRule }[] = [];
+    traceVariableStroke(recorder, node, (rule) => runs.push({ path: recorder.segments, rule }));
+    for (const paint of node.strokes) {
+      if (!visible(paint)) continue;
+      for (const run of runs) group.items.push({ kind: 'fill', path: run.path, rule: run.rule, paint, width: node.width, height: node.height });
     }
   } else if (node.strokeWeight > 0 && node.strokes.some(visible)) {
     const align = strokeAlignOf(node);

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { WidthProfileField } from './WidthProfileField';
 import {
   BLACK,
   BLEND_MODES,
@@ -1007,6 +1008,7 @@ export function DesignPanel() {
             />
           </Row>
         )}
+        <WidthProfileField layers={layers} />
       </PaintList>
       )}
 

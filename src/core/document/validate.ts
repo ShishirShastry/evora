@@ -1,5 +1,6 @@
 import { readLayerExtras, readRangeExtras } from '../text/details';
 import { createId } from '../ids';
+import { cleanProfile } from '../vector/widthProfile';
 import { fitVectorNode } from '../vector/fit';
 import { freshKeys } from '../order';
 import { createLayer, createPage, DEFAULT_PAGE_BACKGROUND, textLayoutSizing } from './factory';
@@ -984,6 +985,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.windingRule = oneOf(raw.windingRule, WINDING_RULES, 'NONZERO');
     layer.startArrow = oneOf(raw.startArrow, ARROW_TYPES, 'NONE');
     layer.endArrow = oneOf(raw.endArrow, ARROW_TYPES, 'NONE');
+    const profile = cleanProfile(raw.strokeWidthProfile);
+    if (profile) layer.strokeWidthProfile = profile;
     // The box of a vector is the bounding box of its curves.
     return fitVectorNode(layer);
   } else if (layer.type === 'BOOLEAN_OPERATION') {

@@ -17,6 +17,8 @@ import {
   moveVertices,
   nearestSegment,
   networkFromStroke,
+  patchNode,
+  profileFromPressure,
   rectContainsPoint,
   rectFromPoints,
   setNetwork,
@@ -121,7 +123,7 @@ type VectorMode =
   | { kind: 'bend'; id: NodeId; base: Document; vertex: number; startScreen: Point; dragging: boolean }
   | { kind: 'marquee'; id: NodeId; startWorld: Point; baseSelection: number[] }
   /** The pencil is down: `points` is the stroke so far, in page space, and `id` the layer it is drawn into. */
-  | { kind: 'pencil'; base: Document; id: NodeId; points: Point[]; lastScreen: Point };
+  | { kind: 'pencil'; base: Document; id: NodeId; points: Point[]; lastScreen: Point; pressures: number[] };
 
 /** Straight lines through the given points, in order. */
 function polyline(points: readonly Point[]): VectorNetwork {
@@ -334,6 +336,7 @@ export class VectorTool {
         if (distance(e, mode.lastScreen) < PENCIL_STEP_PX) return;
         mode.lastScreen = { x: e.x, y: e.y };
         mode.points.push(world);
+        mode.pressures.push(e.pressure ?? 0.5);
         // While it is being drawn the stroke is shown as it is; it is smoothed when the pencil is lifted.
         this.state.updateGesture(() => setNetwork(mode.base, mode.id, polyline(this.strokeLocal(mode))), [mode.id]);
         return;
@@ -401,7 +404,12 @@ export class VectorTool {
         // A press without a stroke draws nothing.
         if (network.segments.length === 0) state.cancelGesture();
         else {
-          state.updateGesture(() => setNetwork(mode.base, mode.id, network), [mode.id]);
+          // A pen's pressure becomes the stroke's width along it (a mouse's does not change, and leaves it even).
+          const profile = network.segments.length > 0 ? profileFromPressure(this.strokeLocal(mode), mode.pressures) : null;
+          state.updateGesture(() => {
+            const drawn = setNetwork(mode.base, mode.id, network);
+            return profile ? patchNode(drawn, mode.id, { strokeWidthProfile: profile }) : drawn;
+          }, [mode.id]);
           state.commitGesture('Draw with pencil');
         }
         break;
@@ -625,7 +633,7 @@ export class VectorTool {
     const world = this.toWorld(e);
     state.beginGesture();
     const created = addLayer(state.doc, 'VECTOR', containerAt(state.doc, state.pageId, world), { strokeCap: 'ROUND', strokeJoin: 'ROUND' });
-    this.mode = { kind: 'pencil', base: created.doc, id: created.id, points: [world], lastScreen: { x: e.x, y: e.y } };
+    this.mode = { kind: 'pencil', base: created.doc, id: created.id, points: [world], lastScreen: { x: e.x, y: e.y }, pressures: [e.pressure ?? 0.5] };
   }
 
   /** The stroke so far in the coordinates of the layer it is drawn into. */

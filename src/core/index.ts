@@ -77,5 +77,6 @@ export * from './vector/fitCurve';
 export * from './vector/boolean';
 export * from './vector/arrows';
 export * from './vector/stroke';
+export * from './vector/widthProfile';
 export * from './ops/booleans';
 export * from './ops/vector';

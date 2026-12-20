@@ -14,6 +14,7 @@ import {
   networkGeometry,
   rectsIntersect,
   unionRects,
+  widthProfileOf,
   type BlendMode,
   type BlurEffect,
   type DesignNode,
@@ -38,6 +39,7 @@ import {
 import type { ImageSource } from '../images/imageCache';
 import { applyTextStyle } from '../text/measure';
 import { drawDecoration } from './textDecoration';
+import { traceVariableStroke } from './variableStroke';
 import { displacementPixels, GLASS_SHADER, PROGRESSIVE_LEVELS, PROGRESSIVE_SHADER, glassPixels, grainGrid, lightDirection, noisePixels, seedOf, TEXTURE_SHADER, texturePixels, type GrainGrid, type Pixels } from './effects';
 import { gpuAvailable, gpuBlur, runShader } from './gpu';
 import { shaderPicture, shaderTime } from './shaders';
@@ -353,6 +355,9 @@ export function getRenderBounds(doc: Document, id: NodeId): Rect {
       // The mitred tip of a sharp corner of a vector reaches well beyond the corner itself.
       const sharp = (node.type === 'VECTOR' || node.type === 'BOOLEAN_OPERATION') && node.strokeJoin === 'MITER';
       bounds = expandRect(bounds, strokeWidthOf(node) * (sharp ? (strokeAlignOf(node) === 'OUTSIDE' ? 10 : 5) : 1));
+      // A stroke of varying width reaches as far as its widest point.
+      const profile = widthProfileOf(node);
+      if (profile) bounds = expandRect(bounds, (strokeWidthOf(node) * Math.max(1, ...profile.map((p) => p.width))) / 2);
       // Arrowheads reach beyond the ends of the stroke.
       const reach = arrowHeads(node).reduce((most, head) => Math.max(most, head.reach), 0);
       if (reach > 0) bounds = expandRect(bounds, reach);
@@ -633,6 +638,14 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
       return;
     }
     if (node.strokeWeight <= 0 || node.type === 'TEXT') return;
+    if (traceVariableStroke(target, node, (rule) => {
+      const alpha = target.globalAlpha;
+      for (const paint of node.strokes) {
+        if (!paint.visible || paint.opacity <= 0) continue;
+        fillWithPaint(target, paint, node.width, node.height, options.images, rule, pictures);
+        target.globalAlpha = alpha;
+      }
+    })) return;
     const align = strokeAlignOf(node);
     const rule = fillRuleOf(node);
     const heads = arrowHeads(node);

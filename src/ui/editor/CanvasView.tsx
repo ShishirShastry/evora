@@ -34,6 +34,8 @@ function toPointer(event: PointerEvent | MouseEvent, rect: DOMRect): PointerInpu
     altKey: event.altKey,
     ctrlKey: event.ctrlKey || event.metaKey,
     detail: event.detail,
+    // A pen's pressure: the Pencil draws it as a stroke of varying width.
+    ...('pointerType' in event && event.pointerType === 'pen' ? { pressure: event.pressure } : {}),
   };
 }
 

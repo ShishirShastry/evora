@@ -6,6 +6,7 @@ import { booleanNetworks } from './boolean';
 import { fitCurve } from './fitCurve';
 import { NetworkBuilder, networkGeometry, stepCubic } from './network';
 import { shapeNetwork } from './shapes';
+import { variableStrokePolygons, widthProfileOf } from './widthProfile';
 
 /**
  * Turning a stroke into a shape: the outline of everything a stroke paints,
@@ -304,6 +305,14 @@ function smoothOutlines(network: VectorNetwork): VectorNetwork {
 export function strokeOutline(node: LayerNode): VectorNetwork | null {
   const network = shapeNetwork(node);
   if (!network || network.segments.length === 0 || node.strokeWeight <= 0) return null;
+  const profile = widthProfileOf(node);
+  if (profile) {
+    // A stroke of varying width: its outline, each run on its own, merged.
+    const runs = variableStrokePolygons(network, node.strokeWeight, profile, node.strokeCap).map((run) => ({ network: polygonNetwork(run.polygons), windingRule: (run.closed ? 'EVENODD' : 'NONZERO') as 'EVENODD' | 'NONZERO' }));
+    if (runs.length === 0) return null;
+    const merged = booleanNetworks(runs, 'UNION');
+    return merged.segments.length === 0 ? null : smoothOutlines(merged);
+  }
   const align = alignOf(node, network);
   const weight = node.strokeWeight * (align === 'CENTER' ? 1 : 2);
   const polygons: Point[][] = [];
