@@ -28,7 +28,8 @@ export function menuItems(_env: CommandEnv, state: EditorState): MenuItem[] {
   ];
   for (const record of enabled) {
     const manifest = record.bundle.manifest;
-    if (manifest.kind !== 'plugin') continue;
+    // A codegen-only plugin has no commands: it is used from Inspect.
+    if (manifest.kind !== 'plugin' || manifest.commands.length === 0) continue;
     if (manifest.commands.length === 1) {
       items.push({ label: manifest.name, disabled: !actions, onSelect: () => actions?.run(record.id, manifest.commands[0]?.id ?? null) });
     } else {

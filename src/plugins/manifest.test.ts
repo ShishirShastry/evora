@@ -79,9 +79,10 @@ describe('the example plugins', () => {
     .map((path) => path.slice(root.length, -'/manifest.json'.length))
     .sort();
 
-  it('are three plugins and a widget, each installable', () => {
+  it('are plugins (one a codegen plugin) and a widget, each installable', () => {
     const bundles = names.map((name) => parseBundle(read(`${name}.evora-plugin`)));
     expect(bundles.map((b) => [b.manifest.name, b.manifest.kind])).toEqual([
+      ['JSX and HTML code', 'plugin'],
       ['Lorem ipsum', 'plugin'],
       ['Rename layers', 'plugin'],
       ['Tidy up', 'plugin'],

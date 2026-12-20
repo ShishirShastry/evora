@@ -1,0 +1,29 @@
+{
+  "id": "org.evora.jsx-codegen",
+  "name": "JSX and HTML code",
+  "version": "1.0.0",
+  "description": "A sample codegen plugin: adds React (JSX) and HTML to Dev Mode's Inspect, with lengths in pixels or rem and a choice of style objects or class names.",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": ["read"],
+  "capabilities": ["codegen"],
+  "codegenLanguages": [
+    { "label": "React (JSX, sample plugin)", "value": "react" },
+    { "label": "HTML (sample plugin)", "value": "html" }
+  ],
+  "codegenPreferences": [
+    { "itemType": "unit", "scaledUnit": "rem", "defaultScaleFactor": 16, "default": false },
+    {
+      "itemType": "select",
+      "propertyName": "styling",
+      "label": "Styles",
+      "options": [
+        { "label": "Inline style object", "value": "inline", "isDefault": true },
+        { "label": "Class names and a stylesheet", "value": "classes" }
+      ],
+      "includedLanguages": ["react"]
+    }
+  ],
+  "main": "main.js"
+}

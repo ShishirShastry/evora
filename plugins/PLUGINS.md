@@ -10,6 +10,7 @@ This page describes the format, the API and how to develop one. The examples in 
 | [`tidy-up`](examples/tidy-up/) | plugin | two commands, no window; closing with a message |
 | [`lorem-ipsum`](examples/lorem-ipsum/) | plugin | creating text; the plugin's own storage |
 | [`vote-counter`](examples/vote-counter/) | widget | two widgets, state and click handlers |
+| [`jsx-codegen`](examples/jsx-codegen/) | codegen plugin | React and HTML in Dev Mode's Inspect; a unit and a choice as preferences (§5a) |
 
 Each `examples/<name>.evora-plugin` is the installable file made from the folder of the same name.
 
@@ -311,6 +312,51 @@ evora.widget.register('counter', {
 Evora turns the tree into **real layers** inside the widget's frame, so a widget is painted, exported and shared like any other layers. It is selected and moved as one object; a click on a part with `onClick` (or inside one) runs that handler with the current state and `{ path }`; what the handler returns (or the promise it returns resolves to) is the new state, which is drawn again. The new state and what is drawn from it are **one undo step**. A widget may draw up to 500 layers, 16 deep; its state is JSON, up to 100 000 characters.
 
 Widgets are placed from **Plugins › Widgets**. A widget whose plugin is not installed is still shown (its layers are in the file) but cannot be clicked.
+
+## 5a. Codegen plugins (Dev Mode)
+
+A **codegen plugin** adds languages to Dev Mode's Inspect, beside the built-in ones, as in Figma. Its manifest has the `codegen` capability, its languages and, if it wants, preferences:
+
+```json
+{
+  "kind": "plugin",
+  "permissions": ["read"],
+  "capabilities": ["codegen"],
+  "codegenLanguages": [{ "label": "React", "value": "react" }, { "label": "HTML", "value": "html" }],
+  "codegenPreferences": [
+    { "itemType": "unit", "scaledUnit": "rem", "defaultScaleFactor": 16, "default": false, "includedLanguages": ["html"] },
+    { "itemType": "select", "propertyName": "styling", "label": "Styles", "options": [{ "label": "Inline", "value": "inline", "isDefault": true }, { "label": "Classes", "value": "classes" }] },
+    { "itemType": "action", "propertyName": "settings", "label": "More settings…" }
+  ]
+}
+```
+
+- `capabilities`: `codegen`, and Figma's `inspect` and `vscode`, which are accepted and do nothing yet. Only a plugin (not a widget) can be a codegen plugin.
+- `codegenLanguages`: 1 to 20, each a `label` (shown in Inspect's language menu, under **Plugins**) and a `value` (given to the plugin).
+- `codegenPreferences` (at most 30), each for the languages in its `includedLanguages` (all when it is left out): `unit` (pixels or `scaledUnit` with a `defaultScaleFactor`; `default: true` starts on the scaled unit; one per language), `select` (a choice of `options`, the one with `isDefault` first), `action` (a button: the plugin is told, and usually opens its window).
+- A codegen plugin with no `commands` is not in the Plugins menu. With commands, it is run from the menu as usual, and `evora.mode` is `"default"` there.
+
+When one of its languages is chosen, Evora starts the plugin in **codegen mode** (`evora.mode === "codegen"`; one sandbox per plugin, kept while the file is open) and calls its `generate` callback for the selected layer, again when the layer changes, a preference changes or the plugin calls `evora.codegen.refresh()`:
+
+```js
+evora.codegen.on('generate', async ({ node, language }) => {
+  const css = await node.getCSSAsync(); // { width: '320px', display: 'flex', … }
+  return [
+    { title: 'Component', language: 'TYPESCRIPT', code: `<Card width="${css.width}" />` },
+    { title: 'Styles', language: 'CSS', code: '…' },
+  ];
+});
+evora.codegen.on('preferenceschange', ({ propertyName }) => {
+  if (propertyName === 'settings') evora.showUI({ width: 300, height: 200, title: 'Settings' });
+});
+```
+
+- `node` is the layer as `getNode` gives it, plus `css` (its CSS properties), `getCSSAsync()` and `childNodes` (the layers in it, the same way; at most 2,000 layers in all).
+- The callback returns a list of sections `{ title, code, language }`; `language` is one of `BASH`, `CPP`, `CSS`, `GO`, `GRAPHQL`, `HTML`, `JAVASCRIPT`, `JSON`, `KOTLIN`, `PLAINTEXT`, `PYTHON`, `RUBY`, `RUST`, `SQL`, `SWIFT`, `TYPESCRIPT` (anything else is shown as plain text). At most 20 sections and 500,000 characters.
+- It has **3 seconds**; after that Inspect shows that the plugin did not answer in time.
+- `evora.codegen.preferences` is `{ unit: 'PIXEL' | 'SCALED', scaleFactor, customSettings: { [propertyName]: value } }`, set before each call. The choices are kept per plugin on this device.
+- In codegen mode a plugin may read the file (with `read`), use its storage and show a window, but **not change the file**: every call that needs `write` fails with a message.
+- Where a `figma` object is present (Figma-compatible plugins), `figma.codegen` and `figma.mode` are the same.
 
 ## 6. Developing
 

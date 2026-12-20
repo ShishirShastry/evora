@@ -259,6 +259,12 @@ var answer = async function (method, args) {
     var next = await handler(args[2], args[3] || {});
     return clone(next === undefined ? args[2] : next);
   }
+  // Requests of other parts (codegen: src/plugins/codegen.ts), registered by their own script.
+  var extra = window.__evoraAnswer;
+  if (typeof extra === 'function') {
+    var handled = extra(method, args);
+    if (handled) return clone(await handled);
+  }
   throw new Error('Unknown request: ' + method);
 };
 window.addEventListener('message', function (event) {
@@ -296,6 +302,7 @@ window.addEventListener('unhandledrejection', function (event) {
 });
 window.evora = evora;
 window.__evoraReport = report;
+window.__evoraCall = call;
 window.__evoraReady = function () { post({ kind: 'ready' }); };
 `;
 

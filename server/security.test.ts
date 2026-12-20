@@ -201,6 +201,7 @@ const ACCESS: Record<string, Persona[] | 'public'> = {
   'POST /api/me/tokens': [A, G],
   'DELETE /api/me/tokens/:id': [A, O, G, V],
   'GET /api/v1/me': [A, G],
+  'GET /api/v1/files': [A, G],
   'GET /api/v1/files/:key': [A, O, G],
   'GET /api/v1/files/:key/nodes': [A, O, G],
   'GET /api/v1/images/:key': [A, O, G],

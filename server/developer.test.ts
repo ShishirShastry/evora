@@ -185,6 +185,17 @@ describe('files as JSON', () => {
     }
     expect((await withToken('GET', '/api/v1/files/nothing-here', pat)).status).toBe(404);
   });
+
+  it('lists the files the token’s account can open, and no others', async () => {
+    const pat = await makeToken(owner.token, { name: 'Browse', scopes: ['read'] });
+    const listed = await withToken('GET', '/api/v1/files', pat);
+    expect(listed.status).toBe(200);
+    expect(listed.body.files).toContainEqual(expect.objectContaining({ key: docId, name: 'Design', role: 'owner', workspace: expect.objectContaining({ id: expect.any(String) }) }));
+    const stranger = await signUp(server, 'Browser');
+    const theirs = await withToken('GET', '/api/v1/files', await makeToken(stranger.token));
+    expect(theirs.body.files.map((f: { key: string }) => f.key)).not.toContain(docId);
+    expect((await call(server, 'GET', '/api/v1/files')).status).toBe(401);
+  });
 });
 
 describe('pictures of nodes', () => {

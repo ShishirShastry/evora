@@ -23,6 +23,7 @@
  * ## Routes (every one needs a token or a session; never a guest or nobody)
  *
  * - GET  /api/v1/me                                -> {id, name, email}
+ * - GET  /api/v1/files                             -> {files: [{key, name, workspace: {id, name}, role, lastModified, version}]}: what the account can open (at most 1000)
  * - GET  /api/v1/files/:key?depth=N                -> {name, role, lastModified, version, document, components, styles}
  * - GET  /api/v1/files/:key/nodes?ids=a,b&depth=N  -> {name, lastModified, version, nodes: {id: {document} | null}}
  * - GET  /api/v1/images/:key?ids=a,b&format=png|svg|pdf&scale=S
@@ -394,6 +395,33 @@ export const extension: ApiExtension = (kit) => {
     route('GET', '/api/v1/me', (ctx) => {
       const who = dev(ctx, 'read');
       return { id: who.user.id, name: who.user.name, handle: who.user.name, email: who.user.email, scopes: who.scopes };
+    }),
+
+    // The files the account can open (its workspaces' and those shared with it), newest first: for tools that browse, like the VS Code extension.
+    route('GET', '/api/v1/files', (ctx) => {
+      const who = dev(ctx, 'read');
+      const workspaces = store.workspacesOf(who.user.id);
+      const names = new Map(workspaces.map((w) => [w.id, w.name]));
+      const rows = [
+        ...workspaces.flatMap((w) => store.docsInWorkspace(w.id)),
+        ...store.all<DocRow>(`SELECT d.* FROM documents d JOIN document_members m ON m.doc_id = d.id WHERE m.user_id = ?`, who.user.id),
+      ];
+      const trashed = new Set(store.all<{ doc_id: string }>(`SELECT doc_id FROM file_trash`).map((row) => row.doc_id));
+      const seen = new Set<string>();
+      const files: { key: string; name: string; workspace: { id: string; name: string | null }; role: Role; lastModified: string; version: string }[] = [];
+      for (const doc of rows) {
+        if (seen.has(doc.id) || trashed.has(doc.id) || files.length >= 1000) continue;
+        seen.add(doc.id);
+        let role: Role;
+        try {
+          role = fileOf(who, doc.id).role;
+        } catch {
+          continue;
+        }
+        files.push({ key: doc.id, name: doc.name, workspace: { id: doc.workspace_id, name: names.get(doc.workspace_id) ?? null }, role, lastModified: doc.updated_at, version: String(doc.seq) });
+      }
+      files.sort((a, b) => (a.lastModified < b.lastModified ? 1 : a.lastModified > b.lastModified ? -1 : 0));
+      return { files };
     }),
 
     route('GET', '/api/v1/files/:key', async (ctx, params) => {

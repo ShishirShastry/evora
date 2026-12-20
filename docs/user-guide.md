@@ -782,6 +782,10 @@ Inspect writes code as **CSS**, **Tailwind**, **React** (with Tailwind or with C
 
 **Code settings** (under the language) choose CSS units (**px** or **rem**, with the root size, and rem for type only), iOS units (**pt** or **px**, with a scale), Android units (**dp** or **px**, text in **sp**, **dp** or **px**, with a scale), the colour format (**Hex**, **RGB**, **HSL** or **OKLCH**) and whether variables are named. The language and the settings are kept for you on this device, from one selection and one visit to the next.
 
+**Languages from plugins.** Codegen plugins add their own languages to the language menu, under **Plugins** (for example the sample plugin **JSX and HTML code**, in `plugins/examples/jsx-codegen.evora-plugin`, adds **React (JSX, sample plugin)** and **HTML (sample plugin)**). Choose one and Inspect shows the sections of code the plugin writes for the selected layer, asked again when the layer changes, with the plugin's own settings under them (a unit such as rem, choices, buttons). A plugin has 3 seconds to answer; it can read the file but not change it. Choose a built-in language to go back. Turning the plugin off or uninstalling it brings back the built-in languages.
+
+**In VS Code.** The Evora extension (in the repository's `vscode/` folder, installed from its `.vsix`) shows your shared files (from your Evora server or the desktop app's hosted server, with an access token, see [Access tokens](#access-tokens-the-developer-api-and-webhooks)) and the workspace's `.evora` files, Inspect data and code for a layer, inserts the code at the cursor, shows design tokens' values when you hover their names in code, and opens a layer in Evora. See `vscode/README.md`.
+
 Variables are named in code by their **code syntax**: in **Variables**, open a variable's details and fill in its Web, Android and iOS names (`--brand-500`, `AppTheme.colors.brand500`, `Color.brand500`). CSS writes `var(--name, value)`; SwiftUI and Compose use a variable's name when it has a code syntax for that platform, and its value otherwise.
 
 You can also use **Edit ▸ Copy as CSS**, **Copy as SVG** and **Copy as PNG** (**Ctrl+Shift+C**), which copies everything selected as one picture at twice its size.
@@ -952,7 +956,7 @@ Plugins run apart from Evora and your other files, with no access to the network
 
 ### Running plugins
 
-Installed, enabled plugins appear in **Main menu ▸ Plugins**. **Run last plugin** (**Ctrl+Alt+P**) runs the last one again. Each change a plugin makes is one undo step (a plugin can group several changes into one step), and on a shared file everyone sees the result.
+Installed, enabled plugins appear in **Main menu ▸ Plugins**. Codegen plugins (with no commands of their own) are not in this menu: their languages are in Inspect's language menu (see [Code](#code)). **Run last plugin** (**Ctrl+Alt+P**) runs the last one again. Each change a plugin makes is one undo step (a plugin can group several changes into one step), and on a shared file everyone sees the result.
 
 ### Widgets
 

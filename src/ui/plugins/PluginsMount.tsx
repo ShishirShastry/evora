@@ -7,7 +7,9 @@ import { canvasClickListeners } from '../../engine/input/controller';
 import { screenToWorld } from '../../engine/viewport';
 import { PluginApi, type UiOptions } from '../../plugins/api';
 import type { PluginBundle } from '../../plugins/manifest';
-import { SANDBOX_FLAGS, sandboxDocument } from '../../plugins/runtime';
+import { CODEGEN_TIMEOUT_MS, CodegenPluginApi, generateCode, loadSavedPreferences, pluginSandboxDocument, resolvePreferences, runPreferenceAction } from '../../plugins/codegen';
+import { SANDBOX_FLAGS } from '../../plugins/runtime';
+import { bumpCodegen } from './codegenState';
 import { frameChannel, PluginSession } from '../../plugins/session';
 import { placeWidget, runWidgetClick } from '../../plugins/widgetActions';
 import { widgetClickAt } from '../../plugins/widgets';
@@ -35,6 +37,7 @@ export function PluginsMount() {
   const sandboxes = useRef<HTMLDivElement>(null);
   const live = useRef(new Map<string, Live>());
   const widgetSessions = useRef(new Map<string, PluginSession>());
+  const codegenSessions = useRef(new Map<string, PluginSession>());
   const managerOpen = useStore(pluginsStore, (s) => s.managerOpen);
   const pending = useStore(pluginsStore, (s) => s.pendingInstall);
   const running = useStore(pluginsStore, (s) => s.running);
@@ -57,19 +60,19 @@ export function PluginsMount() {
     const setRunning = (fn: (list: RunningPlugin[]) => RunningPlugin[]): void => pluginsStore.setState((s) => ({ running: fn(s.running) }));
 
     /** Starts a plugin's sandbox. For a widget plugin there is one, without a command, kept while the editor is open. */
-    const start = (record: InstalledPlugin, command: string | null, key: string): Live => {
+    const start = (record: InstalledPlugin, command: string | null, key: string, mode: 'codegen' | 'default' = 'default'): Live => {
       const manifest = record.bundle.manifest;
       const frame = document.createElement('iframe');
       frame.setAttribute('sandbox', SANDBOX_FLAGS);
       frame.setAttribute('title', `${manifest.name} (plugin code)`);
       frame.setAttribute('aria-hidden', 'true');
       frame.tabIndex = -1;
-      frame.srcdoc = sandboxDocument(record.bundle, command);
+      frame.srcdoc = pluginSandboxDocument(record.bundle, command, mode);
       const ui: UiFrameHandle = { frame: null, queue: [] };
       const close = (message: string | null): void => {
         entry.session.close(message);
       };
-      const api = new PluginApi({
+      const env: ConstructorParameters<typeof PluginApi>[0] = {
         store,
         manifest,
         storage: pluginRegistry().storageFor(manifest.id),
@@ -91,7 +94,8 @@ export function PluginsMount() {
             log(manifest.id, 'error', 'evora.showUI: this plugin has no window ("ui" in its manifest).');
             return;
           }
-          setRunning((list) => list.map((item) => (item.key === key ? { ...item, ui: options } : item)));
+          // A codegen sandbox is not in the list of running plugins until it shows a window.
+          setRunning((list) => (list.some((item) => item.key === key) ? list.map((item) => (item.key === key ? { ...item, ui: options } : item)) : [...list, { key, pluginId: manifest.id, name: manifest.name, command, ui: options }]));
         },
         postToUI: (message) => {
           if (ui.frame?.contentWindow && ui.loaded) ui.frame.contentWindow.postMessage({ pluginMessage: message }, '*');
@@ -100,12 +104,15 @@ export function PluginsMount() {
         resizeUI: (width, height) => setRunning((list) => list.map((item) => (item.key === key && item.ui ? { ...item, ui: { ...item.ui, width, height } } : item))),
         closeUI: () => setRunning((list) => list.map((item) => (item.key === key ? { ...item, ui: null } : item))),
         close,
-      });
+      };
+      const api = mode === 'codegen' ? new CodegenPluginApi(env, () => bumpCodegen(manifest.id)) : new PluginApi(env);
       const session = new PluginSession(api, frameChannel(frame), {
+        ...(mode === 'codegen' ? { requestTimeoutMs: CODEGEN_TIMEOUT_MS } : {}),
         onConsole: (level, text) => log(manifest.id, level, text),
         onClosed: (message) => {
           live.current.delete(key);
           if (widgetSessions.current.get(manifest.id) === session) widgetSessions.current.delete(manifest.id);
+          if (codegenSessions.current.get(manifest.id) === session) codegenSessions.current.delete(manifest.id);
           setRunning((list) => list.filter((item) => item.key !== key));
           if (message) toast(message);
         },
@@ -133,6 +140,19 @@ export function PluginsMount() {
       return session;
     };
 
+    /** A codegen plugin's sandbox, in codegen mode, kept while the editor is open. */
+    const codegenSession = (pluginId: string): PluginSession => {
+      const record = findPlugin(pluginId);
+      if (!record || !record.enabled) throw new Error('That codegen plugin is not installed, or is turned off.');
+      let session = codegenSessions.current.get(pluginId);
+      if (!session || session.closed) {
+        session = start(record, null, `codegen:${pluginId}:${++nextKey}`, 'codegen').session;
+        codegenSessions.current.set(pluginId, session);
+      }
+      return session;
+    };
+    const codegenPrefs = (pluginId: string, language: string) => resolvePreferences(findPlugin(pluginId)?.bundle.manifest ?? {}, language, loadSavedPreferences(pluginId));
+
     const failed = (pluginId: string, error: unknown): void => {
       const message = error instanceof Error ? error.message : String(error);
       log(pluginId, 'error', message);
@@ -151,7 +171,7 @@ export function PluginsMount() {
           const command = commandId ?? manifest.commands[0]?.id ?? null;
           rememberLastRun(pluginId, command);
           // Running a plugin again restarts it, as in Figma.
-          for (const entry of live.current.values()) if (entry.pluginId === pluginId && !entry.key.startsWith('widget:')) entry.session.close();
+          for (const entry of live.current.values()) if (entry.pluginId === pluginId && !entry.key.startsWith('widget:') && !entry.key.startsWith('codegen:')) entry.session.close();
           const key = `run:${++nextKey}`;
           setRunning((list) => [...list, { key, pluginId, name: manifest.name, command, ui: null }]);
           start(record, command, key);
@@ -169,6 +189,8 @@ export function PluginsMount() {
         stop(key) {
           live.current.get(key)?.session.close();
         },
+        codegen: async (pluginId, layerId, language) => generateCode(codegenSession(pluginId), store.getState().doc, layerId, language, codegenPrefs(pluginId, language)),
+        codegenAction: async (pluginId, language, propertyName) => runPreferenceAction(codegenSession(pluginId), propertyName, codegenPrefs(pluginId, language)),
       },
     });
 

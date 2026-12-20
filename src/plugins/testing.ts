@@ -116,7 +116,7 @@ export interface FakeSandbox {
  * Starts a plugin in a stand-in sandbox: the runtime and the plugin's code run
  * here, and talk to the app's session only through the channel, as copies.
  */
-export function startFake(bundle: PluginBundle, command: string | null, env: Omit<PluginApiEnvironment, 'manifest'>, options: { requestTimeoutMs?: number } = {}): FakeSandbox {
+export function startFake(bundle: PluginBundle, command: string | null, env: Omit<PluginApiEnvironment, 'manifest'>, options: { requestTimeoutMs?: number; makeApi?: (env: PluginApiEnvironment) => PluginApi; beforeCode?: (win: Record<string, unknown>) => void } = {}): FakeSandbox {
   const win = new FakeWindow();
   let toApp: ((message: Record<string, unknown>) => void) | null = null;
   const sent: Record<string, unknown>[] = [];
@@ -147,7 +147,8 @@ export function startFake(bundle: PluginBundle, command: string | null, env: Omi
   };
   const consoleLines: FakeSandbox['console'] = [];
   const closed: FakeSandbox['closed'] = [];
-  const api = new PluginApi({ ...env, manifest: bundle.manifest, close: (message) => session.close(message) });
+  const apiEnv: PluginApiEnvironment = { ...env, manifest: bundle.manifest, close: (message) => session.close(message) };
+  const api = options.makeApi ? options.makeApi(apiEnv) : new PluginApi(apiEnv);
   const session = new PluginSession(api, channel, {
     onConsole: (level, text) => consoleLines.push({ level, text }),
     onClosed: (message) => closed.push({ message }),
@@ -156,6 +157,7 @@ export function startFake(bundle: PluginBundle, command: string | null, env: Omi
   const config: RuntimeConfig = { pluginId: bundle.manifest.id, pluginName: bundle.manifest.name, kind: bundle.manifest.kind, command, apiVersion: bundle.manifest.api };
   // The two scripts of the sandbox's document, as the frame runs them.
   new Function('window', 'parent', 'config', RUNTIME_SOURCE)(win, parent, config);
+  options.beforeCode?.(win);
   const run = new Function('window', wrapPluginCode(bundle.code));
   try {
     run(win);

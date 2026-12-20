@@ -1,0 +1,252 @@
+{
+  "name": "evora-vscode",
+  "displayName": "Evora",
+  "description": "Evora designs in VS Code: browse your files on a self-hosted Evora server or the desktop app, inspect layers, insert the code Evora writes for them, and see design tokens on hover.",
+  "version": "0.1.0",
+  "publisher": "evora",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Evora contributors"
+  },
+  "homepage": "https://github.com/ShishirShastry/evora",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ShishirShastry/evora.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "design",
+    "evora",
+    "dev mode",
+    "design tokens",
+    "inspect"
+  ],
+  "icon": "media/icon.png",
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "evora",
+          "title": "Evora",
+          "icon": "media/evora.svg"
+        }
+      ]
+    },
+    "views": {
+      "evora": [
+        {
+          "id": "evora.files",
+          "name": "Files"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "evora.files",
+        "contents": "Connect to your Evora server, or to the server the Evora desktop app hosts on this computer, with a personal access token (made in Evora: account menu ▸ Access tokens…).\n[Sign in](command:evora.signIn)\n[Choose connection](command:evora.chooseConnection)\nEvora files (.evora) in this workspace are listed here too."
+      }
+    ],
+    "commands": [
+      {
+        "command": "evora.signIn",
+        "title": "Sign in with an access token",
+        "category": "Evora"
+      },
+      {
+        "command": "evora.signOut",
+        "title": "Sign out",
+        "category": "Evora"
+      },
+      {
+        "command": "evora.chooseConnection",
+        "title": "Choose connection (server or desktop app)",
+        "category": "Evora"
+      },
+      {
+        "command": "evora.refresh",
+        "title": "Refresh",
+        "category": "Evora",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "evora.inspect",
+        "title": "Inspect",
+        "category": "Evora"
+      },
+      {
+        "command": "evora.insertCode",
+        "title": "Insert code at cursor",
+        "category": "Evora"
+      },
+      {
+        "command": "evora.copyCode",
+        "title": "Copy code",
+        "category": "Evora"
+      },
+      {
+        "command": "evora.openInEvora",
+        "title": "Open in Evora",
+        "category": "Evora",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "evora.findLayer",
+        "title": "Find a layer…",
+        "category": "Evora",
+        "icon": "$(search)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "evora.findLayer",
+          "when": "view == evora.files",
+          "group": "navigation@1"
+        },
+        {
+          "command": "evora.refresh",
+          "when": "view == evora.files",
+          "group": "navigation@2"
+        },
+        {
+          "command": "evora.signIn",
+          "when": "view == evora.files"
+        },
+        {
+          "command": "evora.chooseConnection",
+          "when": "view == evora.files"
+        },
+        {
+          "command": "evora.signOut",
+          "when": "view == evora.files"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "evora.openInEvora",
+          "when": "view == evora.files && viewItem =~ /^(file|layer)/",
+          "group": "inline"
+        },
+        {
+          "command": "evora.inspect",
+          "when": "view == evora.files && viewItem =~ /^layer/",
+          "group": "1@1"
+        },
+        {
+          "command": "evora.insertCode",
+          "when": "view == evora.files && viewItem =~ /^layer/",
+          "group": "1@2"
+        },
+        {
+          "command": "evora.copyCode",
+          "when": "view == evora.files && viewItem =~ /^layer/",
+          "group": "1@3"
+        },
+        {
+          "command": "evora.openInEvora",
+          "when": "view == evora.files && viewItem =~ /^(file|layer)/",
+          "group": "2@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "evora.inspect",
+          "when": "false"
+        },
+        {
+          "command": "evora.insertCode",
+          "when": "false"
+        },
+        {
+          "command": "evora.copyCode",
+          "when": "false"
+        },
+        {
+          "command": "evora.openInEvora",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Evora",
+      "properties": {
+        "evora.connection": {
+          "type": "string",
+          "enum": [
+            "server",
+            "desktop"
+          ],
+          "enumDescriptions": [
+            "A self-hosted Evora server, at evora.serverUrl.",
+            "The server the Evora desktop app hosts on this computer (File ▸ Collaboration…), at localhost:evora.desktopPort."
+          ],
+          "default": "server",
+          "description": "Where the Files view finds your shared Evora files."
+        },
+        "evora.serverUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The address of your Evora server, like `https://evora.example.com`."
+        },
+        "evora.desktopPort": {
+          "type": "number",
+          "default": 8787,
+          "description": "The port the Evora desktop app hosts its server on."
+        },
+        "evora.codeLanguage": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "CSS",
+            "TAILWIND",
+            "REACT",
+            "REACT_CSS",
+            "VUE",
+            "SWIFT",
+            "UIKIT",
+            "COMPOSE",
+            "ANDROID_XML",
+            "FLUTTER"
+          ],
+          "default": "auto",
+          "description": "The language of the code shown and inserted. \"auto\" follows the file you are editing (CSS for stylesheets and HTML, React for .tsx/.jsx, SwiftUI for Swift…), and CSS otherwise."
+        },
+        "evora.localFiles": {
+          "type": "boolean",
+          "default": true,
+          "description": "List the Evora files (.evora) in this workspace in the Files view."
+        },
+        "evora.hover": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show an Evora design token's values when hovering its name in code (`--color-primary`, `$color-primary`, `colorPrimary`…). Tokens come from the Evora files opened in the Files view."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p .",
+    "package": "vsce package --no-dependencies",
+    "vscode:prepublish": "node esbuild.mjs --production"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

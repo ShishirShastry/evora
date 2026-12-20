@@ -65,6 +65,7 @@ import { CommitInput } from './TokenSections';
 import { setDevSettings, useDevSettings, type CodeScope } from './devSettings';
 import { Markdown } from './Markdown';
 import { MotionCodeSection } from './MotionCodeSection';
+import { choosePluginLanguage, CodegenOutput, PluginLanguageOptions, useActivePluginLanguage, usePluginLanguages } from '../plugins/CodegenSection';
 import { CodeBlock, codeFor, copyText, EMPTY, LINK_ROW, NOTE, STATUS_LABELS, svgOfLayer, WELL } from './inspectParts';
 
 export { codeFor } from './inspectParts';
@@ -108,6 +109,8 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
   const annotateRequest = useEditor((s) => s.annotateRequest);
   const settings = useDevSettings();
   const { target, scope, options } = settings;
+  const pluginLanguages = usePluginLanguages();
+  const pluginLanguage = useActivePluginLanguage();
   const [note, setNote] = useState('');
   const [noteCategory, setNoteCategory] = useState<AnnotationCategory | ''>('');
   const [link, setLink] = useState({ name: '', url: '' });
@@ -274,7 +277,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
         {measured.length === 0 ? <p className={EMPTY}>No measurements on this layer. Press Shift+M and drag from one of its edges to an edge of another layer.</p> : <MeasurementList doc={doc} items={measured} />}
       </Section>
       <Section title="Code">
-        {canWhole && !NESTED_TARGETS.has(target) && (
+        {canWhole && !pluginLanguage && !NESTED_TARGETS.has(target) && (
           <div role="radiogroup" aria-label="Code for" className="ev-segmented">
             {(Object.keys(SCOPE_LABELS) as CodeScope[]).map((entry) => (
               <button
@@ -290,16 +293,27 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
             ))}
           </div>
         )}
-        <select aria-label="Code language" className="ev-field" value={target} onChange={(event) => setDevSettings({ target: event.currentTarget.value as CodeTarget })}>
+        <select
+          aria-label="Code language"
+          className="ev-field"
+          value={pluginLanguage?.key ?? target}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            const chosen = pluginLanguages.find((language) => language.key === value) ?? null;
+            choosePluginLanguage(chosen);
+            if (!chosen) setDevSettings({ target: value as CodeTarget });
+          }}
+        >
           {CODE_TARGETS.map((entry) => (
             <option key={entry} value={entry}>
               {CODE_TARGET_LABELS[entry]}
             </option>
           ))}
+          <PluginLanguageOptions languages={pluginLanguages} />
         </select>
-        <CodeSettings options={options} onChange={setOption} />
-        <CodeBlock label={whole ? `${SCREEN_LABELS[target] ?? CODE_TARGET_LABELS[target]} code for the whole frame` : `${CODE_TARGET_LABELS[target]} code`} code={code} />
-        {whole ? (
+        {pluginLanguage ? <CodegenOutput layerId={layer.id} language={pluginLanguage} /> : <CodeSettings options={options} onChange={setOption} />}
+        {!pluginLanguage && <CodeBlock label={whole ? `${SCREEN_LABELS[target] ?? CODE_TARGET_LABELS[target]} code for the whole frame` : `${CODE_TARGET_LABELS[target]} code`} code={code} />}
+        {pluginLanguage ? null : whole ? (
           <p className={NOTE}>{target === 'CSS' || target === 'TAILWIND' || target === 'REACT' || target === 'REACT_CSS' || target === 'VUE' ? 'Every layer in it as an element: Auto Layout as flexbox, other layers placed absolutely, vectors as inline SVG, images by their file name.' : 'Every layer in it, nested as it is in the design: Auto Layout as stacks with their spacing and padding, other layers moved to their places. Vectors and images are named as assets to export.'}</p>
         ) : (
           target !== 'CSS' && target !== 'TAILWIND' && <p className={NOTE}>A starting point written from this layer’s properties: the nearest view and modifiers, not a finished screen.</p>

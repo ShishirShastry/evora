@@ -69,6 +69,12 @@ export interface PluginManifest {
    * They are shown before installing, and nothing else can be reached.
    */
   networkAccess?: { allowedDomains: string[] };
+  /** What else the plugin does, as in Figma: "codegen" adds its languages to Dev Mode's Inspect (see `src/plugins/codegen.ts`). */
+  capabilities?: PluginCapability[];
+  /** A codegen plugin's languages in Inspect's language menu. */
+  codegenLanguages?: CodegenLanguage[];
+  /** A codegen plugin's settings, shown under its code. */
+  codegenPreferences?: CodegenPreference[];
 }
 
 /** An installable plugin: the manifest with the code and the window's HTML in it. */
@@ -150,7 +156,8 @@ export function validateManifest(raw: unknown): PluginManifest {
   permissions.sort((a, b) => PERMISSIONS.indexOf(a) - PERMISSIONS.indexOf(b));
   const commands = parts<PluginCommand>(raw.commands, 'commands');
   const widgets = parts<WidgetDeclaration>(raw.widgets, 'widgets');
-  if (kind === 'plugin' && commands.length === 0) commands.push({ id: 'run', name: name });
+  const codegen = codegenFields(raw, kind);
+  if (kind === 'plugin' && commands.length === 0 && !codegen.capabilities?.includes('codegen')) commands.push({ id: 'run', name: name });
   if (kind === 'widget' && widgets.length === 0) throw new PluginFormatError('A widget plugin must list at least one widget in "widgets".');
   const main = raw.main === undefined ? 'main.js' : str(raw, 'main', 100);
   if (!FILE.test(main)) throw new PluginFormatError('The manifest\'s "main" must be a file name, like "main.js".');
@@ -158,7 +165,7 @@ export function validateManifest(raw: unknown): PluginManifest {
   if (ui !== null && !FILE.test(ui)) throw new PluginFormatError('The manifest\'s "ui" must be a file name, like "ui.html".');
   if (ui !== null && !permissions.includes('ui')) throw new PluginFormatError('A plugin with a window ("ui") must ask for the "ui" permission.');
   const networkAccess = allowedDomains(raw.networkAccess);
-  return { id, name, version, description, author, kind, api, permissions, commands, widgets, main, ui, ...(networkAccess.length > 0 ? { networkAccess: { allowedDomains: networkAccess } } : {}) };
+  return { id, name, version, description, author, kind, api, permissions, commands, widgets, main, ui, ...(networkAccess.length > 0 ? { networkAccess: { allowedDomains: networkAccess } } : {}), ...codegen };
 }
 
 const DOMAIN = /^https:\/\/(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(:\d{1,5})?$/;
@@ -219,4 +226,88 @@ export function compareVersions(a: string, b: string): number {
     if (d !== 0) return d;
   }
   return 0;
+}
+
+// ------------------------------------------------------------------ codegen (Figma's codegen plugins)
+
+export const CAPABILITIES = ['codegen', 'inspect', 'vscode'] as const;
+export type PluginCapability = (typeof CAPABILITIES)[number];
+
+/** A language a codegen plugin writes: shown as `label` in Inspect, given to the plugin as `value`. */
+export interface CodegenLanguage {
+  label: string;
+  value: string;
+}
+
+/** A codegen setting, as in Figma's `codegenPreferences`: a unit (pixels or a scaled unit), a choice, or an action that opens the plugin's window. */
+export type CodegenPreference =
+  | { itemType: 'unit'; scaledUnit: string; defaultScaleFactor: number; default: boolean; includedLanguages: string[] }
+  | { itemType: 'select'; propertyName: string; label: string; options: { label: string; value: string; isDefault: boolean }[]; includedLanguages: string[] }
+  | { itemType: 'action'; propertyName: string; label: string; includedLanguages: string[] };
+
+const LANGUAGE_VALUE = /^[A-Za-z0-9_.+#-]{1,40}$/;
+
+function label(value: unknown, what: string, max = 60): string {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > max) throw new PluginFormatError(`${what} needs a "label" of 1 to ${max} characters.`);
+  return value.trim();
+}
+
+/** The codegen fields of a manifest, checked: `capabilities`, `codegenLanguages`, `codegenPreferences`. */
+function codegenFields(raw: Record<string, unknown>, kind: PluginKind): Pick<PluginManifest, 'capabilities' | 'codegenLanguages' | 'codegenPreferences'> {
+  if (raw.capabilities === undefined || raw.capabilities === null) return {};
+  if (!Array.isArray(raw.capabilities)) throw new PluginFormatError('The manifest\'s "capabilities" must be a list, like ["codegen"].');
+  const capabilities: PluginCapability[] = [];
+  for (const item of raw.capabilities) {
+    if (!(CAPABILITIES as readonly unknown[]).includes(item)) throw new PluginFormatError(`"${String(item)}" is not a capability. The capabilities are: ${CAPABILITIES.join(', ')}.`);
+    if (!capabilities.includes(item as PluginCapability)) capabilities.push(item as PluginCapability);
+  }
+  if (!capabilities.includes('codegen')) return capabilities.length > 0 ? { capabilities } : {};
+  if (kind !== 'plugin') throw new PluginFormatError('Only a plugin (not a widget) can have the "codegen" capability.');
+  if (!Array.isArray(raw.codegenLanguages) || raw.codegenLanguages.length === 0) throw new PluginFormatError('A codegen plugin must list its languages in "codegenLanguages", like [{ "label": "React", "value": "react" }].');
+  if (raw.codegenLanguages.length > 20) throw new PluginFormatError('A codegen plugin may have at most 20 languages.');
+  const languages: CodegenLanguage[] = raw.codegenLanguages.map((item: unknown) => {
+    if (!isObject(item) || typeof item.value !== 'string' || !LANGUAGE_VALUE.test(item.value)) throw new PluginFormatError('Each of "codegenLanguages" needs a "value" of letters, digits and "_.+#-" (at most 40).');
+    return { label: label(item.label, `The language "${item.value}"`), value: item.value };
+  });
+  const values = languages.map((language) => language.value);
+  if (new Set(values).size !== values.length) throw new PluginFormatError('Two of "codegenLanguages" have the same "value".');
+  const included = (item: Record<string, unknown>, what: string): string[] => {
+    if (item.includedLanguages === undefined) return [...values];
+    if (!Array.isArray(item.includedLanguages) || item.includedLanguages.some((value) => !values.includes(value as string))) throw new PluginFormatError(`${what}: "includedLanguages" must list values from "codegenLanguages".`);
+    return [...new Set(item.includedLanguages as string[])];
+  };
+  const prefs = raw.codegenPreferences ?? [];
+  if (!Array.isArray(prefs)) throw new PluginFormatError('The manifest\'s "codegenPreferences" must be a list.');
+  if (prefs.length > 30) throw new PluginFormatError('A codegen plugin may have at most 30 preferences.');
+  const names = new Set<string>();
+  const units = new Set<string>();
+  const preferences: CodegenPreference[] = prefs.map((item: unknown, index: number): CodegenPreference => {
+    if (!isObject(item)) throw new PluginFormatError('Each of "codegenPreferences" must be an object.');
+    const what = `Preference ${index + 1}`;
+    if (item.itemType === 'unit') {
+      const scaledUnit = typeof item.scaledUnit === 'string' ? item.scaledUnit.trim() : '';
+      if (!scaledUnit || scaledUnit.length > 20) throw new PluginFormatError(`${what} (a unit) needs a "scaledUnit" of 1 to 20 characters, like "Rem".`);
+      const factor = item.defaultScaleFactor;
+      if (typeof factor !== 'number' || !Number.isFinite(factor) || factor <= 0 || factor > 10_000) throw new PluginFormatError(`${what} (a unit) needs a "defaultScaleFactor" above 0.`);
+      const langs = included(item, what);
+      for (const language of langs) {
+        if (units.has(language)) throw new PluginFormatError(`${what}: a language may have only one unit preference.`);
+        units.add(language);
+      }
+      return { itemType: 'unit', scaledUnit, defaultScaleFactor: factor, default: item.default === true, includedLanguages: langs };
+    }
+    if (item.itemType !== 'select' && item.itemType !== 'action') throw new PluginFormatError(`${what}: "itemType" must be "unit", "select" or "action".`);
+    if (typeof item.propertyName !== 'string' || !PART_ID.test(item.propertyName)) throw new PluginFormatError(`${what} needs a "propertyName" of letters, digits, "-" and "_".`);
+    if (names.has(item.propertyName)) throw new PluginFormatError(`Two preferences have the "propertyName" "${item.propertyName}".`);
+    names.add(item.propertyName);
+    const common = { propertyName: item.propertyName, label: label(item.label, what), includedLanguages: included(item, what) };
+    if (item.itemType === 'action') return { itemType: 'action', ...common };
+    if (!Array.isArray(item.options) || item.options.length === 0 || item.options.length > 50) throw new PluginFormatError(`${what} (a select) needs 1 to 50 "options".`);
+    const options = item.options.map((option: unknown) => {
+      if (!isObject(option) || typeof option.value !== 'string' || option.value.length > 100) throw new PluginFormatError(`${what}: each option needs a "value" (text).`);
+      return { label: label(option.label, `${what}'s option "${option.value}"`), value: option.value, isDefault: option.isDefault === true };
+    });
+    return { itemType: 'select', ...common, options };
+  });
+  return { capabilities, codegenLanguages: languages, ...(preferences.length > 0 ? { codegenPreferences: preferences } : {}) };
 }

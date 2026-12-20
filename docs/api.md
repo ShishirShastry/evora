@@ -1177,6 +1177,7 @@ These three take a session, not a token. At most 50 tokens an account.
 | Method and path | Scope | Answer |
 |---|---|---|
 | `GET /api/v1/me` | read | `{id, name, handle, email, scopes}` |
+| `GET /api/v1/files` | read | `{files: [{key, name, workspace: {id, name}, role, lastModified, version}]}`: the files the account can open (its workspaces' and those shared with it, not the trash), newest first, at most 1000 |
 | `GET /api/v1/files/:key?depth=N` | read | `{name, role, editorType, lastModified, version, document, styles, variables, variableCollections, assets, publication}`. `document` is the tree: `{id, name, type: "DOCUMENT", children: pages}`, each node with its properties as the app keeps them (`DOCUMENT_SCHEMA.md`) and its `children`, in layer order. `depth` (0 to 1000) stops the tree: a node below it carries `childCount` instead of `children`. |
 | `GET /api/v1/files/:key/nodes?ids=a,b&depth=N` | read | `{name, lastModified, version, nodes: {id: {document: subtree} \| null}}` (`null` for an ID that is not there) |
 | `GET /api/v1/images/:key?ids=a,b&format=png\|svg\|pdf&scale=S` | read | `{images: {id: url \| null}, err: null}`: for each node, the path to fetch its picture from (with the same token) |
@@ -1546,6 +1547,6 @@ These are known and listed in the project's handoff notes:
   server needs the secret to sign), so anyone who can read the data folder can
   read them; access tokens are kept only as hashes.
 
-This reference covers every route the API registers (98, plus the 4 email routes, the 2 library routes, the 11 routes of the
-developer API and its tokens and the 6 webhook routes: 121, the same table the security tests walk), plus `GET /api/version` and
+This reference covers every route the API registers (98, plus the 4 email routes, the 2 library routes, the 12 routes of the
+developer API and its tokens and the 6 webhook routes: 122, the same table the security tests walk), plus `GET /api/version` and
 the WebSocket at `/ws`.

@@ -43,6 +43,9 @@ them together with Phase 10.
 ### Changed
 - **File ▸ Place image…** is now **Place image or video…**.
 - A GIF with one frame is a still image: no play button, no playback, no "first frame" export note. GIFs record their frame count when placed (optional `AssetInfo.frames`, no schema change).
+- Codegen plugins, as in Figma: a plugin with the `codegen` capability, `codegenLanguages` and `codegenPreferences` adds its languages to Dev Mode's Inspect (under **Plugins**); its `evora.codegen.on('generate', …)` returns code sections for the selected layer (3-second limit, read-only), with its unit, choice and action preferences under the code. A sample plugin, `plugins/examples/jsx-codegen`.
+- A VS Code extension (`vscode/`, not published): browse files on a self-hosted server or the desktop app's server with an access token, and `.evora` files in the workspace; Inspect data and Evora's code for a layer; insert or copy code; design tokens on hover; open a layer in Evora.
+- Developer API: `GET /api/v1/files` lists the files the token's account can open.
 
 ## [1.2.0] - 2026-12-21
 

@@ -7,6 +7,7 @@
 import { createStore } from 'zustand/vanilla';
 import type { ConsoleLevel } from '../../plugins/session';
 import type { UiOptions } from '../../plugins/api';
+import type { CodegenResult } from '../../plugins/codegen';
 import type { PluginBundle } from '../../plugins/manifest';
 import { PluginRegistry, type InstalledPlugin, type PluginSource } from '../../plugins/storage';
 
@@ -37,6 +38,10 @@ export interface PluginActions {
   run(pluginId: string, commandId: string | null): void;
   placeWidget(pluginId: string, widgetId: string): void;
   stop(key: string): void;
+  /** Codegen (src/plugins/codegen.ts): the code a codegen plugin writes for a layer, in one of its languages. */
+  codegen?(pluginId: string, layerId: string, language: string): Promise<CodegenResult[]>;
+  /** Codegen: an action preference was chosen. */
+  codegenAction?(pluginId: string, language: string, propertyName: string): Promise<void>;
 }
 
 export type ManagerTab = 'installed' | 'browse' | 'development';

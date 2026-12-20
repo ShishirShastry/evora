@@ -176,7 +176,7 @@ Evora is open source and contributions are welcome: bug reports, ideas, plugins,
 
 If Evora is useful to you, **a star on GitHub helps other people find it.**
 
-- **Write a plugin:** [plugin guide](plugins/PLUGINS.md), with four examples in [plugins/examples](plugins/examples).
+- **Write a plugin:** [plugin guide](plugins/PLUGINS.md), with five examples (one a Dev Mode codegen plugin) in [plugins/examples](plugins/examples).
 - **Report a security issue:** [SECURITY.md](SECURITY.md).
 - **Ship a release:** [RELEASING.md](RELEASING.md) and [CHANGELOG.md](CHANGELOG.md).
 - **Learn Evora:** the [user guide](docs/user-guide.md), with every keyboard shortcut.
