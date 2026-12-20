@@ -806,7 +806,9 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Object | Group selection | `Ctrl+G` | Main menu ▸ Object |
 | Object | Ungroup | `Ctrl+Shift+G` | Main menu ▸ Object |
 | Object | Create component | `Ctrl+Alt+K` | Main menu ▸ Object |
+| Object | Go to component | `Ctrl+Alt+Shift+K` | Main menu ▸ Object |
 | Object | Detach instance | `Ctrl+Alt+B` | Main menu ▸ Object |
+| Object | Insert component… | `Shift+I` | Main menu ▸ Object |
 | Object | Add Auto Layout | `Shift+A` | Main menu ▸ Object |
 | Object | Remove Auto Layout | `Alt+Shift+A` | Main menu ▸ Object |
 | Object | Flatten to vector | `Ctrl+E` | Main menu ▸ Object |
