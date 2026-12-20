@@ -2,7 +2,7 @@ import { looksLikeSvg, nodesFromLink, selectionLink } from '../../core/ops/paste
 import { PluginsMount } from '../plugins/PluginsMount';
 import { VersionsMount } from '../versions/VersionsMount';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, type FileMeta, type Point } from '../../core';
+import { getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point } from '../../core';
 import { currentAuth } from '../../collab/account';
 import { api, ApiError, errorMessage } from '../../collab/api';
 import { filesApi } from '../../collab/files';
@@ -28,7 +28,7 @@ import { LibraryUpdatesContext, LibraryUpdatesNotice, useLibraryUpdateChecks } f
 import { ExportDialog } from '../panels/ExportSection';
 import { downloadBytes, exportEnvironment } from './exporting';
 import { exportFigBytes } from '../../persistence/fig';
-import { pngOfLayers, svgOf } from '../../engine/export/export';
+import { exportOne, pngOfLayers, svgOf } from '../../engine/export/export';
 import { Logo } from '../components/Icon';
 import { CollabContext } from '../collab/CollabContext';
 import { goToThread } from '../collab/CommentsPanel';

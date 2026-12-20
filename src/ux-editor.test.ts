@@ -21,7 +21,7 @@ import {
 import { overlayPalette } from './engine/render/overlay';
 import { renderScene } from './engine/render/scene';
 import { DEFAULT_PREFERENCES, loadPreferences, savePreferences } from './persistence/prefs';
-import { clearClipboard, commandForKey, copySelection, getCommand, pasteToReplace, runCommand, type AppActions } from './state/commands';
+import { clearClipboard, commandForKey, copySelection, getCommand, pasteReplacing as pasteToReplace, runCommand, type AppActions } from './state/commands';
 import { createEditorStore } from './state/editorStore';
 import { replaceWithImage } from './state/rasterize';
 import { matchingLayers, matchSignature } from './state/selectCommands';

@@ -65,7 +65,6 @@ import {
   removeAllAutoLayout,
   suggestAutoLayout,
   reorderNodes,
-  reparentNodes,
   shiftInFlow,
   ungroupNodes,
   unionRects,
@@ -206,32 +205,6 @@ export function pasteReplacing(store: EditorStore, data: ClipboardData | null = 
     const out = pasteToReplace(doc, data.payload, state.selection);
     created = out.ids;
     return out.doc;
-/**
- * Paste to replace: what was copied takes the place of each selected layer,
- * centred where that layer was, in the same parent and at the same depth.
- */
-export function pasteToReplace(store: EditorStore, data: ClipboardData | null = clipboard): void {
-  const state = store.getState();
-  if (!data || state.selection.length === 0) return;
-  state.addAssets(data.assets);
-  const targets = [...state.selection];
-  let created: NodeId[] = [];
-  store.getState().apply('Paste to replace', (doc) => {
-    let next = doc;
-    const all: NodeId[] = [];
-    for (const target of targets) {
-      const node = next.nodes[target];
-      if (!isLayer(node)) continue;
-      const center = rectCenter(getWorldBounds(next, target));
-      const out = pasteNodes(next, data.payload, { pageId: state.pageId, center });
-      next = out.doc;
-      const siblings = getChildIds(next, node.parentId);
-      next = reparentNodes(next, out.ids, node.parentId, siblings.indexOf(target));
-      next = deleteNodes(next, [target]);
-      all.push(...out.ids);
-    }
-    created = all;
-    return next;
   });
   store.getState().setSelection(created);
 }
@@ -1209,15 +1182,6 @@ export const COMMANDS: readonly Command[] = [
   { id: 'edit.selectSameInstance', label: 'Select all with same instance', group: 'Edit', enabled: (state) => matchingLayers(state.doc, state.pageId, state.selection, 'INSTANCE').length > 0, run: ({ store }) => selectMatching(store, 'INSTANCE') },
   { id: 'edit.selectAllFrames', label: 'Select all frames', group: 'Edit', run: ({ store }) => selectAllFrames(store) },
   {
-    id: 'edit.pasteToReplace',
-    label: 'Paste to replace',
-    group: 'Edit',
-    shortcut: 'Ctrl+Shift+R',
-    keys: [{ code: 'KeyR', ctrl: true, shift: true }],
-    enabled: (state) => hasClipboard() && state.selection.length > 0,
-    run: ({ store }) => pasteToReplace(store),
-  },
-  {
     id: 'edit.deselect',
     label: 'Deselect / cancel',
     group: 'Edit',
@@ -1777,6 +1741,8 @@ export const COMMANDS: readonly Command[] = [
     run: () => {
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FIND_EVENT));
     },
+  },
+  {
     id: 'help.actions',
     label: 'Actions…',
     group: 'Help',
