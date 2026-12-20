@@ -482,6 +482,19 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
   };
 
   /**
+   * The images as one layer sees them: a video or GIF plays per layer, so
+   * the source is told which layer is painted. `drawingId` is the layer
+   * whose fills, strokes or text are being painted now (for the patterns
+   * images on strokes and text are drawn with).
+   */
+  let drawingId: NodeId | undefined;
+  const imagesOf = (id: NodeId | undefined): ImageSource | undefined => {
+    const source = options.images;
+    if (!source?.frame || id === undefined) return source;
+    return { get: (hash) => source.get(hash), frame: (paint) => source.frame?.(paint, id) ?? null };
+  };
+
+  /**
    * The pictures pattern and shader fills are drawn with. Their size follows
    * the zoom in steps of about a fifth, so zooming a little reuses them.
    */
@@ -504,7 +517,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     image(target, paint, width, height) {
       const t = typeof target.getTransform === 'function' ? target.getTransform() : null;
       const exact = t ? Math.sqrt(Math.abs(t.a * t.d - t.b * t.c)) : scale;
-      return imagePaintPattern(target, paint, width, height, options.images, Math.pow(2, Math.ceil(Math.log2(Math.max(exact, 1e-3)) * 4) / 4));
+      return imagePaintPattern(target, paint, width, height, imagesOf(drawingId), Math.pow(2, Math.ceil(Math.log2(Math.max(exact, 1e-3)) * 4) / 4));
     },
   };
 
@@ -580,6 +593,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
    * to the box, as on shapes.
    */
   const drawText = (target: Ctx, node: TextNode, innerShadows: readonly ShadowEffect[] = []): void => {
+    drawingId = node.id;
     const alpha = target.globalAlpha;
     const mirrored = mirrorText(target, node);
     for (const paint of node.fills) {
@@ -660,14 +674,17 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
 
   const fill = (target: Ctx, node: LayerNode): void => {
     if (node.type === 'LINE' || node.type === 'TEXT') return;
+    drawingId = node.id;
+    const images = imagesOf(node.id);
     for (const paint of node.fills) {
       if (!paint.visible || paint.opacity <= 0) continue;
       traceLayerPath(target, node);
-      fillWithPaint(target, paint, node.width, node.height, options.images, fillRuleOf(node), pictures);
+      fillWithPaint(target, paint, node.width, node.height, images, fillRuleOf(node), pictures);
     }
   };
 
   const stroke = (target: Ctx, node: LayerNode): void => {
+    drawingId = node.id;
     const bands = strokeSideBands(node);
     if (bands) {
       // A weight for each side: the bands are filled with the stroke's paints, and an inside stroke stays inside rounded corners.
@@ -681,7 +698,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
         }
         target.beginPath();
         for (const band of bands) target.rect(band.x, band.y, band.width, band.height);
-        fillWithPaint(target, paint, node.width, node.height, options.images, 'nonzero', pictures);
+        fillWithPaint(target, paint, node.width, node.height, imagesOf(node.id), 'nonzero', pictures);
         target.restore();
       }
       target.globalAlpha = alpha;
@@ -692,7 +709,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
       const alpha = target.globalAlpha;
       for (const paint of node.strokes) {
         if (!paint.visible || paint.opacity <= 0) continue;
-        fillWithPaint(target, paint, node.width, node.height, options.images, rule, pictures);
+        fillWithPaint(target, paint, node.width, node.height, imagesOf(node.id), rule, pictures);
         target.globalAlpha = alpha;
       }
     })) return;

@@ -27,6 +27,8 @@ export interface ActionEntry {
 const KEYWORDS: Record<string, string> = {
   'view.hideUI': 'toggle interface panels chrome focus',
   'view.outline': 'wireframe x-ray',
+  'view.playVideos': 'gif animation movie autoplay',
+  'view.previewVideosOnHover': 'gif animation movie hover',
   'view.lightTheme': 'appearance dark mode',
   'view.followSystemTheme': 'appearance dark mode auto os',
   'view.enhancedContrast': 'accessibility a11y high contrast',

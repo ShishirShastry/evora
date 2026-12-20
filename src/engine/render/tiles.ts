@@ -170,6 +170,23 @@ export class TileCache {
     }
   }
 
+  /**
+   * Forgets the tiles over layers whose picture changed without the document
+   * changing (a video or GIF playing on the canvas), widened as an edit of
+   * them would be. Returns how many rectangles were forgotten, or -1 when
+   * everything was (a playing layer that is a mask).
+   */
+  invalidateLayers(doc: Document, pageId: NodeId, ids: readonly NodeId[]): number {
+    if (ids.length === 0) return 0;
+    const rects = this.dirtyRects(doc, doc, pageId, ids);
+    if (rects === null) {
+      this.invalidateAll();
+      return -1;
+    }
+    for (const rect of rects) this.invalidate(rect);
+    return rects.length;
+  }
+
   /** How many tiles are kept. */
   get size(): number {
     return this.tiles.size;

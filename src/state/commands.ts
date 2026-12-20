@@ -100,6 +100,7 @@ import type { EditorState, EditorStore, ToolId } from './editorStore';
 import { canPushSelection, canSelectInstances, pushSelectionToMain, selectAllInstances } from './componentActions';
 import { selectAllFrames, selectInverse, selectMatching } from './selectCommands';
 import { enhancedContrast, setViewModes, viewModes } from './viewModes';
+import { canvasMedia, setCanvasMedia, setPlayAll } from './canvasMedia';
 import { openBatchRename } from './batchRename';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
@@ -1467,6 +1468,20 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyY', ctrl: true, shift: true }],
     checked: () => viewModes.getState().outline,
     run: () => setViewModes({ outline: !viewModes.getState().outline }),
+  },
+  {
+    id: 'view.playVideos',
+    label: 'Play videos on canvas',
+    group: 'View',
+    checked: () => canvasMedia.getState().playAll,
+    run: () => setPlayAll(!canvasMedia.getState().playAll),
+  },
+  {
+    id: 'view.previewVideosOnHover',
+    label: 'Preview videos on hover',
+    group: 'View',
+    checked: () => canvasMedia.getState().hoverPreview,
+    run: () => setCanvasMedia({ hoverPreview: !canvasMedia.getState().hoverPreview }),
   },
   simulationCommand('NONE'),
   simulationCommand('PROTANOPIA'),

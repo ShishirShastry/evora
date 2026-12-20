@@ -7,7 +7,11 @@ import { TileCache } from '../../engine/render/tiles';
 import { setGpuBlurEnabled } from '../../engine/render/gpu';
 import { addMemoryEstimator, currentLevel, maxTilesFor, subscribe as watchMemory, type MemoryLevel } from '../../engine/perf/memoryGuard';
 import { screenToWorld } from '../../engine/viewport';
+import { renderBudget } from '../../engine/perf/budget';
+import { MediaPlayback } from '../../engine/media/playback';
 import { layersAtPoint } from '../../core';
+import { canvasMedia, canvasPlayback, hasPlayableMedia, mediaLayersOnPage, setCanvasMedia } from '../../state/canvasMedia';
+import { CanvasMediaButtons } from './CanvasMediaButtons';
 import { onFontsLoaded } from '../../engine/text/fonts';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import { registerEmbeddedFonts } from '../../engine/text/localFonts';
@@ -94,6 +98,9 @@ export function CanvasView() {
     // Blurs and shadows on the GPU; off with localStorage "evora.gpuBlur" = "off", to compare.
     setGpuBlurEnabled(setting('evora.gpuBlur') !== 'off');
     const tiles = new TileCache(createCanvas);
+    // Videos and animated GIFs that play on the canvas (src/state/canvasMedia.ts), each layer on its own.
+    const media = new MediaPlayback({ images: context.images, load: context.images.load, onChange: () => schedule() });
+    const nothing = { playing: new Set<string>(), kept: new Set<string>() };
     // The memory limiter (src/engine/perf/memoryGuard.ts): fewer tiles when memory is short, and lower-quality effects when it is very short.
     tiles.setMaxTiles(maxTilesFor(currentLevel()));
     const stopEstimating = addMemoryEstimator(() => tiles.bytes);
@@ -143,7 +150,12 @@ export function CanvasView() {
         editing: state.editingTextId,
         outline: viewModes.getState().outline,
       };
+      // What plays on the canvas: nothing in outline mode; paused where it is while memory is very short.
+      const wanted = sceneKey.outline ? nothing : canvasPlayback(state.doc, state.pageId, canvasMedia.getState(), renderBudget().pauseAnimation);
+      media.syncCanvas(state.doc, state.pageId, wanted.playing, wanted.kept);
+      const live = [...media.liveIds(), ...media.takeReleased()];
       const sceneChanged =
+        live.length > 0 ||
         !lastScene ||
         lastScene.nodes !== sceneKey.nodes ||
         lastScene.pageId !== sceneKey.pageId ||
@@ -166,7 +178,9 @@ export function CanvasView() {
             lastZoomAt = now;
           }
           if (lastScene && lastScene.outline !== sceneKey.outline) tiles.invalidateAll();
-          const stats = tiles.draw(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: context.images, hiddenIds, zooming, outline: sceneKey.outline });
+          // Only the tiles over layers whose picture moves are drawn again.
+          tiles.invalidateLayers(state.doc, state.pageId, live);
+          const stats = tiles.draw(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: media, hiddenIds, zooming, outline: sceneKey.outline });
           window.clearTimeout(settle);
           if (stats.preview) {
             // Drawn sharp once the zoom has stopped changing.
@@ -177,10 +191,12 @@ export function CanvasView() {
             }, ZOOM_SETTLE_MS);
           }
         } else {
-          renderScene(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: context.images, hiddenIds, createCanvas, outline: sceneKey.outline });
+          renderScene(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: media, hiddenIds, createCanvas, outline: sceneKey.outline });
         }
         lastScene = sceneKey;
       }
+      // A video or GIF playing: the next frame is drawn with the renderer's next frame.
+      if (live.length > 0) schedule();
       const result = renderOverlay(overlayCtx, {
         doc: state.doc,
         pageId: state.pageId,
@@ -259,6 +275,7 @@ export function CanvasView() {
     resize();
 
     const stopModes = viewModes.subscribe(() => schedule());
+    const stopMedia = canvasMedia.subscribe(() => schedule());
     const unsubscribe = store.subscribe((state, previous) => {
       if (state.pageId !== previous.pageId && state.canvasSize.width > 0) showPage(state.pageId);
       if (state.tool !== previous.tool && !controller.isBusy) overlay.style.cursor = controller.idleCursor();
@@ -287,13 +304,33 @@ export function CanvasView() {
       lastPress = { time: event.timeStamp, x: input.x, y: input.y, button: event.button, count: input.detail };
       controller.pointerDown(input);
     };
-    const onPointerMove = (event: PointerEvent): void => controller.pointerMove(toPointer(event, rectOf()));
+    // The video or GIF under the pointer plays while it is there, when the preview is on.
+    const hoverMedia = (input: PointerInput | null): void => {
+      const settings = canvasMedia.getState();
+      let id: string | null = null;
+      if (input && settings.hoverPreview && !controller.isBusy) {
+        const state = store.getState();
+        if (mediaLayersOnPage(state.doc, state.pageId).length > 0) {
+          const under = layersAtPoint(state.doc, state.pageId, screenToWorld(state.viewport, input)).filter((candidate) => hasPlayableMedia(state.doc, state.doc.nodes[candidate]));
+          id = under.find((candidate) => { const type = state.doc.nodes[candidate]?.type; return type !== 'FRAME' && type !== 'GROUP'; }) ?? under[0] ?? null;
+        }
+      }
+      if (settings.hoverId !== id) setCanvasMedia({ hoverId: id });
+    };
+    const onPointerMove = (event: PointerEvent): void => {
+      const input = toPointer(event, rectOf());
+      controller.pointerMove(input);
+      hoverMedia(input);
+    };
     const onPointerUp = (event: PointerEvent): void => {
       if (overlay.hasPointerCapture(event.pointerId)) overlay.releasePointerCapture(event.pointerId);
       controller.pointerUp(toPointer(event, rectOf()));
     };
     const onPointerCancel = (): void => void controller.cancel();
-    const onPointerLeave = (): void => controller.pointerLeave();
+    const onPointerLeave = (): void => {
+      controller.pointerLeave();
+      hoverMedia(null);
+    };
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault();
       const rect = rectOf();
@@ -369,6 +406,9 @@ export function CanvasView() {
       overlay.removeEventListener('drop', onDrop);
       unsubscribe();
       stopModes();
+      stopMedia();
+      media.dispose();
+      if (canvasMedia.getState().hoverId !== null) setCanvasMedia({ hoverId: null });
       if (frame !== 0) cancelAnimationFrame(frame);
       window.clearTimeout(settle);
       tiles.invalidateAll();
@@ -415,6 +455,7 @@ export function CanvasView() {
         aria-label="Design canvas"
         tabIndex={0}
       />
+      <CanvasMediaButtons memory={memory} />
       <FindBar />
       {spacingEdit && (
         <SpacingValueEditor

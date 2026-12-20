@@ -8,7 +8,7 @@ import { getDescendantIds } from '../scene/tree';
  * names the video file and how it plays. Everything that knows images
  * (fit, fill, crop, tile, adjustments, exports, collaboration) therefore
  * shows the poster without knowing about video; only the prototype player
- * plays it. An animated GIF is an ordinary image paint of a GIF asset.
+ * and the editing canvas (`src/state/canvasMedia.ts`) play it. An animated GIF is an ordinary image paint of a GIF asset.
  */
 
 /** Video files that can be placed. MOV is QuickTime; browsers play the H.264 ones. */

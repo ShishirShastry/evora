@@ -1,4 +1,4 @@
-import type { ImagePaint } from '../../core/document/schema';
+import type { ImagePaint, NodeId } from '../../core/document/schema';
 
 /** A decoded image ready to be drawn, with its natural size. */
 export interface DecodedImage {
@@ -15,9 +15,11 @@ export interface ImageSource {
   /**
    * Optional: what an image paint shows at this moment, when that is not its
    * still (a playing video, a frame of an animated GIF); null for the still.
-   * The prototype viewer gives this (`src/engine/media/playback.ts`).
+   * `nodeId` is the layer painted: each layer plays on its own. The
+   * prototype viewer and the editing canvas give this
+   * (`src/engine/media/playback.ts`).
    */
-  frame?(paint: ImagePaint): DecodedImage | null;
+  frame?(paint: ImagePaint, nodeId?: NodeId): DecodedImage | null;
 }
 
 export interface AssetBytes {
@@ -54,7 +56,8 @@ export class ImageCache implements ImageSource {
   private readonly listeners = new Set<() => void>();
 
   constructor(
-    private readonly load: AssetLoader,
+    /** Reads an asset's bytes (also used by the canvas for video files and GIFs). */
+    readonly load: AssetLoader,
     private readonly decode: ImageDecoder = decodeWithBrowser,
   ) {}
 

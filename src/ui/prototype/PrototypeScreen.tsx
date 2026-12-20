@@ -367,7 +367,7 @@ function Viewer({
   const [card, setCard] = useState<LinkCard>(null);
 
   const images = useMemo(() => new ImageCache(loadAsset), [loadAsset]);
-  // Video fills and animated GIFs play here; the canvas in the editor shows their first frame.
+  // Video fills and animated GIFs play here, each layer on its own (the editing canvas has its own MediaPlayback).
   const media = useMemo(() => new MediaPlayback({ images, load: loadAsset }), [images, loadAsset]);
   useEffect(() => () => media.dispose(), [media]);
   const [videoControls, setVideoControls] = useState<VideoControlState[]>([]);

@@ -11,6 +11,15 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+### Added
+
+- Videos and animated GIFs play on the editing canvas: a play / pause button over each selected video or GIF layer, **View ▸ Play videos on canvas** (every video and GIF on the page) and **View ▸ Preview videos on hover**. Playback is driven by the canvas's own animation loop and redraws only the tiles under playing layers; videos are muted and loop on the canvas, and everything pauses while memory is very high.
+- A browser test with a real WebM video (`e2e/media.spec.ts`, fixture `e2e/fixtures/rgb-thirds.webm`): placing, the poster frame, playing on the canvas, and a prototype that plays it, pauses it and jumps back with Video actions.
+
+### Changed
+
+- Each layer that shows a video has a playback of its own, on the canvas and in prototypes, even when several layers use the same video file (the file is still read once and shared); Video actions, the on-video controls and the video triggers act on that layer's video only. Animated GIFs also run per layer.
+
 ## [1.1.0] - 2026-12-20
 
 Evora 1.1 closes the biggest remaining gaps with Figma: video, grid layout, slots, real fonts in exports, OpenType, Figma Draw–style tools, device frames and a motion timeline.

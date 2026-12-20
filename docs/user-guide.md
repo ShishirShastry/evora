@@ -133,7 +133,7 @@ In the desktop app, **Ctrl+S** saves to a file on your disk and **Ctrl+O** opens
 
 - A picture becomes a rectangle with an image fill, at its natural size unless that would not fit in the view. It lands inside the frame under it.
 - An SVG file comes in as a frame of editable layers (rectangles, ellipses, vectors, groups, text and gradients). A notice lists anything it left out. If the SVG cannot be read that way, it is placed as a picture.
-- A GIF is placed as its first frame.
+- A GIF is placed as its first frame; an animated GIF can play on the canvas (see **Videos and GIFs** below) and plays in presented prototypes.
 
 Limits: PDF files cannot be imported. From SVG files, clipping paths (other than a plain rectangle around a group), masks, filters, patterns and embedded pictures are left out.
 
@@ -362,7 +362,11 @@ The **Layer** section has opacity, sixteen blend modes and **Mask the layers abo
 
 Any shape's fill can be an image, set to **Fill**, **Fit**, **Crop** or **Tile**. With **Crop**, choose **Drag the image to position it**, then drag on the layer to move the image inside it. Every image also has **Exposure**, **Contrast**, **Saturation**, **Temperature** (warmer or cooler), **Tint** (magenta or green), **Highlights** and **Shadows**, which change how it is drawn, never the stored image. **Turn** rotates the picture inside the layer by any angle (**Rotate 90°** in steps); Fill and Fit keep it covering or inside the layer. **Replace image** swaps the picture and keeps the layer.
 
-**Videos and GIFs.** Place an MP4, WebM or MOV file like an image (drop it, paste it, or **Place image…**): it becomes a rectangle with a **video fill**, which fits, fills, crops and tiles like an image. The canvas shows its first frame; under the fill, **Autoplay**, **Loop**, **Muted** and **Show controls** say how it plays when the prototype is presented. Animated GIFs play in presented prototypes too. Exports (PNG, JPG, SVG, PDF) hold the first frame of a video or GIF, and the Export section says so.
+**Videos and GIFs.** Place an MP4, WebM or MOV file like an image (drop it, paste it, or **Place image…**): it becomes a rectangle with a **video fill**, which fits, fills, crops and tiles like an image. The canvas shows its first frame until it is played; under the fill, **Autoplay**, **Loop**, **Muted** and **Show controls** say how it plays when the prototype is presented. Animated GIFs play in presented prototypes too.
+
+*Playing on the canvas.* Select a layer with a video or an animated GIF and click the **▶** button in its middle to play it on the canvas (click **❚❚** to pause it where it is). **View ▸ Play videos on canvas** plays every video and GIF on the page; **View ▸ Preview videos on hover** plays one while the pointer is over it and shows its first frame again when the pointer leaves. A layer played or paused with its button keeps that until **Play videos on canvas** is switched. On the canvas videos are always muted and loop. Each layer plays on its own, even when several layers show the same video, in prototypes too. Only the part of the canvas under a playing layer is drawn again each frame. When memory is very high (the **Reduce memory** label) videos and GIFs pause where they are, and play on when it is back to normal; Outline mode shows no video.
+
+Exports (PNG, JPG, SVG, PDF) hold the first frame of a video or GIF, and the Export section says so.
 
 Strokes and text can be images too: choose **Image** as the paint's type in **Stroke**, or in **Fill** for a text layer. Figma files bring their image adjustments, crops and turns with them, and a file saved as `.fig` keeps them.
 
@@ -606,7 +610,7 @@ Keys: **→**, **Space** or **N** go to the next frame of the page, **←** or *
 
 **Prototype links.** Share the file first (see [Sharing and links](#sharing-and-links)); then **Copy prototype link** (in the presentation bar, the Prototype panel, beside each flow, the View menu or the Share dialog) gives a link that opens straight into the presentation, at the chosen frame or flow. Anyone who can open the file can open its prototype: teammates, and anyone with the link when the file's link lets anyone view (they give a name first). Someone without access is told how to get it. For a file kept only on this device, the button offers to share it first.
 
-Limits: a presentation shows the file as it was when it was opened; reload to see later changes. There is no separate permission for prototypes only. There is no video or sound, and sticky layers stick to the top only.
+Limits: a presentation shows the file as it was when it was opened; reload to see later changes. There is no separate permission for prototypes only. Videos play muted unless their fill says otherwise; sticky layers stick to the top only.
 
 ### Device frames
 
@@ -823,7 +827,7 @@ Limits: a plugin stuck in an endless loop can freeze its tab. A plugin's errors 
 
 **Selecting.** Edit ▸ **Select matching layers** (Ctrl+Alt+A) selects every layer on the page of the same kind that looks the same (fills, strokes, effects, text style), wherever it is and whatever its size. **Select all with same fill / stroke / effect / font / instance**, **Select inverse** (Ctrl+Shift+A) and **Select all frames** are beside it. **Paste to replace** (Ctrl+Shift+R) puts what you copied in place of each selected layer. Object ▸ **Rasterize selection** turns layers into a picture (at 2x).
 
-**Views.** **Show / hide UI** (Ctrl+\\) leaves only the canvas. **Outline mode** (Ctrl+Shift+Y) draws every layer as a thin line, so hidden and overlapped layers can be found. View ▸ **Simulate protanopia, deuteranopia, tritanopia or achromatopsia** shows the canvas as people with those colour-vision deficiencies see it; the design is not changed, and the editor's own marks are not filtered.
+**Views.** **Show / hide UI** (Ctrl+\\) leaves only the canvas. **Outline mode** (Ctrl+Shift+Y) draws every layer as a thin line, so hidden and overlapped layers can be found. **Play videos on canvas** and **Preview videos on hover** play videos and animated GIFs on the canvas (see [Videos and GIFs](#images)). View ▸ **Simulate protanopia, deuteranopia, tritanopia or achromatopsia** shows the canvas as people with those colour-vision deficiencies see it; the design is not changed, and the editor's own marks are not filtered.
 
 **Contrast.** The colour picker shows the contrast of the colour against what is under the selected layer: the WCAG 2 ratio with AA and AAA verdicts (for normal text, large text or graphics, chosen automatically from the layer), and the APCA Lc proposed for WCAG 3. The backdrop is worked out from the solid fills under the layer; type another colour to check against it. When it fails, **Fix for AA** or **Fix for AAA** changes only the colour's lightness (in OKLCH), keeping its hue. The colour is also shown in OKLCH.
 
