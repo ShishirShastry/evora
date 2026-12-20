@@ -15,6 +15,8 @@ import {
   type VariableCollection,
   type VariableType,
   type VariableValue,
+  type CodePlatform,
+  type VariableCodeSyntax,
 } from '../document/schema';
 import { createId } from '../ids';
 import { typesFor } from '../tokens/paths';
@@ -259,6 +261,21 @@ export function updateVariable(doc: Document, variableId: string, change: Partia
   if (!variable || variable.remote) return doc;
   const name = change.name !== undefined ? change.name.trim() || variable.name : variable.name;
   return setTable(doc, 'variables', { [variableId]: { ...variable, ...change, name } });
+}
+
+/**
+ * Sets how code names a variable on one platform (Web, Android, iOS); an
+ * empty name takes it away, so the name is made from the variable's own.
+ */
+export function setVariableCodeSyntax(doc: Document, variableId: string, platform: CodePlatform, syntax: string): Document {
+  const variable = doc.variables[variableId];
+  if (!variable || variable.remote) return doc;
+  const next: VariableCodeSyntax = { ...variable.codeSyntax };
+  const trimmed = syntax.trim();
+  if (trimmed) next[platform] = trimmed;
+  else delete next[platform];
+  const { codeSyntax: _old, ...rest } = variable;
+  return setTable(doc, 'variables', { [variableId]: Object.keys(next).length > 0 ? { ...rest, codeSyntax: next } : rest });
 }
 
 /** Whether following what a variable stands for, from `start`, comes back to `variableId`. */

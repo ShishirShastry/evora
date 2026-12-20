@@ -1,5 +1,6 @@
 import { isFrame, isLayer, type Document, type FrameNode, type ImagePaint, type LayerNode, type NodeId, type Paint } from '../document/schema';
 import { getChildIds } from '../scene/tree';
+import { composeLength, cssLength, iosNumber, withCodeOptions, type CodeOptions } from './options';
 import { composeColor, composeFor, cssFor, kotlinString, swiftColor, swiftFor, swiftString } from './code';
 
 /**
@@ -21,6 +22,12 @@ export interface ScreenCodeOptions {
    * with a comment saying to export it as an asset.
    */
   svgFor?: (id: NodeId) => string | null;
+  /** Units, colour format and variable naming (Code settings); those in force when absent. */
+  code?: Partial<CodeOptions>;
+  /** Write JSX (React) rather than HTML: className, self-closed elements, comments in braces. */
+  jsx?: boolean;
+  /** Give each element Tailwind utility classes in place of a class with CSS rules: the CSS comes back empty. */
+  tailwind?: (declarations: readonly string[]) => string;
 }
 
 export interface ScreenHtml {
@@ -32,8 +39,10 @@ const round = (value: number, places = 2): number => {
   const factor = 10 ** places;
   return Math.round(value * factor) / factor;
 };
-const px = (value: number): string => (round(value) === 0 ? '0' : `${round(value)}px`);
-const dp = (value: number): string => `${round(value)}.dp`;
+const px = (value: number): string => cssLength(value);
+const dp = (value: number): string => composeLength(value);
+/** A length in SwiftUI's unit. */
+const pt = (value: number): number => iosNumber(value);
 const indent = (lines: readonly string[], by = '    '): string[] => lines.map((line) => (line === '' ? line : `${by}${line}`));
 
 const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -97,6 +106,10 @@ function radiusOf(node: LayerNode): { all: number } | { corners: [number, number
  * `cssFor`, placed for where it is in this tree.
  */
 export function htmlFor(doc: Document, id: NodeId, options: ScreenCodeOptions = {}): ScreenHtml {
+  return withCodeOptions(options.code, () => htmlOf(doc, id, options));
+}
+
+function htmlOf(doc: Document, id: NodeId, options: ScreenCodeOptions): ScreenHtml {
   const root = doc.nodes[id];
   if (!isLayer(root)) return { html: '', css: '' };
   const used = new Set<string>();
@@ -114,7 +127,8 @@ export function htmlFor(doc: Document, id: NodeId, options: ScreenCodeOptions = 
   // Sizes in the design include padding and borders, as border-box sizes do.
   rules.push(`.${rootClass}, .${rootClass} * {\n  box-sizing: border-box;\n  margin: 0;\n}`);
 
-  const write = (node: LayerNode, cls: string, isRoot: boolean): string[] => {
+  const write = (node: LayerNode, name: string, isRoot: boolean): string[] => {
+    let cls = name;
     const own = cssFor(doc, node.id)
       .split('\n')
       .filter((line) => line !== '' && !/^(position|left|top): /.test(line) && line !== 'display: none;');
@@ -136,7 +150,8 @@ export function htmlFor(doc: Document, id: NodeId, options: ScreenCodeOptions = 
       declarations.push(...own);
       if (node.type === 'TEXT') declarations.push(`white-space: ${node.textAutoResize === 'WIDTH_AND_HEIGHT' ? 'pre' : 'pre-wrap'};`);
     }
-    rules.push(`.${cls} {\n${declarations.map((line) => `  ${line}`).join('\n')}\n}`);
+    if (options.tailwind) cls = options.tailwind(declarations);
+    else rules.push(`.${cls} {\n${declarations.map((line) => `  ${line}`).join('\n')}\n}`);
 
     if (drawn) {
       const svg = options.svgFor?.(node.id) ?? null;
@@ -150,7 +165,25 @@ export function htmlFor(doc: Document, id: NodeId, options: ScreenCodeOptions = 
     return [`<div class="${cls}">`, ...indent(inner, '  '), '</div>'];
   };
   const html = write(root, rootClass, true).join('\n');
-  return { html, css: rules.join('\n\n') };
+  return { html: options.jsx ? toJsx(html) : html, css: options.tailwind ? '' : rules.join('\n\n') };
+}
+
+/** HTML written by `htmlFor` as JSX: className, void elements closed, comments in braces, SVG attributes in camel case, braces in text escaped. */
+function toJsx(html: string): string {
+  return html
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/[{}]/g, (brace) => `{'${brace}'}`)
+        .replace(/<!--\s*([\s\S]*?)\s*-->/g, (_, text: string) => `{/* ${text.replace(/\*\//g, '* /')} */}`)
+        .replace(/ class="/g, ' className="')
+        .replace(/<(img|br|hr|input)\b([^>]*?)\s*\/?>/g, '<$1$2 />')
+        .replace(/ (?!aria-|data-)([a-z]+(?:-[a-z]+)+)=/g, (_, attr: string) => ` ${attr.replace(/-([a-z])/g, (__, c: string) => c.toUpperCase())}=`)
+        .replace(/ xlink:href=/g, ' xlinkHref=')
+        .replace(/ xml:space=/g, ' xmlSpace=')
+        .replace(/ style="[^"]*"/g, ''),
+    )
+    .join('\n');
 }
 
 /** HTML and CSS together, as one piece to paste: the CSS in a style element above the markup. */
@@ -203,9 +236,9 @@ function swiftShape(node: LayerNode): string {
   if (node.type === 'ELLIPSE') return 'Ellipse()';
   const radius = radiusOf(node);
   if (!radius) return 'Rectangle()';
-  if ('all' in radius) return `RoundedRectangle(cornerRadius: ${round(radius.all)})`;
+  if ('all' in radius) return `RoundedRectangle(cornerRadius: ${pt(radius.all)})`;
   const [tl, tr, br, bl] = radius.corners;
-  return `UnevenRoundedRectangle(topLeadingRadius: ${round(tl)}, bottomLeadingRadius: ${round(bl)}, bottomTrailingRadius: ${round(br)}, topTrailingRadius: ${round(tr)})`;
+  return `UnevenRoundedRectangle(topLeadingRadius: ${pt(tl)}, bottomLeadingRadius: ${pt(bl)}, bottomTrailingRadius: ${pt(br)}, topTrailingRadius: ${pt(tr)})`;
 }
 
 function swiftPaint(paint: Exclude<Paint, ImagePaint>): string {
@@ -219,8 +252,8 @@ function swiftPaint(paint: Exclude<Paint, ImagePaint>): string {
 function swiftFrame(size: { width: Size; height: Size }, alignment: string | null): string[] {
   const fixed: string[] = [];
   const flexible: string[] = [];
-  if (size.width.kind === 'FIXED') fixed.push(`width: ${round(size.width.value)}`);
-  if (size.height.kind === 'FIXED') fixed.push(`height: ${round(size.height.value)}`);
+  if (size.width.kind === 'FIXED') fixed.push(`width: ${pt(size.width.value)}`);
+  if (size.height.kind === 'FIXED') fixed.push(`height: ${pt(size.height.value)}`);
   if (size.width.kind === 'FILL') flexible.push('maxWidth: .infinity');
   if (size.height.kind === 'FILL') flexible.push('maxHeight: .infinity');
   const tail = alignment && alignment !== 'center' ? [`alignment: .${alignment}`] : [];
@@ -239,11 +272,11 @@ function swiftLook(node: LayerNode): string[] {
   if (isFrame(node) && node.clipsContent && shape !== 'Rectangle()') out.push(`.clipShape(${shape})`);
   else if (isFrame(node) && node.clipsContent) out.push('.clipped()');
   const stroke = node.strokes.filter((entry) => entry.visible && entry.opacity > 0).pop();
-  if (stroke?.type === 'SOLID' && node.strokeWeight > 0) out.push(`.overlay(${shape}.stroke(${swiftColor(stroke.color, stroke.opacity)}, lineWidth: ${round(node.strokeWeight)}))`);
+  if (stroke?.type === 'SOLID' && node.strokeWeight > 0) out.push(`.overlay(${shape}.stroke(${swiftColor(stroke.color, stroke.opacity)}, lineWidth: ${pt(node.strokeWeight)}))`);
   for (const effect of node.effects) {
     if (!effect.visible) continue;
-    if (effect.type === 'DROP_SHADOW') out.push(`.shadow(color: ${swiftColor(effect.color, effect.opacity)}, radius: ${round(effect.blur / 2)}, x: ${round(effect.offsetX)}, y: ${round(effect.offsetY)})`);
-    else if (effect.type === 'LAYER_BLUR') out.push(`.blur(radius: ${round(effect.radius)})`);
+    if (effect.type === 'DROP_SHADOW') out.push(`.shadow(color: ${swiftColor(effect.color, effect.opacity)}, radius: ${pt(effect.blur / 2)}, x: ${pt(effect.offsetX)}, y: ${pt(effect.offsetY)})`);
+    else if (effect.type === 'LAYER_BLUR') out.push(`.blur(radius: ${pt(effect.radius)})`);
   }
   if (node.opacity < 1) out.push(`.opacity(${round(node.opacity)})`);
   if (node.rotation !== 0) out.push(`.rotationEffect(.degrees(${round(node.rotation)}), anchor: .topLeading)`);
@@ -275,12 +308,14 @@ function swiftView(doc: Document, node: LayerNode, isRoot: boolean): string[] {
   const laidOut = frame !== null && frame.layoutMode !== 'NONE';
   const flowing = laidOut ? children.filter((child) => inFlow(doc, child)) : [];
   const placed = laidOut ? children.filter((child) => !inFlow(doc, child)) : children;
-  const placedView = (child: LayerNode): string[] => [...swiftView(doc, child, false), ...modifiers([`.offset(x: ${round(child.x)}, y: ${round(child.y)})`])];
+  const placedView = (child: LayerNode): string[] => [...swiftView(doc, child, false), ...modifiers([`.offset(x: ${pt(child.x)}, y: ${pt(child.y)})`])];
 
   const lines: string[] = [];
   if (laidOut && frame) {
     const between = frame.primaryAxisAlignItems.startsWith('SPACE_');
     const spacing = between ? 0 : round(frame.itemSpacing);
+    const between = frame.primaryAxisAlignItems === 'SPACE_BETWEEN';
+    const spacing = between ? 0 : pt(frame.itemSpacing);
     const stack =
       frame.layoutMode === 'HORIZONTAL'
         ? `HStack(alignment: .${{ MIN: 'top', CENTER: 'center', MAX: 'bottom', STRETCH: 'center', BASELINE: 'firstTextBaseline' }[frame.counterAxisAlignItems]}, spacing: ${spacing}) {`
@@ -294,7 +329,7 @@ function swiftView(doc: Document, node: LayerNode, isRoot: boolean): string[] {
     });
     lines.push('}');
     if (frame.paddingTop || frame.paddingLeft || frame.paddingBottom || frame.paddingRight) {
-      lines.push(`    .padding(EdgeInsets(top: ${round(frame.paddingTop)}, leading: ${round(frame.paddingLeft)}, bottom: ${round(frame.paddingBottom)}, trailing: ${round(frame.paddingRight)}))`);
+      lines.push(`    .padding(EdgeInsets(top: ${pt(frame.paddingTop)}, leading: ${pt(frame.paddingLeft)}, bottom: ${pt(frame.paddingBottom)}, trailing: ${pt(frame.paddingRight)}))`);
     }
     lines.push(...modifiers(swiftFrame(size, swiftAlignment(frame))));
   } else {
@@ -315,10 +350,10 @@ function swiftView(doc: Document, node: LayerNode, isRoot: boolean): string[] {
 }
 
 /** A frame (or any layer) as SwiftUI, with everything in it: stacks for Auto Layout, a positioned stack for the rest. */
-export function swiftScreenFor(doc: Document, id: NodeId): string {
+export function swiftScreenFor(doc: Document, id: NodeId, options?: Partial<CodeOptions>): string {
   const node = doc.nodes[id];
   if (!isLayer(node)) return '';
-  return swiftView(doc, node, true).join('\n');
+  return withCodeOptions(options, () => swiftView(doc, node, true).join('\n'));
 }
 
 // Jetpack Compose.
@@ -432,10 +467,10 @@ function composeView(doc: Document, node: LayerNode, isRoot: boolean, offset: bo
 }
 
 /** A frame (or any layer) as Jetpack Compose, with everything in it: columns and rows for Auto Layout, boxes for the rest. */
-export function composeScreenFor(doc: Document, id: NodeId): string {
+export function composeScreenFor(doc: Document, id: NodeId, options?: Partial<CodeOptions>): string {
   const node = doc.nodes[id];
   if (!isLayer(node)) return '';
-  return composeView(doc, node, true, false).join('\n');
+  return withCodeOptions(options, () => composeView(doc, node, true, false).join('\n'));
 }
 
 /** Whether a layer holds others, so that "Whole frame" code says more than the layer's own. */

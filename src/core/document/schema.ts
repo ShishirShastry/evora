@@ -555,6 +555,12 @@ interface LayerBase extends NodeBase {
   exportSettings: ExportSetting[];
   /** Where it stands in being handed to developers. */
   devStatus: DevStatus;
+  /**
+   * Optional: when, by whom and with what note the status was last set, and
+   * the layer with everything in it as it was when it was marked ready, so
+   * that what changed since can be compared.
+   */
+  devHandoff?: DevHandoff;
   /** Notes on it for developers. */
   annotations: Annotation[];
   /** Links that go with it. */
@@ -607,14 +613,90 @@ export interface ExportSetting {
   resampling?: 'DETAILED' | 'BASIC';
 }
 
-/** Where a layer stands in being handed to developers. */
-export type DevStatus = 'NONE' | 'READY' | 'COMPLETED';
-export const DEV_STATUSES: readonly DevStatus[] = ['NONE', 'READY', 'COMPLETED'];
+/**
+ * Where a layer stands in being handed to developers. CHANGED is set by the
+ * editor when a layer marked ready (or completed), or anything in it, is
+ * edited after it was marked.
+ */
+export type DevStatus = 'NONE' | 'READY' | 'CHANGED' | 'COMPLETED';
+export const DEV_STATUSES: readonly DevStatus[] = ['NONE', 'READY', 'CHANGED', 'COMPLETED'];
 
-/** A note on a layer for whoever builds it. */
+/** The record of a layer's handoff: the note left with its status, when it was set, and what it was like when marked ready. */
+export interface DevHandoff {
+  /** Why the status was set: "Done with changes: the button is now 48 high". */
+  note: string;
+  /** When the status was last set, as an ISO time. */
+  markedAt: string;
+  /** Who set it, when known. */
+  markedBy?: string;
+  /** The layer and everything in it when it was marked ready: JSON of their nodes, by ID. */
+  snapshot?: string;
+}
+
+export type AnnotationCategory = 'DEVELOPMENT' | 'INTERACTION' | 'ACCESSIBILITY' | 'CONTENT';
+export const ANNOTATION_CATEGORIES: readonly AnnotationCategory[] = ['DEVELOPMENT', 'INTERACTION', 'ACCESSIBILITY', 'CONTENT'];
+
+/** A property of a layer pinned to a note, shown with its live value: width, fills, font size… */
+export type AnnotationProperty =
+  | 'width'
+  | 'height'
+  | 'minWidth'
+  | 'maxWidth'
+  | 'minHeight'
+  | 'maxHeight'
+  | 'fills'
+  | 'strokes'
+  | 'strokeWeight'
+  | 'effects'
+  | 'cornerRadius'
+  | 'opacity'
+  | 'fontFamily'
+  | 'fontSize'
+  | 'fontWeight'
+  | 'lineHeight'
+  | 'letterSpacing'
+  | 'textAlign'
+  | 'textStyle'
+  | 'itemSpacing'
+  | 'padding'
+  | 'layoutMode'
+  | 'alignItems'
+  | 'mainComponent';
+export const ANNOTATION_PROPERTIES: readonly AnnotationProperty[] = [
+  'width',
+  'height',
+  'minWidth',
+  'maxWidth',
+  'minHeight',
+  'maxHeight',
+  'fills',
+  'strokes',
+  'strokeWeight',
+  'effects',
+  'cornerRadius',
+  'opacity',
+  'fontFamily',
+  'fontSize',
+  'fontWeight',
+  'lineHeight',
+  'letterSpacing',
+  'textAlign',
+  'textStyle',
+  'itemSpacing',
+  'padding',
+  'layoutMode',
+  'alignItems',
+  'mainComponent',
+];
+
+/** A note on a layer for whoever builds it. Its text may use Markdown (bold, italic, code, links, lists). */
 export interface Annotation {
   id: string;
   text: string;
+  /** Optional: what kind of note it is, which sets its colour and lets notes be filtered. */
+  category?: AnnotationCategory;
+  /** Optional: properties of the layer shown with the note, always with their current values. */
+  properties?: AnnotationProperty[];
 }
 
 /** A link that goes with a layer: its documentation, its ticket, its source file. */
@@ -934,7 +1016,17 @@ export interface Variable {
   remote: string | null;
   /** Optional: kept out of the library when the document is published. */
   hiddenFromPublishing?: boolean;
+  /**
+   * How code names the variable on each platform: `var(--brand-500)` on the
+   * web, `AppTheme.colors.brand500` on Android, `Color.brand500` on iOS.
+   * Optional: a platform without one gets a name made from the variable's.
+   */
+  codeSyntax?: VariableCodeSyntax;
 }
+
+export type CodePlatform = 'WEB' | 'ANDROID' | 'iOS';
+export const CODE_PLATFORMS: readonly CodePlatform[] = ['WEB', 'ANDROID', 'iOS'];
+export type VariableCodeSyntax = Partial<Record<CodePlatform, string>>;
 
 /** A group of variables that share modes: "Light" and "Dark", say. The first mode is the one that applies where none is chosen. */
 export interface VariableCollection {

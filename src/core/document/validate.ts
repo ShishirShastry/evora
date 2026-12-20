@@ -27,6 +27,13 @@ import {
   type ComponentProp,
   ACTION_TYPES,
   DEV_STATUSES,
+  CODE_PLATFORMS,
+  ANNOTATION_CATEGORIES,
+  ANNOTATION_PROPERTIES,
+  type AnnotationCategory,
+  type AnnotationProperty,
+  type DevHandoff,
+  type VariableCodeSyntax,
   EASING_TYPES,
   EXPORT_FORMATS,
   type Annotation,
@@ -480,9 +487,24 @@ function notes(value: unknown): Annotation[] {
   for (const item of value) {
     if (!isObject(item) || typeof item.id !== 'string' || !item.id || seen.has(item.id)) continue;
     seen.add(item.id);
-    out.push({ id: item.id, text: typeof item.text === 'string' ? item.text : '' });
+    const note: Annotation = { id: item.id, text: typeof item.text === 'string' ? item.text : '' };
+    if ((ANNOTATION_CATEGORIES as readonly unknown[]).includes(item.category)) note.category = item.category as AnnotationCategory;
+    if (Array.isArray(item.properties)) {
+      const pinned = [...new Set(item.properties.filter((entry): entry is AnnotationProperty => (ANNOTATION_PROPERTIES as readonly unknown[]).includes(entry)))];
+      if (pinned.length > 0) note.properties = pinned;
+    }
+    out.push(note);
   }
   return out;
+}
+
+/** The record of a layer's handoff, when it has one: strings only, the snapshot kept as given (it is read through this validator when compared). */
+function devHandoffOf(value: unknown): { devHandoff?: DevHandoff } {
+  if (!isObject(value)) return {};
+  const out: DevHandoff = { note: typeof value.note === 'string' ? value.note.slice(0, 5000) : '', markedAt: typeof value.markedAt === 'string' ? value.markedAt : '' };
+  if (typeof value.markedBy === 'string' && value.markedBy) out.markedBy = value.markedBy;
+  if (typeof value.snapshot === 'string' && value.snapshot) out.snapshot = value.snapshot;
+  return { devHandoff: out };
 }
 
 /** Links for developers: each needs an ID. */
@@ -697,6 +719,17 @@ function variableCollections(value: unknown): Record<string, VariableCollection>
   return out;
 }
 
+/** A variable's names in code, per platform: only known platforms, only non-empty strings. Absent when there are none. */
+function codeSyntaxOf(value: unknown): { codeSyntax?: VariableCodeSyntax } {
+  if (!isObject(value)) return {};
+  const out: VariableCodeSyntax = {};
+  for (const platform of CODE_PLATFORMS) {
+    const entry = value[platform];
+    if (typeof entry === 'string' && entry.trim()) out[platform] = entry.trim().slice(0, 500);
+  }
+  return Object.keys(out).length > 0 ? { codeSyntax: out } : {};
+}
+
 /** The table of variables: each is in a collection that exists, and has values of its own type for that collection's modes. */
 function variables(value: unknown, collections: Record<string, VariableCollection>): Record<string, Variable> {
   const out: Record<string, Variable> = {};
@@ -732,6 +765,7 @@ function variables(value: unknown, collections: Record<string, VariableCollectio
       valuesByMode,
       remote: remoteOf(item.remote),
       ...tokenExtras(item),
+      ...codeSyntaxOf(item.codeSyntax),
     };
   }
   return out;
@@ -919,6 +953,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     scrollBehavior: oneOf(raw.scrollBehavior, SCROLL_BEHAVIORS, 'SCROLLS'),
     exportSettings: exportSettings(raw.exportSettings),
     devStatus: oneOf(raw.devStatus, DEV_STATUSES, 'NONE'),
+    ...devHandoffOf(raw.devHandoff),
     annotations: notes(raw.annotations),
     devResources: devResources(raw.devResources),
     ...pluginDataOf(raw.pluginData),

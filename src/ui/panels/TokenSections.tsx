@@ -48,6 +48,9 @@ import {
   type VariableCollection,
   type VariableType,
   type VariableValue,
+  CODE_PLATFORMS,
+  setVariableCodeSyntax,
+  variableCodeName,
 } from '../../core';
 import { ColorField } from '../components/ColorField';
 import { Dialog } from '../components/Dialog';
@@ -605,6 +608,19 @@ function VariableRow({ variable, collection }: { variable: Variable; collection:
                   </label>
                 ))}
               </fieldset>
+              <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+                <legend className="mb-1.5 p-0 text-[11px] font-medium text-dim">Code syntax (empty: made from the name)</legend>
+                {CODE_PLATFORMS.map((platform) => (
+                  <CommitInput
+                    key={platform}
+                    label={`${CODE_PLATFORM_LABELS[platform]} code syntax of variable ${variable.name}`}
+                    value={variable.codeSyntax?.[platform] ?? ''}
+                    placeholder={`${CODE_PLATFORM_LABELS[platform]}: ${variableCodeName({ ...variable, codeSyntax: undefined }, platform)}`}
+                    className="w-full"
+                    onCommit={(syntax) => store.getState().apply('Change variable code syntax', (d) => setVariableCodeSyntax(d, variable.id, platform, syntax))}
+                  />
+                ))}
+              </fieldset>
             </div>
           </td>
         </tr>
@@ -612,6 +628,8 @@ function VariableRow({ variable, collection }: { variable: Variable; collection:
     </>
   );
 }
+
+const CODE_PLATFORM_LABELS = { WEB: 'Web', ANDROID: 'Android', iOS: 'iOS' } as const;
 
 /** The file's variables: collections, their modes, and each variable's value in each mode. */
 export function VariablesDialog({ onClose }: { onClose: () => void }) {

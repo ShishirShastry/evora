@@ -1,7 +1,9 @@
 import { spreads } from '../layout/flow';
 import { instanceOf, isInstance, propsOf, setOf } from '../components/instances';
-import { isFrame, isGradient, isLayer, type CodeConnect, type Document, type FrameNode, type GradientPaint, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
+import { isFrame, isGradient, isLayer, type CodeConnect, type CodePlatform, type Document, type FrameNode, type GradientPaint, type LayerNode, type NodeId, type Paint, type RGB, type Variable } from '../document/schema';
 import { getChildIds } from '../scene/tree';
+import { interactionCss } from './interactions';
+import { codeOptions, composeFont, composeLength, cssLength, iosNumber, outColor, withCodeOptions, type CodeOptions } from './options';
 
 /**
  * Code for a layer, written from the layer itself: CSS, and the nearest
@@ -13,7 +15,10 @@ const round = (value: number, places = 2): number => {
   const factor = 10 ** places;
   return Math.round(value * factor) / factor;
 };
-const px = (value: number): string => (round(value) === 0 ? '0' : `${round(value)}px`);
+/** A box length in the CSS unit in force. */
+const px = (value: number): string => cssLength(value, 'length');
+/** A type length (font size, line height, letter spacing) in the CSS unit in force. */
+const fpx = (value: number): string => cssLength(value, 'font');
 const byte = (value: number): number => Math.round(Math.min(1, Math.max(0, value)) * 255);
 const hex2 = (value: number): string => byte(value).toString(16).padStart(2, '0').toUpperCase();
 
@@ -29,8 +34,36 @@ export function cssVariableName(name: string): string {
   return `--${cleaned || 'variable'}`;
 }
 
+/** A name in lower camel case: "Brand/Primary 500" is brandPrimary500. */
+export function camelName(name: string): string {
+  const words = name.trim().split(/[^A-Za-z0-9]+/).filter(Boolean);
+  const joined = words.map((word, index) => (index === 0 ? word.charAt(0).toLowerCase() + word.slice(1) : word.charAt(0).toUpperCase() + word.slice(1))).join('');
+  const safe = joined || 'variable';
+  return /^[0-9]/.test(safe) ? `v${safe}` : safe;
+}
+
+/**
+ * How code names a variable on a platform: its code syntax when it has one,
+ * else a name made from its own (`var(--brand-500)`, `Color.brand500`,
+ * `AppTheme.brand500`). The web name is a whole expression (`var(...)` is
+ * added to a bare custom property name).
+ */
+export function variableCodeName(variable: Variable, platform: CodePlatform): string {
+  const given = variable.codeSyntax?.[platform];
+  if (platform === 'WEB') {
+    if (!given) return `var(${cssVariableName(variable.name)})`;
+    return given.startsWith('--') ? `var(${given})` : given;
+  }
+  if (given) return given;
+  const camel = camelName(variable.name);
+  return platform === 'iOS' ? (variable.type === 'COLOR' ? `Color.${camel}` : `Theme.${camel}`) : `AppTheme.${camel}`;
+}
+
+/** Whether a variable has a name of its own on a platform (not one made up from its name). */
+export const hasCodeSyntax = (variable: Variable, platform: CodePlatform): boolean => Boolean(variable.codeSyntax?.[platform]);
+
 function gradientCss(paint: GradientPaint, width: number, height: number): string {
-  const stops = paint.stops.map((stop) => `${cssColor(stop.color, stop.opacity * paint.opacity)} ${round(stop.position * 100)}%`).join(', ');
+  const stops = paint.stops.map((stop) => `${outColor(stop.color, stop.opacity * paint.opacity)} ${round(stop.position * 100)}%`).join(', ');
   if (paint.type === 'GRADIENT_LINEAR') {
     // The angle CSS counts from "to top", clockwise; the handles give the direction in the layer's own pixels.
     const angle = (Math.atan2((paint.to.y - paint.from.y) * height, (paint.to.x - paint.from.x) * width) * 180) / Math.PI + 90;
@@ -43,7 +76,7 @@ function gradientCss(paint: GradientPaint, width: number, height: number): strin
 }
 
 function paintCss(paint: Paint, node: LayerNode, doc: Document): string {
-  if (paint.type === 'SOLID') return cssColor(paint.color, paint.opacity);
+  if (paint.type === 'SOLID') return outColor(paint.color, paint.opacity);
   if (paint.type === 'IMAGE') {
     const name = doc.assets[paint.imageHash]?.name ?? 'image';
     const size = paint.scaleMode === 'FIT' ? 'contain' : paint.scaleMode === 'TILE' ? 'auto' : 'cover';
@@ -54,20 +87,34 @@ function paintCss(paint: Paint, node: LayerNode, doc: Document): string {
     return `url("${source?.name ?? 'pattern'}.png") 0 0 / auto repeat`;
   }
   // A shader has no CSS: export it as an image, or draw it with WebGL. The nearest CSS is a blend of its colours.
-  if (paint.type === 'SHADER') return `linear-gradient(135deg, ${paint.colors.map((color) => cssColor(color, paint.opacity)).join(', ')})`;
+  if (paint.type === 'SHADER') return `linear-gradient(135deg, ${paint.colors.map((color) => outColor(color, paint.opacity)).join(', ')})`;
   return gradientCss(paint, node.width, node.height);
 }
 
 /** The variable a property of a layer is bound to, as `var(--name, fallback)`, or the value alone when it is not bound. */
 function bound(doc: Document, node: LayerNode, key: string, value: string): string {
   const variable = doc.variables[node.boundVariables[key] ?? ''];
-  return variable ? `var(${cssVariableName(variable.name)}, ${value})` : value;
+  if (!variable || !codeOptions().variables) return value;
+  const named = variableCodeName(variable, 'WEB');
+  // A var() takes the value as its fallback; any other expression the code syntax gives stands alone.
+  return /^var\(--[^,()]+\)$/.test(named) ? `${named.slice(0, -1)}, ${value})` : named;
+}
+
+/** A property bound to a variable on iOS or Android: the variable's name there when it has a code syntax (or always, when `always`), else the value. */
+function boundNative(doc: Document, node: LayerNode, key: string, platform: 'iOS' | 'ANDROID', value: string): string {
+  const variable = doc.variables[node.boundVariables[key] ?? ''];
+  if (!variable || !codeOptions().variables || !hasCodeSyntax(variable, platform)) return value;
+  return variableCodeName(variable, platform);
 }
 
 const visiblePaints = (paints: readonly Paint[]): Paint[] => paints.filter((paint) => paint.visible && paint.opacity > 0);
 
-/** The CSS of a layer, one declaration a line. */
-export function cssFor(doc: Document, id: NodeId): string {
+/** The CSS of a layer, one declaration a line, in the units and colour format of `options` (or those in force). */
+export function cssFor(doc: Document, id: NodeId, options?: Partial<CodeOptions>): string {
+  return withCodeOptions(options, () => cssOf(doc, id));
+}
+
+function cssOf(doc: Document, id: NodeId): string {
   const node = doc.nodes[id];
   if (!isLayer(node)) return '';
   const out: string[] = [];
@@ -128,18 +175,18 @@ export function cssFor(doc: Document, id: NodeId): string {
   const paints = visiblePaints(node.fills);
   if (node.type === 'TEXT') {
     const first = paints[0];
-    if (first?.type === 'SOLID') add('color', bound(doc, node, 'fills.0', cssColor(first.color, first.opacity)));
+    if (first?.type === 'SOLID') add('color', bound(doc, node, 'fills.0', outColor(first.color, first.opacity)));
     else if (first && first.type !== 'IMAGE') {
       add('background', paintCss(first, node, doc));
       add('-webkit-background-clip', 'text');
       add('color', 'transparent');
     }
     add('font-family', bound(doc, node, 'fontFamily', /^[A-Za-z0-9-]+$/.test(node.fontFamily) ? node.fontFamily : `"${node.fontFamily}"`));
-    add('font-size', bound(doc, node, 'fontSize', px(node.fontSize)));
-    add('font-weight', String(node.fontWeight));
+    add('font-size', bound(doc, node, 'fontSize', fpx(node.fontSize)));
+    add('font-weight', bound(doc, node, 'fontWeight', String(node.fontWeight)));
     if (node.italic) add('font-style', 'italic');
-    add('line-height', node.lineHeight === null ? 'normal' : bound(doc, node, 'lineHeight', px(node.lineHeight)));
-    if (node.letterSpacing !== 0) add('letter-spacing', bound(doc, node, 'letterSpacing', px(node.letterSpacing)));
+    add('line-height', node.lineHeight === null ? 'normal' : bound(doc, node, 'lineHeight', fpx(node.lineHeight)));
+    if (node.letterSpacing !== 0) add('letter-spacing', bound(doc, node, 'letterSpacing', fpx(node.letterSpacing)));
     if (node.textAlign !== 'LEFT') add('text-align', { CENTER: 'center', RIGHT: 'right', JUSTIFIED: 'justify', LEFT: 'left' }[node.textAlign]);
     if (node.textDecoration !== 'NONE') add('text-decoration', node.textDecoration === 'UNDERLINE' ? 'underline' : 'line-through');
     if (node.textCase !== 'ORIGINAL') add('text-transform', { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize', ORIGINAL: 'none' }[node.textCase]);
@@ -177,7 +224,7 @@ export function cssFor(doc: Document, id: NodeId): string {
   const strokes = visiblePaints(node.strokes);
   const stroke = strokes[strokes.length - 1];
   if (stroke && node.strokeWeight > 0 && node.type !== 'TEXT') {
-    const colour = stroke.type === 'SOLID' ? bound(doc, node, `strokes.${node.strokes.indexOf(stroke)}`, cssColor(stroke.color, stroke.opacity)) : isGradient(stroke) ? cssColor((stroke.stops[0] as GradientPaint['stops'][number]).color) : stroke.type === 'SHADER' ? cssColor(stroke.colors[0] ?? { r: 0, g: 0, b: 0 }) : 'currentColor';
+    const colour = stroke.type === 'SOLID' ? bound(doc, node, `strokes.${node.strokes.indexOf(stroke)}`, outColor(stroke.color, stroke.opacity)) : isGradient(stroke) ? outColor((stroke.stops[0] as GradientPaint['stops'][number]).color) : stroke.type === 'SHADER' ? outColor(stroke.colors[0] ?? { r: 0, g: 0, b: 0 }) : 'currentColor';
     const style = node.dashPattern.length > 0 ? 'dashed' : 'solid';
     const weight = bound(doc, node, 'strokeWeight', px(node.strokeWeight));
     if (node.type === 'LINE') add('border-top', `${weight} ${style} ${colour}`);
@@ -191,8 +238,8 @@ export function cssFor(doc: Document, id: NodeId): string {
     if (!effect.visible) continue;
     if (effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW') {
       // A shadow of text has no spread and cannot be inside the letters.
-      if (node.type === 'TEXT') shadows.push(`${px(effect.offsetX)} ${px(effect.offsetY)} ${px(effect.blur)} ${cssColor(effect.color, effect.opacity)}`);
-      else shadows.push(`${effect.type === 'INNER_SHADOW' ? 'inset ' : ''}${px(effect.offsetX)} ${px(effect.offsetY)} ${px(effect.blur)} ${px(effect.spread)} ${cssColor(effect.color, effect.opacity)}`);
+      if (node.type === 'TEXT') shadows.push(`${px(effect.offsetX)} ${px(effect.offsetY)} ${px(effect.blur)} ${outColor(effect.color, effect.opacity)}`);
+      else shadows.push(`${effect.type === 'INNER_SHADOW' ? 'inset ' : ''}${px(effect.offsetX)} ${px(effect.offsetY)} ${px(effect.blur)} ${px(effect.spread)} ${outColor(effect.color, effect.opacity)}`);
     } else if (effect.type === 'LAYER_BLUR') {
       // CSS has no progressive blur: the nearest is the stronger end, with a note.
       if (effect.blurType === 'PROGRESSIVE') add('/* progressive blur */ filter', `blur(${px(Math.max(effect.radius, effect.startRadius))})`);
@@ -213,6 +260,7 @@ export function cssFor(doc: Document, id: NodeId): string {
     }
   }
   if (shadows.length > 0) add(node.type === 'TEXT' ? 'text-shadow' : 'box-shadow', shadows.join(', '));
+  for (const line of interactionCss(node)) out.push(line);
   if (filters.length > 0) add('filter', filters.join(' '));
   if (node.blendMode !== 'NORMAL') add('mix-blend-mode', node.blendMode.toLowerCase().replace(/_/g, '-'));
   return out.join('\n');
@@ -223,33 +271,37 @@ export const swiftString = (text: string): string => `"${text.replace(/\\/g, '\\
 const SWIFT_WEIGHTS: Record<number, string> = { 100: 'ultraLight', 200: 'thin', 300: 'light', 400: 'regular', 500: 'medium', 600: 'semibold', 700: 'bold', 800: 'heavy', 900: 'black' };
 
 /** A layer as SwiftUI would make it: the view it is nearest to, with modifiers for its size and look. */
-export function swiftFor(doc: Document, id: NodeId): string {
+export function swiftFor(doc: Document, id: NodeId, options?: Partial<CodeOptions>): string {
+  return withCodeOptions(options, () => swiftOf(doc, id));
+}
+
+function swiftOf(doc: Document, id: NodeId): string {
   const node = doc.nodes[id];
   if (!isLayer(node)) return '';
   const lines: string[] = [];
   const fill = visiblePaints(node.fills)[0];
-  const colour = fill?.type === 'SOLID' ? swiftColor(fill.color, fill.opacity) : fill && isGradient(fill) ? `LinearGradient(colors: [${fill.stops.map((stop) => swiftColor(stop.color, stop.opacity)).join(', ')}], startPoint: UnitPoint(x: ${round(fill.from.x)}, y: ${round(fill.from.y)}), endPoint: UnitPoint(x: ${round(fill.to.x)}, y: ${round(fill.to.y)}))` : null;
+  const colour = fill?.type === 'SOLID' ? boundNative(doc, node, `fills.${node.fills.indexOf(fill)}`, 'iOS', swiftColor(fill.color, fill.opacity)) : fill && isGradient(fill) ? `LinearGradient(colors: [${fill.stops.map((stop) => swiftColor(stop.color, stop.opacity)).join(', ')}], startPoint: UnitPoint(x: ${round(fill.from.x)}, y: ${round(fill.from.y)}), endPoint: UnitPoint(x: ${round(fill.to.x)}, y: ${round(fill.to.y)}))` : null;
   const radius = (node.type === 'FRAME' || node.type === 'RECTANGLE') && !node.cornerRadii ? node.cornerRadius : 0;
-  const shape = node.type === 'ELLIPSE' ? 'Ellipse()' : radius > 0 ? `RoundedRectangle(cornerRadius: ${round(radius)})` : 'Rectangle()';
+  const shape = node.type === 'ELLIPSE' ? 'Ellipse()' : radius > 0 ? `RoundedRectangle(cornerRadius: ${iosNumber(radius)})` : 'Rectangle()';
   if (node.type === 'TEXT') {
     lines.push(`Text(${swiftString(node.characters)})`);
-    lines.push(`    .font(.custom(${swiftString(node.fontFamily)}, size: ${round(node.fontSize)}))`);
+    lines.push(`    .font(.custom(${swiftString(node.fontFamily)}, size: ${iosNumber(node.fontSize)}))`);
     if (node.fontWeight !== 400) lines.push(`    .fontWeight(.${SWIFT_WEIGHTS[node.fontWeight] ?? 'regular'})`);
     if (node.italic) lines.push('    .italic()');
     if (colour) lines.push(`    .foregroundStyle(${colour})`);
-    if (node.letterSpacing !== 0) lines.push(`    .kerning(${round(node.letterSpacing)})`);
-    if (node.lineHeight !== null) lines.push(`    .lineSpacing(${round(Math.max(0, node.lineHeight - node.fontSize * 1.2))})`);
+    if (node.letterSpacing !== 0) lines.push(`    .kerning(${iosNumber(node.letterSpacing)})`);
+    if (node.lineHeight !== null) lines.push(`    .lineSpacing(${iosNumber(Math.max(0, node.lineHeight - node.fontSize * 1.2))})`);
     if (node.textAlign !== 'LEFT') lines.push(`    .multilineTextAlignment(.${node.textAlign === 'CENTER' ? 'center' : node.textAlign === 'RIGHT' ? 'trailing' : 'leading'})`);
     if (node.textDecoration === 'UNDERLINE') lines.push('    .underline()');
     if (node.textDecoration === 'STRIKETHROUGH') lines.push('    .strikethrough()');
   } else if (isFrame(node) && getChildIds(doc, id).length > 0) {
     const children = getChildIds(doc, id).map((childId) => doc.nodes[childId]?.name ?? '');
-    const stack = node.layoutMode === 'HORIZONTAL' ? `HStack(spacing: ${round(node.itemSpacing)})` : node.layoutMode === 'VERTICAL' ? `VStack(spacing: ${round(node.itemSpacing)})` : 'ZStack(alignment: .topLeading)';
+    const stack = node.layoutMode === 'HORIZONTAL' ? `HStack(spacing: ${iosNumber(node.itemSpacing)})` : node.layoutMode === 'VERTICAL' ? `VStack(spacing: ${iosNumber(node.itemSpacing)})` : 'ZStack(alignment: .topLeading)';
     lines.push(`${stack} {`);
     for (const child of children) lines.push(`    // ${child}`);
     lines.push('}');
     if (node.layoutMode !== 'NONE' && (node.paddingTop || node.paddingLeft || node.paddingBottom || node.paddingRight)) {
-      lines.push(`    .padding(EdgeInsets(top: ${round(node.paddingTop)}, leading: ${round(node.paddingLeft)}, bottom: ${round(node.paddingBottom)}, trailing: ${round(node.paddingRight)}))`);
+      lines.push(`    .padding(EdgeInsets(top: ${iosNumber(node.paddingTop)}, leading: ${iosNumber(node.paddingLeft)}, bottom: ${iosNumber(node.paddingBottom)}, trailing: ${iosNumber(node.paddingRight)}))`);
     }
     if (colour) lines.push(`    .background(${colour})`);
     if (radius > 0) lines.push(`    .clipShape(${shape})`);
@@ -259,12 +311,12 @@ export function swiftFor(doc: Document, id: NodeId): string {
     if (colour) lines.push(`    .fill(${colour})`);
   }
   const stroke = visiblePaints(node.strokes)[0];
-  if (stroke?.type === 'SOLID' && node.strokeWeight > 0 && node.type !== 'TEXT') lines.push(`    .overlay(${shape}.stroke(${swiftColor(stroke.color, stroke.opacity)}, lineWidth: ${round(node.strokeWeight)}))`);
-  if (node.type !== 'TEXT' || node.layoutSizingHorizontal === 'FIXED') lines.push(`    .frame(width: ${round(node.width)}, height: ${round(node.height)})`);
+  if (stroke?.type === 'SOLID' && node.strokeWeight > 0 && node.type !== 'TEXT') lines.push(`    .overlay(${shape}.stroke(${swiftColor(stroke.color, stroke.opacity)}, lineWidth: ${iosNumber(node.strokeWeight)}))`);
+  if (node.type !== 'TEXT' || node.layoutSizingHorizontal === 'FIXED') lines.push(`    .frame(width: ${iosNumber(node.width)}, height: ${iosNumber(node.height)})`);
   for (const effect of node.effects) {
     if (!effect.visible) continue;
-    if (effect.type === 'DROP_SHADOW') lines.push(`    .shadow(color: ${swiftColor(effect.color, effect.opacity)}, radius: ${round(effect.blur / 2)}, x: ${round(effect.offsetX)}, y: ${round(effect.offsetY)})`);
-    else if (effect.type === 'LAYER_BLUR') lines.push(`    .blur(radius: ${round(effect.radius)})`);
+    if (effect.type === 'DROP_SHADOW') lines.push(`    .shadow(color: ${swiftColor(effect.color, effect.opacity)}, radius: ${iosNumber(effect.blur / 2)}, x: ${iosNumber(effect.offsetX)}, y: ${iosNumber(effect.offsetY)})`);
+    else if (effect.type === 'LAYER_BLUR') lines.push(`    .blur(radius: ${iosNumber(effect.radius)})`);
   }
   if (node.opacity < 1) lines.push(`    .opacity(${round(node.opacity)})`);
   if (node.rotation !== 0) lines.push(`    .rotationEffect(.degrees(${round(node.rotation)}))`);
@@ -273,24 +325,29 @@ export function swiftFor(doc: Document, id: NodeId): string {
 
 export const composeColor = (color: RGB, opacity = 1): string => `Color(0x${hex2(opacity)}${hex2(color.r)}${hex2(color.g)}${hex2(color.b)})`;
 export const kotlinString = (text: string): string => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/\n/g, '\\n')}"`;
-const dp = (value: number): string => `${round(value)}.dp`;
+const dp = (value: number): string => composeLength(value);
+const sp = (value: number): string => composeFont(value);
 
 /** A layer as Jetpack Compose would make it. */
-export function composeFor(doc: Document, id: NodeId): string {
+export function composeFor(doc: Document, id: NodeId, options?: Partial<CodeOptions>): string {
+  return withCodeOptions(options, () => composeOf(doc, id));
+}
+
+function composeOf(doc: Document, id: NodeId): string {
   const node = doc.nodes[id];
   if (!isLayer(node)) return '';
   const fill = visiblePaints(node.fills)[0];
-  const brush = fill?.type === 'SOLID' ? composeColor(fill.color, fill.opacity) : fill && isGradient(fill) ? `Brush.linearGradient(listOf(${fill.stops.map((stop) => composeColor(stop.color, stop.opacity)).join(', ')}))` : null;
+  const brush = fill?.type === 'SOLID' ? boundNative(doc, node, `fills.${node.fills.indexOf(fill)}`, 'ANDROID', composeColor(fill.color, fill.opacity)) : fill && isGradient(fill) ? `Brush.linearGradient(listOf(${fill.stops.map((stop) => composeColor(stop.color, stop.opacity)).join(', ')}))` : null;
   const radius = (node.type === 'FRAME' || node.type === 'RECTANGLE') && !node.cornerRadii ? node.cornerRadius : 0;
   const shape = node.type === 'ELLIPSE' ? 'CircleShape' : radius > 0 ? `RoundedCornerShape(${dp(radius)})` : 'RectangleShape';
   if (node.type === 'TEXT') {
     const lines = [`Text(`, `    text = ${kotlinString(node.characters)},`];
-    if (fill?.type === 'SOLID') lines.push(`    color = ${composeColor(fill.color, fill.opacity)},`);
-    lines.push(`    fontSize = ${round(node.fontSize)}.sp,`, `    fontWeight = FontWeight.W${node.fontWeight},`);
+    if (fill?.type === 'SOLID') lines.push(`    color = ${boundNative(doc, node, `fills.${node.fills.indexOf(fill)}`, 'ANDROID', composeColor(fill.color, fill.opacity))},`);
+    lines.push(`    fontSize = ${sp(node.fontSize)},`, `    fontWeight = FontWeight.W${node.fontWeight},`);
     if (node.italic) lines.push('    fontStyle = FontStyle.Italic,');
     lines.push(`    fontFamily = FontFamily(Font(R.font.${node.fontFamily.toLowerCase().replace(/[^a-z0-9]+/g, '_')})),`);
-    if (node.lineHeight !== null) lines.push(`    lineHeight = ${round(node.lineHeight)}.sp,`);
-    if (node.letterSpacing !== 0) lines.push(`    letterSpacing = ${round(node.letterSpacing)}.sp,`);
+    if (node.lineHeight !== null) lines.push(`    lineHeight = ${sp(node.lineHeight)},`);
+    if (node.letterSpacing !== 0) lines.push(`    letterSpacing = ${sp(node.letterSpacing)},`);
     if (node.textAlign !== 'LEFT') lines.push(`    textAlign = TextAlign.${node.textAlign === 'CENTER' ? 'Center' : node.textAlign === 'RIGHT' ? 'End' : 'Justify'},`);
     if (node.textDecoration !== 'NONE') lines.push(`    textDecoration = TextDecoration.${node.textDecoration === 'UNDERLINE' ? 'Underline' : 'LineThrough'},`);
     if (node.opacity < 1) lines.push(`    modifier = Modifier.alpha(${round(node.opacity)}f),`);
