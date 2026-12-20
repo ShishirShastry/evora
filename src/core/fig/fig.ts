@@ -3,6 +3,7 @@ import { mirrorId } from '../components/instances';
 import { applyConstraints, setLayerBox } from '../ops/transform';
 import { patchNodes, setNodes } from '../document/mutate';
 import { scaleNetwork } from '../vector/network';
+import { FIGMA_SCOPES } from '../tokens/tokens';
 import { createLayer, createPage } from '../document/factory';
 import {
   isLayer,
@@ -686,7 +687,6 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   // Variables and their collections: Figma keeps them as nodes too.
   const collections: Record<string, VariableCollection> = {};
   const variables: Record<string, Variable> = {};
-  const SCOPES: Record<string, string> = { ALL_FILLS: 'FILL', FRAME_FILL: 'FILL', SHAPE_FILL: 'FILL', TEXT_FILL: 'FILL', STROKE_COLOR: 'STROKE', STROKE_FLOAT: 'STROKE', WIDTH_HEIGHT: 'SIZE', GAP: 'GAP', CORNER_RADIUS: 'RADIUS', OPACITY: 'OPACITY', TEXT_CONTENT: 'TEXT', FONT_FAMILY: 'TEXT', FONT_SIZE: 'TEXT', LINE_HEIGHT: 'TEXT', LETTER_SPACING: 'TEXT' };
   for (const change of changes) {
     if (str(change.type) !== 'VARIABLE_SET') continue;
     const id = idOf(guidKey(change.guid));
@@ -710,12 +710,17 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       const value = obj(data.value);
       const alias = aliasOf(data);
       if (alias) valuesByMode[modeId] = { alias };
-      else if (type === 'COLOR') valuesByMode[modeId] = colour(value.colorValue).color;
+      else if (type === 'COLOR') {
+        // With its alpha, when it has one.
+        const { color, a } = colour(value.colorValue);
+        valuesByMode[modeId] = a < 1 ? { ...color, a } : color;
+      }
       else if (type === 'FLOAT') valuesByMode[modeId] = num(value.floatValue);
       else if (type === 'STRING') valuesByMode[modeId] = str(value.textValue);
       else valuesByMode[modeId] = value.boolValue === true;
     }
-    const scopes = [...new Set(list(change.variableScopes).map((scope) => SCOPES[str(scope)]).filter((scope): scope is string => Boolean(scope)))];
+    // Figma's own scopes are kept as they are: Evora matches them exactly.
+    const scopes = [...new Set(list(change.variableScopes).map((scope) => str(scope)).filter((scope) => scope !== 'ALL_SCOPES' && (FIGMA_SCOPES as readonly string[]).includes(scope)))];
     variables[id] = { id, name: str(change.name, 'Variable'), description: str(change.description), collectionId: collection.id, type, scopes: list(change.variableScopes).some((scope) => str(scope) === 'ALL_SCOPES') ? [] : scopes, valuesByMode, remote: null };
   }
 

@@ -391,7 +391,7 @@ describe('reading files laid out as Figma’s', () => {
       string overlayPositionType = 28; string overlayBackgroundInteraction = 29; BackgroundAppearance overlayBackgroundAppearance = 30;
       PrototypeInteraction[] prototypeInteractions = 31; SymbolData symbolData = 32; string styleType = 33; StyleId styleIdForGrid = 34;
       VariableSetMode[] variableSetModes = 35; VariableSetID variableSetID = 36; string variableResolvedType = 37; VariableDataValues variableDataValues = 38;
-      bool internalOnly = 39; float rectangleTopLeftCornerRadius = 40; float rectangleBottomLeftCornerRadius = 41; bool rectangleCornerRadiiIndependent = 42; string horizontalConstraint = 43; string verticalConstraint = 44; PrototypeDevice prototypeDevice = 45; ArcData arcData = 46;
+      bool internalOnly = 39; float rectangleTopLeftCornerRadius = 40; float rectangleBottomLeftCornerRadius = 41; bool rectangleCornerRadiiIndependent = 42; string horizontalConstraint = 43; string verticalConstraint = 44; PrototypeDevice prototypeDevice = 45; ArcData arcData = 46; string[] variableScopes = 47;
     }
     message Blob { byte[] bytes = 1; }
     message Message { uint type = 1; NodeChange[] nodeChanges = 2; Blob[] blobs = 3; }
@@ -423,7 +423,7 @@ describe('reading files laid out as Figma’s', () => {
       { guid: g(1, 7), type: 'ROUNDED_RECTANGLE', name: 'Clip', parentIndex: { guid: g(0, 1), position: 'l' }, size: { x: 20, y: 10 }, transform: at(0, 1000), fillPaints: [{ type: 'VIDEO', opacity: 1, visible: true, image: { hash: new Uint8Array(20), name: 'clip.mp4' }, imageThumbnail: { hash: sha1(PNG), name: 'clip' } }] },
       // A collection with a mode, a number for a radius and a counter.
       { guid: g(5, 1), type: 'VARIABLE_SET', name: 'Theme', variableSetModes: [{ id: g(5, 10), name: 'Light' }], parentIndex: { guid: g(0, 3), position: 'a' } },
-      { guid: g(5, 2), type: 'VARIABLE', name: 'gap', variableSetID: { guid: g(5, 1) }, variableResolvedType: 'FLOAT', variableDataValues: { entries: [{ modeID: g(5, 10), variableData: v({ floatValue: 8 }) }] }, parentIndex: { guid: g(0, 3), position: 'b' } },
+      { guid: g(5, 2), type: 'VARIABLE', name: 'gap', variableSetID: { guid: g(5, 1) }, variableResolvedType: 'FLOAT', variableScopes: ['CORNER_RADIUS', 'GAP'], variableDataValues: { entries: [{ modeID: g(5, 10), variableData: v({ floatValue: 8 }) }] }, parentIndex: { guid: g(0, 3), position: 'b' } },
       { guid: g(5, 4), type: 'VARIABLE', name: 'label', variableSetID: { guid: g(5, 1) }, variableResolvedType: 'STRING', variableDataValues: { entries: [{ modeID: g(5, 10), variableData: v({ textValue: '' }) }] }, parentIndex: { guid: g(0, 3), position: 'e' } },
       { guid: count, type: 'VARIABLE', name: 'count', variableSetID: { guid: g(5, 1) }, variableResolvedType: 'FLOAT', variableDataValues: { entries: [{ modeID: g(5, 10), variableData: v({ floatValue: 0 }) }] }, parentIndex: { guid: g(0, 3), position: 'c' } },
       // A shared grid style.
@@ -534,6 +534,8 @@ describe('reading files laid out as Figma’s', () => {
     expect(card.exportSettings).toMatchObject([{ format: 'PNG', constraint: { type: 'SCALE', value: 2 }, suffix: '@2x' }, { format: 'SVG' }]);
     expect(card).toMatchObject({ minWidth: 50, minHeight: 20, maxWidth: 400, maxHeight: 300, overflow: 'VERTICAL', overlayPosition: 'TOP_CENTER', overlayCloseOutside: true, overlayBackground: { color: { r: 0, g: 0, b: 0 }, opacity: 0.5 } });
     expect(card.boundVariables).toEqual({ cornerRadius: variable('gap') });
+    // Figma's scopes are kept as they are.
+    expect(doc.variables[variable('gap')]!.scopes).toEqual(['CORNER_RADIUS', 'GAP']);
     expect(card.cornerRadius).toBe(8);
     expect(card.variableModes).toEqual({ [collectionId]: doc.variableCollections[collectionId]!.modes[0]!.id });
 
