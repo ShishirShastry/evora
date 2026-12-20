@@ -99,8 +99,6 @@ import { copyLinkToSelection } from './fileLinks';
 import { canWrapInSection, wrapSelectionInSection } from './sections';
 import { fitRect, nextZoomStep, visibleRect, zoomAt } from '../engine/viewport';
 import { editParts, selectedPointCount, type EditorState, type EditorStore, type ToolId } from './editorStore';
-import { canPushSelection, canSelectInstances, pushSelectionToMain, selectAllInstances } from './componentActions';
-import type { EditorState, EditorStore, ToolId } from './editorStore';
 import { canPushSelection, canRestoreSelection, canSelectInstances, canWrapSelectionInSlot, pushSelectionToMain, restoreSelectionComponent, selectAllInstances, wrapSelectionInSlot } from './componentActions';
 import { selectAllFrames, selectInverse, selectMatching } from './selectCommands';
 import { enhancedContrast, setViewModes, viewModes } from './viewModes';

@@ -4,7 +4,6 @@ import { toast } from '../plugins/state';
 import { VersionsMount } from '../versions/VersionsMount';
 import { FocusMount } from '../panels/FocusView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { toast } from '../plugins/state';
 import { newSlotViolations, slotViolationMessage, getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point } from '../../core';
 import { currentAuth } from '../../collab/account';
 import { api, ApiError, errorMessage } from '../../collab/api';
