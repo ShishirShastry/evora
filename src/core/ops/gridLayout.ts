@@ -1,7 +1,9 @@
 import { patchNodes } from '../document/mutate';
 import { isLayer, type Document, type FrameNode, type GridChildAlign, type GridTrackSize, type LayerNode, type LayerPatch, type NodeId } from '../document/schema';
-import { getChildIds } from '../scene/tree';
-import { gridChildren, gridColumns, gridRows, isGridLayout, placeGridItems } from '../layout/grid';
+import { getChildIds, getWorldMatrix } from '../scene/tree';
+import { applyToPoint, invert } from '../math/matrix';
+import { approximateMeasurer } from '../text/layout';
+import { gridChildren, gridColumns, gridGeometry, gridRows, isGridLayout, placeGridItems } from '../layout/grid';
 
 /**
  * Editing grid Auto Layout: turning a frame into a grid, its tracks (count,
@@ -196,7 +198,26 @@ export function gridCellOf(doc: Document, id: NodeId): { column: number; row: nu
  * "fill" a share, "auto" / "hug" hugs. Null when it cannot be read.
  */
 export function parseGridTrack(text: string): GridTrackSize | null {
-  const value = text.trim().toLowerCase().replace(',', '.');
+  const value = text.trim().toLowerCase();
+  // minmax(lower, upper) as CSS writes it: the lower limit in pixels (or auto), the size itself (or the upper limit).
+  const range = /^minmax\(\s*([^,]+?)\s*,\s*([^,]+?)\s*\)$/.exec(value);
+  if (range) {
+    const low = parseGridTrack(range[1] as string);
+    const high = parseGridTrack(range[2] as string);
+    if (!low || !high || low.type === 'FLEX') return null;
+    const min = low.type === 'FIXED' && low.value > 0 ? low.value : undefined;
+    // An upper limit in pixels is a flexible track held below it (see `gridTrackCss`).
+    const track: GridTrackSize = high.type === 'FIXED' ? { type: 'FLEX', value: 1, max: high.value } : { type: high.type, value: high.value };
+    if (min !== undefined) track.min = min;
+    if (track.max !== undefined && track.min !== undefined && track.max < track.min) track.max = track.min;
+    return track;
+  }
+  const content = /^fit-content\(\s*(\d*\.?\d+)\s*(px)?\s*\)$/.exec(value);
+  if (content) return { type: 'HUG', value: 0, max: Math.min(100000, Number(content[1])) };
+  return parseSimpleTrack(value.replace(',', '.'));
+}
+
+function parseSimpleTrack(value: string): GridTrackSize | null {
   if (value === 'auto' || value === 'hug') return { type: 'HUG', value: 0 };
   if (value === 'fr' || value === 'fill') return { type: 'FLEX', value: 1 };
   const flex = /^(\d*\.?\d+)\s*fr$/.exec(value);
@@ -212,4 +233,247 @@ export function formatGridTrack(track: GridTrackSize): string {
   if (track.type === 'HUG') return 'auto';
   if (track.type === 'FLEX') return `${round(track.value)}fr`;
   return `${round(track.value)}px`;
+}
+
+/** A track's limits as text for the panel ("" when there is none). */
+export function formatTrackLimit(value: number | undefined): string {
+  return value === undefined ? '' : String(Math.round(value * 100) / 100);
+}
+
+/**
+ * A track as CSS writes it in `grid-template-columns` / `-rows`. Without
+ * limits it is what `formatGridTrack` writes. With them it is `minmax()`: a
+ * flexible track `minmax(80px, 1fr)` (with an upper limit `minmax(80px, 240px)`,
+ * which in CSS grows with the free room up to the limit), a hugging track
+ * `minmax(80px, auto)`, `fit-content(240px)` with an upper limit only. A
+ * fixed track is its size held within its limits.
+ */
+export function gridTrackCss(track: GridTrackSize): string {
+  const round = (n: number): number => Math.round(n * 100) / 100;
+  const { min, max } = track;
+  if (track.type === 'FIXED') return `${round(Math.max(min ?? 0, Math.min(max ?? Infinity, track.value)))}px`;
+  if (min === undefined && max === undefined) return formatGridTrack(track);
+  const low = min !== undefined ? `${round(min)}px` : track.type === 'FLEX' ? '0' : 'auto';
+  if (max !== undefined) {
+    if (track.type === 'HUG' && min === undefined) return `fit-content(${round(max)}px)`;
+    return `minmax(${low}, ${round(max)}px)`;
+  }
+  return `minmax(${low}, ${track.type === 'FLEX' ? `${round(track.value)}fr` : 'auto'})`;
+}
+
+/** Sets or clears (null) the smallest and largest size of one track. A maximum below the minimum is raised to it. */
+export function setGridTrackLimits(doc: Document, ids: readonly NodeId[], axis: GridAxis, index: number, limits: { min?: number | null; max?: number | null }): Document {
+  const patches: Record<NodeId, LayerPatch> = {};
+  for (const frame of framesOf(doc, ids)) {
+    const tracks = tracksOf(frame, axis);
+    const track = tracks[index];
+    if (!track) continue;
+    const next: GridTrackSize = { ...track };
+    const sound = (n: number): number => Math.max(0, Math.min(100000, n));
+    if (limits.min !== undefined) {
+      if (limits.min === null || !Number.isFinite(limits.min) || limits.min <= 0) delete next.min;
+      else next.min = sound(limits.min);
+    }
+    if (limits.max !== undefined) {
+      if (limits.max === null || !Number.isFinite(limits.max)) delete next.max;
+      else next.max = sound(limits.max);
+    }
+    if (next.max !== undefined && next.min !== undefined && next.max < next.min) next.max = next.min;
+    tracks[index] = next;
+    patches[frame.id] = { [KEY[axis]]: tracks };
+  }
+  return patchNodes(doc, patches);
+}
+
+// ------------------------------------------------------------ on the canvas
+
+/** A grid frame's tracks as they lie in its own space: where each column and row starts and ends. */
+export interface GridTrackLines {
+  columns: [number, number][];
+  rows: [number, number][];
+}
+
+/** Where the tracks of a grid frame lie now, in its own space (after its padding). */
+export function gridTrackLines(doc: Document, frame: FrameNode): GridTrackLines {
+  const geometry = gridGeometry(doc, frame, approximateMeasurer);
+  const lines = (sizes: readonly number[], gap: number, start: number): [number, number][] => {
+    const out: [number, number][] = [];
+    let cursor = start;
+    for (const size of sizes) {
+      out.push([cursor, cursor + size]);
+      cursor += size + gap;
+    }
+    return out;
+  };
+  return { columns: lines(geometry.columns, frame.itemSpacing, frame.paddingLeft), rows: lines(geometry.rows, frame.counterAxisSpacing, frame.paddingTop) };
+}
+
+/** The track a coordinate falls in: in a gap, the nearer of the two; before the first, the first; after the last, the last. */
+export function trackIndexAt(lines: readonly [number, number][], at: number): number {
+  for (let k = 0; k < lines.length; k++) {
+    const [, end] = lines[k] as [number, number];
+    const next = lines[k + 1];
+    if (!next || at < (end + next[0]) / 2) return k;
+  }
+  return Math.max(0, lines.length - 1);
+}
+
+/** A point of the page in a frame's own space. */
+function toLocal(doc: Document, frameId: NodeId, world: { x: number; y: number }): { x: number; y: number } {
+  return applyToPoint(invert(getWorldMatrix(doc, frameId)), world);
+}
+
+/** The cell of a grid frame that a point of the page is over (the nearest one when it is outside). */
+export function gridCellAt(doc: Document, frameId: NodeId, world: { x: number; y: number }): { column: number; row: number } | null {
+  const frame = doc.nodes[frameId];
+  if (!isGridLayout(frame)) return null;
+  const lines = gridTrackLines(doc, frame);
+  const local = toLocal(doc, frameId, world);
+  return { column: trackIndexAt(lines.columns, local.x), row: trackIndexAt(lines.rows, local.y) };
+}
+
+/**
+ * The area a cell (with its spans) covers in a grid frame's own space, the
+ * spans cut to the tracks there are.
+ */
+export function gridCellRect(doc: Document, frame: FrameNode, cell: { column: number; row: number; columnSpan?: number; rowSpan?: number }): { x: number; y: number; width: number; height: number } | null {
+  const lines = gridTrackLines(doc, frame);
+  const pick = (list: [number, number][], start: number, span: number): [number, number] | null => {
+    const first = list[Math.max(0, Math.min(list.length - 1, start))];
+    const last = list[Math.max(0, Math.min(list.length - 1, start + Math.max(1, span) - 1))];
+    return first && last ? [first[0], last[1]] : null;
+  };
+  const x = pick(lines.columns, cell.column, cell.columnSpan ?? 1);
+  const y = pick(lines.rows, cell.row, cell.rowSpan ?? 1);
+  if (!x || !y) return null;
+  return { x: x[0], y: y[0], width: Math.max(0, x[1] - x[0]), height: Math.max(0, y[1] - y[0]) };
+}
+
+/**
+ * Puts children of a grid into the cell a point of the page is over: what
+ * dragging a child onto a cell does, as in Figma. The first is pinned to that
+ * cell (moved back so that its span fits); the others keep where they were
+ * from it. The rest of the grid flows round them.
+ */
+export function placeInGrid(doc: Document, ids: readonly NodeId[], world: { x: number; y: number }): Document {
+  const first = doc.nodes[ids[0] as NodeId];
+  if (!isLayer(first)) return doc;
+  const frame = doc.nodes[first.parentId];
+  if (!isGridLayout(frame)) return doc;
+  const moving = ids.filter((id) => {
+    const node = doc.nodes[id];
+    return isLayer(node) && node.parentId === frame.id && node.visible && node.layoutPositioning === 'AUTO';
+  });
+  if (moving.length === 0) return doc;
+  const target = gridCellAt(doc, frame.id, world);
+  const from = gridCellOf(doc, moving[0] as NodeId);
+  if (!target || !from) return doc;
+  const columns = gridColumns(frame).length;
+  const dc = target.column - from.column;
+  const dr = target.row - from.row;
+  const patches: Record<NodeId, LayerPatch> = {};
+  for (const id of moving) {
+    const cell = gridCellOf(doc, id);
+    if (!cell) continue;
+    const column = Math.max(0, Math.min(columns - Math.min(columns, cell.columnSpan), cell.column + dc));
+    const row = Math.max(0, cell.row + dr);
+    patches[id] = { gridColumnAnchorIndex: column, gridRowAnchorIndex: row };
+  }
+  return patchNodes(doc, patches);
+}
+
+/** Track sizes as the layout gives them now, read in `dragGridTrack`. */
+export interface GridTrackDrag {
+  frameId: NodeId;
+  axis: GridAxis;
+  /** The edge at the end of this track (between it and the next, or the grid's far edge for the last). */
+  index: number;
+  /** The tracks' sizes in pixels when the drag began. */
+  sizes: readonly number[];
+}
+
+/** Whether the far edge of the last track can be dragged: when the frame hugs that way, or no track shares the room. */
+export function lastTrackEdgeDraggable(frame: FrameNode, axis: GridAxis): boolean {
+  const hugs = axis === 'columns' ? frame.layoutSizingHorizontal === 'HUG' : frame.layoutSizingVertical === 'HUG';
+  return hugs || !tracksOf(frame, axis).some((track) => track.type === 'FLEX');
+}
+
+/**
+ * Drags the edge at the end of a track by `delta` pixels, as Figma does on the
+ * canvas. Between two flexible tracks the edge moves the share from one to the
+ * other (their `fr` add up to what they did, so the grid still stretches);
+ * after a flexible track and before one that is not, the next track becomes
+ * fixed at what is left of it; otherwise the track itself becomes fixed at its
+ * new size. Sizes are whole pixels, or steps of `step` (Shift: 10).
+ */
+export function dragGridTrack(doc: Document, drag: GridTrackDrag, delta: number, step = 1): Document {
+  const frame = doc.nodes[drag.frameId];
+  if (!isGridLayout(frame)) return doc;
+  const tracks = tracksOf(frame, drag.axis);
+  const i = drag.index;
+  const track = tracks[i];
+  const size = drag.sizes[i];
+  if (!track || size === undefined) return doc;
+  const snap = (n: number): number => Math.max(0, Math.round(n / Math.max(1, step)) * Math.max(1, step));
+  const nextTrack = tracks[i + 1];
+  const nextSize = drag.sizes[i + 1];
+  const hugs = drag.axis === 'columns' ? frame.layoutSizingHorizontal === 'HUG' : frame.layoutSizingVertical === 'HUG';
+  const shares = !hugs;
+  const held = (t: GridTrackSize, n: number): number => Math.max(t.min ?? 0, Math.min(t.max ?? Infinity, n));
+  if (nextTrack && nextSize !== undefined && shares && track.type === 'FLEX' && nextTrack.type === 'FLEX') {
+    const both = size + nextSize;
+    const total = track.value + nextTrack.value;
+    if (both <= 0 || total <= 0) return doc;
+    const a = Math.max(0, Math.min(both, snap(size + delta)));
+    const round = (n: number): number => Math.round(n * 100) / 100;
+    const first = round((total * a) / both);
+    tracks[i] = { ...track, value: first };
+    tracks[i + 1] = { ...nextTrack, value: round(Math.max(0, total - first)) };
+  } else if (nextTrack && nextSize !== undefined && shares && track.type === 'FLEX') {
+    tracks[i + 1] = { ...nextTrack, type: 'FIXED', value: held(nextTrack, snap(nextSize - delta)) };
+  } else {
+    tracks[i] = { ...track, type: 'FIXED', value: held(track, snap(size + delta)) };
+  }
+  return patchNodes(doc, { [frame.id]: { [KEY[drag.axis]]: tracks } });
+}
+
+/**
+ * Drags an edge of a grid child across the tracks (`hx`, `hy`: which edges,
+ * -1 the start, 1 the end, 0 neither): the edge goes to the nearest track
+ * line, so the child's span grows or shrinks and it is pinned to its cell. It
+ * fills its span in the directions dragged, so that it covers what it spans.
+ */
+export function dragGridSpan(doc: Document, id: NodeId, hx: number, hy: number, world: { x: number; y: number }): Document {
+  const child = doc.nodes[id];
+  if (!isLayer(child)) return doc;
+  const frame = doc.nodes[child.parentId];
+  if (!isGridLayout(frame)) return doc;
+  const cell = gridCellOf(doc, id);
+  if (!cell) return doc;
+  const lines = gridTrackLines(doc, frame);
+  const local = toLocal(doc, frame.id, world);
+  const nearest = (list: [number, number][], at: number, from: number, to: number, side: 0 | 1): number => {
+    let best = from;
+    for (let k = from; k <= to; k++) if (Math.abs((list[k] as [number, number])[side] - at) < Math.abs((list[best] as [number, number])[side] - at)) best = k;
+    return best;
+  };
+  let { column, row, columnSpan, rowSpan } = cell;
+  const lastColumn = column + columnSpan - 1;
+  const lastRow = row + rowSpan - 1;
+  if (hx > 0) columnSpan = nearest(lines.columns, local.x, column, lines.columns.length - 1, 1) - column + 1;
+  if (hx < 0) {
+    column = nearest(lines.columns, local.x, 0, lastColumn, 0);
+    columnSpan = lastColumn - column + 1;
+  }
+  if (hy > 0) rowSpan = nearest(lines.rows, local.y, row, lines.rows.length - 1, 1) - row + 1;
+  if (hy < 0) {
+    row = nearest(lines.rows, local.y, 0, lastRow, 0);
+    rowSpan = lastRow - row + 1;
+  }
+  let next = setGridChild(doc, [id], { column, row, columnSpan, rowSpan });
+  const sizing: LayerPatch = {};
+  if (hx !== 0 && child.rotation === 0) sizing.layoutSizingHorizontal = 'FILL';
+  if (hy !== 0 && child.rotation === 0 && child.type !== 'LINE') sizing.layoutSizingVertical = 'FILL';
+  if (Object.keys(sizing).length > 0) next = patchNodes(next, { [id]: sizing });
+  return next;
 }

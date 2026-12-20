@@ -37,6 +37,14 @@ import {
   isGroupLike,
   isText,
   isVector,
+  addGridTrack,
+  dragGridSpan,
+  dragGridTrack,
+  gridCellOf,
+  gridTrackLines,
+  isGridLayout,
+  removeGridTrack,
+  type GridTrackDrag,
   lineBox,
   lineEndpoints,
   moveNodesBy,
@@ -88,6 +96,8 @@ import { arcHandleAt, dragArcHandle, type ArcHandle } from './arcHandles';
 import { dragRadiusHandle, radiusHandleAt } from './radiusHandles';
 import { dragSpacing, overSpacingFrame, spacingHandleAt, spacingZoneAt, type SpacingOverlay, type SpacingEditRequest, type SpacingZoneKind } from './spacingHandles';
 import { cropUnderPointer, dragCrop } from './cropDrag';
+import { gridHandleAt, type GridOverlayState } from './gridHandles';
+import type { GridDrop } from '../render/gridOverlay';
 import { dragGradientHandle, gradientHandleAt, type GradientHandle } from './gradientHandles';
 import { getSelectionFrame, handleCursor, hitHandle, pointInSelectionFrame, type SelectionFrame } from './selectionFrame';
 import { VectorTool, type VectorOverlay } from './vectorTool';
@@ -199,6 +209,10 @@ type Mode =
   | { kind: 'radius'; id: NodeId; corner: number; base: Document }
   /** Dragging a padding or gap bar of an Auto Layout frame. */
   | { kind: 'spacing'; id: NodeId; zone: SpacingZoneKind; key: string; startWorld: Point; base: Document }
+  /** The edge between two tracks of a grid is being dragged. */
+  | { kind: 'grid-track'; drag: GridTrackDrag; startWorld: Point; base: Document }
+  /** An edge of a grid child is being dragged across the tracks, changing its span. */
+  | { kind: 'grid-span'; id: NodeId; frameId: NodeId; hx: number; hy: number; base: Document }
   /** A prototype connection is being dragged from a layer: where the pointer is on the page, and the frame it is over. */
   | { kind: 'connect'; fromId: NodeId; to: Point; targetId: NodeId | null };
 
@@ -223,6 +237,10 @@ export class InteractionController {
   marquee: Rect | null = null;
   /** The padding and gap handles shown, read by the overlay renderer. */
   spacing: SpacingOverlay | null = null;
+  /** The track handles of a selected grid, read by the overlay renderer. */
+  grid: GridOverlayState | null = null;
+  /** The cell of a grid that a dragged layer goes to (or the span a child is resized to), read by the overlay renderer. */
+  gridDrop: GridDrop | null = null;
   /** Frame name labels from the last overlay paint, used for hit testing. */
   labels: FrameLabel[] = [];
   /** Smart guides for whatever is snapped right now, read by the overlay renderer. */
@@ -266,7 +284,7 @@ export class InteractionController {
   get isTransforming(): boolean {
     const kind = this.mode.kind;
     if (kind === 'vector') return this.vector.isTransforming;
-    return kind === 'move' || kind === 'resize' || kind === 'rotate' || kind === 'line-end' || kind === 'draw';
+    return kind === 'move' || kind === 'resize' || kind === 'rotate' || kind === 'line-end' || kind === 'draw' || kind === 'grid-track' || kind === 'grid-span';
   }
 
   /** The prototype connection being dragged, for the overlay to draw: the layer it starts on and where it has got to on the page. */
@@ -408,6 +426,7 @@ export class InteractionController {
   private endSnapping(): void {
     this.guides = [];
     this.insertion = null;
+    this.gridDrop = null;
     this.snapCache = null;
     this.clearDistances();
   }
@@ -547,6 +566,22 @@ export class InteractionController {
         if (patch) this.state.updateGesture(() => patchNode(mode.base, mode.id, patch));
         return;
       }
+      case 'grid-track': {
+        const inverse = invert(getWorldMatrix(mode.base, mode.drag.frameId));
+        const a = applyToPoint(inverse, mode.startWorld);
+        const b = applyToPoint(inverse, world);
+        const delta = mode.drag.axis === 'columns' ? b.x - a.x : b.y - a.y;
+        this.state.updateGesture(() => dragGridTrack(mode.base, mode.drag, delta, e.shiftKey ? 10 : 1));
+        this.host.requestRender();
+        break;
+      }
+      case 'grid-span': {
+        this.state.updateGesture(() => dragGridSpan(mode.base, mode.id, mode.hx, mode.hy, world));
+        const cell = gridCellOf(this.state.doc, mode.id);
+        this.gridDrop = cell ? { frameId: mode.frameId, ...cell } : null;
+        this.host.requestRender();
+        break;
+      }
       case 'radius': {
         const patch = dragRadiusHandle(mode.base, mode.id, mode.corner, world, e.altKey);
         if (patch) this.state.updateGesture(() => patchNode(mode.base, mode.id, patch));
@@ -626,6 +661,15 @@ export class InteractionController {
       case 'radius':
         state.commitGesture('Change corner radius');
         break;
+      case 'grid-track':
+        state.commitGesture(mode.drag.axis === 'columns' ? 'Resize column' : 'Resize row');
+        this.setGridOverlay(null);
+        break;
+      case 'grid-span':
+        state.commitGesture('Change span');
+        this.gridDrop = null;
+        this.host.requestRender();
+        break;
       case 'spacing':
         state.commitGesture(mode.zone.kind === 'gap' ? 'Change gap' : 'Change padding');
         this.setSpacingOverlay(null);
@@ -669,6 +713,7 @@ export class InteractionController {
       return true;
     }
     this.state.cancelGesture();
+    if (mode.kind === 'grid-track') this.grid = null;
     if (mode.kind === 'draw' || mode.kind === 'text') this.state.setTool('move');
     this.host.setCursor(this.idleCursor());
     this.host.requestRender();
@@ -681,6 +726,7 @@ export class InteractionController {
     this.lastHover = null;
     this.clearDistances();
     this.setSpacingOverlay(null);
+    this.setGridOverlay(null);
     this.state.setHovered(null);
     this.vector.pointerLeave();
   }
@@ -756,12 +802,20 @@ export class InteractionController {
     }
     if (this.spaceDown || (state.tool !== 'move' && state.tool !== 'scale')) {
       this.setSpacingOverlay(null);
+      this.setGridOverlay(null);
       state.setHovered(null);
       this.host.setCursor(this.idleCursor());
       return;
     }
     // The padding and gap handles of a selected Auto Layout frame, shown while the pointer is over it.
     const spacingBar = this.updateSpacingHover(e);
+    // The pills, "+" and "×" buttons and track edges of a selected grid.
+    const gridHit = this.updateGridHover(e);
+    if (gridHit && gridHit.kind !== 'edge') {
+      state.setHovered(null);
+      this.host.setCursor(gridHit.kind === 'band' ? 'default' : 'pointer');
+      return;
+    }
     if (
       gradientHandleAt(state.doc, state.paintEdit, state.viewport, e) ||
       arcHandleAt(state.doc, state.selection, state.viewport, e) ||
@@ -786,6 +840,11 @@ export class InteractionController {
     if (spacingBar) {
       state.setHovered(null);
       this.host.setCursor(spacingBar.zone.horizontal ? 'ns-resize' : 'ew-resize');
+      return;
+    }
+    if (gridHit?.kind === 'edge') {
+      state.setHovered(null);
+      this.host.setCursor(gridHit.axis === 'columns' ? 'col-resize' : 'row-resize');
       return;
     }
     const world = this.toWorld(e);
@@ -824,6 +883,26 @@ export class InteractionController {
     if (now === next || (now && next && now.id === next.id && now.hot === next.hot && now.active === next.active)) return;
     this.spacing = next;
     this.host.requestRender();
+  }
+
+  private setGridOverlay(next: GridOverlayState | null): void {
+    const now = this.grid;
+    const same = (a: GridOverlayState['hot'], b: GridOverlayState['hot']): boolean => JSON.stringify(a) === JSON.stringify(b);
+    if (now === next || (now && next && now.id === next.id && now.active === next.active && same(now.hot, next.hot))) return;
+    this.grid = next;
+    this.host.requestRender();
+  }
+
+  /** Follows the pointer over a selected grid's track handles; returns what it is over, if anything. */
+  private updateGridHover(e: PointerInput): GridOverlayState['hot'] {
+    const state = this.state;
+    if (state.paintEdit || state.rightTab === 'inspect') {
+      this.setGridOverlay(null);
+      return null;
+    }
+    const found = gridHandleAt(state.doc, state.selection, state.viewport, e);
+    this.setGridOverlay(found ? { id: found.id, hot: found.hit, active: false } : null);
+    return found?.hit ?? null;
   }
 
   /** Shows the padding and gap handles while the pointer is over a selected Auto Layout frame; returns the bar under it, if any. */
@@ -886,12 +965,34 @@ export class InteractionController {
       return;
     }
 
+    // The "+" and "×" buttons of a selected grid's tracks.
+    const gridHit = state.paintEdit ? null : gridHandleAt(state.doc, state.selection, state.viewport, e);
+    if (gridHit && (gridHit.hit.kind === 'add' || gridHit.hit.kind === 'remove')) {
+      const { id, hit } = gridHit;
+      const noun = hit.axis === 'columns' ? 'column' : 'row';
+      state.setHovered(null);
+      if (hit.kind === 'add') state.apply(`Add ${noun}`, (doc) => addGridTrack(doc, [id], hit.axis, hit.index));
+      else state.apply(`Remove ${noun}`, (doc) => removeGridTrack(doc, [id], hit.axis, hit.index));
+      this.grid = null;
+      this.updateGridHover(e);
+      this.host.requestRender();
+      return;
+    }
+
     // 1. A transform handle of the current selection.
     const handle = frame ? hitHandle(frame, state.viewport, e) : null;
     if (frame && handle) {
       const ids = topLevelIds(state.doc, state.selection);
       state.beginGesture();
       state.setHovered(null);
+      // An edge of a grid child dragged across the tracks changes its span (Ctrl: an ordinary resize).
+      const spanned = handle.kind === 'resize' && frame.single && !e.ctrlKey && state.tool === 'move' ? state.doc.nodes[frame.single] : undefined;
+      if (handle.kind === 'resize' && isLayer(spanned) && spanned.rotation === 0 && isInFlow(state.doc, spanned) && isGridLayout(state.doc.nodes[spanned.parentId])) {
+        this.mode = { kind: 'grid-span', id: spanned.id, frameId: spanned.parentId, hx: handle.handle.hx, hy: handle.handle.hy, base: state.doc };
+        const cell = gridCellOf(state.doc, spanned.id);
+        this.gridDrop = cell ? { frameId: spanned.parentId, ...cell } : null;
+        return;
+      }
       if (handle.kind === 'resize') {
         this.mode = { kind: 'resize', handle: handle.handle, frame, base: state.doc, ids };
       } else if (handle.kind === 'rotate') {
@@ -936,6 +1037,21 @@ export class InteractionController {
       this.mode = { kind: 'spacing', id: spacingBar.id, zone: spacingBar.zone.zone, key: spacingBar.zone.key, startWorld: world, base: state.doc };
       this.setSpacingOverlay({ id: spacingBar.id, hot: spacingBar.zone.key, active: true });
       return;
+    }
+
+    // An edge between two tracks of a selected grid: dragging resizes them.
+    if (gridHit && gridHit.hit.kind === 'edge') {
+      const frameNode = state.doc.nodes[gridHit.id];
+      if (isGridLayout(frameNode)) {
+        const lines = gridTrackLines(state.doc, frameNode);
+        const axis = gridHit.hit.axis;
+        const sizes = (axis === 'columns' ? lines.columns : lines.rows).map(([a, b]) => b - a);
+        state.beginGesture();
+        state.setHovered(null);
+        this.mode = { kind: 'grid-track', drag: { frameId: gridHit.id, axis, index: gridHit.hit.index, sizes }, startWorld: world, base: state.doc };
+        this.setGridOverlay({ id: gridHit.id, hot: gridHit.hit, active: true });
+        return;
+      }
     }
 
     // A cropped image that is being positioned: dragging on its layer moves the image inside it.
@@ -1088,6 +1204,10 @@ export class InteractionController {
 
     // A layer that a frame places is not snapped to anything: where it goes is the layout's business.
     this.insertion = flowInsertionLine(this.state.doc, mode.ids);
+    // In a grid, the cell the layer goes to is shown instead.
+    const moved = getLayer(this.state.doc, mode.ids[0] as NodeId);
+    const cell = moved && isInFlow(this.state.doc, moved) && isGridLayout(this.state.doc.nodes[moved.parentId]) ? gridCellOf(this.state.doc, moved.id) : null;
+    this.gridDrop = moved && cell ? { frameId: moved.parentId, ...cell } : null;
     if (mode.ids.some((id) => isInFlow(this.state.doc, getLayer(this.state.doc, id)))) {
       this.guides = [];
       return;

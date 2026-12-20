@@ -19,6 +19,13 @@ them together with Phase 10.
 ### Changed
 
 - Each layer that shows a video has a playback of its own, on the canvas and in prototypes, even when several layers use the same video file (the file is still read once and shared); Video actions, the on-video controls and the video triggers act on that layer's video only. Animated GIFs also run per layer.
+- Grid layout on the canvas: drag the edge between two tracks to resize them (`fr` shares move between neighbours, other tracks become fixed pixels; Shift snaps to 10 px) with live size labels; hover the track labels for **+** buttons between tracks and a **×** to remove one.
+- Drag a child onto a grid cell to pin it there (the target cell is highlighted); drag a child's edge or corner across tracks to change its span (Ctrl for an ordinary resize).
+- Minimum and maximum sizes per grid track (panel **Min** / **Max**, or typed as `minmax(80px, 1fr)` / `fit-content(240px)`), honoured by the layout and written to CSS as `minmax()`.
+
+### Changed
+
+- Dragging a child inside a grid now pins it to the cell under the pointer instead of changing its order.
 
 ## [1.1.0] - 2026-12-20
 

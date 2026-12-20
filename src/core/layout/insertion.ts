@@ -21,7 +21,8 @@ export function flowInsertionLine(doc: Document, ids: readonly NodeId[]): Insert
   const first = ids.map((id) => doc.nodes[id]).find(isLayer);
   if (!first || !isInFlow(doc, first)) return null;
   const frame = doc.nodes[first.parentId] as FrameNode;
-  if (!isAutoLayout(frame)) return null;
+  // A grid shows the cell a layer goes to instead (see the controller's `gridDrop`).
+  if (!isAutoLayout(frame) || frame.layoutMode === 'GRID') return null;
   const flow = flowChildren(doc, frame);
   const moving = new Set(ids);
   const index = flow.findIndex((child) => moving.has(child.id));

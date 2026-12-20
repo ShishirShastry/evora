@@ -104,6 +104,49 @@ describe('the grid cell section', () => {
   });
 });
 
+describe('track limits in the panel', () => {
+  it('sets a minimum and maximum for a track that is not fixed, and keeps them when its size is typed', () => {
+    const s = setup();
+    s.store.getState().apply('Grid', (doc) => ({ ...doc, nodes: { ...doc.nodes, [s.frame]: { ...(doc.nodes[s.frame] as FrameNode), layoutMode: 'GRID', gridColumnSizes: [{ type: 'FLEX', value: 1 }, { type: 'FIXED', value: 50 }] } } }));
+    const view = () => (
+      <EditorContext.Provider value={editor(s.store)}>
+        <AutoLayoutSection frames={[frameOf(s.store, s.frame)]} />
+      </EditorContext.Provider>
+    );
+    const { rerender } = render(view());
+    // A fixed track has no limits to set.
+    expect(screen.queryByLabelText('Column 2 minimum size')).toBeNull();
+    const min = screen.getByLabelText('Column 1 minimum size') as HTMLInputElement;
+    fireEvent.focus(min);
+    fireEvent.change(min, { target: { value: '80' } });
+    fireEvent.keyDown(min, { key: 'Enter' });
+    expect(frameOf(s.store, s.frame).gridColumnSizes?.[0]).toEqual({ type: 'FLEX', value: 1, min: 80 });
+    rerender(view());
+    const max = screen.getByLabelText('Column 1 maximum size') as HTMLInputElement;
+    fireEvent.focus(max);
+    fireEvent.change(max, { target: { value: '200' } });
+    fireEvent.keyDown(max, { key: 'Enter' });
+    expect(frameOf(s.store, s.frame).gridColumnSizes?.[0]).toEqual({ type: 'FLEX', value: 1, min: 80, max: 200 });
+    rerender(view());
+    const size = screen.getByLabelText('Column 1 size') as HTMLInputElement;
+    fireEvent.focus(size);
+    fireEvent.change(size, { target: { value: '2fr' } });
+    fireEvent.keyDown(size, { key: 'Enter' });
+    expect(frameOf(s.store, s.frame).gridColumnSizes?.[0]).toEqual({ type: 'FLEX', value: 2, min: 80, max: 200 });
+    rerender(view());
+    fireEvent.focus(screen.getByLabelText('Column 1 size'));
+    fireEvent.change(screen.getByLabelText('Column 1 size'), { target: { value: 'minmax(40px, 1fr)' } });
+    fireEvent.keyDown(screen.getByLabelText('Column 1 size'), { key: 'Enter' });
+    expect(frameOf(s.store, s.frame).gridColumnSizes?.[0]).toEqual({ type: 'FLEX', value: 1, min: 40 });
+    rerender(view());
+    const cleared = screen.getByLabelText('Column 1 minimum size') as HTMLInputElement;
+    fireEvent.focus(cleared);
+    fireEvent.change(cleared, { target: { value: '' } });
+    fireEvent.keyDown(cleared, { key: 'Enter' });
+    expect(frameOf(s.store, s.frame).gridColumnSizes?.[0]).toEqual({ type: 'FLEX', value: 1 });
+  });
+});
+
 describe('the grid on the canvas', () => {
   it('shows the tracks of a selected grid or of the grid round a selected child', () => {
     const s = setup();
@@ -120,7 +163,7 @@ describe('the grid on the canvas', () => {
       get: (target, key) => (key in target ? target[key as string] : key === 'measureText' ? () => ({ width: 20 }) : (...args: unknown[]) => { calls.push(`${String(key)}${key === 'fillText' ? `:${String(args[0])}` : ''}`); }),
       set: (target, key, value) => { target[key as string] = value; return true; },
     }) as unknown as CanvasRenderingContext2D;
-    drawGridTracks(ctx, now(s.store), s.frame, (p) => p);
+    drawGridTracks(ctx, now(s.store), s.frame, { x: 0, y: 0, zoom: 1 });
     expect(calls).toContain('fillText:1fr');
     expect(calls).toContain('fillText:auto');
     expect(calls.filter((call) => call === 'moveTo').length).toBe(8);

@@ -34,7 +34,8 @@ import { RADIUS_HANDLE_RADIUS_PX, radiusHandles } from '../input/radiusHandles';
 import { drawMaskOutlines } from './maskOutlines';
 import { drawSpacingHandles } from './spacingOverlay';
 import type { SpacingOverlay } from '../input/spacingHandles';
-import { drawGridTracks, gridFrameForSelection } from './gridOverlay';
+import { drawGridTracks, gridFrameForSelection, type GridDrop } from './gridOverlay';
+import type { GridOverlayState } from '../input/gridHandles';
 import { CONNECTOR_RADIUS_PX, connectionCurve, connectorHandle, type ConnectionCurve } from '../input/connections';
 import { GRADIENT_HANDLE_RADIUS_PX, gradientHandles } from '../input/gradientHandles';
 import { getSelectionFrame } from '../input/selectionFrame';
@@ -120,6 +121,10 @@ export interface OverlayInput {
   prototype?: { connecting: { fromId: NodeId; to: Point } | null } | null;
   /** The padding and gap handles of a selected Auto Layout frame, while the pointer is over it. */
   spacing?: SpacingOverlay | null;
+  /** The track handles of a selected grid: what the pointer is over, and whether an edge is being dragged. */
+  grid?: GridOverlayState | null;
+  /** The cell of a grid a dragged layer goes to, or the span a grid child is being resized to. */
+  gridDrop?: GridDrop | null;
   /** Where a layer dragged inside an Auto Layout frame goes in its flow: a line across the layout. */
   insertion?: { from: Point; to: Point } | null;
   /** Set while the Inspect tab (Developer Mode) is open: notes on layers are shown as numbered pins, and what is marked for development says so. */
@@ -532,8 +537,9 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
   }
 
   // Grid Auto Layout: the tracks of the grid that is selected or that places the selection.
-  const gridFrame = input.showHandles ? gridFrameForSelection(doc, input.selection) : null;
-  if (gridFrame) drawGridTracks(ctx, doc, gridFrame, toScreen);
+  // While a track edge is dragged, or a layer is dragged into a grid, that grid is shown as well.
+  const gridFrame = input.gridDrop?.frameId ?? (input.grid?.active ? input.grid.id : input.showHandles ? gridFrameForSelection(doc, input.selection) : null);
+  if (gridFrame) drawGridTracks(ctx, doc, gridFrame, viewport, input.grid ?? null, input.gridDrop ?? null);
 
   if (input.insertion) {
     const a = toScreen(input.insertion.from);

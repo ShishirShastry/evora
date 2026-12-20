@@ -11,6 +11,7 @@ import {
   removeGridTrack,
   setGridChild,
   setGridTrackCount,
+  setGridTrackLimits,
   setGridTrackSize,
   type Document,
   type FrameNode,
@@ -25,6 +26,7 @@ import { NumberField } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { Row, Section, SelectField, shared } from './panelParts';
+import { LimitField } from './AutoLayoutSection';
 
 /**
  * The grid part of the Auto Layout section (layoutMode GRID): how many
@@ -73,29 +75,51 @@ function TrackList({ frame, axis }: { frame: FrameNode; axis: GridAxis }) {
         </button>
       </div>
       {tracks.map((track, index) => (
-        <div key={index} className="flex items-center gap-1.5">
-          <span className="w-5 flex-none text-right text-[11px] text-faint">{index + 1}</span>
-          <TrackField
-            label={`${name} ${index + 1} size`}
-            track={track}
-            onCommit={(size) => store.getState().apply(`Change ${name.toLowerCase()} size`, (doc) => setGridTrackSize(doc, [frame.id], axis, index, size))}
-          />
-          <button
-            type="button"
-            className="ev-icon-button !h-6 !w-6 disabled:opacity-40"
-            aria-label={`Remove ${name.toLowerCase()} ${index + 1}`}
-            disabled={tracks.length <= 1}
-            onClick={() => store.getState().apply(`Remove ${name.toLowerCase()}`, (doc) => removeGridTrack(doc, [frame.id], axis, index))}
-          >
-            <Icon name="minus" size={14} />
-          </button>
+        <div key={index} className="flex flex-col gap-1">
+          <div className="flex items-center gap-1.5">
+            <span className="w-5 flex-none text-right text-[11px] text-faint">{index + 1}</span>
+            <TrackField
+              label={`${name} ${index + 1} size`}
+              track={track}
+              onCommit={(size) => store.getState().apply(`Change ${name.toLowerCase()} size`, (doc) => setGridTrackSize(doc, [frame.id], axis, index, size))}
+            />
+            <button
+              type="button"
+              className="ev-icon-button !h-6 !w-6 disabled:opacity-40"
+              aria-label={`Remove ${name.toLowerCase()} ${index + 1}`}
+              disabled={tracks.length <= 1}
+              onClick={() => store.getState().apply(`Remove ${name.toLowerCase()}`, (doc) => removeGridTrack(doc, [frame.id], axis, index))}
+            >
+              <Icon name="minus" size={14} />
+            </button>
+          </div>
+          {track.type !== 'FIXED' && (
+            <div className="ml-[26px] mr-[30px] grid grid-cols-2 gap-1.5">
+              <LimitField
+                label={`${name} ${index + 1} minimum size`}
+                prefix="Min"
+                value={track.min ?? null}
+                onCommit={(min) => store.getState().apply(`Change ${name.toLowerCase()} limit`, (doc) => setGridTrackLimits(doc, [frame.id], axis, index, { min }))}
+              />
+              <LimitField
+                label={`${name} ${index + 1} maximum size`}
+                prefix="Max"
+                value={track.max ?? null}
+                onCommit={(max) => store.getState().apply(`Change ${name.toLowerCase()} limit`, (doc) => setGridTrackLimits(doc, [frame.id], axis, index, { max }))}
+              />
+            </div>
+          )}
         </div>
       ))}
     </div>
   );
 }
 
-/** A track size typed as text: "120" or "120px" fixed, "1fr" a share, "auto" hugs. Escape reverts. */
+/**
+ * A track size typed as text: "120" or "120px" fixed, "1fr" a share, "auto"
+ * hugs, or with limits as CSS writes them ("minmax(80px, 1fr)",
+ * "fit-content(240px)"). A plain size keeps the track's limits. Escape reverts.
+ */
 function TrackField({ label, track, onCommit }: { label: string; track: GridTrackSize; onCommit: (size: GridTrackSize) => void }) {
   const shown = formatGridTrack(track);
   const [text, setText] = useState(shown);
@@ -104,10 +128,12 @@ function TrackField({ label, track, onCommit }: { label: string; track: GridTrac
     const parsed = parseGridTrack(raw);
     setEditing(false);
     if (!parsed) return setText(shown);
-    if (parsed.type !== track.type || parsed.value !== track.value) onCommit(parsed);
+    const ranged = /^\s*(minmax|fit-content)\(/i.test(raw);
+    const next: GridTrackSize = ranged ? parsed : { ...parsed, ...(track.min !== undefined ? { min: track.min } : {}), ...(track.max !== undefined ? { max: track.max } : {}) };
+    if (next.type !== track.type || next.value !== track.value || next.min !== track.min || next.max !== track.max) onCommit(next);
   };
   return (
-    <label className="ev-input-shell flex-1" title="A number of pixels, a share such as 1fr, or auto to hug">
+    <label className="ev-input-shell flex-1" title="A number of pixels, a share such as 1fr, auto to hug, or minmax(80px, 1fr)">
       <input
         aria-label={label}
         className="h-full w-full min-w-0 border-0 bg-transparent p-0 outline-none"

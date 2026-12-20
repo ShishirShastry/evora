@@ -472,7 +472,7 @@ interface LimitFieldProps {
 }
 
 /** A number that may be left empty, for a limit that may not be there. Enter, Tab or leaving the field commits; Escape reverts. */
-function LimitField({ label, prefix, value, onCommit }: LimitFieldProps) {
+export function LimitField({ label, prefix, value, onCommit }: LimitFieldProps) {
   const shown = value === MIXED || value === null ? '' : String(Math.round(value * 100) / 100);
   const [text, setText] = useState(shown);
   const [editing, setEditing] = useState(false);

@@ -1,23 +1,30 @@
-import { approximateMeasurer, applyToPoint, formatGridTrack, getWorldMatrix, gridColumns, gridGeometry, gridRows, isGridLayout, isLayer, type Document, type NodeId, type Point } from '../../core';
+import { applyToPoint, getWorldMatrix, gridCellRect, isGridLayout, type Document, type NodeId, type Point } from '../../core';
+import { gridFrameForSelection, gridHandleLayout, PILL_HEIGHT, PLUS_RADIUS, type GridOverlayState } from '../input/gridHandles';
+import { worldToScreen, type Viewport } from '../viewport';
+
+export { gridFrameForSelection };
 
 /**
  * On-canvas track indicators of grid Auto Layout, as Figma shows them while a
  * grid or one of its children is selected: the edges of every column and row
  * as faint dashed lines across the frame, and each track's size ("1fr",
  * "120px", "auto") in a small pill above each column and left of each row.
+ * Hovering over the pills shows "+" buttons between the tracks and a "×" in
+ * each pill; the edge under the pointer, or being dragged, is drawn solid. A
+ * layer dragged into the grid shows the cell (or cells) it will take.
  */
 
 const LINE = 'rgba(13, 153, 255, 0.55)';
 const PILL = '#0d99ff';
+const DROP_FILL = 'rgba(13, 153, 255, 0.16)';
 
-/** The grid frame whose tracks to show for a selection: a selected grid, or the grid a selected layer is placed by. */
-export function gridFrameForSelection(doc: Document, selection: readonly NodeId[]): NodeId | null {
-  if (selection.length !== 1) return null;
-  const node = doc.nodes[selection[0] as NodeId];
-  if (!isLayer(node)) return null;
-  if (isGridLayout(node)) return node.id;
-  const parent = doc.nodes[node.parentId];
-  return isGridLayout(parent) && node.layoutPositioning === 'AUTO' ? parent.id : null;
+/** The cell a dragged layer goes to, or the span a grid child's edge is dragged to. */
+export interface GridDrop {
+  frameId: NodeId;
+  column: number;
+  row: number;
+  columnSpan: number;
+  rowSpan: number;
 }
 
 /** Where each track edge lies inside the frame: [start, end] of every track, from the padding. */
@@ -31,63 +38,101 @@ export function trackEdges(sizes: readonly number[], gap: number, start: number)
   return edges;
 }
 
-export function drawGridTracks(ctx: CanvasRenderingContext2D, doc: Document, frameId: NodeId, toScreen: (p: Point) => Point): void {
+export function drawGridTracks(
+  ctx: CanvasRenderingContext2D,
+  doc: Document,
+  frameId: NodeId,
+  viewport: Viewport,
+  state: GridOverlayState | null = null,
+  drop: GridDrop | null = null,
+): void {
   const frame = doc.nodes[frameId];
   if (!isGridLayout(frame)) return;
-  // The layout is already applied, so text is not measured again here.
-  const geometry = gridGeometry(doc, frame, approximateMeasurer);
-  const matrix = getWorldMatrix(doc, frameId);
-  const at = (x: number, y: number): Point => toScreen(applyToPoint(matrix, { x, y }));
-  const columns = trackEdges(geometry.columns, frame.itemSpacing, frame.paddingLeft);
-  const rows = trackEdges(geometry.rows, frame.counterAxisSpacing, frame.paddingTop);
-  const top = frame.paddingTop;
-  const bottom = Math.max(top, (rows[rows.length - 1]?.[1] ?? top));
-  const left = frame.paddingLeft;
-  const right = Math.max(left, (columns[columns.length - 1]?.[1] ?? left));
+  const layout = gridHandleLayout(doc, frameId, viewport, state);
+  if (!layout) return;
   ctx.save();
+
+  // The cell a dragged layer goes to.
+  if (drop && drop.frameId === frameId) {
+    const rect = gridCellRect(doc, frame, drop);
+    if (rect) {
+      const matrix = getWorldMatrix(doc, frameId);
+      const at = (x: number, y: number): Point => worldToScreen(viewport, applyToPoint(matrix, { x, y }));
+      const corners = [at(rect.x, rect.y), at(rect.x + rect.width, rect.y), at(rect.x + rect.width, rect.y + rect.height), at(rect.x, rect.y + rect.height)];
+      ctx.beginPath();
+      corners.forEach((p, index) => (index === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.fillStyle = DROP_FILL;
+      ctx.fill();
+      ctx.strokeStyle = PILL;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+
   ctx.strokeStyle = LINE;
   ctx.lineWidth = 1;
   ctx.setLineDash([3, 3]);
   ctx.beginPath();
-  for (const [a, b] of columns) {
-    for (const x of [a, b]) {
-      const p = at(x, top);
-      const q = at(x, bottom);
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(q.x, q.y);
-    }
-  }
-  for (const [a, b] of rows) {
-    for (const y of [a, b]) {
-      const p = at(left, y);
-      const q = at(right, y);
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(q.x, q.y);
-    }
+  for (const line of layout.lines) {
+    ctx.moveTo(line.from.x, line.from.y);
+    ctx.lineTo(line.to.x, line.to.y);
   }
   ctx.stroke();
   ctx.setLineDash([]);
+
+  // The edge under the pointer or being dragged.
+  const hot = state && state.id === frameId ? state.hot : null;
+  if (hot?.kind === 'edge') {
+    const edge = layout.edges.find((e) => e.axis === hot.axis && e.index === hot.index);
+    if (edge) {
+      ctx.strokeStyle = PILL;
+      ctx.lineWidth = state?.active ? 2 : 1.5;
+      ctx.beginPath();
+      ctx.moveTo(edge.from.x, edge.from.y);
+      ctx.lineTo(edge.to.x, edge.to.y);
+      ctx.stroke();
+    }
+  }
+
   ctx.font = '600 10px Inter, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
-  const pill = (text: string, centre: Point): void => {
-    const width = ctx.measureText(text).width + 8;
-    ctx.fillStyle = PILL;
+  ctx.textAlign = 'left';
+  const roundRect = (x: number, y: number, w: number, h: number, r: number): void => {
     ctx.beginPath();
-    if (typeof ctx.roundRect === 'function') ctx.roundRect(centre.x - width / 2, centre.y - 7, width, 14, 7);
-    else ctx.rect(centre.x - width / 2, centre.y - 7, width, 14);
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, r);
+    else ctx.rect(x, y, w, h);
+  };
+  for (const pill of layout.pills) {
+    const x = pill.centre.x - pill.width / 2;
+    ctx.fillStyle = PILL;
+    roundRect(x, pill.centre.y - PILL_HEIGHT / 2, pill.width, PILL_HEIGHT, PILL_HEIGHT / 2);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(text, centre.x - width / 2 + 4, centre.y + 0.5);
-  };
-  const columnTracks = gridColumns(frame);
-  const rowTracks = gridRows(frame);
-  columns.forEach(([a, b], index) => {
-    const p = at((a + b) / 2, 0);
-    pill(formatGridTrack(columnTracks[index] ?? { type: 'HUG', value: 0 }), { x: p.x, y: p.y - 12 });
-  });
-  rows.forEach(([a, b], index) => {
-    const p = at(0, (a + b) / 2);
-    pill(formatGridTrack(rowTracks[index] ?? { type: 'HUG', value: 0 }), { x: p.x - 22, y: p.y });
-  });
+    ctx.fillText(pill.text, x + 5, pill.centre.y + 0.5);
+    if (pill.remove) {
+      const active = hot?.kind === 'remove' && hot.axis === pill.axis && hot.index === pill.index;
+      ctx.fillStyle = active ? '#ffffff' : 'rgba(255, 255, 255, 0.75)';
+      ctx.fillText('×', pill.remove.x - 3, pill.remove.y);
+    }
+  }
+  for (const plus of layout.pluses) {
+    const active = hot?.kind === 'add' && hot.axis === plus.axis && hot.index === plus.index;
+    ctx.beginPath();
+    ctx.arc(plus.centre.x, plus.centre.y, PLUS_RADIUS, 0, Math.PI * 2);
+    ctx.fillStyle = active ? PILL : '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = PILL;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.strokeStyle = active ? '#ffffff' : PILL;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(plus.centre.x - 3.5, plus.centre.y);
+    ctx.lineTo(plus.centre.x + 3.5, plus.centre.y);
+    ctx.moveTo(plus.centre.x, plus.centre.y - 3.5);
+    ctx.lineTo(plus.centre.x, plus.centre.y + 3.5);
+    ctx.stroke();
+  }
   ctx.restore();
 }

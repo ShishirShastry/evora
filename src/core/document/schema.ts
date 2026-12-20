@@ -427,6 +427,13 @@ export const LAYOUT_MODES: readonly LayoutMode[] = ['NONE', 'HORIZONTAL', 'VERTI
 export interface GridTrackSize {
   type: 'FIXED' | 'FLEX' | 'HUG';
   value: number;
+  /**
+   * The smallest and largest size the track may take, in pixels (optional; absent = no limit). A hugging
+   * track is kept between them whatever it holds, a flexible one takes its share within them (what a
+   * limit holds back goes to the other flexible tracks), as CSS `minmax()` does.
+   */
+  min?: number;
+  max?: number;
 }
 export const GRID_TRACK_TYPES: readonly GridTrackSize['type'][] = ['FIXED', 'FLEX', 'HUG'];
 /** Where a layer sits inside its grid cell along one axis. AUTO is the start. */

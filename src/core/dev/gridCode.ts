@@ -1,5 +1,5 @@
-import type { Document, FrameNode, LayerNode } from '../document/schema';
-import { formatGridTrack, gridCellOf } from '../ops/gridLayout';
+import type { Document, FrameNode, GridTrackSize, LayerNode } from '../document/schema';
+import { gridCellOf, gridTrackCss } from '../ops/gridLayout';
 import { gridColumns, gridRows } from '../layout/grid';
 
 /**
@@ -13,7 +13,8 @@ const px = (value: number): string => (value === 0 ? '0' : `${Math.round(value *
 /** The CSS of a grid frame, as property and value pairs. */
 export function gridFrameCss(frame: FrameNode): [string, string][] {
   const out: [string, string][] = [['display', 'grid']];
-  const template = (tracks: readonly { type: string; value: number }[]): string => tracks.map((track) => formatGridTrack(track as Parameters<typeof formatGridTrack>[0])).join(' ');
+  // A track with limits is written as minmax() (see gridTrackCss).
+  const template = (tracks: readonly GridTrackSize[]): string => tracks.map(gridTrackCss).join(' ');
   out.push(['grid-template-columns', template(gridColumns(frame))]);
   out.push(['grid-template-rows', template(gridRows(frame))]);
   out.push(['grid-auto-rows', 'auto']);

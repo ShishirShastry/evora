@@ -210,6 +210,8 @@ export function CanvasView() {
         distances: controller.distances,
         insertion: controller.insertion,
         spacing: controller.spacing,
+        grid: controller.grid,
+        gridDrop: controller.gridDrop,
         distanceGuides: controller.distanceGuides,
         showLayoutGrids: state.showLayoutGrids,
         showRulers: state.showRulers,

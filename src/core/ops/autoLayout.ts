@@ -1,4 +1,4 @@
-import { setGridLayout } from './gridLayout';
+import { placeInGrid, setGridLayout } from './gridLayout';
 import { createLayer, nextLayerName } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import {
@@ -438,6 +438,8 @@ export function placeInFlow(doc: Document, ids: readonly NodeId[], world: Point)
     return isLayer(node) && node.parentId === frame.id && isInFlow(doc, node);
   });
   if (moving.length === 0) return doc;
+  // In a grid the layer goes into the cell under the pointer.
+  if (frame.layoutMode === 'GRID') return placeInGrid(doc, moving, world);
   return moveInStack(doc, frame.id, moving, flowIndexAt(doc, frame.id, world, new Set(moving)));
 }
 

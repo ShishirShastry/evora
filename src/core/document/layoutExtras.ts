@@ -9,7 +9,14 @@ function gridTracks(raw: unknown): GridTrackSize[] | undefined {
     const { type, value } = item as { type?: unknown; value?: unknown };
     if (!(GRID_TRACK_TYPES as readonly unknown[]).includes(type)) continue;
     const v = typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100000, value)) : type === 'FIXED' ? 100 : 1;
-    tracks.push({ type: type as GridTrackSize['type'], value: v });
+    const track: GridTrackSize = { type: type as GridTrackSize['type'], value: v };
+    // Optional limits (pixels); a damaged one is dropped, and a maximum below the minimum is raised to it.
+    const limit = (n: unknown): number | undefined => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.min(100000, n) : undefined);
+    const min = limit((item as { min?: unknown }).min);
+    const max = limit((item as { max?: unknown }).max);
+    if (min !== undefined && min > 0) track.min = min;
+    if (max !== undefined) track.max = Math.max(max, track.min ?? 0);
+    tracks.push(track);
   }
   return tracks.length > 0 ? tracks : undefined;
 }

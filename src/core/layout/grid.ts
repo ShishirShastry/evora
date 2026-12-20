@@ -148,30 +148,61 @@ export interface TrackItem {
  * tracks that needs more than they give hands what is missing to the hugging
  * ones among them in equal parts. Flexible tracks share what is left of
  * `available` in proportion to their values; with `available` null (the frame
- * hugs) they hug.
+ * hugs) they hug. A track's own `min` and `max` hold it between them: a
+ * flexible track held back by one gives what it cannot take to the other
+ * flexible tracks (CSS `minmax(min, Nfr)`).
  */
 export function resolveTracks(tracks: readonly GridTrackSize[], available: number | null, gap: number, items: readonly TrackItem[]): number[] {
   const hugs = (track: GridTrackSize): boolean => track.type === 'HUG' || (track.type === 'FLEX' && available === null);
-  const sizes = tracks.map((track) => (track.type === 'FIXED' ? Math.max(0, track.value) : 0));
+  const limit = (index: number, size: number): number => {
+    const track = tracks[index] as GridTrackSize;
+    return clampSize(size, track.min ?? 0, track.max ?? Infinity);
+  };
+  const sizes = tracks.map((track, index) => (track.type === 'FIXED' ? limit(index, Math.max(0, track.value)) : 0));
   for (const item of items) {
     if (item.span !== 1) continue;
     const track = tracks[item.start];
     if (track && hugs(track)) sizes[item.start] = Math.max(sizes[item.start] as number, item.size);
   }
+  tracks.forEach((track, index) => {
+    if (hugs(track)) sizes[index] = limit(index, sizes[index] as number);
+  });
   for (const item of items) {
     if (item.span === 1) continue;
     const covered = tracks.slice(item.start, item.start + item.span).map((_, k) => item.start + k);
-    const room = covered.reduce((sum, index) => sum + (sizes[index] as number), 0) + gap * (covered.length - 1);
-    const growable = covered.filter((index) => hugs(tracks[index] as GridTrackSize));
-    if (item.size > room && growable.length > 0) for (const index of growable) sizes[index] = (sizes[index] as number) + (item.size - room) / growable.length;
+    // What is missing goes to the hugging tracks in equal parts; one that reaches its maximum hands the rest on.
+    let growable = covered.filter((index) => hugs(tracks[index] as GridTrackSize) && sizes[index] as number < (tracks[index]?.max ?? Infinity));
+    for (let round = 0; round <= covered.length && growable.length > 0; round++) {
+      const room = covered.reduce((sum, index) => sum + (sizes[index] as number), 0) + gap * (covered.length - 1);
+      if (item.size - room < EPSILON) break;
+      const share = (item.size - room) / growable.length;
+      for (const index of growable) sizes[index] = limit(index, (sizes[index] as number) + share);
+      growable = growable.filter((index) => (sizes[index] as number) < (tracks[index]?.max ?? Infinity) - EPSILON);
+    }
   }
   if (available !== null) {
     const flexible = tracks.map((track, index) => (track.type === 'FLEX' ? index : -1)).filter((index) => index >= 0);
-    const shares = flexible.reduce((sum, index) => sum + Math.max(0, (tracks[index] as GridTrackSize).value), 0);
     if (flexible.length > 0) {
       const used = sizes.reduce((sum, size, index) => sum + (tracks[index]?.type === 'FLEX' ? 0 : size), 0);
-      const free = Math.max(0, available - used - gap * Math.max(0, tracks.length - 1));
-      for (const index of flexible) sizes[index] = shares > 0 ? (free * Math.max(0, (tracks[index] as GridTrackSize).value)) / shares : 0;
+      let free = Math.max(0, available - used - gap * Math.max(0, tracks.length - 1));
+      // Shares are handed out; tracks that their limits hold back are frozen at the limit and the rest shared again.
+      let open = flexible;
+      for (let round = 0; round <= flexible.length && open.length > 0; round++) {
+        const shares = open.reduce((sum, index) => sum + Math.max(0, (tracks[index] as GridTrackSize).value), 0);
+        const frozen: number[] = [];
+        for (const index of open) {
+          const share = shares > 0 ? (free * Math.max(0, (tracks[index] as GridTrackSize).value)) / shares : 0;
+          const held = limit(index, share);
+          sizes[index] = share;
+          if (Math.abs(held - share) >= EPSILON) frozen.push(index);
+        }
+        if (frozen.length === 0) break;
+        for (const index of frozen) {
+          sizes[index] = limit(index, sizes[index] as number);
+          free = Math.max(0, free - (sizes[index] as number));
+        }
+        open = open.filter((index) => !frozen.includes(index));
+      }
     }
   }
   return sizes;

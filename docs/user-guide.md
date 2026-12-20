@@ -436,19 +436,25 @@ In an instance you can change the layout's spacing and padding; direction and al
 
 Text can be cut short: in the **Text** section choose **Truncate end…** or **Truncate middle…** (keeps the end of a file name) and set **Lines** to the most lines to show (0 for no limit).
 
-Limits: A dragged child jumps to its new place instead of following the pointer. Children's strokes take up no room. There is no grid layout yet.
+Limits: A dragged child jumps to its new place instead of following the pointer. Children's strokes take up no room.
+
 #### Grid
 
 Choose **Grid** as the **Layout direction** to place the children in the cells of columns and rows (a row becomes as many columns, a column one column, anything else a near-square grid).
 
 - **Cols** and **Rows** set how many tracks there are. Under them each column and row has its size, typed as a number of pixels (`120`), a share of the room left over (`1fr`, `2fr`) or `auto` to hug what is in it; **+** adds one and **−** removes one (nothing in it is deleted; it is placed again). When there are more children than cells, rows are added that hug.
+- A track that is not fixed has a **Min** and a **Max** (pixels; empty for none). A hugging track stays between them whatever it holds; a flexible one takes its share within them, and what a limit holds back goes to the other flexible tracks. You can also type them with the size, as CSS does: `minmax(80px, 1fr)`, `minmax(40px, auto)`, `fit-content(240px)`.
 - **↔** and **↕** are the gaps between columns and between rows. Padding works as for rows and columns. A grid that hugs its width or height treats its `fr` tracks as `auto`.
 - Children fill the cells in order, left to right and top to bottom. Select a child for the **Grid cell** section: its **Col** and **Row** (pins it to that cell), its two **Span**s, and where it sits in its cell (**Auto**, left/top, centre, right/bottom). **Place in order** puts it back in the flow. **Fill container** makes a child take its whole cell (or its span).
-- On the canvas, a selected grid (or a selected child of one) shows its track edges as dashed lines and each track's size in a blue label.
-- Code: CSS is `display: grid` with `grid-template-columns` / `-rows`, `gap`, and `grid-column` / `grid-row` spans on children. SwiftUI (`Grid`) and Compose (`LazyVerticalGrid`) are a starting point; their whole-frame code places the cells by offset.
+- On the canvas, a selected grid (or a selected child of one) shows its track edges as dashed lines and each track's size in a blue label above each column and left of each row.
+- **Adding and removing tracks on the canvas:** hover over the labels: a **+** appears between the tracks and at both ends (click to add a column or row there) and each label gets a **×** (click to remove that track).
+- **Resizing tracks on the canvas:** with the grid selected, drag the edge between two tracks (the pointer becomes a resize arrow). Between two `fr` tracks the share moves from one to the other, so the grid still stretches with the frame; after an `fr` track and before a fixed one, the fixed one gives way; otherwise the track becomes a fixed size in pixels. Hold **Shift** to snap to steps of 10. The labels show the new size as you drag (`fr` tracks also show their pixels). The far edge of the last track can be dragged when the grid hugs that way or has no `fr` tracks.
+- **Dropping a child into a cell:** drag a child (or a layer from outside) over the grid: the cell it will go to is shaded blue, and it is pinned to that cell when you let go; the other children flow round it.
+- **Spanning by dragging:** drag an edge or corner handle of a selected child across the tracks: it snaps to the nearest track line, so its span grows or shrinks, and it fills what it spans (the cells are shaded while you drag). Hold **Ctrl** for an ordinary resize instead.
+- Code: CSS is `display: grid` with `grid-template-columns` / `-rows` (tracks with limits as `minmax()` or `fit-content()`), `gap`, and `grid-column` / `grid-row` spans on children. SwiftUI (`Grid`) and Compose (`LazyVerticalGrid`) are a starting point; their whole-frame code places the cells by offset.
 - `.fig` files: a grid is saved as a plain frame with its children where the grid put them, and a grid in a `.fig` file is opened that way too (both are listed).
 
-Limits: padding and spacing are not shown or dragged on the canvas. A dragged child jumps to its new place instead of following the pointer. Children's strokes take up no room. Grid tracks cannot yet be resized, reordered or deleted by dragging on the canvas, and dragging a child into a particular cell changes its order rather than pinning it there.
+Limits: A dragged child jumps to the cell it will take instead of following the pointer. Children's strokes take up no room. Tracks cannot be reordered by dragging. The track handles work on a grid that is not rotated; a rotated grid shows its labels only. An `fr` track with a **Max** is written to CSS as `minmax(min, max)`, which shares the room equally rather than by its `fr`.
 
 ---
 
