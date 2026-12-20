@@ -472,6 +472,8 @@ function exportSettings(value: unknown): ExportSetting[] {
 
 /** The most text plugin data on one layer may hold, all of it together. */
 export const PLUGIN_DATA_LIMIT = 100_000;
+/** The most a frame keeps of its deleted main component, for "Restore component". */
+export const DELETED_MAIN_LIMIT = 2_000_000;
 
 /** Plugins' data on a layer: text by key by plugin, kept only when there is some and within the limit. */
 function pluginDataOf(value: unknown): { pluginData?: Record<string, Record<string, string>> } {
@@ -482,11 +484,19 @@ function pluginDataOf(value: unknown): { pluginData?: Record<string, Record<stri
     const entries = value[owner];
     if (!isObject(entries) || owner === '__proto__' || owner.length > 120) continue;
     const kept: Record<string, string> = {};
+    // A frame whose main component was deleted keeps a copy of it (components/restore.ts), with a budget of its own.
+    const own = owner === 'evora:deletedMain';
+    let ownSize = 0;
     for (const key of Object.keys(entries)) {
       const text = entries[key];
       if (typeof text !== 'string' || key === '__proto__' || key.length > 120) continue;
-      size += key.length + text.length;
-      if (size > PLUGIN_DATA_LIMIT) break;
+      if (own) {
+        ownSize += key.length + text.length;
+        if (ownSize > DELETED_MAIN_LIMIT) break;
+      } else {
+        size += key.length + text.length;
+        if (size > PLUGIN_DATA_LIMIT) break;
+      }
       kept[key] = text;
     }
     if (Object.keys(kept).length > 0) out[owner] = kept;
@@ -837,6 +847,14 @@ function componentProps(value: unknown): ComponentProp[] {
     if (prop.type === 'BOOLEAN' ? typeof item.defaultValue === 'boolean' : typeof item.defaultValue === 'string') prop.defaultValue = item.defaultValue as boolean | string;
     if (typeof item.description === 'string' && item.description) prop.description = item.description.slice(0, 10000);
     if ((prop.type === 'INSTANCE_SWAP' || prop.type === 'SLOT') && Array.isArray(item.preferred)) prop.preferred = item.preferred.filter((entry): entry is string => typeof entry === 'string' && entry !== '').slice(0, 500);
+    if (prop.type === 'SLOT') {
+      const limit = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(1000, Math.round(value))) : undefined);
+      const min = limit(item.minChildren);
+      const max = limit(item.maxChildren);
+      if (min !== undefined) prop.minChildren = max !== undefined ? Math.min(min, max) : min;
+      if (max !== undefined) prop.maxChildren = max;
+      if (item.allowPreferredValuesOnly === true) prop.allowPreferredValuesOnly = true;
+    }
     out.push(prop);
   }
   return out;

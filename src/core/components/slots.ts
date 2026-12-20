@@ -24,9 +24,16 @@ import { instanceOf, isComponent, isInstance, mirrorId, propsOf } from './instan
  * mark (Reset slot, Reset instance, or deleting the property) drops the
  * instance's own content and brings back the default.
  *
- * Slots are supported on top-level instances (those not themselves inside an
- * instance); a slot of an instance nested inside another instance shows its
- * default content.
+ * Nested instances: an instance inside an instance exposes its slots too.
+ * Its slot changed in an instance of the outer component is recorded like
+ * any change to a nested instance (its `propValues`, kept in the outer
+ * instance's `overrides`), and what it holds there sits in its slot frame. A
+ * main component whose nested instance holds content of its own in a slot
+ * passes that content on: in an instance of the main it is copied (mirrors
+ * of the outer instance, `mirrorId(outer, layer)`, `instanceOf` tells them
+ * apart), until that instance changes the slot itself, which makes the
+ * copies its own and marks the nested instance in its overrides
+ * (`overrides[nested].ownedSlots`).
  */
 
 type Props = Record<string, unknown>;
@@ -67,9 +74,31 @@ export function slotMirror(doc: Document, instanceId: NodeId, propId: string): F
   return isFrame(node) ? node : null;
 }
 
-/** Whether an instance holds its own content in a slot (it was changed there). */
+/** Whether an instance holds its own content in a slot (it was changed there, or, nested, in the main component). */
 export function isSlotModified(instance: FrameNode, propId: string): boolean {
   return instance.propValues[propId] === true;
+}
+
+/** The slots an outer instance took over in one of its nested instances (by that nested layer's source ID). */
+export function ownedSlotsIn(instance: FrameNode, sourceId: NodeId): string[] {
+  const list = (instance.overrides[sourceId] as { ownedSlots?: unknown } | undefined)?.ownedSlots;
+  return Array.isArray(list) ? list.filter((entry): entry is string => typeof entry === 'string') : [];
+}
+
+/**
+ * Whether a slot of an instance was changed in that instance (as opposed to
+ * showing the main component's content): for a top-level instance, it holds
+ * its own content; for a nested one, it does and the component it is in did
+ * not give it that content, or the outer instance took that content over.
+ */
+export function slotModifiedHere(doc: Document, instanceId: NodeId, propId: string): boolean {
+  const instance = doc.nodes[instanceId];
+  if (!isInstance(instance)) return false;
+  if (instance.sourceId === null) return isSlotModified(instance, propId);
+  const source = doc.nodes[instance.sourceId];
+  const owner = instanceOf(doc, instanceId);
+  if (owner && ownedSlotsIn(owner, instance.sourceId).includes(propId)) return true;
+  return isSlotModified(instance, propId) && !(isInstance(source) && isSlotModified(source, propId));
 }
 
 export interface SlotInfo {
@@ -94,15 +123,15 @@ export function listSlots(doc: Document, id: NodeId): SlotInfo[] {
     const source = slotFrameOf(doc, componentId, prop.id);
     if (!source) continue;
     const frame = node.kind === 'INSTANCE' ? slotMirror(doc, id, prop.id) : source;
-    out.push({ prop, source, frame, modified: node.kind === 'INSTANCE' && isSlotModified(node, prop.id), childIds: frame ? [...getChildIds(doc, frame.id)] : [] });
+    out.push({ prop, source, frame, modified: node.kind === 'INSTANCE' && slotModifiedHere(doc, id, prop.id), childIds: frame ? [...getChildIds(doc, frame.id)] : [] });
   }
   return out;
 }
 
 /**
- * The slot a layer is in or is, in a top-level instance: the instance, the
- * slot property and the instance's slot frame. Layers there are the
- * instance's own to edit. Null elsewhere.
+ * The slot a layer is in or is, in an instance (top-level or nested in
+ * another): the instance, the slot property and the instance's slot frame.
+ * Layers there are the instance's own to edit. Null elsewhere.
  */
 export function slotOf(doc: Document, id: NodeId): { instance: FrameNode; propId: string; frame: FrameNode } | null {
   for (const nodeId of [id, ...getAncestorIds(doc, id)]) {
@@ -110,7 +139,7 @@ export function slotOf(doc: Document, id: NodeId): { instance: FrameNode; propId
     if (!isLayer(node)) return null;
     if (isSlotFrame(node) && node.sourceId !== null) {
       const instance = instanceOf(doc, nodeId);
-      if (!instance || instance.sourceId !== null) return null;
+      if (!instance || instance.componentId === null) return null;
       return { instance, propId: node.propRefs.slot as string, frame: node };
     }
     if (isComponent(node)) return null;
@@ -217,6 +246,92 @@ function removeSlotProp(doc: Document, ownerId: NodeId, propId: string): Documen
   return patchNodes(doc, patches as Record<NodeId, never>);
 }
 
+/**
+ * What a component's frame holds, as an instance of it mirrors it: every
+ * layer down to but not into the instances there, and what those instances
+ * hold as their own in their slots. With `ownedOnly`, only the layers that
+ * are no mirrors (and what is in them).
+ */
+export function contentOf(doc: Document, parentId: NodeId, ownedOnly: boolean, into: Set<NodeId>): void {
+  for (const id of getChildIds(doc, parentId)) {
+    const node = doc.nodes[id];
+    if (!isLayer(node) || (ownedOnly && node.sourceId !== null)) continue;
+    into.add(id);
+    if (!isInstance(node)) contentOf(doc, id, false, into);
+    else for (const frameId of instanceSlotFrames(doc, id)) contentOf(doc, frameId, true, into);
+  }
+}
+
+/** The slot frames an instance has (its mirrors of its component's slot frames). */
+export function instanceSlotFrames(doc: Document, instanceId: NodeId): NodeId[] {
+  const instance = doc.nodes[instanceId];
+  if (!isInstance(instance) || instance.componentId === null || !isComponent(doc.nodes[instance.componentId])) return [];
+  const out: NodeId[] = [];
+  for (const frame of slotSources(doc, instance.componentId).values()) {
+    const id = mirrorId(instanceId, frame.id);
+    if (doc.nodes[id]) out.push(id);
+  }
+  return out;
+}
+
+/** Removes what is a slot frame's own (no mirrors), with everything in it. */
+function dropOwned(doc: Document, frameId: NodeId, into: Record<NodeId, DesignNode | null>): void {
+  for (const childId of getChildIds(doc, frameId)) {
+    const child = doc.nodes[childId];
+    if (!isLayer(child) || child.sourceId !== null) continue;
+    const all: NodeId[] = [childId];
+    ownedUnder(doc, childId, all);
+    for (const id of all) into[id] = null;
+  }
+}
+
+/**
+ * An outer instance takes over what a nested instance's slot holds from the
+ * main component: the copies become its own layers there, and the nested
+ * instance is marked in its overrides so that the main's content no longer
+ * reaches it.
+ */
+function takeOver(nodes: Record<NodeId, DesignNode | null>, doc: Document, owner: FrameNode, nestedSourceId: NodeId, frameId: NodeId, propId: string): void {
+  const sources = ownCopies(nodes, doc, owner.id, frameId);
+  const current = (nodes[owner.id] ?? owner) as FrameNode;
+  const overrides: Record<NodeId, Props> = { ...current.overrides };
+  for (const sourceId of sources) delete overrides[sourceId];
+  overrides[nestedSourceId] = { ...(overrides[nestedSourceId] ?? {}), ownedSlots: [...new Set([...ownedSlotsIn(current, nestedSourceId), propId])] };
+  nodes[owner.id] = { ...current, overrides } as FrameNode;
+}
+
+/** Whether an outer instance holds a nested instance's slot as its own: it took it over, or set it modified where the main did not. */
+function ownsNestedSlot(doc: Document, owner: FrameNode, nestedSourceId: NodeId, propId: string): boolean {
+  if (ownedSlotsIn(owner, nestedSourceId).includes(propId)) return true;
+  const source = doc.nodes[nestedSourceId];
+  const values = (owner.overrides[nestedSourceId] as { propValues?: Record<string, unknown> } | undefined)?.propValues;
+  return values?.[propId] === true && !(isInstance(source) && isSlotModified(source, propId));
+}
+
+/**
+ * Makes an instance's mirrors under a frame plain layers (IDs kept), with
+ * its copies in the slots of instances among them; what is inside an
+ * instance there otherwise stays that instance's. Returns their sources.
+ */
+function ownCopies(nodes: Record<NodeId, DesignNode | null>, doc: Document, instanceId: NodeId, frameId: NodeId): NodeId[] {
+  const sources: NodeId[] = [];
+  const walk = (parentId: NodeId): void => {
+    for (const id of getChildIds(doc, parentId)) {
+      const node = (nodes[id] ?? doc.nodes[id]) as DesignNode | undefined;
+      if (!isLayer(node)) continue;
+      if (node.sourceId !== null) {
+        if (mirrorId(instanceId, node.sourceId) !== id && instanceOf(doc, id)?.id !== instanceId) continue;
+        sources.push(node.sourceId);
+        nodes[id] = { ...node, sourceId: null } as DesignNode;
+      }
+      if (!isInstance(node)) walk(id);
+      else for (const slotFrameId of instanceSlotFrames(doc, id)) walk(slotFrameId);
+    }
+  };
+  walk(frameId);
+  return sources;
+}
+
 /** Every layer under a node that the instance owns (not a mirror), outermost first. */
 function ownedUnder(doc: Document, parentId: NodeId, into: NodeId[]): void {
   for (const id of getChildIds(doc, parentId)) {
@@ -232,20 +347,7 @@ function ownedUnder(doc: Document, parentId: NodeId, into: NodeId[]): void {
  * marked modified.
  */
 function materialize(nodes: Record<NodeId, DesignNode>, doc: Document, instanceId: NodeId, frameId: NodeId, propId: string): void {
-  const sources: NodeId[] = [];
-  const walk = (parentId: NodeId): void => {
-    for (const id of getChildIds(doc, parentId)) {
-      const node = nodes[id] ?? doc.nodes[id];
-      if (!isLayer(node)) continue;
-      if (node.sourceId !== null) {
-        sources.push(node.sourceId);
-        nodes[id] = { ...node, sourceId: null } as DesignNode;
-      }
-      // What is inside an instance there is that instance's.
-      if (!isInstance(node)) walk(id);
-    }
-  };
-  walk(frameId);
+  const sources = ownCopies(nodes, doc, instanceId, frameId);
   const instance = (nodes[instanceId] ?? doc.nodes[instanceId]) as FrameNode;
   const overrides = { ...instance.overrides };
   for (const sourceId of sources) delete overrides[sourceId];
@@ -264,7 +366,7 @@ function slotSources(doc: Document, componentId: NodeId): Map<string, FrameNode>
 
 let slotsSeen: { doc: Document; any: boolean } | null = null;
 /** Whether a document has any slot property at all (most do not; then slots cost nothing). */
-function hasSlots(doc: Document): boolean {
+export function documentHasSlots(doc: Document): boolean {
   if (slotsSeen?.doc === doc) return slotsSeen.any;
   let any = false;
   for (const id in doc.nodes) {
@@ -289,15 +391,25 @@ function hasSlots(doc: Document): boolean {
  *   reordered by the edit into the instance's own content.
  */
 export function prepareSlots(since: Document, doc: Document, capture: boolean): Document {
-  if (!hasSlots(doc) && !hasSlots(since)) return doc;
+  if (!documentHasSlots(doc) && !documentHasSlots(since)) return doc;
   const nodes: Record<NodeId, DesignNode | null> = {};
   const read = (id: NodeId): DesignNode | undefined => (id in nodes ? (nodes[id] ?? undefined) : doc.nodes[id]);
 
   for (const id in doc.nodes) {
     const instance = doc.nodes[id];
     const before = since.nodes[id];
-    if (!isInstance(instance) || !isInstance(before) || instance.sourceId !== null || instance.componentId === null) continue;
+    if (!isInstance(instance) || !isInstance(before) || instance.componentId === null) continue;
     if (instance === before) continue;
+    // A nested instance's slot the outer one held as its own, and no longer does (reset): what it held there goes.
+    for (const sourceId in before.overrides) {
+      const nested = doc.nodes[sourceId];
+      if (!isInstance(nested) || nested.componentId === null) continue;
+      for (const prop of slotPropsOf(doc, nested.componentId)) {
+        if (!ownsNestedSlot(since, before, sourceId, prop.id) || ownsNestedSlot(doc, instance, sourceId, prop.id)) continue;
+        const frame = slotMirror(doc, mirrorId(id, sourceId), prop.id);
+        if (frame) dropOwned(doc, frame.id, nodes);
+      }
+    }
     const oldComponent = before.componentId;
     // Another component: own content goes to the slot of the same name.
     if (oldComponent !== null && oldComponent !== instance.componentId && isComponent(doc.nodes[oldComponent])) {
@@ -331,14 +443,8 @@ export function prepareSlots(since: Document, doc: Document, capture: boolean): 
       if (before.propValues[prop.id] !== true || instance.propValues[prop.id] === true) continue;
       const source = slotFrameOf(since, instance.componentId, prop.id);
       if (!source) continue;
-      const frameId = mirrorId(id, source.id);
-      const owned: NodeId[] = [];
-      ownedUnder(doc, frameId, owned);
-      for (const ownedId of owned) {
-        const node = doc.nodes[ownedId];
-        // Mirrors of instances held there are the instance's to remove; their own mirrors go with them.
-        if (node) nodes[ownedId] = null;
-      }
+      // What the instance held there goes, with the mirrors of instances among it.
+      dropOwned(doc, mirrorId(id, source.id), nodes);
     }
   }
 
@@ -360,19 +466,32 @@ export function prepareSlots(since: Document, doc: Document, capture: boolean): 
       const frame = read(frameId);
       if (!isSlotFrame(frame) || frame.sourceId === null || !isSlotFrame(since.nodes[frameId])) continue;
       const instance = instanceOf(doc, frameId);
-      if (!instance || instance.sourceId !== null || instance.componentId === null) continue;
+      if (!instance || instance.componentId === null) continue;
       const propId = frame.propRefs.slot as string;
       const current = read(instance.id) as FrameNode;
-      if (isSlotModified(current, propId) || !slotPropsOf(doc, instance.componentId).some((prop) => prop.id === propId)) continue;
-      // A slot that was modified before this edit and is not now was reset: its default comes back.
-      const was0 = since.nodes[instance.id];
-      if (isInstance(was0) && isSlotModified(was0, propId)) continue;
+      if (!slotPropsOf(doc, instance.componentId).some((prop) => prop.id === propId)) continue;
       const was = getChildIds(since, frameId);
       const now = getChildIds(doc, frameId);
       if (was.length === now.length && was.every((childId, index) => childId === now[index])) continue;
-      const working: Record<NodeId, DesignNode> = {};
-      materialize(working, doc, instance.id, frameId, propId);
-      Object.assign(nodes, working);
+      if (!isSlotModified(current, propId)) {
+        // A slot that was modified before this edit and is not now was reset: its default comes back.
+        const was0 = since.nodes[instance.id];
+        if (isInstance(was0) && isSlotModified(was0, propId)) continue;
+        const working: Record<NodeId, DesignNode> = {};
+        materialize(working, doc, instance.id, frameId, propId);
+        Object.assign(nodes, working);
+        continue;
+      }
+      // A nested instance showing what the main component gave its slot: the outer instance takes that content over.
+      if (instance.sourceId === null) continue;
+      const source = doc.nodes[instance.sourceId];
+      const owner = instanceOf(doc, instance.id);
+      if (!owner || !isInstance(source) || !isSlotModified(source, propId)) continue;
+      const ownerNow = read(owner.id) as FrameNode;
+      if (ownedSlotsIn(ownerNow, source.id).includes(propId)) continue;
+      const ownerBefore = since.nodes[owner.id];
+      if (isInstance(ownerBefore) && ownedSlotsIn(ownerBefore, source.id).includes(propId)) continue;
+      takeOver(nodes, doc, ownerNow, source.id, frameId, propId);
     }
   }
   return Object.keys(nodes).length > 0 ? setNodes(doc, nodes) : doc;
@@ -383,20 +502,22 @@ export function prepareSlots(since: Document, doc: Document, capture: boolean): 
  * slots the instance holds its own content in. Null when there are none.
  */
 export function slotSkips(doc: Document, componentId: NodeId, instance: FrameNode): Set<NodeId> | null {
-  if (instance.sourceId !== null) return null;
+  if (!documentHasSlots(doc)) return null;
   let any = false;
   for (const key in instance.propValues) if (instance.propValues[key] === true) any = true;
-  if (!any) return null;
+  const taken: NodeId[] = [];
+  for (const key in instance.overrides) if (ownedSlotsIn(instance, key).length > 0) taken.push(key);
+  if (!any && taken.length === 0) return null;
   const skip = new Set<NodeId>();
-  for (const [propId, frame] of slotSources(doc, componentId)) {
-    if (!isSlotModified(instance, propId)) continue;
-    const walk = (parentId: NodeId): void => {
-      for (const id of getChildIds(doc, parentId)) {
-        skip.add(id);
-        if (!isInstance(doc.nodes[id])) walk(id);
-      }
-    };
-    walk(frame.id);
+  if (any) {
+    for (const [propId, frame] of slotSources(doc, componentId)) if (isSlotModified(instance, propId)) contentOf(doc, frame.id, false, skip);
+  }
+  // What nested instances of the component hold in slots this instance took over.
+  for (const sourceId of taken) {
+    for (const propId of ownedSlotsIn(instance, sourceId)) {
+      const frame = slotMirror(doc, sourceId, propId);
+      if (frame) contentOf(doc, frame.id, true, skip);
+    }
   }
   return skip.size > 0 ? skip : null;
 }
@@ -404,7 +525,33 @@ export function slotSkips(doc: Document, componentId: NodeId, instance: FrameNod
 /** Reset slot: the instance's own content in the slot goes and the main component's default comes back (at the next sync). */
 export function resetSlot(doc: Document, instanceId: NodeId, propId: string): Document {
   const instance = doc.nodes[instanceId];
-  if (!isInstance(instance) || !(propId in instance.propValues)) return doc;
+  if (!isInstance(instance)) return doc;
+  // A nested instance: back to what the component it is in gives it, which the outer instance records.
+  const owner = instance.sourceId !== null ? instanceOf(doc, instanceId) : null;
+  const source = instance.sourceId !== null ? doc.nodes[instance.sourceId] : undefined;
+  if (owner && isInstance(source)) {
+    if (!slotModifiedHere(doc, instanceId, propId)) return doc;
+    const inherited = source.propValues[propId];
+    const override: Props = { ...(owner.overrides[source.id] ?? {}) };
+    const ownedSlots = ownedSlotsIn(owner, source.id).filter((entry) => entry !== propId);
+    if (ownedSlots.length > 0) override.ownedSlots = ownedSlots;
+    else delete override.ownedSlots;
+    const reset = (values: Record<string, boolean | string>): Record<string, boolean | string> => {
+      const out = { ...values };
+      if (inherited === undefined) delete out[propId];
+      else out[propId] = inherited;
+      return out;
+    };
+    if (override.propValues) override.propValues = reset(override.propValues as Record<string, boolean | string>);
+    const overrides: Record<NodeId, Props> = { ...owner.overrides };
+    if (Object.keys(override).length > 0) overrides[source.id] = override;
+    else delete overrides[source.id];
+    const changes: Record<NodeId, DesignNode | null> = { [owner.id]: { ...owner, overrides } as FrameNode, [instanceId]: { ...instance, propValues: reset(instance.propValues) } };
+    const frame = slotMirror(doc, instanceId, propId);
+    if (frame) dropOwned(doc, frame.id, changes);
+    return setNodes(doc, changes);
+  }
+  if (!(propId in instance.propValues)) return doc;
   const propValues = { ...instance.propValues };
   delete propValues[propId];
   const frame = slotMirror(doc, instanceId, propId);
@@ -422,14 +569,25 @@ export function resetSlot(doc: Document, instanceId: NodeId, propId: string): Do
 export function clearSlot(doc: Document, instanceId: NodeId, propId: string): Document {
   const instance = doc.nodes[instanceId];
   const frame = slotMirror(doc, instanceId, propId);
-  if (!isInstance(instance) || instance.sourceId !== null || !frame) return doc;
+  if (!isInstance(instance) || !frame) return doc;
   const changes: Record<NodeId, DesignNode | null> = {};
   const owned: NodeId[] = [];
   ownedUnder(doc, frame.id, owned);
   for (const id of owned) changes[id] = null;
-  const working: Record<NodeId, DesignNode> = {};
-  materialize(working, doc, instanceId, frame.id, propId);
-  changes[instanceId] = working[instanceId] as DesignNode;
+  if (!isSlotModified(instance, propId)) {
+    const working: Record<NodeId, DesignNode> = {};
+    materialize(working, doc, instanceId, frame.id, propId);
+    changes[instanceId] = working[instanceId] as DesignNode;
+  } else if (instance.sourceId !== null) {
+    // Nested, showing what the main component gave it: the outer instance takes the slot over, empty.
+    const owner = instanceOf(doc, instanceId);
+    const source = doc.nodes[instance.sourceId];
+    if (owner && isInstance(source) && isSlotModified(source, propId) && !ownedSlotsIn(owner, source.id).includes(propId)) {
+      const working: Record<NodeId, DesignNode | null> = {};
+      takeOver(working, doc, owner, source.id, frame.id, propId);
+      changes[owner.id] = working[owner.id] as DesignNode;
+    }
+  }
   return setNodes(doc, changes);
 }
 

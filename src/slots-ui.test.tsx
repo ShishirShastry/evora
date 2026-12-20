@@ -88,7 +88,7 @@ describe('slots in the plugin API', () => {
     await expect(api.call('createSlot', [s.card, {}])).rejects.toThrow('can be made a slot');
     const instance = (await api.call('createInstance', [s.card, { x: 300, y: 0 }])) as { id: NodeId };
     const slots = (await api.call('getSlots', [instance.id])) as { propertyId: string; name: string; modified: boolean; slotId: NodeId; children: NodeId[] }[];
-    expect(slots).toEqual([{ propertyId: propId, name: 'Body', description: 'Anything', preferred: ['Star'], slotId: mirrorId(instance.id, s.content), modified: false, children: [mirrorId(instance.id, s.def)] }]);
+    expect(slots).toEqual([{ propertyId: propId, name: 'Body', description: 'Anything', preferred: ['Star'], slotId: mirrorId(instance.id, s.content), modified: false, children: [mirrorId(instance.id, s.def)], settings: { minChildren: null, maxChildren: null, allowPreferredValuesOnly: false }, limitViolations: [] }]);
     await api.call('createRectangle', [{ parentId: slots[0]!.slotId, name: 'Mine' }]);
     expect(((await api.call('getSlots', [instance.id])) as { modified: boolean }[])[0]?.modified).toBe(true);
     await api.call('resetSlot', [instance.id, 'Body']);

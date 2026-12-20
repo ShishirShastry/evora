@@ -184,6 +184,12 @@ A solid paint is `{ "type": "SOLID", "color": { "r": 1, "g": 0.5, "b": 0 }, "opa
 | `setBoundVariable(nodeId, key, variableId \| null)` | binds a property: `"width"`, `"fills.0"`, `"fills.0.stops.1"`, `"effects.0.color"`, `"cornerRadii.2"`, `"strokeSides.top"`, `"fontWeight"`, … |
 | `setVariableMode(nodeId, collectionId, modeId \| null)` | the mode of a collection for a layer or page and what is in it |
 | `resolveVariable(variableId, nodeId)` | the variable's value where that layer is, in its mode (read permission) |
+| `extendCollection(collectionId, name?)` | an extended collection of a collection (the file's or a library's): the parent's variables and modes, overriding nothing yet |
+| `setExtendedValue(extensionId, variableId, modeId, value \| null)` | overrides a variable's value in a mode of an extended collection; `null` goes back to the parent's value |
+| `valuesByModeForCollection(variableId, collectionId)` | a variable's value in each mode of a collection, its own or an extended collection's (read permission). `getVariables(extensionId)` lists the variables an extended collection has |
+| `getSlots(id)` (read), `createSlot(frameId, { name?, description?, preferred? })`, `resetSlot(instanceId, slot)`, `clearSlot(instanceId, slot)` | slots of an instance (also one nested in another) or a main component; each has `settings` and `limitViolations` (`BELOW_MIN`, `ABOVE_MAX`, `HAS_NON_PREFERRED`) |
+| `setSlotSettings(componentId, slot, { minChildren?, maxChildren?, allowPreferredValuesOnly? })` | a slot's limits (`null` takes one away); they guide, as in Figma, and do not block |
+| `wrapInNewSlot(ids, { name? })` | puts layers of a main component into a new slot in their place; answers `{ slotId, propertyId }` |
 | `applyStyle(nodeIds, "fills" \| "strokes" \| "text" \| "effects" \| "grids", styleId \| null)` | uses a style |
 | `setStyleBoundVariable(styleId, path, variableId \| null)` | binds a part of a style (`"paints.0"`, `"text.fontSize"`) to a variable |
 | `importTokens([{ modeName, json }], { collectionId? , collectionName? })` | imports W3C design tokens (DTCG); answers what was created, updated and skipped |

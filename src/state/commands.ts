@@ -2,6 +2,8 @@ import { DRAW_COMMANDS } from './drawCommands';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
 import {
+  parseTokenClip,
+  pasteTokens,
   approximateMeasurer,
   removeMeasurement,
   addAutoLayout,
@@ -98,6 +100,8 @@ import { canWrapInSection, wrapSelectionInSection } from './sections';
 import { fitRect, nextZoomStep, visibleRect, zoomAt } from '../engine/viewport';
 import { editParts, selectedPointCount, type EditorState, type EditorStore, type ToolId } from './editorStore';
 import { canPushSelection, canSelectInstances, pushSelectionToMain, selectAllInstances } from './componentActions';
+import type { EditorState, EditorStore, ToolId } from './editorStore';
+import { canPushSelection, canRestoreSelection, canSelectInstances, canWrapSelectionInSlot, pushSelectionToMain, restoreSelectionComponent, selectAllInstances, wrapSelectionInSlot } from './componentActions';
 import { selectAllFrames, selectInverse, selectMatching } from './selectCommands';
 import { enhancedContrast, setViewModes, viewModes } from './viewModes';
 import { canvasMedia, setCanvasMedia, setPlayAll } from './canvasMedia';
@@ -193,6 +197,24 @@ export function clipboardText(): { data: string; names: string } | null {
  * Pastes layers read from the system clipboard, as copied in this window or
  * another one. False when the text is not layers that this version can read.
  */
+/**
+ * Styles and variable collections copied with "Copy" in the Libraries
+ * dialog (a token clip, `tokenTransfer.ts`) pasted with the ordinary paste
+ * shortcut: added to the file as its own, one undo step. Null when the text
+ * is not a token clip.
+ */
+export function pasteTokenClipText(store: EditorStore, text: string): { styles: number; collections: number; variables: number } | null {
+  const clip = parseTokenClip(text);
+  if (!clip) return null;
+  let counts = { styles: 0, collections: 0, variables: 0 };
+  store.getState().apply('Paste styles and variables', (doc) => {
+    const out = pasteTokens(doc, clip);
+    counts = { styles: out.styles, collections: out.collections, variables: out.variables };
+    return out.doc;
+  });
+  return counts;
+}
+
 export function pasteClipboardText(store: EditorStore, text: string): boolean {
   const data = parseClipboard(text);
   if (!data) return false;
@@ -1674,6 +1696,20 @@ export const COMMANDS: readonly Command[] = [
     group: 'Object',
     enabled: canSelectInstances,
     run: ({ store }) => selectAllInstances(store),
+  },
+  {
+    id: 'object.restoreComponent',
+    label: 'Restore component',
+    group: 'Object',
+    enabled: canRestoreSelection,
+    run: ({ store }) => void restoreSelectionComponent(store),
+  },
+  {
+    id: 'object.wrapInSlot',
+    label: 'Wrap in new slot',
+    group: 'Object',
+    enabled: canWrapSelectionInSlot,
+    run: ({ store }) => void wrapSelectionInSlot(store),
   },
   {
     id: 'object.swapInstance',

@@ -145,7 +145,7 @@ export function convertFrame(doc: Document, frame: FrameNode): Document {
  * The frame takes the place of the top-most of them in that layer's parent,
  * has no fill of its own and hugs what is in it.
  */
-function wrapInFrame(doc: Document, ids: readonly NodeId[]): { doc: Document; id: NodeId } | null {
+export function wrapInFrame(doc: Document, ids: readonly NodeId[]): { doc: Document; id: NodeId } | null {
   const members = sortByPaintOrder(doc, topLevelIds(doc, ids)).filter((id) => isLayer(doc.nodes[id]));
   const top = doc.nodes[members[members.length - 1] as NodeId];
   if (!isLayer(top)) return null;

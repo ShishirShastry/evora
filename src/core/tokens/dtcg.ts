@@ -3,6 +3,7 @@ import type { Document, Variable, VariableCollection, VariableColor, VariableTyp
 import { createId } from '../ids';
 import { cssVariableName } from '../dev/code';
 import { listCollections, listVariables } from '../ops/tokens';
+import { baseCollectionOf, variableValueIn } from './extended';
 
 /**
  * Design tokens in the W3C Design Tokens Community Group format (DTCG,
@@ -69,13 +70,28 @@ function dtcgType(variable: Variable): string {
   return variable.scopes.some((scope) => DIMENSION_SCOPES.includes(scope)) ? 'dimension' : 'number';
 }
 
+/**
+ * The variables a collection has: its own, or for an extended collection
+ * those of the collection it is based on (extensions.ts), whose values in
+ * the extension's modes are the overrides or else the parent's.
+ */
+function collectionVariables(doc: Document, collection: VariableCollection): Variable[] {
+  return listVariables(doc, collection.extends ? baseCollectionOf(doc, collection.id) : collection.id);
+}
+
+/** A variable's value in a mode, its own or (for a mode of an extended collection) the extension's. */
+const valueIn = (doc: Document, variable: Variable, modeId: string): VariableValue | undefined => variable.valuesByMode[modeId] ?? variableValueIn(doc, variable, modeId);
+
 /** One collection in one mode as a DTCG token tree: names split on "/" into groups. */
 export function exportDtcg(doc: Document, collectionId: string, modeId?: string): Json {
   const collection = doc.variableCollections[collectionId];
   if (!collection) return {};
   const mode = modeId ?? (collection.modes[0] as { id: string }).id;
   const root: Json = {};
-  for (const variable of listVariables(doc, collectionId)) {
+  const base = collection.extends ? baseCollectionOf(doc, collection.id) : collectionId;
+  // An extended collection says what it extends, and which of its values are its own.
+  if (collection.extends) root.$extensions = { 'com.evora.extends': { collection: doc.variableCollections[collection.extends.collectionId]?.name ?? '' } };
+  for (const variable of collectionVariables(doc, collection)) {
     const path = tokenPath(variable.name);
     if (path.length === 0) continue;
     let group = root;
@@ -83,13 +99,13 @@ export function exportDtcg(doc: Document, collectionId: string, modeId?: string)
       if (!isObj(group[part]) || '$value' in (group[part] as Json)) group[part] = {};
       group = group[part] as Json;
     }
-    const value = variable.valuesByMode[mode];
+    const value = valueIn(doc, variable, mode);
     const type = dtcgType(variable);
     const token: Json = { $type: type };
     if (isAlias(value)) {
       const target = doc.variables[value.alias];
       token.$value = target ? `{${tokenPath(target.name).join('.')}}` : null;
-      if (target && target.collectionId !== collectionId) token.$extensions = { 'com.figma.aliasData': { targetVariableName: target.name, targetVariableSetName: doc.variableCollections[target.collectionId]?.name ?? '' } };
+      if (target && target.collectionId !== base) token.$extensions = { 'com.figma.aliasData': { targetVariableName: target.name, targetVariableSetName: doc.variableCollections[target.collectionId]?.name ?? '' } };
     } else if (variable.type === 'COLOR' && typeof value === 'object' && value !== null) {
       token.$value = { colorSpace: 'srgb', components: [round(value.r), round(value.g), round(value.b)], alpha: value.a ?? 1, hex: colorHex({ r: value.r, g: value.g, b: value.b }) };
     } else if (type === 'dimension') token.$value = { value, unit: 'px' };
@@ -98,6 +114,7 @@ export function exportDtcg(doc: Document, collectionId: string, modeId?: string)
     const extensions: Json = isObj(token.$extensions) ? token.$extensions : {};
     if (variable.scopes.length) extensions['com.figma.scopes'] = variable.scopes;
     if (variable.hiddenFromPublishing) extensions['com.figma.hiddenFromPublishing'] = true;
+    if (collection.overrides?.[variable.id]?.[mode] !== undefined) extensions['com.evora.overridden'] = true;
     if (Object.keys(extensions).length) token.$extensions = extensions;
     group[path[path.length - 1] as string] = token;
   }
@@ -366,7 +383,7 @@ export function importCssVariables(doc: Document, css: string, collectionName = 
 // ---------------------------------------------------------------- code
 
 function valueOf(doc: Document, variable: Variable, modeId: string, seen = 0): Exclude<VariableValue, { alias: string }> | null {
-  const value = variable.valuesByMode[modeId];
+  const value = valueIn(doc, variable, modeId);
   if (!isAlias(value)) return value ?? null;
   const target = doc.variables[value.alias];
   if (!target || seen > 30) return null;
@@ -376,7 +393,7 @@ function valueOf(doc: Document, variable: Variable, modeId: string, seen = 0): E
 }
 
 function cssValue(doc: Document, variable: Variable, modeId: string): string {
-  const raw = variable.valuesByMode[modeId];
+  const raw = valueIn(doc, variable, modeId);
   if (isAlias(raw)) {
     const target = doc.variables[raw.alias];
     return target ? `var(${cssVariableName(target.name)})` : 'initial';
@@ -400,10 +417,11 @@ export function exportCss(doc: Document): string {
   const blocks: string[] = [];
   const root: string[] = [];
   for (const collection of listCollections(doc)) {
-    const variables = listVariables(doc, collection.id);
+    const variables = collectionVariables(doc, collection);
     collection.modes.forEach((mode, index) => {
       const lines = variables.map((variable) => `  ${cssVariableName(variable.name)}: ${cssValue(doc, variable, mode.id)};`);
-      if (index === 0) root.push(`  /* ${collection.name} */`, ...lines);
+      // An extended collection's modes are themes to switch to, never the defaults.
+      if (index === 0 && !collection.extends) root.push(`  /* ${collection.name} */`, ...lines);
       else blocks.push(`[data-${slug(collection.name)}="${slug(mode.name)}"] {\n${lines.join('\n')}\n}`);
     });
   }
@@ -414,10 +432,10 @@ export function exportCss(doc: Document): string {
 export function exportScss(doc: Document): string {
   const out: string[] = [];
   for (const collection of listCollections(doc)) {
-    const variables = listVariables(doc, collection.id);
+    const variables = collectionVariables(doc, collection);
     const first = collection.modes[0]?.id ?? '';
     out.push(`// ${collection.name}`);
-    for (const variable of variables) out.push(`$${slug(variable.name)}: ${cssValue(doc, variable, first).replace(/^var\(--([\w-]+)\)$/, '$$$1')};`);
+    if (!collection.extends) for (const variable of variables) out.push(`$${slug(variable.name)}: ${cssValue(doc, variable, first).replace(/^var\(--([\w-]+)\)$/, '$$$1')};`);
     for (const mode of collection.modes) {
       out.push(`$${slug(collection.name)}-${slug(mode.name)}: (`);
       for (const variable of variables) {
@@ -469,7 +487,7 @@ export function exportSwift(doc: Document): string {
     out.push(`enum ${pascal(collection.name)} {`);
     for (const mode of collection.modes) {
       out.push(`  enum ${pascal(mode.name)} {`);
-      for (const variable of listVariables(doc, collection.id)) {
+      for (const variable of collectionVariables(doc, collection)) {
         const value = valueOf(doc, variable, mode.id);
         if (value === null) continue;
         const literal =
@@ -496,7 +514,7 @@ export function exportKotlin(doc: Document): string {
     out.push(`object ${pascal(collection.name)} {`);
     for (const mode of collection.modes) {
       out.push(`    object ${pascal(mode.name)} {`);
-      for (const variable of listVariables(doc, collection.id)) {
+      for (const variable of collectionVariables(doc, collection)) {
         const value = valueOf(doc, variable, mode.id);
         if (value === null) continue;
         const literal =

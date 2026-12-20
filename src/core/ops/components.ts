@@ -1,4 +1,4 @@
-import { inComponent, isComponent, isInstance, propsOf } from '../components/instances';
+import { inComponent, isComponent, isInstance, mirrorsIn, propsOf } from '../components/instances';
 import { createLayer } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import { isFrame, isLayer, isPage, type Document, type FrameNode, type LayerNode, type LayerPatch, type NodeId } from '../document/schema';
@@ -142,7 +142,8 @@ export function detachInstances(doc: Document, ids: readonly NodeId[]): Document
     // An instance inside another is that one's to detach.
     if (!isInstance(node) || node.sourceId !== null) continue;
     patches[id] = { kind: 'FRAME', componentId: null, overrides: {} };
-    for (const layer of ownLayers(doc, id)) patches[layer.id] = { sourceId: null };
+    // With what it holds in the slots of the instances inside it (slots.ts).
+    for (const layer of [...ownLayers(doc, id), ...mirrorsIn(doc, id)]) patches[layer.id] = { sourceId: null };
   }
   return patchNodes(doc, patches);
 }

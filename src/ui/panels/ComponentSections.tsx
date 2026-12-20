@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ComponentPicker } from '../components/ComponentPicker';
+import { ComponentListThumbnail, ComponentPicker } from '../components/ComponentPicker';
 import { COMPONENT_DRAG_TYPE } from '../../state/componentActions';
 import { InstanceOverrides, LinksEditor, PropExtras, SetTools, ShownLinks } from './ComponentExtras';
 import {
@@ -35,6 +35,9 @@ import {
   setOf,
   setVariantValue,
   slotOf as slotOfLayer,
+  canRestoreComponent,
+  canWrapInSlot,
+  deletedMainOf,
   swapInstances,
   variantOptions,
   type ComponentProp,
@@ -239,7 +242,8 @@ function InstanceControls({ store, doc, instance, heading }: { store: EditorStor
       {properties.map((prop: ComponentProp) => {
         const value = instancePropValue(doc, instance.id, prop.id);
         const set = (next: boolean | string): void => apply('Change property', (d) => setInstanceProp(d, [instance.id], prop.id, next));
-        if (prop.type === 'SLOT') return instance.sourceId === null ? <SlotControl key={prop.id} store={store} doc={doc} instance={instance} prop={prop} label={named(prop.name)} /> : null;
+        // A nested instance's slots are offered on the outer instance too (slots.ts).
+        if (prop.type === 'SLOT') return <SlotControl key={prop.id} store={store} doc={doc} instance={instance} prop={prop} label={heading ?? instance.name} />;
         if (prop.type === 'BOOLEAN') {
           return (
             <label key={prop.id} className={CHECK_ROW} title={prop.description}>
@@ -502,6 +506,20 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
     );
   }
 
+  // A frame that was an instance of a main component that was deleted: Figma's "Restore component" (restore.ts).
+  if (only && canRestoreComponent(doc, only.id)) {
+    return (
+      <Section title="Instance">
+        <p role="note" aria-label="Main component deleted" className="m-0 rounded-[var(--ev-radius)] bg-field px-2.5 py-2 text-[11px] leading-[1.45] text-dim shadow-[var(--ev-sunk)]">
+          The main component “{deletedMainOf(doc, only.id)?.name}” was deleted. Restore it to make this frame and its other former instances instances again.
+        </p>
+        <div className={KEYS}>
+          <CommandButton id="object.restoreComponent" />
+        </div>
+      </Section>
+    );
+  }
+
   // A slot of an instance, or a layer in one: the instance's own (slots.ts).
   if (only && slotOfLayer(doc, only.id)) return <SlotLayerSection store={store} doc={doc} layerId={only.id} />;
   const owner = only ? instanceOf(doc, only.id) : null;
@@ -527,10 +545,16 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
     const onlyId = only.id;
     const nested = isInstance(only);
     const slotButton = <MakeSlotButton store={store} doc={doc} frameId={onlyId} />;
-    if (offered.length === 0 && !nested && !canMakeSlot(doc, onlyId) && only.propRefs.slot === undefined) return null;
+    const wrap = canWrapInSlot(doc, [onlyId]);
+    if (offered.length === 0 && !nested && !wrap && !canMakeSlot(doc, onlyId) && only.propRefs.slot === undefined) return null;
     return (
       <Section title="Component properties">
         {slotButton}
+        {wrap && !canMakeSlot(doc, onlyId) && (
+          <div className={KEYS}>
+            <CommandButton id="object.wrapInSlot" />
+          </div>
+        )}
         {nested && (
           <label className={CHECK_ROW} title="Whether instances of the outer component offer this instance’s properties; turned on, the instances inside it are offered too.">
             <input
@@ -663,9 +687,7 @@ export function ComponentsPanel() {
                     aria-label={`Go to component ${full(component)}`}
                     onClick={() => goTo(component.id)}
                   >
-                    <span aria-hidden="true" className="flex flex-none text-accent">
-                      <Icon name="component" size={12} />
-                    </span>
+                    <ComponentListThumbnail doc={doc} id={component.id} />
                     <span className="min-w-0 truncate">{group === '' ? component.name : full(component).slice(full(component).lastIndexOf('/') + 1).trim()}</span>
                   </button>
                   <button

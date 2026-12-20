@@ -58,6 +58,17 @@ them together with Phase 10.
 
 - Outline text tells you which text layers it left as text and why (font file not readable, or no glyph for a character), instead of leaving them silently.
 - A layer with locked proportions that fills its container's height now gets the matching width.
+- Slots in nested instances: an instance inside a component exposes its slots on instances of that component (fill, reset, delete contents there); what a main component puts in a nested instance's slot reaches its instances until one changes it.
+- Wrap in new slot (Object menu, right-click, Component properties, plugin API `wrapInNewSlot`): layers of a main component go into a new Auto Layout frame that becomes a slot.
+- Slot limits: minimum and maximum layer counts and "Only allow preferred instances" in a slot property's settings; instances show a ✓ or ⚠, an edit that breaks a limit warns (they guide, as in Figma), the add menu offers only preferred components when asked; plugin API `setSlotSettings` and `limitViolations` in `getSlots`.
+- Restore component: a frame that was an instance of a deleted main component brings the component back (where it was) and makes every former instance an instance again, with its overrides; kept through saving.
+- Component pictures in the Components list, redrawn only when a component changes.
+- Ctrl+V pastes styles and variable collections copied in "Copy styles and variables…"; an extended collection is copied with the collection it extends.
+- Extended collections beyond the canvas: published with the library (with the collection they extend), shown in Inspect (which mode, overridden or not), exported as tokens (DTCG, CSS, SCSS, Swift, Kotlin), and in the plugin API (`extendCollection`, `setExtendedValue`, `valuesByModeForCollection`, `getVariables` of an extension).
+
+### Changed
+
+- A slot's **Add instance…** menu lists every component that fits, preferred ones first (★), not only the preferred.
 
 ## [1.1.0] - 2026-12-20
 

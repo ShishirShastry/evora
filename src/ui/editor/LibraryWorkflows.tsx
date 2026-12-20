@@ -409,7 +409,7 @@ export function TokenTransferDialog({ onClose, readClipboard, writeClipboard }: 
                 disabled={styles.size + collections.size === 0}
                 onClick={() => {
                   write(tokenClipText(copyTokens(doc, choice))).then(
-                    () => setSaid('Copied. Open another file and choose Paste here.'),
+                    () => setSaid('Copied. Paste with Ctrl+V (or Paste here) in another file.'),
                     () => setSaid('The clipboard could not be written.'),
                   );
                 }}

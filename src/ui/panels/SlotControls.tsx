@@ -1,5 +1,7 @@
 import {
   canMakeSlot,
+  getAncestorIds,
+  slotLimitViolations,
   clearSlot,
   createInstance,
   isPreferred,
@@ -34,19 +36,69 @@ export function addToSlot(doc: Document, instanceId: NodeId, propId: string, com
   return createInstance(doc, componentId, { parentId: frame.id, at: { x: 0, y: 0 } })?.doc ?? doc;
 }
 
+/**
+ * The components a slot's add menu offers: with "Only allow preferred
+ * instances", the preferred ones; otherwise every component, the preferred
+ * first. Never one the instance is inside.
+ */
+export function slotOffers(doc: Document, instanceId: NodeId, prop: ComponentProp): { id: NodeId; name: string; preferred: boolean }[] {
+  // Nor one an instance it is in shows: a component cannot hold itself.
+  const above = new Set<NodeId>();
+  for (const id of [instanceId, ...getAncestorIds(doc, instanceId)]) {
+    above.add(id);
+    const node = doc.nodes[id];
+    if (node?.type === 'FRAME' && node.componentId) {
+      above.add(node.componentId);
+      const parent = doc.nodes[node.componentId]?.parentId;
+      if (parent) above.add(parent);
+    }
+  }
+  return listComponents(doc)
+    .filter((component) => !above.has(component.id))
+    .map((component) => ({ id: component.id, name: component.name, preferred: isPreferred(doc, prop, component.id) }))
+    .filter((entry) => entry.preferred || !prop.allowPreferredValuesOnly)
+    .sort((a, b) => Number(b.preferred) - Number(a.preferred));
+}
+
+/** The limits of a slot in words, for its row: "2 layers (1–3)". */
+function limitText(prop: ComponentProp): string {
+  const { minChildren: min, maxChildren: max } = prop;
+  if (min !== undefined && max !== undefined) return min === max ? `exactly ${min}` : `${min}–${max}`;
+  if (min !== undefined) return `at least ${min}`;
+  if (max !== undefined) return `at most ${max}`;
+  return '';
+}
+
 /** One slot of an instance, among its properties. */
 export function SlotControl({ store, doc, instance, prop, label }: { store: EditorStore; doc: Document; instance: FrameNode; prop: ComponentProp; label: string }) {
   const apply = (name: string, change: (d: Document) => Document): void => store.getState().apply(name, change);
   const slot = listSlots(doc, instance.id).find((entry) => entry.prop.id === prop.id);
   const count = slot?.childIds.length ?? 0;
-  const offered = listComponents(doc).filter((component) => isPreferred(doc, prop, component.id));
+  const offered = slotOffers(doc, instance.id, prop);
+  const broken = slotLimitViolations(doc, instance.id, prop.id);
+  const limits = limitText(prop);
+  const limited = limits !== '' || prop.allowPreferredValuesOnly === true;
   return (
     <div role="group" aria-label={`Slot ${prop.name}`} className="flex flex-col gap-1" title={prop.description}>
       <Row>
         <span className="min-w-0 flex-1 truncate text-dim" title={prop.description ? `${prop.name}: ${prop.description}` : prop.name}>
           {prop.name}
         </span>
-        <span className="text-[11px] text-faint">{count === 1 ? '1 layer' : `${count} layers`}</span>
+        <span className="text-[11px] text-faint">
+          {count === 1 ? '1 layer' : `${count} layers`}
+          {limits && ` (${limits})`}
+        </span>
+        {limited && (
+          // Figma's mark: a green check when the slot keeps its limits, an orange warning when not.
+          <span
+            role="status"
+            aria-label={`Limits of slot ${prop.name}`}
+            title={broken.length === 0 ? 'Within its limits' : broken.map((entry) => ({ BELOW_MIN: 'Too few layers', ABOVE_MAX: 'Too many layers', HAS_NON_PREFERRED: 'Holds layers that are not preferred instances' })[entry]).join('. ')}
+            className={`text-[11px] ${broken.length === 0 ? 'text-success' : 'text-warning'}`}
+          >
+            {broken.length === 0 ? '✓' : '⚠'}
+          </span>
+        )}
         {slot?.modified && <span className="text-[11px] text-accent">Modified</span>}
       </Row>
       <div className="flex flex-wrap gap-1.5">
@@ -63,6 +115,7 @@ export function SlotControl({ store, doc, instance, prop, label }: { store: Edit
             <option value="">Add instance…</option>
             {offered.map((component) => (
               <option key={component.id} value={component.id}>
+                {component.preferred && !prop.allowPreferredValuesOnly ? '★ ' : ''}
                 {component.name}
               </option>
             ))}

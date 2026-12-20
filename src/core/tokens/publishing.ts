@@ -36,5 +36,46 @@ export function publishedTokens(
   for (const collection of Object.values(doc.variableCollections)) {
     if (!collection.hiddenFromPublishing || Object.values(variables).some((variable) => variable.collectionId === collection.id)) variableCollections[collection.id] = collection;
   }
+  // Extended collections (extended.ts): one a published component chooses a mode of is needed, even if hidden; one that
+  // is published needs what it extends, every variable of the collection it is based on, and what its overrides stand for.
+  const modeOwner = new Map<string, string>();
+  for (const collection of Object.values(doc.variableCollections)) for (const mode of collection.modes) modeOwner.set(mode.id, collection.id);
+  for (const node of Object.values(nodes)) {
+    for (const modeId of Object.values(node.variableModes)) {
+      const owner = doc.variableCollections[modeOwner.get(modeId) ?? ''];
+      if (owner?.extends) variableCollections[owner.id] = owner;
+    }
+  }
+  for (let pass = 0; pass < 30; pass++) {
+    let added = false;
+    for (const collection of Object.values(variableCollections)) {
+      if (!collection.extends) continue;
+      const parent = doc.variableCollections[collection.extends.collectionId];
+      if (parent && !variableCollections[parent.id]) {
+        variableCollections[parent.id] = parent;
+        added = true;
+      }
+      let base = collection;
+      for (let step = 0; step < 30 && base.extends && doc.variableCollections[base.extends.collectionId]; step++) base = doc.variableCollections[base.extends.collectionId] as VariableCollection;
+      for (const variable of Object.values(doc.variables)) if (variable.collectionId === base.id && !variables[variable.id]) {
+        needVariable(variable.id);
+        added = true;
+      }
+      for (const byMode of Object.values(collection.overrides ?? {})) {
+        for (const value of Object.values(byMode)) if (typeof value === 'object' && value !== null && 'alias' in value && !variables[value.alias]) {
+          needVariable(value.alias);
+          added = true;
+        }
+      }
+    }
+    for (const variable of Object.values(variables)) {
+      const owner = doc.variableCollections[variable.collectionId];
+      if (owner && !variableCollections[owner.id]) {
+        variableCollections[owner.id] = owner;
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
   return { styles, variables, variableCollections };
 }

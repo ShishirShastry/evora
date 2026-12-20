@@ -46,7 +46,15 @@ function literal(doc: Document, variable: Variable, modeId: string): VariableVal
 /** What to put on the clipboard for the chosen styles and collections. */
 export function copyTokens(doc: Document, choice: TokenChoice): TokenClip {
   const styles = (choice.styles ?? []).map((id) => doc.styles[id]).filter((style): style is Style => Boolean(style));
-  const collections = (choice.collections ?? []).map((id) => doc.variableCollections[id]).filter((c): c is VariableCollection => Boolean(c));
+  // An extended collection comes with what it extends (extended.ts), which holds its variables.
+  const wanted: string[] = [];
+  for (const id of choice.collections ?? []) {
+    for (let current: string | undefined = id, step = 0; current && step < 30 && !wanted.includes(current); step++) {
+      wanted.push(current);
+      current = doc.variableCollections[current]?.extends?.collectionId;
+    }
+  }
+  const collections = wanted.map((id) => doc.variableCollections[id]).filter((c): c is VariableCollection => Boolean(c));
   const chosen = new Set(collections.map((c) => c.id));
   const variables = Object.values(doc.variables).filter((variable) => chosen.has(variable.collectionId));
   const copied = new Set(variables.map((variable) => variable.id));
@@ -118,6 +126,31 @@ export function pasteTokens(doc: Document, clip: TokenClip, options: { skipExist
     const id = ids.get(collection.id) as string;
     const { remote: _remote, extends: _extends, overrides: _overrides, ...rest } = collection;
     collections[id] = { ...rest, id, name, modes, remote: null, ...(collection.variableOrder ? { variableOrder: collection.variableOrder.map((v) => ids.get(v) ?? v) } : {}) };
+  }
+  // An extended collection stays one where what it extends came along: its modes and overrides point at the new IDs.
+  for (const collection of clip.collections) {
+    const id = ids.get(collection.id) as string;
+    const made = collections[id];
+    const parent = collection.extends ? ids.get(collection.extends.collectionId) : undefined;
+    if (!made || !collection.extends || !parent || !collections[parent]) continue;
+    const modes: Record<string, string> = {};
+    for (const mode in collection.extends.modes) {
+      const own = modeIds.get(mode);
+      const target = modeIds.get(collection.extends.modes[mode] as string);
+      if (own && target) modes[own] = target;
+    }
+    const overrides: Record<string, Record<string, VariableValue>> = {};
+    for (const variableId in collection.overrides ?? {}) {
+      const byMode: Record<string, VariableValue> = {};
+      for (const mode in collection.overrides?.[variableId]) {
+        const value = collection.overrides[variableId]?.[mode] as VariableValue;
+        const isAlias = typeof value === 'object' && value !== null && 'alias' in value;
+        if (isAlias && !ids.has(value.alias)) continue;
+        if (modeIds.has(mode)) byMode[modeIds.get(mode) as string] = isAlias ? { alias: ids.get(value.alias) as string } : value;
+      }
+      if (ids.has(variableId) && Object.keys(byMode).length > 0) overrides[ids.get(variableId) as string] = byMode;
+    }
+    collections[id] = { ...made, extends: { collectionId: parent, modes }, ...(Object.keys(overrides).length > 0 ? { overrides } : {}) };
   }
   const variables: Record<string, Variable> = {};
   for (const variable of clip.variables) {

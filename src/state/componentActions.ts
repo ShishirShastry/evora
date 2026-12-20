@@ -1,6 +1,10 @@
 import {
   applyToPoint,
   canPushToMain,
+  canRestoreComponent,
+  canWrapInSlot,
+  restoreComponent,
+  wrapInNewSlot,
   containerAt,
   createInstance,
   detachNested,
@@ -116,3 +120,39 @@ export function dropComponent(store: EditorStore, componentId: NodeId, at: { x: 
 
 /** The MIME type a component is dragged with, from the Components list or the picker to the canvas. */
 export const COMPONENT_DRAG_TYPE = 'application/x-evora-component';
+
+/** "Restore component": for a single selected frame that was an instance of a main component that was deleted. */
+export function canRestoreSelection(state: EditorState): boolean {
+  return state.selection.length === 1 && canRestoreComponent(state.doc, state.selection[0] as NodeId);
+}
+
+/** Restores the deleted main component of the selected frame (one undo step); every former instance is one again. */
+export function restoreSelectionComponent(store: EditorStore): NodeId | null {
+  const state = store.getState();
+  const id = state.selection[0];
+  if (state.selection.length !== 1 || id === undefined) return null;
+  let made: NodeId | null = null;
+  state.apply('Restore component', (doc) => {
+    const out = restoreComponent(doc, id);
+    made = out?.id ?? null;
+    return out?.doc ?? doc;
+  });
+  return made;
+}
+
+/** "Wrap in new slot": the selected layers of a main component, in a new slot in their place (selected). */
+export function canWrapSelectionInSlot(state: EditorState): boolean {
+  return canWrapInSlot(state.doc, state.selection);
+}
+
+export function wrapSelectionInSlot(store: EditorStore): NodeId | null {
+  const state = store.getState();
+  let made: NodeId | null = null;
+  state.apply('Wrap in new slot', (doc) => {
+    const out = wrapInNewSlot(doc, state.selection);
+    made = out?.id ?? null;
+    return out?.doc ?? doc;
+  });
+  if (made) store.getState().setSelection([made]);
+  return made;
+}

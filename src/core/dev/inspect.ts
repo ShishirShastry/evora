@@ -4,6 +4,7 @@ import { isFrame, isLayer, type AnnotationProperty, type BlurEffect, type Docume
 import type { Rect } from '../math/geometry';
 import { getChildIds, getWorldBounds } from '../scene/tree';
 import { modeFor as modeOf, resolveVariable } from '../tokens/tokens';
+import { extensionOfMode, variableValueIn } from '../tokens/extended';
 import { cssColor, variableCodeName } from './code';
 import { interactionsOf } from './interactions';
 
@@ -243,7 +244,11 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
     const shown = value === null ? 'no value' : typeof value === 'object' ? cssColor(value) : String(value);
     const chain = aliasChain(doc, variable.id, id);
     const via = chain.length > 1 ? `${chain.slice(1).join(' → ')} → ` : '';
-    tokens.push({ label: variable.name, value: `${via}${shown} (${variableCodeName(variable, 'WEB').replace(/^var\((.*)\)$/, '$1')})`, color: value !== null && typeof value === 'object' ? value : undefined });
+    // A mode of an extended collection applies here: which one, and whether it overrides this variable.
+    const modeId = modeOf(doc, id, variable.collectionId);
+    const extension = modeId ? extensionOfMode(doc, modeId) : null;
+    const theme = extension ? ` · ${extension.name} / ${extension.modes.find((mode) => mode.id === modeId)?.name ?? ''}${extension.overrides?.[variable.id]?.[modeId as string] !== undefined ? ', overridden' : ''}` : '';
+    tokens.push({ label: variable.name, value: `${via}${shown} (${variableCodeName(variable, 'WEB').replace(/^var\((.*)\)$/, '$1')})${theme}`, color: value !== null && typeof value === 'object' ? value : undefined });
   }
   for (const ref of ['fills', 'strokes', 'text', 'effects', 'grids'] as const) {
     const style = doc.styles[node.styleRefs[ref] ?? ''];
@@ -266,7 +271,7 @@ export function aliasChain(doc: Document, variableId: string, nodeId: NodeId): s
     out.push(variable.name);
     const collection = doc.variableCollections[variable.collectionId];
     const modeId = modeOf(doc, nodeId, variable.collectionId) ?? collection?.modes[0]?.id;
-    const value = modeId === undefined ? undefined : variable.valuesByMode[modeId];
+    const value = modeId === undefined ? undefined : (variable.valuesByMode[modeId] ?? variableValueIn(doc, variable, modeId));
     if (!value || typeof value !== 'object' || !('alias' in value)) break;
     variable = doc.variables[value.alias];
   }

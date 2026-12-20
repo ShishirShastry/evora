@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { searchComponents, swapInstances, isInstance, type ComponentChoice, type ComponentProp, type Document, type NodeId } from '../../core';
+import { getDescendantIds, searchComponents, swapInstances, isInstance, type ComponentChoice, type ComponentProp, type Document, type NodeId } from '../../core';
 import { svgOf } from '../../engine/export/export';
 import { COMPONENT_DRAG_TYPE } from '../../state/componentActions';
 import { insertInstance } from '../../state/commands';
@@ -36,6 +36,60 @@ export function ComponentThumbnail({ doc, id, size = 36 }: { doc: Document; id: 
   }, [doc, id, storage, images]);
   return (
     <span aria-hidden="true" className="flex flex-none items-center justify-center overflow-hidden rounded-[6px] bg-field shadow-[var(--ev-sunk)]" style={{ width: size, height: size }}>
+      {src ? <img alt="" src={src} className="max-h-full max-w-full object-contain" draggable={false} /> : <span className="flex text-accent"><Icon name="component" size={12} /></span>}
+    </span>
+  );
+}
+
+/** Pictures for the Components list, by component: redrawn only when the component or something in it changed. */
+const listPictures = new Map<NodeId, { parts: unknown[]; url: Promise<string | null> }>();
+
+/** The nodes a component's picture is drawn from: it and everything in it. */
+export function pictureParts(doc: Document, id: NodeId): unknown[] {
+  return [doc.nodes[id], ...getDescendantIds(doc, id).map((childId) => doc.nodes[childId])];
+}
+
+/** Whether a component's picture must be drawn again: something in it is not what it was drawn from. */
+export function pictureStale(parts: readonly unknown[], now: readonly unknown[]): boolean {
+  return parts.length !== now.length || parts.some((part, index) => part !== now[index]);
+}
+
+/**
+ * A component's picture in the Components list (Figma's asset thumbnails):
+ * drawn from its SVG export a moment after it last changed, and kept while
+ * nothing in it changes, however much the rest of the file does.
+ */
+export function ComponentListThumbnail({ doc, id, size = 20 }: { doc: Document; id: NodeId; size?: number }) {
+  const { storage, images } = useEditorContext();
+  const [src, setSrc] = useState<string | null>(null);
+  const parts = pictureParts(doc, id);
+  const cached = listPictures.get(id);
+  const stale = !cached || pictureStale(cached.parts, parts);
+  useEffect(() => {
+    let current = true;
+    const show = (entry: { url: Promise<string | null> }): void => void entry.url.then((url) => current && setSrc(url));
+    const kept = listPictures.get(id);
+    if (kept && !stale) {
+      show(kept);
+      return () => {
+        current = false;
+      };
+    }
+    if (kept) show(kept);
+    const timer = setTimeout(() => {
+      const entry = { parts, url: svgOf(doc, id, exportEnvironment(storage, images)).then((svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`).catch(() => null) };
+      listPictures.set(id, entry);
+      show(entry);
+    }, kept ? 400 : 0);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+    // Drawn again only when the component itself changed (`stale`), not on every change to the file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, stale, storage, images]);
+  return (
+    <span aria-hidden="true" data-thumbnail={src ? 'ready' : 'pending'} className="flex flex-none items-center justify-center overflow-hidden rounded-[4px] bg-field" style={{ width: size, height: size }}>
       {src ? <img alt="" src={src} className="max-h-full max-w-full object-contain" draggable={false} /> : <span className="flex text-accent"><Icon name="component" size={12} /></span>}
     </span>
   );

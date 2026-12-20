@@ -15,6 +15,7 @@ import {
   setPropDefault,
   setPropDescription,
   setPropPreferred,
+  setSlotSettings,
   variantConflicts,
   variantsOf,
   listComponents,
@@ -289,7 +290,55 @@ export function PropExtras({ store, owner, prop }: { store: EditorStore; owner: 
           onKeyDown={(event) => event.stopPropagation()}
         />
       )}
+      {prop.type === 'SLOT' && <SlotSettingsFields store={store} owner={owner} prop={prop} />}
     </div>
+  );
+}
+
+/** A slot's settings (Figma's): the fewest and most layers it should hold, and "Only allow preferred instances". */
+function SlotSettingsFields({ store, owner, prop }: { store: EditorStore; owner: FrameNode; prop: ComponentProp }) {
+  const apply = (change: (d: Document) => Document): void => store.getState().apply('Change slot settings', change);
+  const limit = (key: 'minChildren' | 'maxChildren', label: string) => (
+    <input
+      aria-label={`${label} layers in ${prop.name}`}
+      className="ev-field min-w-0 flex-1 placeholder:text-faint"
+      inputMode="numeric"
+      placeholder={label}
+      defaultValue={prop[key] === undefined ? '' : String(prop[key])}
+      key={`${key}:${prop[key] ?? ''}`}
+      onBlur={(event) => {
+        const text = event.currentTarget.value.trim();
+        const value = text === '' ? null : Number(text);
+        if (value !== null && !Number.isFinite(value)) return;
+        apply((d) => setSlotSettings(d, owner.id, prop.id, { [key]: value }));
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur();
+        event.stopPropagation();
+      }}
+    />
+  );
+  return (
+    <>
+      <Row>
+        <span className="w-14 flex-none text-[11px] text-dim">Layers</span>
+        {limit('minChildren', 'Min')}
+        {limit('maxChildren', 'Max')}
+      </Row>
+      <label className="flex items-center gap-2 text-[11px] text-dim">
+        <input
+          type="checkbox"
+          className="h-3.5 w-3.5 accent-[var(--ev-accent)]"
+          aria-label={`Only allow preferred instances in ${prop.name}`}
+          checked={prop.allowPreferredValuesOnly === true}
+          onChange={(event) => {
+            const on = event.currentTarget.checked;
+            apply((d) => setSlotSettings(d, owner.id, prop.id, { allowPreferredValuesOnly: on }));
+          }}
+        />
+        Only allow preferred instances
+      </label>
+    </>
   );
 }
 

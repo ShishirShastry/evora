@@ -49,6 +49,8 @@ export * from './ops/framePresets';
 export * from './components/instances';
 export * from './components/overrides';
 export * from './components/slots';
+export * from './components/slotLimits';
+export * from './components/restore';
 export * from './ops/components';
 export * from './ops/variants';
 export * from './ops/variantTools';

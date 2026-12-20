@@ -3,7 +3,8 @@ import { isFrame, isLayer, type ComponentProp, type DesignNode, type Document, t
 import { getAncestorIds, getChildIds } from '../scene/tree';
 import { refsBeside, tokenControlled } from '../tokens/tokens';
 import { scaleNetwork } from '../vector/network';
-import { prepareSlots, slotSkips } from './slots';
+import { DELETED_MAIN_KEY, deletedMainData } from './restore';
+import { documentHasSlots, instanceSlotFrames, prepareSlots, slotSkips } from './slots';
 
 /**
  * Components and instances. A component is a frame that is the original of a
@@ -167,15 +168,25 @@ export function isInstance(node: DesignNode | undefined): node is FrameNode {
   return isFrame(node) && node.kind === 'INSTANCE';
 }
 
-/** The instance a layer is part of: the nearest frame above it that is an instance, when the layer mirrors one of a component's. */
+/**
+ * The instance a layer is part of, when the layer mirrors one of a
+ * component's: the frame above it that is an instance and whose mirror of
+ * that layer it is (`mirrorId`). That is the nearest instance above it,
+ * except for what a component's nested instance holds in a slot: there the
+ * copy in an instance of the outer component is the outer instance's. The
+ * nearest instance when none matches.
+ */
 export function instanceOf(doc: Document, id: NodeId): FrameNode | null {
   const node = doc.nodes[id];
   if (!isLayer(node) || node.sourceId === null) return null;
+  let nearest: FrameNode | null = null;
   for (const ancestorId of getAncestorIds(doc, id)) {
     const ancestor = doc.nodes[ancestorId];
-    if (isInstance(ancestor)) return ancestor;
+    if (!isInstance(ancestor)) continue;
+    if (mirrorId(ancestorId, node.sourceId) === id) return ancestor;
+    nearest ??= ancestor;
   }
-  return null;
+  return nearest;
 }
 
 /** Whether a layer is inside a component or an instance, or is one. Such a layer cannot be made into a component. */
@@ -230,30 +241,45 @@ function overridesBeyond(now: InstanceOverrides, base: InstanceOverrides): Insta
   return out;
 }
 
-/** The layers of a component that an instance mirrors: everything in it, down to but not into the components it uses. */
-function sourcesOf(doc: Document, componentId: NodeId): LayerNode[] {
+/**
+ * The layers of a component that an instance mirrors: everything in it, down
+ * to but not into the components it uses, except what an instance in it
+ * holds as its own in a slot (slots.ts), which is the component's too.
+ */
+export function sourcesOf(doc: Document, componentId: NodeId): LayerNode[] {
   const out: LayerNode[] = [];
-  const walk = (parentId: NodeId): void => {
+  const slots = documentHasSlots(doc);
+  const walk = (parentId: NodeId, ownedOnly: boolean): void => {
     for (const id of getChildIds(doc, parentId)) {
       const node = doc.nodes[id];
-      if (!isLayer(node)) continue;
+      if (!isLayer(node) || (ownedOnly && node.sourceId !== null)) continue;
       out.push(node);
-      if (!isInstance(node)) walk(id);
+      if (!isInstance(node)) walk(id, false);
+      else if (slots) for (const frameId of instanceSlotFrames(doc, id)) walk(frameId, true);
     }
   };
-  walk(componentId);
+  walk(componentId, false);
   return out;
 }
 
-/** The layers an instance holds as its own mirrors, with everything under each. */
-function mirrorsIn(doc: Document, instanceId: NodeId): LayerNode[] {
+/**
+ * The layers an instance holds as its own mirrors, with everything under
+ * each. In a file with slots, only the layers that are this instance's
+ * mirrors by their ID, which takes in the copies it holds in the slots of
+ * instances inside it, and leaves out what those hold for themselves.
+ */
+export function mirrorsIn(doc: Document, instanceId: NodeId): LayerNode[] {
   const out: LayerNode[] = [];
+  const slots = documentHasSlots(doc);
   const walk = (parentId: NodeId): void => {
     for (const id of getChildIds(doc, parentId)) {
       const node = doc.nodes[id];
       if (!isLayer(node)) continue;
-      if (node.sourceId !== null) out.push(node);
+      const mine = node.sourceId !== null && (!slots || mirrorId(instanceId, node.sourceId) === id);
+      if (mine) out.push(node);
+      else if (slots && node.sourceId !== null) continue;
       if (!isInstance(node)) walk(id);
+      else if (slots) for (const frameId of instanceSlotFrames(doc, id)) walk(frameId);
     }
   };
   walk(instanceId);
@@ -351,8 +377,11 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
   const changes: Record<NodeId, DesignNode | null> = {};
 
   if (!isComponent(component)) {
-    // Its component is gone: it stays as it is, as an ordinary frame with ordinary layers in it.
-    changes[instanceId] = { ...instance, kind: 'FRAME', componentId: null, overrides: {} };
+    // Its component is gone: it stays as it is, as an ordinary frame with ordinary layers in it. When the component was
+    // deleted just now, the frame keeps a copy of it, so that "Restore component" can bring it back (restore.ts).
+    const kept = deletedMainData(since, instance);
+    const pluginData = kept ? { ...instance.pluginData, [DELETED_MAIN_KEY]: kept } : instance.pluginData;
+    changes[instanceId] = { ...instance, kind: 'FRAME', componentId: null, overrides: {}, ...(pluginData ? { pluginData } : {}) };
     for (const node of mirrorsIn(doc, instanceId)) changes[node.id] = { ...node, sourceId: null };
     return { changes, inner: [] };
   }
@@ -469,7 +498,7 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
     }
     next.id = id;
     next.sourceId = source.id;
-    next.parentId = source.parentId === component.id ? instanceId : mirrorId(instanceId, source.parentId);
+    next.parentId = source.parentId === component.id ? instanceId : mirroredParent(doc, instanceId, source.parentId);
     next.order = source.order;
     let differs = !isLayer(existing);
     if (!differs) for (const key in next) if (!same(next[key], (existing as unknown as Props)[key])) differs = true;
@@ -483,6 +512,20 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
   for (const node of mirrorsIn(doc, instanceId)) if (!expected.has(node.id) && !gone.has(node.id)) subtreeIds(doc, node.id, gone);
   for (const id of gone) if (!expected.has(id)) changes[id] = null;
   return { changes, inner };
+}
+
+/**
+ * Where a mirror goes in an instance: the mirror of its source's parent; for
+ * what an instance inside the component holds in a slot (its parent is that
+ * instance's slot frame), the same slot frame in the copy of that instance.
+ */
+function mirroredParent(doc: Document, instanceId: NodeId, parentId: NodeId): NodeId {
+  const parent = doc.nodes[parentId];
+  if (isLayer(parent) && parent.sourceId !== null) {
+    const holder = instanceOf(doc, parentId);
+    if (holder) return mirrorId(mirrorId(instanceId, holder.id), parent.sourceId);
+  }
+  return mirrorId(instanceId, parentId);
 }
 
 /**

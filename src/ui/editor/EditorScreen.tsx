@@ -4,7 +4,8 @@ import { toast } from '../plugins/state';
 import { VersionsMount } from '../versions/VersionsMount';
 import { FocusMount } from '../panels/FocusView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point } from '../../core';
+import { toast } from '../plugins/state';
+import { newSlotViolations, slotViolationMessage, getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point } from '../../core';
 import { currentAuth } from '../../collab/account';
 import { api, ApiError, errorMessage } from '../../collab/api';
 import { filesApi } from '../../collab/files';
@@ -20,7 +21,7 @@ import { exportFileName, exportFileText, openFile } from '../../persistence/file
 import { DEFAULT_PREFERENCES, loadPreferences, PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, savePreferences } from '../../persistence/prefs';
 import { loadSession, saveSession } from '../../persistence/session';
 import type { DocumentStorage } from '../../persistence/storage';
-import { clipboardText, commandForKey, getCommand, pasteClipboardText, runCommand, zoomToSelection, type AppActions } from '../../state/commands';
+import { clipboardText, commandForKey, getCommand, pasteClipboardText, pasteTokenClipText, runCommand, zoomToSelection, type AppActions } from '../../state/commands';
 import { imageTypeOf, importImageFiles, placeImages, placeSvgLayers } from '../../state/images';
 import { importVideoFiles, isVideoFile, placeVideos } from '../../state/media';
 import { captureWithBrowser } from '../../engine/media/poster';
@@ -612,6 +613,17 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
     [store, app, storage, images, placeFiles, pickImage],
   );
 
+  // Slot limits guide and do not block (as in Figma): an edit that breaks one says so at the bottom of the screen.
+  useEffect(
+    () =>
+      store.subscribe((state, previous) => {
+        if (state.doc === previous.doc) return;
+        const broken = newSlotViolations(previous.doc, state.doc);
+        if (broken[0]) toast(slotViolationMessage(state.doc, broken[0]), false, 4000);
+      }),
+    [store],
+  );
+
   // Autosave (for a file on this device; a shared document is not saved into this device's files), and remembering the view, for as long as the file is open.
   useEffect(() => {
     const autosaver = sharedId === null ? createAutosaver(store, storage, meta) : null;
@@ -745,8 +757,14 @@ function Editor({ storage, store, meta, repairs, onExit, shared, openShare }: Ed
       // Layers copied by Evora, or by this application before it was renamed.
       const layers = event.clipboardData?.getData(CLIPBOARD_MIME) || event.clipboardData?.getData(LEGACY_CLIPBOARD_MIME) || '';
       if (layers !== '' && pasteClipboardText(store, layers)) return;
-      // SVG text (copied from a code editor or another design tool) comes in as layers.
       const text = event.clipboardData?.getData('text/plain') ?? '';
+      // Styles and variables copied in the Libraries dialog of this or another file.
+      const tokens = text.includes('evora/tokens') ? pasteTokenClipText(store, text) : null;
+      if (tokens) {
+        toast(`Pasted ${tokens.styles === 1 ? '1 style' : `${tokens.styles} styles`} and ${tokens.collections === 1 ? '1 collection' : `${tokens.collections} collections`} (${tokens.variables === 1 ? '1 variable' : `${tokens.variables} variables`})`);
+        return;
+      }
+      // SVG text (copied from a code editor or another design tool) comes in as layers.
       if (looksLikeSvg(text)) {
         try {
           placeSvgLayers(store, readSvg(text, getBrowserMeasurer() ?? undefined), 'Pasted SVG');

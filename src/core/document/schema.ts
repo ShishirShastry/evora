@@ -1261,6 +1261,12 @@ export interface ComponentProp {
   description?: string;
   /** Optional, instance swap and slot: the components offered first, by ID, or by name pattern ("Icons/*"). */
   preferred?: string[];
+  /** Optional, slot: the fewest layers it should hold (a guide, as in Figma: breaking it warns). */
+  minChildren?: number;
+  /** Optional, slot: the most layers it should hold. */
+  maxChildren?: number;
+  /** Optional, slot: it should hold only instances of its preferred components. */
+  allowPreferredValuesOnly?: boolean;
 }
 
 /** A titled link from a component to its documentation (Storybook, a spec, a site). */

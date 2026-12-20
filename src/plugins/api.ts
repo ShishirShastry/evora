@@ -29,6 +29,15 @@ import {
   listSlots,
   makeSlot,
   resetSlot,
+  setSlotSettings,
+  slotLimitViolations,
+  wrapInNewSlot,
+  baseCollectionOf,
+  createExtendedCollection,
+  setExtendedValue,
+  variableValueIn,
+  type SlotSettings,
+  type FrameNode,
   isLayer,
   jsonValue,
   listCollections,
@@ -123,6 +132,11 @@ export const METHOD_PERMISSIONS: Readonly<Record<string, Permission | null>> = {
   createSlot: 'write',
   resetSlot: 'write',
   clearSlot: 'write',
+  setSlotSettings: 'write',
+  wrapInNewSlot: 'write',
+  extendCollection: 'write',
+  setExtendedValue: 'write',
+  valuesByModeForCollection: 'read',
   getStyles: 'read',
   getVariableCollections: 'read',
   getVariables: 'read',
@@ -761,7 +775,30 @@ export class PluginApi {
           slotId: slot.frame?.id ?? null,
           modified: slot.modified,
           children: [...slot.childIds],
+          settings: { minChildren: slot.prop.minChildren ?? null, maxChildren: slot.prop.maxChildren ?? null, allowPreferredValuesOnly: slot.prop.allowPreferredValuesOnly === true },
+          limitViolations: slotLimitViolations(this.doc(), this.layer(a).id, slot.prop.id),
         }));
+      case 'setSlotSettings': {
+        // (componentOrSetId, slot property ID or name, { minChildren?, maxChildren?, allowPreferredValuesOnly? })
+        const owner = this.layer(a);
+        const prop = owner.type === 'FRAME' ? (owner as FrameNode).componentProps.find((entry) => entry.type === 'SLOT' && (entry.id === b || entry.name === b)) : undefined;
+        if (!prop) throw new PluginApiError('No slot property of that name or ID on that component or component set.');
+        const given = isObject(c) ? c : {};
+        const settings: SlotSettings = {};
+        for (const key of ['minChildren', 'maxChildren'] as const) if (key in given) settings[key] = typeof given[key] === 'number' ? (given[key] as number) : null;
+        if (typeof given.allowPreferredValuesOnly === 'boolean') settings.allowPreferredValuesOnly = given.allowPreferredValuesOnly;
+        this.change((doc) => ({ doc: setSlotSettings(doc, owner.id, prop.id, settings), result: null }));
+        return null;
+      }
+      case 'wrapInNewSlot': {
+        const ids = Array.isArray(a) ? a.map((id) => this.layer(id).id) : [this.layer(a).id];
+        const options = isObject(b) ? b : {};
+        return this.change((doc) => {
+          const made = wrapInNewSlot(doc, ids, { name: typeof options.name === 'string' ? options.name.slice(0, 200) : undefined });
+          if (!made) throw new PluginApiError('Only layers of one parent inside a main component (not in an instance or a slot) can be wrapped in a slot.');
+          return { doc: made.doc, result: { slotId: made.id, propertyId: made.propId } };
+        });
+      }
       case 'createSlot': {
         const frameId = this.layer(a).id;
         const options = isObject(b) ? b : {};
@@ -829,8 +866,57 @@ export class PluginApi {
       }
       case 'getVariableCollections':
         return listCollections(this.doc()).map((collection) => structuredClone(collection));
-      case 'getVariables':
-        return listVariables(this.doc(), typeof a === 'string' ? a : undefined).map((variable) => structuredClone(variable));
+      // ---- extended collections (tokens/extended.ts): a collection that extends another and overrides values per mode
+      case 'extendCollection': {
+        const parentId = idArg(a, 'a collection ID');
+        if (!this.doc().variableCollections[parentId]) throw new PluginApiError(`There is no collection with the ID "${parentId}".`);
+        const id = this.change((doc) => {
+          const made = createExtendedCollection(doc, parentId, typeof b === 'string' ? b.slice(0, 200) : undefined);
+          if (!made) throw new PluginApiError('That collection cannot be extended.');
+          return { doc: made.doc, result: made.id };
+        });
+        return structuredClone(this.doc().variableCollections[id]);
+      }
+      case 'setExtendedValue': {
+        // (extensionId, variableId, modeId, value | null): null goes back to the parent's value.
+        const extensionId = idArg(a, 'an extended collection ID');
+        const variableId = idArg(b, 'a variable ID');
+        const modeId = idArg(c, 'a mode ID');
+        const value = d === null || d === undefined ? null : (jsonValue(d) as VariableValue | undefined);
+        if (value === undefined) throw new PluginApiError('A variable\'s value must be plain data.');
+        const extension = this.doc().variableCollections[extensionId];
+        if (!extension?.extends) throw new PluginApiError(`"${extensionId}" is not an extended collection.`);
+        if (extension.remote) throw new PluginApiError(`"${extension.name}" comes from a library and can only be changed there.`);
+        this.change((doc) => {
+          const next = setExtendedValue(doc, extensionId, variableId, modeId, value);
+          if (next === doc && value !== null && JSON.stringify(doc.variableCollections[extensionId]?.overrides?.[variableId]?.[modeId]) !== JSON.stringify(value)) {
+            throw new PluginApiError('That variable, mode or value does not fit that extended collection.');
+          }
+          return { doc: next, result: null };
+        });
+        return structuredClone(this.doc().variableCollections[extensionId]);
+      }
+      case 'valuesByModeForCollection': {
+        // A variable's values in each mode of a collection: its own, or an extended collection's (overridden or inherited).
+        const variableId = idArg(a, 'a variable ID');
+        const collectionId = idArg(b, 'a collection ID');
+        const variable = this.doc().variables[variableId];
+        const collection = this.doc().variableCollections[collectionId];
+        if (!variable || !collection) throw new PluginApiError('There is no such variable or collection.');
+        if (baseCollectionOf(this.doc(), collectionId) !== variable.collectionId) throw new PluginApiError(`"${variable.name}" is not a variable of "${collection.name}".`);
+        const out: Record<string, VariableValue> = {};
+        for (const mode of collection.modes) {
+          const value = variable.valuesByMode[mode.id] ?? variableValueIn(this.doc(), variable, mode.id);
+          if (value !== undefined) out[mode.id] = structuredClone(value);
+        }
+        return out;
+      }
+      case 'getVariables': {
+        // An extended collection has the variables of the collection it is based on.
+        const collectionId = typeof a === 'string' ? a : undefined;
+        const base = collectionId && this.doc().variableCollections[collectionId]?.extends ? baseCollectionOf(this.doc(), collectionId) : collectionId;
+        return listVariables(this.doc(), base).map((variable) => structuredClone(variable));
+      }
       case 'createVariableCollection': {
         const name = typeof a === 'string' && a.trim() ? a.trim().slice(0, 200) : undefined;
         const id = this.change((doc) => {
