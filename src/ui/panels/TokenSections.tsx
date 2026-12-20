@@ -28,6 +28,15 @@ import {
   updateVariable,
   VARIABLE_SCOPES,
   variablesFor,
+  bulkUpdateVariables,
+  duplicateCollection,
+  duplicateMode,
+  duplicateVariable,
+  filterVariables,
+  setCollectionHidden,
+  setDefaultMode,
+  type VariableFilter,
+  type VariableColor,
   type Document,
   type LayerNode,
   type NodeId,
@@ -46,6 +55,7 @@ import { NumberField } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { applyLive, Row, Section } from './panelParts';
+import { SelectionVariableTools, TokenImportExport, VariableFilterBar } from './VariableTools';
 
 /**
  * Styles and variables in the properties panel: which style a layer uses and
@@ -283,13 +293,20 @@ export function VariablesSection({ layers }: { layers: LayerNode[] }) {
   const ids = layers.map((layer) => layer.id);
   const first = layers[0] as LayerNode;
   const hasVariables = Object.keys(doc.variables).length > 0;
-  if (!hasVariables && Object.keys(first.boundVariables).length === 0) return null;
+  if (!hasVariables && Object.keys(first.boundVariables).length === 0) {
+    return (
+      <Section title="Variables">
+        <SelectionVariableTools ids={ids} frameId={null} />
+      </Section>
+    );
+  }
   // What can be bound on every selected layer.
   const keys = bindableKeys(first).filter((entry) => layers.every((layer) => bindableKeys(layer).some((other) => other.key === entry.key)));
   const bound = keys.filter((entry) => layers.some((layer) => layer.boundVariables[entry.key]));
   const free = keys.filter((entry) => !bound.includes(entry) && variablesFor(doc, first, entry.key).length > 0);
   const shown = [...bound, ...free.filter((entry) => entry.key === adding)];
-  const frame = layers.length === 1 && first.type === 'FRAME';
+  // A mode can be chosen on any layer, as in Figma: frames, groups, components, instances and single layers.
+  const single = layers.length === 1;
   return (
     <Section title="Variables">
       {shown.map((entry) => {
@@ -341,7 +358,8 @@ export function VariablesSection({ layers }: { layers: LayerNode[] }) {
         </select>
       )}
       {shown.length === 0 && free.length === 0 && <p className="m-0 text-[11px] leading-[1.45] text-faint">No variable fits a property of this layer.</p>}
-      {frame && <ModeRows nodeId={first.id} />}
+      {single && <ModeRows nodeId={first.id} />}
+      <SelectionVariableTools ids={ids} frameId={single && first.type === 'FRAME' ? first.id : null} />
     </Section>
   );
 }
@@ -460,7 +478,20 @@ function ValueCell({ variable, modeId, modeName }: { variable: Variable; modeId:
   const blank: VariableValue = variable.type === 'COLOR' ? { r: 0, g: 0, b: 0 } : variable.type === 'FLOAT' ? 0 : variable.type === 'STRING' ? '' : false;
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      {alias === '' && variable.type === 'COLOR' && <ColorField label={name} value={value as RGB} onChange={(color, phase) => set(color, phase)} />}
+      {alias === '' && variable.type === 'COLOR' && <ColorField label={name} value={value as RGB} onChange={(color, phase) => set((value as VariableColor).a === undefined ? color : { ...color, a: (value as VariableColor).a }, phase)} />}
+      {alias === '' && variable.type === 'COLOR' && (
+        <div className="w-14 flex-none" title="Alpha, in per cent">
+          <NumberField
+            label={`${name} alpha`}
+            value={Math.round(((value as VariableColor).a ?? 1) * 100)}
+            onCommit={(alpha) => {
+              const color: VariableColor = { r: (value as RGB).r, g: (value as RGB).g, b: (value as RGB).b };
+              if (alpha < 100) color.a = Math.max(0, alpha) / 100;
+              set(color);
+            }}
+          />
+        </div>
+      )}
       {alias === '' && variable.type === 'FLOAT' && (
         <div className="w-20 flex-none">
           <NumberField label={name} value={value as number} onCommit={(number) => set(number)} />
@@ -525,6 +556,9 @@ function VariableRow({ variable, collection }: { variable: Variable; collection:
             >
               Details
             </button>
+            <button type="button" className="ev-button !h-6 !px-2 !text-[11px]" aria-label={`Duplicate variable ${variable.name}`} onClick={() => store.getState().apply('Duplicate variable', (d) => duplicateVariable(d, variable.id)?.doc ?? d)}>
+              Duplicate
+            </button>
             <button type="button" className="ev-icon-button hover:!text-danger" aria-label={`Delete variable ${variable.name}`} title="Delete variable" onClick={() => store.getState().apply('Delete variable', (d) => deleteVariable(d, variable.id))}>
               <Icon name="close" />
             </button>
@@ -543,6 +577,16 @@ function VariableRow({ variable, collection }: { variable: Variable; collection:
                 className="w-full"
                 onCommit={(description) => store.getState().apply('Describe variable', (d) => updateVariable(d, variable.id, { description }))}
               />
+              <label className={CHECK_ROW}>
+                <input
+                  type="checkbox"
+                  className={CHECKBOX}
+                  aria-label={`Hide ${variable.name} from publishing`}
+                  checked={variable.hiddenFromPublishing === true}
+                  onChange={(event) => store.getState().apply('Hide variable from publishing', (d) => bulkUpdateVariables(d, [variable.id], { hiddenFromPublishing: event.currentTarget.checked }))}
+                />
+                Hide from publishing (still published when something published uses it)
+              </label>
               <fieldset className="m-0 flex flex-wrap gap-x-4 gap-y-1 border-0 p-0">
                 <legend className="mb-1.5 p-0 text-[11px] font-medium text-dim">Offered for (nothing ticked: everything it fits)</legend>
                 {VARIABLE_SCOPES.map((scope) => (
@@ -576,7 +620,11 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
   // Collections that came from a library are edited in the library's file.
   const collections = listCollections(doc).filter((entry) => !entry.remote);
   const [chosen, setChosen] = useState('');
+  const [filter, setFilter] = useState<VariableFilter>({});
+  const [notice, setNotice] = useState('');
   const collection = collections.find((entry) => entry.id === chosen) ?? collections[0];
+  const filtering = !!(filter.query || filter.type || filter.unused || filter.brokenAlias);
+  const rows = collection ? (filtering ? filterVariables(doc, { ...filter, collectionId: collection.id }) : listVariables(doc, collection.id)) : [];
   const create = (): void => {
     let id = '';
     store.getState().apply('Create variable collection', (d) => {
@@ -603,15 +651,35 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
           <button type="button" className="ev-button !h-7 flex-none !px-3" data-autofocus onClick={create}>
             New collection
           </button>
+          <TokenImportExport
+            collectionId={collection?.id}
+            onImported={(id, message) => {
+              if (id) setChosen(id);
+              setNotice(message);
+            }}
+          />
           {collection && (
             <>
               <CommitInput label="Collection name" value={collection.name} className="!w-40 flex-none" onCommit={(name) => store.getState().apply('Rename collection', (d) => renameCollection(d, collection.id, name))} />
+              <button type="button" className="ev-button !h-7 flex-none !px-3" onClick={() => store.getState().apply('Duplicate collection', (d) => duplicateCollection(d, collection.id)?.doc ?? d)}>
+                Duplicate
+              </button>
+              <label className="flex flex-none items-center gap-1.5 text-[11px] text-dim">
+                <input type="checkbox" aria-label="Hide collection from publishing" checked={collection.hiddenFromPublishing === true} onChange={(event) => store.getState().apply('Hide collection from publishing', (d) => setCollectionHidden(d, collection.id, event.currentTarget.checked))} />
+                Hide from publishing
+              </label>
               <button type="button" className="ev-button ev-button-danger !h-7 ml-auto flex-none !px-3" onClick={() => store.getState().apply('Delete collection', (d) => deleteCollection(d, collection.id))}>
                 Delete collection
               </button>
             </>
           )}
         </div>
+        {notice && (
+          <p className="m-0 text-[11px] text-dim" role="status">
+            Imported: {notice}
+          </p>
+        )}
+        {collection && <VariableFilterBar filter={filter} onChange={setFilter} />}
         {!collection && (
           <p className="m-0 rounded-[10px] bg-panel px-4 py-5 text-center leading-[1.5] text-dim shadow-[var(--ev-sunk)]">
             Variables are kept in collections. A collection can have several modes, such as Light and Dark, and each variable has a value in every mode.
@@ -630,6 +698,14 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
                     <th key={mode.id} className="py-1.5 pr-2 font-normal">
                       <div className="flex items-center gap-1">
                         <CommitInput label={`Name of mode ${mode.name}`} value={mode.name} className="min-w-0 flex-1 !font-medium" onCommit={(name) => store.getState().apply('Rename mode', (d) => renameMode(d, collection.id, mode.id, name))} />
+                        {collection.modes[0]?.id !== mode.id && (
+                          <button type="button" className="ev-icon-button flex-none" aria-label={`Make ${mode.name} the default mode`} title="Make default (moves it first)" onClick={() => store.getState().apply('Change default mode', (d) => setDefaultMode(d, collection.id, mode.id))}>
+                            ★
+                          </button>
+                        )}
+                        <button type="button" className="ev-icon-button flex-none" aria-label={`Duplicate mode ${mode.name}`} title="Duplicate mode" onClick={() => store.getState().apply('Duplicate mode', (d) => duplicateMode(d, collection.id, mode.id)?.doc ?? d)}>
+                          +
+                        </button>
                         {collection.modes.length > 1 && (
                           <button type="button" className="ev-icon-button flex-none hover:!text-danger" aria-label={`Remove mode ${mode.name}`} title="Remove mode" onClick={() => store.getState().apply('Remove mode', (d) => removeMode(d, collection.id, mode.id))}>
                             <Icon name="close" />
@@ -646,11 +722,12 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
                 </tr>
               </thead>
               <tbody>
-                {listVariables(doc, collection.id).map((variable) => (
+                {rows.map((variable) => (
                   <VariableRow key={variable.id} variable={variable} collection={collection} />
                 ))}
               </tbody>
             </table>
+            {rows.length === 0 && filtering && <p className="m-0 px-2 py-4 text-center text-[11px] text-faint">No variable matches.</p>}
             {listVariables(doc, collection.id).length === 0 && <p className="m-0 px-2 py-4 text-center text-[11px] text-faint">No variables in this collection yet.</p>}
             </div>
             <div className="flex flex-wrap items-center gap-2">

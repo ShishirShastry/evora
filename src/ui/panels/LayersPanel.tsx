@@ -366,6 +366,7 @@ export function LayersPanel() {
               ) : (
                 <span className="min-w-0 flex-1 truncate">{node.name}</span>
               )}
+              <ModeTag doc={doc} modes={node.variableModes} />
               {/* Lock and visibility: quiet until the row is hovered or a key reaches them; always shown while they are on. */}
               <span
                 className={`flex flex-none transition-opacity duration-150 ${
@@ -406,5 +407,18 @@ export function LayersPanel() {
       </div>
       {menu && <PopupMenu x={menu.x} y={menu.y} items={menu.items} label="Layer menu" onClose={() => setMenu(null)} />}
     </section>
+  );
+}
+
+/** The modes chosen on a layer, as a small tag after its name (as Figma's layers panel shows them). */
+function ModeTag({ doc, modes }: { doc: Document; modes: Readonly<Record<string, string>> }) {
+  const names = Object.entries(modes)
+    .map(([collectionId, modeId]) => doc.variableCollections[collectionId]?.modes.find((mode) => mode.id === modeId)?.name)
+    .filter((name): name is string => !!name);
+  if (names.length === 0) return null;
+  return (
+    <span className="flex-none truncate rounded-[4px] bg-hover px-1 text-[10px] leading-4 text-dim" title={`Variable mode: ${names.join(', ')}`} data-mode-tag>
+      {names.join(' · ')}
+    </span>
   );
 }
