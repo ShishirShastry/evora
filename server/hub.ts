@@ -21,6 +21,7 @@ import { hashToken } from './auth.ts';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, type WebSocketConnection } from './websocket.ts';
 import {
   SOCKET_CLOSE,
+  CURSOR_CHAT_MAX,
   canEdit,
   type ClientMessage,
   type CommentEvent,
@@ -96,7 +97,17 @@ export function cleanPresence(value: unknown): Presence | null {
     if (![v.x, v.y, v.zoom, v.width, v.height].every(isFiniteNumber)) return null;
     viewport = { x: v.x as number, y: v.y as number, zoom: v.zoom as number, width: v.width as number, height: v.height as number };
   }
-  return { pageId, cursor, selection, viewport };
+  const out: Presence = { pageId, cursor, selection, viewport };
+  // Optional parts, kept only when sent and of the right shape (Spotlight, following, Ask to spotlight, cursor chat).
+  if (typeof p.spotlight === 'boolean') out.spotlight = p.spotlight;
+  for (const key of ['following', 'askSpotlight'] as const) {
+    const id = p[key];
+    if (id === null) out[key] = null;
+    else if (typeof id === 'string' && id.length <= MAX_PRESENCE_ID) out[key] = id;
+  }
+  if (p.chat === null) out.chat = null;
+  else if (typeof p.chat === 'string') out.chat = p.chat.slice(0, CURSOR_CHAT_MAX);
+  return out;
 }
 
 export class Hub {

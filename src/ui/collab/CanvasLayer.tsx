@@ -9,6 +9,17 @@ import { useCollab, useCollabState } from './CollabContext';
 import { cursorOnScreen, followViewport, pinAt, selectionOutlines, threadAnchor, viewportPresence } from './geometry';
 import { useAccount, useGuest } from './hooks';
 import { plainBody, type Mentionable } from './mentions';
+import { clusterPins, isUnread } from './commentList';
+import { copyCommentLink } from './CommentsPanel';
+import { chatOf, followerCount, spotlightAskers } from './spotlight';
+import { CURSOR_CHAT_MAX } from '../../collab/protocol';
+
+/** How long a cursor chat message stays after its last change, in milliseconds. */
+const CHAT_FADE_MS = 5000;
+/** How long the spotlight notice waits before following, in milliseconds. */
+const SPOTLIGHT_DELAY_MS = 3000;
+/** How far a pin must be dragged before it moves rather than opens, in pixels. */
+const PIN_DRAG_PX = 4;
 
 /** How often presence is sent at most, in milliseconds. */
 const PRESENCE_MS = 50;
@@ -49,6 +60,16 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
   const following = useCollabState((s) => s.following);
   const role = useCollabState((s) => s.role);
   const members = useCollabState((s) => s.members);
+  const hideCursors = useCollabState((s) => s.hideCursors);
+  const hidePins = useCollabState((s) => s.hidePins);
+  const reads = useCollabState((s) => s.reads);
+  const spotlighting = useCollabState((s) => s.spotlighting);
+  const spotlightOffer = useCollabState((s) => s.spotlightOffer);
+  const spotlightDeclined = useCollabState((s) => s.spotlightDeclined);
+  const [chat, setChat] = useState<{ x: number; y: number; text: string } | null>(null);
+  const lastPointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dismissedAsks, setDismissedAsks] = useState<string[]>([]);
+  const [dragging, setDragging] = useState<{ id: string; x: number; y: number } | null>(null);
   const account = useAccount();
   const guest = useGuest();
   const meId = you?.user.id ?? account?.user.id ?? guest?.guest.id ?? null;
@@ -93,6 +114,7 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
     });
     const onMove = (event: PointerEvent): void => {
       const rect = element.getBoundingClientRect();
+      lastPointer.current = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       const point = screenToWorld(store.getState().viewport, { x: event.clientX - rect.left, y: event.clientY - rect.top });
       send({ cursor: { x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 } });
     };
@@ -142,6 +164,20 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
       if (event.code === 'Space') spaceDown = true;
       const state = session.store.getState();
       const typing = event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]') !== null;
+      if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        // Shift+C shows or hides comment pins.
+        if (event.code === 'KeyC' && event.shiftKey) {
+          event.preventDefault();
+          session.setHidePins(!session.store.getState().hidePins);
+          return;
+        }
+        // "/" opens cursor chat at the pointer.
+        if (event.key === '/' && !event.shiftKey) {
+          event.preventDefault();
+          setChat({ ...lastPointer.current, text: '' });
+          return;
+        }
+      }
       if (event.key === 'Escape' && !typing) {
         if (state.draft || state.openThreadId) session.store.setState({ draft: null, openThreadId: null });
         else if (state.commentMode) session.setCommentMode(false);
@@ -201,6 +237,22 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
     });
   }, [following, store, session]);
 
+  // ------------------------------------------------------------ spotlight: after a short notice, follow the presenter unless "Not now"
+  useEffect(() => {
+    if (!spotlightOffer) return;
+    const timer = setTimeout(() => {
+      if (session.store.getState().spotlightOffer === spotlightOffer) session.follow(spotlightOffer);
+    }, SPOTLIGHT_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [spotlightOffer, session]);
+
+  // ------------------------------------------------------------ cursor chat: what is typed goes out with presence
+  const chatOpen = chat !== null;
+  useEffect(() => {
+    if (!chatOpen) return;
+    return () => session.setChat(null);
+  }, [chatOpen, session]);
+
   // ------------------------------------------------------------ what is drawn
   const others = peers.filter((peer) => peer.clientId !== you?.clientId);
   const people = useMemo<Mentionable[]>(() => {
@@ -209,7 +261,12 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
     return list.filter((person) => person.id !== meId);
   }, [members, peers, meId]);
 
-  const onPage = Object.values(threads).filter((thread) => thread.pageId === pageId && (!thread.resolved || thread.id === openId));
+  const onPage = hidePins ? [] : Object.values(threads).filter((thread) => thread.pageId === pageId && (!thread.resolved || thread.id === openId));
+  const presenterName = (clientId: string | null): Peer | undefined => (clientId ? peers.find((peer) => peer.clientId === clientId) : undefined);
+  const offerPeer = presenterName(spotlightOffer);
+  const declinedPeer = presenterName(spotlightDeclined);
+  const askers = spotlighting ? [] : spotlightAskers(peers, you?.clientId ?? null).filter((peer) => !dismissedAsks.includes(peer.clientId));
+  const followers = spotlighting ? followerCount(peers, you?.clientId ?? null) : 0;
   const open = openId ? threads[openId] : undefined;
   const pinScreen = (thread: Pick<Thread, 'pageId' | 'x' | 'y' | 'nodeId'>) => worldToScreen(viewport, threadAnchor(doc, thread));
   const popoverAt = (point: { x: number; y: number }): { left: number; top: number } => ({
@@ -230,26 +287,84 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
         )}
       </svg>
 
-      {/* Comment pins. */}
-      {onPage.map((thread) => {
+      {/* Comment pins: drag one to move it; at low zoom, pins close together are one numbered cluster. */}
+      {clusterPins(onPage, (thread) => pinScreen(dragging?.id === thread.id ? { ...thread, ...screenToWorld(viewport, dragging), nodeId: null } : thread), viewport.zoom).map((cluster) => {
+        if (cluster.items.length > 1)
+          return (
+            <button
+              key={cluster.items.map((thread) => thread.id).join(':')}
+              type="button"
+              className="pointer-events-auto absolute flex h-7 min-w-7 items-center justify-center border-0 px-1.5 text-[11px] font-bold shadow-[var(--ev-shadow-pop)]"
+              style={{ left: cluster.x, top: cluster.y - 28, borderRadius: '14px 14px 14px 2px', background: 'var(--ev-accent)', color: '#fff' }}
+              aria-label={`${cluster.items.length} comments here: zoom in`}
+              data-pin-cluster={cluster.items.length}
+              onClick={() => {
+                const state = store.getState();
+                const world = screenToWorld(state.viewport, { x: cluster.x, y: cluster.y });
+                const zoom = Math.min(1, state.viewport.zoom * 2.5);
+                state.setViewport({ x: world.x - state.canvasSize.width / 2 / zoom, y: world.y - state.canvasSize.height / 2 / zoom, zoom });
+              }}
+            >
+              {cluster.items.length}
+            </button>
+          );
+        const thread = cluster.items[0] as Thread;
         const first = thread.comments[0];
         if (!first) return null;
-        const at = pinScreen(thread);
+        const at = { x: cluster.x, y: cluster.y };
         const selected = thread.id === openId;
+        const unread = isUnread(thread, reads[thread.id], meId);
         return (
           <button
             key={thread.id}
             type="button"
-            className="pointer-events-auto absolute flex h-7 w-7 items-center justify-center border-0 p-0.5 shadow-[var(--ev-shadow-pop)] transition-transform duration-100 hover:scale-110"
+            className="pointer-events-auto absolute flex h-7 w-7 touch-none items-center justify-center border-0 p-0.5 shadow-[var(--ev-shadow-pop)] transition-transform duration-100 hover:scale-110"
             style={{
               left: at.x,
               top: at.y - 28,
               borderRadius: '14px 14px 14px 2px',
               background: thread.resolved ? 'var(--ev-field-strong)' : selected ? 'var(--ev-accent)' : 'var(--ev-elevated)',
+              outline: unread && !selected ? '2px solid var(--ev-accent)' : undefined,
             }}
-            aria-label={`Comment by ${first.author.name}: ${plainBody(first.body)}`}
+            aria-label={`Comment by ${first.author.name}${unread ? ' (unread)' : ''}: ${plainBody(first.body)}`}
+            title={`${first.author.name}: ${plainBody(first.body).slice(0, 120)}`}
             aria-expanded={selected}
-            onClick={() => session.openThread(selected ? null : thread.id)}
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              const element = host.current;
+              if (!element) return;
+              const rect = element.getBoundingClientRect();
+              const start = { x: event.clientX, y: event.clientY };
+              let moved = false;
+              const target = event.currentTarget;
+              target.setPointerCapture(event.pointerId);
+              const onMove = (move: PointerEvent): void => {
+                if (!moved && Math.hypot(move.clientX - start.x, move.clientY - start.y) < PIN_DRAG_PX) return;
+                moved = true;
+                setDragging({ id: thread.id, x: move.clientX - rect.left, y: move.clientY - rect.top });
+              };
+              const onUp = (up: PointerEvent): void => {
+                target.removeEventListener('pointermove', onMove);
+                target.removeEventListener('pointerup', onUp);
+                setDragging(null);
+                if (!moved) return;
+                target.dataset.dragged = 'true';
+                const editor = store.getState();
+                // Dropped on a layer, the comment attaches to it; elsewhere, to the page.
+                const pin = pinAt(editor.doc, editor.pageId, editor.viewport, { x: up.clientX - rect.left, y: up.clientY - rect.top });
+                void session.moveThread(thread.id, { x: pin.x, y: pin.y, nodeId: pin.nodeId }).catch(() => undefined);
+              };
+              target.addEventListener('pointermove', onMove);
+              target.addEventListener('pointerup', onUp);
+            }}
+            onClick={(event) => {
+              // The click that ends a drag does not open the thread.
+              if (event.currentTarget.dataset.dragged) {
+                delete event.currentTarget.dataset.dragged;
+                return;
+              }
+              session.openThread(selected ? null : thread.id);
+            }}
           >
             <Avatar name={first.author.name} color={first.author.color} size={22} />
             {thread.comments.length > 1 && (
@@ -262,9 +377,41 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
       })}
 
       {/* Others' pointers, with their names. */}
-      {others.map((peer) => (
-        <RemoteCursor key={peer.clientId} peer={peer} at={cursorOnScreen(peer.presence, pageId, viewport)} />
-      ))}
+      {!hideCursors &&
+        others.map((peer) => <RemoteCursor key={peer.clientId} peer={peer} at={cursorOnScreen(peer.presence, pageId, viewport)} />)}
+
+      {/* This person's cursor chat: "/" opens it at the pointer, Enter starts a new message, Escape closes it. */}
+      {chat && (
+        <div className="pointer-events-auto absolute" style={{ left: chat.x + 14, top: chat.y + 14 }}>
+          <input
+            autoFocus
+            aria-label="Cursor chat"
+            maxLength={CURSOR_CHAT_MAX}
+            placeholder="Say something"
+            className="w-[220px] rounded-[12px] border-0 bg-accent px-2.5 py-1 text-[12px] text-white shadow-[var(--ev-shadow-pop)] outline-none placeholder:text-white/70"
+            value={chat.text}
+            onChange={(event) => {
+              const text = event.target.value.slice(0, CURSOR_CHAT_MAX);
+              setChat({ ...chat, text });
+              session.setChat(text);
+            }}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                setChat({ ...chat, text: '' });
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                if (chat.text) {
+                  setChat({ ...chat, text: '' });
+                  session.setChat('');
+                } else setChat(null);
+              }
+            }}
+            onBlur={() => setChat(null)}
+          />
+        </div>
+      )}
 
       {/* The open thread, beside its pin. */}
       {open && open.pageId === pageId && (
@@ -280,6 +427,12 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
             onDelete={() => session.deleteThread(open.id)}
             onEdit={(comment, body) => session.editComment(comment.id, body)}
             onDeleteComment={(comment) => session.deleteComment(open.id, comment.id)}
+            onReact={(comment, emoji) => session.react(comment.id, emoji)}
+            onCopyLink={() => session.docId && copyCommentLink(session.docId, open.id)}
+            onMarkUnread={() => {
+              void session.markRead(open.id, false).catch(() => undefined);
+              session.store.setState({ openThreadId: null });
+            }}
           />
         </div>
       )}
@@ -310,6 +463,54 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
         </>
       )}
 
+      {/* Someone is spotlighting: follow them in a moment, unless "Not now". */}
+      {offerPeer && !followed && (
+        <div role="status" className="ev-popover pointer-events-auto absolute left-1/2 top-2 flex -translate-x-1/2 items-center gap-2 py-1.5 pl-3 pr-1.5 text-[11.5px]">
+          <Avatar name={offerPeer.user.name} color={offerPeer.user.color} size={18} />
+          {offerPeer.user.name} is spotlighting: following them…
+          <button type="button" className="ev-button !h-6 !px-2 text-[11px]" onClick={() => session.declineSpotlight()}>
+            Not now
+          </button>
+          <button type="button" className="ev-button ev-button-primary !h-6 !px-2 text-[11px]" onClick={() => session.follow(offerPeer.clientId)}>
+            Follow
+          </button>
+        </div>
+      )}
+      {/* A spotlight turned down can be joined again. */}
+      {declinedPeer && !followed && !offerPeer && (
+        <button
+          type="button"
+          className="pointer-events-auto absolute left-1/2 top-2 -translate-x-1/2 rounded-full border-0 px-3 py-1 text-[11.5px] font-medium shadow-[var(--ev-shadow-pop)]"
+          style={{ background: declinedPeer.user.color, color: inkOn(declinedPeer.user.color) }}
+          onClick={() => session.follow(declinedPeer.clientId)}
+        >
+          Rejoin {declinedPeer.user.name}’s spotlight
+        </button>
+      )}
+      {/* Others asking this person to spotlight themselves. */}
+      {askers.map((peer, index) => (
+        <div key={peer.clientId} role="status" className="ev-popover pointer-events-auto absolute right-2 flex items-center gap-2 py-1.5 pl-3 pr-1.5 text-[11.5px]" style={{ top: 8 + index * 40 }}>
+          {peer.user.name} asks you to spotlight
+          <button type="button" className="ev-button ev-button-primary !h-6 !px-2 text-[11px]" onClick={() => session.spotlight(true)}>
+            Spotlight me
+          </button>
+          <button type="button" className="ev-button !h-6 !px-2 text-[11px]" onClick={() => setDismissedAsks((list) => [...list, peer.clientId])}>
+            Dismiss
+          </button>
+        </div>
+      ))}
+      {/* While spotlighting, a dashed ring in this person's colour, and how many follow. */}
+      {spotlighting && (
+        <div className="absolute inset-0 rounded-[inherit]" style={{ outline: `2px dashed ${me?.color ?? 'var(--ev-accent)'}`, outlineOffset: -3 }}>
+          <div className="pointer-events-auto absolute left-1/2 top-2 flex -translate-x-1/2 items-center gap-2 rounded-full py-1 pl-3 pr-1 text-[11.5px] font-medium shadow-[var(--ev-shadow-pop)]" style={{ background: me?.color ?? 'var(--ev-accent)', color: inkOn(me?.color ?? '#0d99ff') }}>
+            Spotlighting you · {followers} following
+            <button type="button" className="rounded-full border-0 bg-black/20 px-2 py-0.5 text-[11px] text-inherit hover:bg-black/30" onClick={() => session.spotlight(false)}>
+              Stop
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* While following someone, their colour frames the canvas. */}
       {followed && (
         <div className="absolute inset-0 rounded-[inherit]" style={{ boxShadow: `inset 0 0 0 2px ${followed.user.color}` }}>
@@ -328,6 +529,15 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
 /** Someone else's pointer: an arrow in their colour with their name beside it. */
 function RemoteCursor({ peer, at }: { peer: Peer; at: { x: number; y: number } | null }) {
   const [shown, setShown] = useState(at);
+  const message = chatOf(peer);
+  const [chatShown, setChatShown] = useState(message);
+  // A chat message fades CHAT_FADE_MS after it last changed.
+  useEffect(() => {
+    setChatShown(message);
+    if (!message) return;
+    const timer = setTimeout(() => setChatShown(null), CHAT_FADE_MS);
+    return () => clearTimeout(timer);
+  }, [message]);
   // A pointer that has just left keeps its last place, hidden, so it glides back in from there.
   useEffect(() => {
     if (at) setShown(at);
@@ -348,6 +558,11 @@ function RemoteCursor({ peer, at }: { peer: Peer; at: { x: number; y: number } |
         {peer.user.name}
         {peer.user.guest ? ' (guest)' : ''}
       </span>
+      {chatShown && (
+        <span data-cursor-chat="" className="absolute left-3.5 top-9 max-w-[240px] break-words rounded-[12px] px-2.5 py-1 text-[12px] leading-snug shadow-[0_1px_3px_rgba(0,0,0,0.3)]" style={{ background: peer.user.color, color: ink }}>
+          {chatShown}
+        </span>
+      )}
     </div>
   );
 }

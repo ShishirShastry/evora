@@ -267,7 +267,7 @@ describe('comments in a session', () => {
     // A guest may read no member list at all.
     const guest = setup(answer, false);
     await guest.session.refresh();
-    expect(guest.calls.map((call) => call.url).sort()).toEqual(['/api/documents/d1', '/api/documents/d1/threads']);
+    expect(guest.calls.map((call) => call.url).sort()).toEqual(['/api/documents/d1', '/api/documents/d1/reads', '/api/documents/d1/threads']);
     expect(guest.session.store.getState().members).toEqual([]);
   });
 });
@@ -295,5 +295,102 @@ describe('what the session holds for the panels', () => {
     const me = peer('c0', 'u0', 'Me');
     const list = peopleHere(me, [peer('c1', 'u1', 'Ana'), me, peer('c2', 'u1', 'Ana'), peer('c3', 'u0', 'Me'), peer('c4', 'u2', 'Bob')]);
     expect(list.map((p) => p.clientId)).toEqual(['c0', 'c1', 'c4']);
+  });
+});
+
+describe('spotlight, ask to spotlight, cursor chat and hiding cursors', () => {
+  const presence = (extra: Partial<Presence>): Presence => ({ pageId: null, cursor: null, selection: [], viewport: null, ...extra });
+
+  it('offers to follow someone who spotlights, and follows them when accepted', () => {
+    const { session, live } = setup();
+    session.attach(live);
+    live.welcome('editor', peer('c0', 'u0', 'Me'), [peer('c0', 'u0', 'Me'), peer('c1', 'u1', 'Ana')]);
+    expect(session.store.getState().spotlightOffer).toBeNull();
+    live.setPeers([peer('c0', 'u0', 'Me'), { ...peer('c1', 'u1', 'Ana'), presence: presence({ spotlight: true }) }]);
+    expect(session.store.getState().spotlightOffer).toBe('c1');
+    session.follow('c1');
+    expect(session.store.getState()).toMatchObject({ following: 'c1', spotlightOffer: null });
+    expect(live.presence.at(-1)).toEqual({ following: 'c1' });
+  });
+
+  it('"Not now" turns the offer into a rejoin, which ends with the spotlight', () => {
+    const { session, live } = setup();
+    session.attach(live);
+    const spotlit = [peer('c0', 'u0', 'Me'), { ...peer('c1', 'u1', 'Ana'), presence: presence({ spotlight: true }) }];
+    live.welcome('editor', peer('c0', 'u0', 'Me'), spotlit);
+    session.declineSpotlight();
+    expect(session.store.getState()).toMatchObject({ spotlightOffer: null, spotlightDeclined: 'c1' });
+    live.setPeers([...spotlit]);
+    expect(session.store.getState().spotlightOffer).toBeNull();
+    live.setPeers([peer('c0', 'u0', 'Me'), peer('c1', 'u1', 'Ana')]);
+    expect(session.store.getState().spotlightDeclined).toBeNull();
+  });
+
+  it('spotlighting sends it with presence, and a request to spotlight is taken back once answered', () => {
+    const { session, live } = setup();
+    session.attach(live);
+    live.welcome('editor', peer('c0', 'u0', 'Me'), [peer('c0', 'u0', 'Me'), peer('c1', 'u1', 'Ana')]);
+    session.spotlight(true);
+    expect(session.store.getState().spotlighting).toBe(true);
+    expect(live.presence.at(-1)).toMatchObject({ spotlight: true });
+    session.spotlight(false);
+    session.askToSpotlight('c1');
+    expect(live.presence.at(-1)).toEqual({ askSpotlight: 'c1' });
+    live.setPeers([peer('c0', 'u0', 'Me'), { ...peer('c1', 'u1', 'Ana'), presence: presence({ spotlight: true }) }]);
+    expect(live.presence.at(-1)).toEqual({ askSpotlight: null });
+  });
+
+  it('cursor chat is cut to its limit; hiding cursors is remembered', () => {
+    const { session, live } = setup();
+    session.attach(live);
+    session.setChat('x'.repeat(200));
+    expect((live.presence.at(-1)?.chat ?? '').length).toBe(52);
+    session.setChat(null);
+    expect(live.presence.at(-1)).toEqual({ chat: null });
+    const kept = new Map<string, string>();
+    const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) };
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+    try {
+      session.setHideCursors(true);
+      expect(session.store.getState().hideCursors).toBe(true);
+      expect(createCollabSession({ docId: 'd2', api: recordingApi().api }).store.getState().hideCursors).toBe(true);
+      session.setHideCursors(false);
+      expect(createCollabSession({ docId: 'd2', api: recordingApi().api }).store.getState().hideCursors).toBe(false);
+    } finally {
+      if (had) Object.defineProperty(globalThis, 'localStorage', had);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
+});
+
+describe('comment workflow: reactions, read state and moving pins', () => {
+  it('reacts, marks read and unread, and moves a pin through the API', async () => {
+    const { session, calls } = setup((method, url, body) => {
+      if (url.endsWith('/reactions')) return { ...thread('t1'), comments: [{ ...thread('t1').comments[0], reactions: [{ emoji: (body as { emoji: string }).emoji, people: [{ id: 'u0', name: 'Me', color: '#000' }] }] }] };
+      if (method === 'PATCH') return { ...thread('t1'), ...(body as object) };
+      return {};
+    });
+    session.applyCommentEvent({ kind: 'thread', thread: thread('t1') });
+    await session.react('t1-c1', 'tada');
+    expect(session.store.getState().threads.t1?.comments[0]?.reactions?.[0]?.emoji).toBe('tada');
+    await session.markRead('t1', true);
+    expect(session.store.getState().reads.t1).toBeTruthy();
+    await session.markRead('t1', false);
+    expect(session.store.getState().reads.t1).toBeUndefined();
+    await session.moveThread('t1', { x: 50, y: 60, nodeId: 'n1' });
+    expect(session.store.getState().threads.t1).toMatchObject({ x: 50, y: 60, nodeId: 'n1' });
+    expect(calls.map((call) => `${call.method} ${call.url.replace(/^.*\/api/, '')}`)).toEqual([
+      'POST /comments/t1-c1/reactions',
+      'POST /threads/t1/read',
+      'DELETE /threads/t1/read',
+      'PATCH /threads/t1',
+    ]);
+  });
+
+  it('opening a thread marks it read', () => {
+    const { session, calls } = setup();
+    session.openThread('t9');
+    expect(calls.some((call) => call.method === 'POST' && call.url.endsWith('/threads/t9/read'))).toBe(true);
   });
 });

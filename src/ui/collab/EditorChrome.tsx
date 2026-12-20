@@ -44,8 +44,10 @@ export function PresenceAvatars() {
   const peers = useCollabState((s) => s.peers);
   const you = useCollabState((s) => s.you);
   const following = useCollabState((s) => s.following);
+  const spotlighting = useCollabState((s) => s.spotlighting);
+  const hideCursors = useCollabState((s) => s.hideCursors);
   const more = useRef<HTMLButtonElement>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; peer?: Peer } | null>(null);
 
   if (session.docId === null) return <AccountMenu compact />;
   const people = peopleHere(you, peers);
@@ -68,6 +70,10 @@ export function PresenceAvatars() {
             aria-pressed={following === peer.clientId}
             title={`${peer.user.name}${peer.user.guest ? ' (guest)' : ''}${peer.role === 'viewer' ? ' · can view' : ''} · click to follow their view`}
             onClick={() => follow(peer)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setMenu({ x: event.clientX, y: event.clientY, peer });
+            }}
           >
             <Avatar name={peer.user.name} color={peer.user.color} size={24} ring />
           </button>
@@ -87,6 +93,17 @@ export function PresenceAvatars() {
             +{hidden.length}
           </button>
         )}
+        {others.length > 0 && (
+          <button
+            type="button"
+            className={`ml-1 flex h-6 flex-none items-center rounded-full border-0 px-2 text-[10.5px] font-semibold ${spotlighting ? 'bg-accent text-white' : 'bg-field text-dim'}`}
+            aria-pressed={spotlighting}
+            title={spotlighting ? 'Stop spotlighting' : 'Spotlight me: everyone follows your view'}
+            onClick={() => session.spotlight(!spotlighting)}
+          >
+            {spotlighting ? 'Stop spotlight' : 'Spotlight me'}
+          </button>
+        )}
       </div>
       {menu && (
         <PopupMenu
@@ -94,7 +111,14 @@ export function PresenceAvatars() {
           y={menu.y}
           label="People in this file"
           onClose={() => setMenu(null)}
-          items={others.map((peer) => ({ label: `Follow ${peer.user.name}`, checked: following === peer.clientId, onSelect: () => follow(peer) }))}
+          items={[
+            ...(menu.peer ? [menu.peer] : others).flatMap((peer) => [
+              { label: `Follow ${peer.user.name}`, checked: following === peer.clientId, onSelect: () => follow(peer) },
+              { label: `Ask ${peer.user.name} to spotlight`, onSelect: () => session.askToSpotlight(peer.clientId) },
+            ]),
+            { type: 'separator' as const },
+            { label: 'Hide other people’s cursors', checked: hideCursors, onSelect: () => session.setHideCursors(!hideCursors) },
+          ]}
         />
       )}
     </div>

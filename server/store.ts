@@ -90,6 +90,14 @@ export interface ThreadRow {
   created_at: string;
 }
 
+export interface ReactionRow {
+  comment_id: string;
+  person_id: string;
+  person_guest: number;
+  emoji: string;
+  created_at: string;
+}
+
 export interface CommentRow {
   id: string;
   thread_id: string;
@@ -385,6 +393,22 @@ CREATE TABLE IF NOT EXISTS comments (
   edited_at TEXT
 );
 CREATE INDEX IF NOT EXISTS comments_thread ON comments(thread_id);
+
+CREATE TABLE IF NOT EXISTS comment_reactions (
+  comment_id TEXT NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL,
+  person_guest INTEGER NOT NULL DEFAULT 0,
+  emoji TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (comment_id, person_id, emoji)
+);
+
+CREATE TABLE IF NOT EXISTS thread_reads (
+  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL,
+  read_at TEXT NOT NULL,
+  PRIMARY KEY (thread_id, person_id)
+);
 
 CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
@@ -999,8 +1023,16 @@ export class Store {
     return this.one<CommentRow>(`SELECT * FROM comments WHERE id = ?`, id);
   }
 
-  private commentDto(row: CommentRow): Comment {
+  private commentDto(row: CommentRow, reactions: ReactionRow[] = []): Comment {
+    const grouped = new Map<string, UserRef[]>();
+    for (const reaction of reactions) {
+      if (reaction.comment_id !== row.id) continue;
+      const people = grouped.get(reaction.emoji) ?? [];
+      people.push(this.ref(reaction.person_id, reaction.person_guest === 1));
+      grouped.set(reaction.emoji, people);
+    }
     return {
+      reactions: [...grouped].map(([emoji, people]) => ({ emoji, people })),
       id: row.id,
       threadId: row.thread_id,
       author: this.ref(row.author_id, row.author_guest === 1),
@@ -1012,6 +1044,7 @@ export class Store {
   }
 
   private threadDtoWith(row: ThreadRow, comments: CommentRow[]): Thread {
+    const reactions = this.reactionsOfThread(row.id);
     return {
       id: row.id,
       docId: row.doc_id,
@@ -1021,8 +1054,51 @@ export class Store {
       nodeId: row.node_id,
       resolved: row.resolved === 1,
       createdAt: row.created_at,
-      comments: comments.map((comment) => this.commentDto(comment)),
+      comments: comments.map((comment) => this.commentDto(comment, reactions)),
     };
+  }
+
+  /** Every reaction on a thread's comments, oldest first. */
+  private reactionsOfThread(threadId: string): ReactionRow[] {
+    return this.all<ReactionRow>(
+      `SELECT r.* FROM comment_reactions r JOIN comments c ON c.id = r.comment_id WHERE c.thread_id = ? ORDER BY r.created_at, r.rowid`,
+      threadId,
+    );
+  }
+
+  /** Adds a reaction, or takes it away when the person already reacted with it. Returns whether it is there now. */
+  toggleReaction(commentId: string, person: { id: string; guest: boolean }, emoji: string): boolean {
+    const held = this.one<{ n: number }>(`SELECT COUNT(*) AS n FROM comment_reactions WHERE comment_id = ? AND person_id = ? AND emoji = ?`, commentId, person.id, emoji);
+    if (held && Number(held.n) > 0) {
+      this.run(`DELETE FROM comment_reactions WHERE comment_id = ? AND person_id = ? AND emoji = ?`, commentId, person.id, emoji);
+      return false;
+    }
+    this.run(`INSERT INTO comment_reactions (comment_id, person_id, person_guest, emoji, created_at) VALUES (?, ?, ?, ?, ?)`, commentId, person.id, person.guest ? 1 : 0, emoji, now());
+    return true;
+  }
+
+  /** When one person last read each thread of a document: thread ID → time. */
+  threadReads(docId: string, personId: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const row of this.all<{ thread_id: string; read_at: string }>(
+      `SELECT r.thread_id, r.read_at FROM thread_reads r JOIN threads t ON t.id = r.thread_id WHERE t.doc_id = ? AND r.person_id = ?`,
+      docId,
+      personId,
+    ))
+      out[row.thread_id] = row.read_at;
+    return out;
+  }
+
+  /** Marks a thread read now (or unread, with null) for one person. */
+  setThreadRead(threadId: string, personId: string, read: boolean): void {
+    if (read)
+      this.run(
+        `INSERT INTO thread_reads (thread_id, person_id, read_at) VALUES (?, ?, ?) ON CONFLICT(thread_id, person_id) DO UPDATE SET read_at = excluded.read_at`,
+        threadId,
+        personId,
+        now(),
+      );
+    else this.run(`DELETE FROM thread_reads WHERE thread_id = ? AND person_id = ?`, threadId, personId);
   }
 
   threadDto(row: ThreadRow): Thread {

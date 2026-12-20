@@ -1,7 +1,9 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { getAccount } from '../../collab/account';
 import { errorMessage, type EvoraApi } from '../../collab/api';
-import type { CommentEvent, DocInfo, LinkAccess, Member, Peer, Presence, Role, Thread } from '../../collab/protocol';
+import { CURSOR_CHAT_MAX, type CommentEvent, type DocInfo, type LinkAccess, type Member, type Peer, type Presence, type Role, type Thread } from '../../collab/protocol';
+import type { CommentScope, CommentSort } from './commentList';
+import { readHideCursors, spotlightPresenter, writeHideCursors } from './spotlight';
 import type { EditorStore } from '../../state/editorStore';
 
 /**
@@ -66,10 +68,26 @@ export interface CollabState {
   /** Whether the Comments tab of the right sidebar is open (it stands in front of the store's own tab). */
   commentsTab: boolean;
   commentFilter: 'open' | 'resolved';
+  /** How the Comments panel lists threads, and what it narrows them to (see commentList.ts). */
+  commentSort: CommentSort;
+  commentScope: CommentScope;
+  commentQuery: string;
+  /** When this person last read each thread: thread ID → time. Unread is worked out from it. */
+  reads: Record<string, string>;
   openThreadId: string | null;
   draft: DraftPin | null;
   /** The client being followed, or null. */
   following: string | null;
+  /** Whether this person is spotlighting themselves (everyone else is asked to follow them). */
+  spotlighting: boolean;
+  /** A spotlight someone started that this person has not yet joined or turned down: its client ID. */
+  spotlightOffer: string | null;
+  /** A spotlight this person said "Not now" to; they can rejoin it. */
+  spotlightDeclined: string | null;
+  /** Whether others' pointers are hidden (remembered on this device). */
+  hideCursors: boolean;
+  /** Whether comment pins are hidden on the canvas (Shift+C). */
+  hidePins: boolean;
   shareOpen: boolean;
   /** Why the Share dialog was opened, when it was opened for something else (the Comment tool on a local file). */
   shareReason: string | null;
@@ -94,6 +112,16 @@ export interface CollabSession {
   setDraft(draft: DraftPin | null): void;
   setCommentsTab(open: boolean): void;
   follow(clientId: string | null): void;
+  /** Spotlight me: everyone else is asked to follow this person. */
+  spotlight(on: boolean): void;
+  /** Asks someone to spotlight themselves (null takes the request back). */
+  askToSpotlight(clientId: string | null): void;
+  /** "Not now" to someone's spotlight. */
+  declineSpotlight(): void;
+  setHideCursors(hide: boolean): void;
+  setHidePins(hide: boolean): void;
+  /** Cursor chat: the message typed at the pointer, or null to put it away. */
+  setChat(text: string | null): void;
   openShare(reason?: string | null): void;
   closeShare(): void;
 
@@ -103,6 +131,12 @@ export interface CollabSession {
   deleteThread(threadId: string): Promise<void>;
   editComment(commentId: string, body: string): Promise<void>;
   deleteComment(threadId: string, commentId: string): Promise<void>;
+  /** Adds or takes away an emoji reaction. */
+  react(commentId: string, emoji: string): Promise<void>;
+  /** Marks a thread read or unread for this person. */
+  markRead(threadId: string, read: boolean): Promise<void>;
+  /** Moves a comment's pin (dragged on the canvas), attaching it to the layer under it. */
+  moveThread(threadId: string, pin: { x: number; y: number; nodeId: string | null }): Promise<void>;
   /** The document's details were changed (in the Share dialog). */
   setInfo(info: DocInfo): void;
 }
@@ -123,9 +157,18 @@ export function initialCollabState(docId: string | null): CollabState {
     commentMode: false,
     commentsTab: false,
     commentFilter: 'open',
+    commentSort: 'recent',
+    commentScope: 'all',
+    commentQuery: '',
+    reads: {},
     openThreadId: null,
     draft: null,
     following: null,
+    spotlighting: false,
+    spotlightOffer: null,
+    spotlightDeclined: null,
+    hideCursors: readHideCursors(),
+    hidePins: false,
     shareOpen: false,
     shareReason: null,
   };
@@ -147,6 +190,8 @@ interface SessionOptions {
 export function createCollabSession({ docId, api, editor, signedIn = () => getAccount() !== null }: SessionOptions): CollabSession {
   const store = createStore<CollabState>()(() => initialCollabState(docId));
   let live: LiveConnection | null = null;
+  /** The person this one asked to spotlight, while the request stands. */
+  let asked: string | null = null;
   const set = (partial: Partial<CollabState>): void => store.setState(partial);
   const putThread = (thread: Thread): void => set({ threads: { ...store.getState().threads, [thread.id]: thread } });
 
@@ -201,13 +246,28 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
         }),
         connection.onPending((pending) => set({ pending })),
         connection.onPeers((peers) => {
-          const following = store.getState().following;
+          const state = store.getState();
+          const following = state.following;
+          const you = connection.you() ?? state.you;
+          const presenter = spotlightPresenter(peers, you?.clientId ?? null);
+          const offer =
+            presenter && presenter !== following && presenter !== state.spotlightDeclined ? (state.spotlightOffer === presenter ? state.spotlightOffer : presenter) : null;
+          const stillFollowing = following && peers.some((peer) => peer.clientId === following) ? following : null;
           set({
             peers,
-            you: connection.you() ?? store.getState().you,
+            you,
             // Someone who has left can no longer be followed.
-            following: following && peers.some((peer) => peer.clientId === following) ? following : null,
+            following: stillFollowing,
+            spotlightOffer: offer,
+            // A spotlight that has ended can no longer be rejoined.
+            spotlightDeclined: state.spotlightDeclined && state.spotlightDeclined === presenter ? state.spotlightDeclined : null,
           });
+          if (following && !stillFollowing) connection.setPresence({ following: null });
+          // A request to spotlight is answered once that person spotlights, or gone once they leave.
+          if (asked && (asked === presenter || !peers.some((peer) => peer.clientId === asked))) {
+            asked = null;
+            connection.setPresence({ askSpotlight: null });
+          }
         }),
         connection.onAccess((role, linkAccess) => {
           const info = infoNow();
@@ -234,6 +294,11 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
         for (const thread of threads.value) byId[thread.id] = thread;
         set({ threads: byId, threadsError: null });
       } else set({ threadsError: errorMessage(threads.reason) });
+      // Read and unread are kept per person; a server without them leaves every thread read.
+      if (typeof api.threadReads === 'function') {
+        const reads = await api.threadReads(docId).catch(() => null);
+        if (reads && typeof reads === 'object') set({ reads });
+      }
       // The people who can be mentioned: the document's own members and, when one is in its workspace, the workspace's.
       // Member lists hold addresses: a guest may not read them, nor may someone outside the workspace read its members,
       // so neither is asked for (the refusal would only be logged in the browser's console).
@@ -258,6 +323,8 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
     },
     openThread(threadId) {
       set({ openThreadId: threadId, draft: threadId ? null : store.getState().draft });
+      // Opening a thread reads it.
+      if (threadId && docId) void session.markRead(threadId, true).catch(() => undefined);
     },
     setDraft(draft) {
       set({ draft, openThreadId: draft ? null : store.getState().openThreadId });
@@ -266,7 +333,31 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
       set({ commentsTab: open });
     },
     follow(clientId) {
-      set({ following: clientId });
+      const state = store.getState();
+      set({ following: clientId, spotlightOffer: clientId && state.spotlightOffer === clientId ? null : state.spotlightOffer, spotlightDeclined: clientId && state.spotlightDeclined === clientId ? null : state.spotlightDeclined });
+      live?.setPresence({ following: clientId });
+    },
+    spotlight(on) {
+      set(on ? { spotlighting: true, following: null } : { spotlighting: false });
+      live?.setPresence(on ? { spotlight: true, askSpotlight: null, following: null } : { spotlight: false });
+    },
+    askToSpotlight(clientId) {
+      asked = clientId;
+      live?.setPresence({ askSpotlight: clientId });
+    },
+    declineSpotlight() {
+      const offer = store.getState().spotlightOffer;
+      set({ spotlightOffer: null, spotlightDeclined: offer });
+    },
+    setHideCursors(hide) {
+      set({ hideCursors: hide });
+      writeHideCursors(hide);
+    },
+    setHidePins(hide) {
+      set({ hidePins: hide });
+    },
+    setChat(text) {
+      live?.setPresence({ chat: text === null ? null : text.slice(0, CURSOR_CHAT_MAX) });
     },
     openShare(reason = null) {
       set({ shareOpen: true, shareReason: reason });
@@ -294,6 +385,27 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
     },
     async editComment(commentId, body) {
       putThread(await api.editComment(commentId, body));
+    },
+    async react(commentId, emoji) {
+      putThread(await api.react(commentId, emoji));
+    },
+    async markRead(threadId, read) {
+      const reads = { ...store.getState().reads };
+      if (read) reads[threadId] = new Date().toISOString();
+      else delete reads[threadId];
+      set({ reads });
+      await api.markThreadRead(threadId, read);
+    },
+    async moveThread(threadId, pin) {
+      const held = store.getState().threads[threadId];
+      // Moved here at once; the server's answer (or the old place, if it refuses) follows.
+      if (held) putThread({ ...held, ...pin });
+      try {
+        putThread(await api.updateThread(threadId, pin));
+      } catch (error) {
+        if (held) putThread(held);
+        throw error;
+      }
     },
     async deleteComment(threadId, commentId) {
       const thread = await api.deleteComment(commentId);

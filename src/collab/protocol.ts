@@ -68,10 +68,25 @@ export function tick(state: ClockState, now: number): Clock {
   return clock;
 }
 
-/** Takes in a clock from elsewhere, so that the next clock made here is later than it. */
-export function observe(state: ClockState, clock: Clock): void {
+/**
+ * How far ahead of this device's own clock a clock from elsewhere is believed.
+ * A peer (or a server) whose wall clock is far ahead would otherwise drag every
+ * later clock made here with it, so that its changes kept winning over newer ones.
+ */
+export const MAX_CLOCK_SKEW_MS = 60 * 60 * 1000;
+
+/**
+ * Takes in a clock from elsewhere, so that the next clock made here is later than it.
+ * A clock more than MAX_CLOCK_SKEW_MS ahead of `now` is taken in only up to that limit.
+ */
+export function observe(state: ClockState, clock: Clock, now: number = Date.now()): void {
   if (compareClocks(clock, state.last) > 0) {
     const seen = parseClock(clock);
+    const limit = now + MAX_CLOCK_SKEW_MS;
+    if (seen.ms > limit) {
+      if (parseClock(state.last).ms < limit) state.last = makeClock(limit, 0, state.clientId);
+      return;
+    }
     state.last = makeClock(seen.ms, seen.counter, state.clientId);
   }
 }
@@ -222,7 +237,18 @@ export interface Presence {
   selection: string[];
   /** What is in view: the page point at the top-left of the canvas, and the zoom. */
   viewport: { x: number; y: number; zoom: number; width: number; height: number } | null;
+  /** Spotlight: this person asks everyone else to follow them. */
+  spotlight?: boolean;
+  /** The client this person is following, so a presenter can count followers. */
+  following?: string | null;
+  /** The client this person asks to spotlight themselves ("Ask to spotlight"). */
+  askSpotlight?: string | null;
+  /** Cursor chat: the message being typed at the pointer, at most CURSOR_CHAT_MAX characters. */
+  chat?: string | null;
 }
+
+/** The longest cursor chat message. */
+export const CURSOR_CHAT_MAX = 52;
 
 export interface Peer {
   clientId: string;
@@ -242,7 +268,29 @@ export interface Comment {
   mentions: string[];
   createdAt: string;
   editedAt: string | null;
+  /** Emoji reactions, by shortcode (see COMMENT_REACTIONS), with who reacted. Missing from older servers. */
+  reactions?: Reaction[];
 }
+
+export interface Reaction {
+  /** A shortcode from COMMENT_REACTIONS. */
+  emoji: string;
+  people: UserRef[];
+}
+
+/** The emoji a comment can be reacted with, by shortcode. A fixed set, so the server never stores arbitrary text here. */
+export const COMMENT_REACTIONS: Readonly<Record<string, string>> = {
+  '+1': '\u{1F44D}',
+  '-1': '\u{1F44E}',
+  heart: '\u2764\uFE0F',
+  tada: '\u{1F389}',
+  eyes: '\u{1F440}',
+  fire: '\u{1F525}',
+  joy: '\u{1F602}',
+  thinking: '\u{1F914}',
+  check: '\u2705',
+  rocket: '\u{1F680}',
+};
 
 export interface Thread {
   id: string;

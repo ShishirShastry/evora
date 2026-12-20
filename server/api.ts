@@ -21,6 +21,7 @@ import { createReadStream, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path';
 import {
   GOOGLE_RETURN_ROUTE,
+  COMMENT_REACTIONS,
   canEdit,
   mentionsIn,
   type AuthResult,
@@ -1096,7 +1097,10 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
       const x = body.x === undefined ? thread.x : finite(body, 'x');
       const y = body.y === undefined ? thread.y : finite(body, 'y');
       const resolved = body.resolved === undefined ? thread.resolved : body.resolved ? 1 : 0;
-      store.run(`UPDATE threads SET x = ?, y = ?, resolved = ? WHERE id = ?`, x, y, resolved, thread.id);
+      // Dragging a pin may attach it to another layer, or to none (the page).
+      const nodeId = body.nodeId === undefined ? thread.node_id : body.nodeId === null ? null : text(body, 'nodeId', 200);
+      if (body.nodeId !== undefined && !moving) throw new HttpError(400, 'nodeId is changed only with x and y');
+      store.run(`UPDATE threads SET x = ?, y = ?, resolved = ?, node_id = ? WHERE id = ?`, x, y, resolved, nodeId, thread.id);
       return publishThread(doc.id, thread.id);
     }),
 
@@ -1106,6 +1110,36 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
       if (!canEdit(held) && !isAuthor(ctx, store.threadAuthor(thread.id))) throw new HttpError(403, 'Only the comment’s author or an editor can delete it');
       store.run(`DELETE FROM threads WHERE id = ?`, thread.id);
       hub.comment(doc.id, { kind: 'deleted', threadId: thread.id });
+      return {};
+    }),
+
+    // Emoji reactions: one route that adds a reaction, or takes it away when it is already there.
+    route('POST', '/api/comments/:id/reactions', async (ctx, params) => {
+      const comment = store.commentById(params.id as string);
+      if (!comment) throw new HttpError(404, 'There is no such comment');
+      const { thread, doc } = threadOf(ctx, comment.thread_id);
+      const person = requirePerson(ctx);
+      limited(commentLimit, person.id, 'Too many reactions: try again later');
+      const body = await ctx.json();
+      const emoji = typeof body.emoji === 'string' ? body.emoji : '';
+      if (!Object.hasOwn(COMMENT_REACTIONS, emoji)) throw new HttpError(400, 'That is not one of the reactions');
+      store.toggleReaction(comment.id, person, emoji);
+      return publishThread(doc.id, thread.id);
+    }),
+
+    // Read and unread, per person: when each thread was last read.
+    route('GET', '/api/documents/:id/reads', (ctx, params) => {
+      const { doc } = docOf(ctx, params.id as string);
+      return store.threadReads(doc.id, requirePerson(ctx).id);
+    }),
+    route('POST', '/api/threads/:id/read', (ctx, params) => {
+      const { thread } = threadOf(ctx, params.id as string);
+      store.setThreadRead(thread.id, requirePerson(ctx).id, true);
+      return {};
+    }),
+    route('DELETE', '/api/threads/:id/read', (ctx, params) => {
+      const { thread } = threadOf(ctx, params.id as string);
+      store.setThreadRead(thread.id, requirePerson(ctx).id, false);
       return {};
     }),
 

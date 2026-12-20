@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { errorMessage } from '../../collab/api';
-import type { Comment, Thread } from '../../collab/protocol';
+import { COMMENT_REACTIONS, type Comment, type Thread } from '../../collab/protocol';
 import { Icon } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { Avatar } from './Avatar';
 import { timeAgo } from './hooks';
 import { decodeBody, encodeBody, insertMention, matchMentions, mentionQueryAt, parseBody, type Mentionable } from './mentions';
+
+/** Turns `:shortcode:` into its emoji (the reaction set, plus a few more), as chat apps do. */
+export function withEmoji(text: string): string {
+  return text.replace(/:([a-z0-9_+-]{1,20}):/g, (whole, code: string) => COMMENT_REACTIONS[code] ?? EXTRA_EMOJI[code] ?? whole);
+}
+
+const EXTRA_EMOJI: Record<string, string> = { smile: '\u{1F604}', wave: '\u{1F44B}', pray: '\u{1F64F}', star: '\u2B50', warning: '\u26A0\uFE0F', x: '\u274C', bug: '\u{1F41B}', sparkles: '\u2728' };
 
 /** A comment's text, with its mentions picked out. */
 export function CommentBody({ body }: { body: string }) {
@@ -86,7 +93,7 @@ export function CommentComposer({ people, label, placeholder, submitLabel, initi
   };
 
   const submit = (): void => {
-    const body = encodeBody(text, picked);
+    const body = encodeBody(withEmoji(text), picked);
     if (!body || busy) return;
     setBusy(true);
     setError(null);
@@ -205,10 +212,16 @@ interface ThreadViewProps {
   onEdit: (comment: Comment, body: string) => Promise<void>;
   onDeleteComment: (comment: Comment) => Promise<void>;
   onClose: () => void;
+  /** Adds or takes away an emoji reaction (missing: no reactions are offered). */
+  onReact?: (comment: Comment, emoji: string) => Promise<void>;
+  /** Copies a link to this thread (missing: no button). */
+  onCopyLink?: () => void;
+  /** Marks the thread unread again. */
+  onMarkUnread?: () => void;
 }
 
 /** A comment thread: its comments, replying, editing and deleting one's own, resolving and reopening. */
-export function ThreadView({ thread, meId, moderate, people, onReply, onResolve, onDelete, onEdit, onDeleteComment, onClose }: ThreadViewProps) {
+export function ThreadView({ thread, meId, moderate, people, onReply, onResolve, onDelete, onEdit, onDeleteComment, onClose, onReact, onCopyLink, onMarkUnread }: ThreadViewProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -223,6 +236,11 @@ export function ThreadView({ thread, meId, moderate, people, onReply, onResolve,
     <div className="flex max-h-[420px] flex-col">
       <header className="flex h-10 flex-none items-center gap-1 border-b border-line pl-3 pr-1.5">
         <h3 className="m-0 flex-1 text-[12px] font-semibold">{thread.resolved ? 'Resolved comment' : 'Comment'}</h3>
+        {onCopyLink && (
+          <button type="button" className="ev-icon-button !h-7 !w-7" aria-label="Copy link to comment" title="Copy link" onClick={onCopyLink}>
+            <Icon name="link" size={14} />
+          </button>
+        )}
         <button
           type="button"
           className="ev-icon-button !h-7 !w-7"
@@ -233,7 +251,7 @@ export function ThreadView({ thread, meId, moderate, people, onReply, onResolve,
         >
           <Icon name="check" size={14} />
         </button>
-        {mayDelete && (
+        {(mayDelete || onMarkUnread) && (
           <button
             type="button"
             className="ev-icon-button !h-7 !w-7"
@@ -241,7 +259,10 @@ export function ThreadView({ thread, meId, moderate, people, onReply, onResolve,
             aria-haspopup="menu"
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
-              setMenu({ x: rect.right - 210, y: rect.bottom + 4, items: [{ label: 'Delete thread', danger: true, onSelect: () => attempt(onDelete) }] });
+              const items: MenuItem[] = [];
+              if (onMarkUnread) items.push({ label: 'Mark as unread', onSelect: onMarkUnread });
+              if (mayDelete) items.push({ label: 'Delete thread', danger: true, onSelect: () => attempt(onDelete) });
+              setMenu({ x: rect.right - 210, y: rect.bottom + 4, items });
             }}
           >
             <Icon name="more" size={14} />
@@ -294,6 +315,7 @@ export function ThreadView({ thread, meId, moderate, people, onReply, onResolve,
                 ) : (
                   <CommentBody body={comment.body} />
                 )}
+                {onReact && <Reactions comment={comment} meId={meId} onReact={(emoji) => attempt(() => onReact(comment, emoji))} />}
               </div>
             </li>
           );
@@ -308,6 +330,55 @@ export function ThreadView({ thread, meId, moderate, people, onReply, onResolve,
         <CommentComposer people={people} label="Reply" placeholder="Reply" submitLabel="Post reply" autoFocus onSubmit={onReply} onCancel={onClose} />
       </div>
       {menu && <PopupMenu x={menu.x} y={menu.y} items={menu.items} label="Thread actions" onClose={() => setMenu(null)} />}
+    </div>
+  );
+}
+
+/** A comment's reactions, each with its count (pressed when this person reacted), and a button to add one. */
+export function Reactions({ comment, meId, onReact }: { comment: Comment; meId: string | null; onReact: (emoji: string) => void }) {
+  const [picking, setPicking] = useState<{ x: number; y: number } | null>(null);
+  const reactions = comment.reactions ?? [];
+  return (
+    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+      {reactions.map((reaction) => {
+        const mine = reaction.people.some((person) => person.id === meId);
+        const names = reaction.people.map((person) => person.name).join(', ');
+        return (
+          <button
+            key={reaction.emoji}
+            type="button"
+            aria-pressed={mine}
+            aria-label={`${reaction.emoji}: ${reaction.people.length} (${names})`}
+            title={names}
+            className={`flex h-5 items-center gap-1 rounded-full border px-1.5 text-[11px] ${mine ? 'border-accent bg-selected' : 'border-line bg-transparent'}`}
+            onClick={() => onReact(reaction.emoji)}
+          >
+            <span aria-hidden="true">{COMMENT_REACTIONS[reaction.emoji] ?? reaction.emoji}</span>
+            {reaction.people.length}
+          </button>
+        );
+      })}
+      <button
+        type="button"
+        className="flex h-5 items-center rounded-full border border-line bg-transparent px-1.5 text-[11px] text-dim opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+        aria-label="Add reaction"
+        aria-haspopup="menu"
+        onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          setPicking({ x: rect.left, y: rect.bottom + 4 });
+        }}
+      >
+        +&#x1F642;
+      </button>
+      {picking && (
+        <PopupMenu
+          x={picking.x}
+          y={picking.y}
+          label="Reactions"
+          onClose={() => setPicking(null)}
+          items={Object.entries(COMMENT_REACTIONS).map(([code, emoji]) => ({ label: `${emoji}  :${code}:`, onSelect: () => onReact(code) }))}
+        />
+      )}
     </div>
   );
 }

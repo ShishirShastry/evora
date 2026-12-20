@@ -212,7 +212,12 @@ export function createApi(options: ApiOptions = {}) {
     createThread: (docId: string, pin: { pageId: string; x: number; y: number; nodeId: string | null }, body: string) =>
       json<Thread>('POST', `/documents/${id(docId)}/threads`, { ...pin, body }),
     reply: (threadId: string, body: string) => json<Thread>('POST', `/threads/${id(threadId)}/comments`, { body }),
-    updateThread: (threadId: string, changes: { resolved?: boolean; x?: number; y?: number }) => json<Thread>('PATCH', `/threads/${id(threadId)}`, changes),
+    updateThread: (threadId: string, changes: { resolved?: boolean; x?: number; y?: number; nodeId?: string | null }) => json<Thread>('PATCH', `/threads/${id(threadId)}`, changes),
+    /** Adds an emoji reaction to a comment, or takes it away when this person already reacted with it. */
+    react: (commentId: string, emoji: string) => json<Thread>('POST', `/comments/${id(commentId)}/reactions`, { emoji }),
+    /** When this person last read each thread of a document: thread ID → time. */
+    threadReads: (docId: string) => json<Record<string, string>>('GET', `/documents/${id(docId)}/reads`),
+    markThreadRead: (threadId: string, read: boolean) => json<Record<string, never>>(read ? 'POST' : 'DELETE', `/threads/${id(threadId)}/read`),
     deleteThread: (threadId: string) => json<Record<string, never>>('DELETE', `/threads/${id(threadId)}`),
     editComment: (commentId: string, body: string) => json<Thread>('PATCH', `/comments/${id(commentId)}`, { body }),
     /** Deletes a comment; answers with the thread, or with nothing when it was the thread's last comment. */
