@@ -185,6 +185,8 @@ A solid paint is `{ "type": "SOLID", "color": { "r": 1, "g": 0.5, "b": 0 }, "opa
 | `updateVariable(id, { name?, description?, scopes?, hiddenFromPublishing? })`, `deleteVariable(id)` | scopes may be Evora's or Figma's (`CORNER_RADIUS`, `ALL_FILLS`, …) |
 | `addMode(collectionId, name?)`, `renameMode(collectionId, modeId, name)`, `removeMode(collectionId, modeId)` | modes of a collection of this file |
 | `setBoundVariable(nodeId, key, variableId \| null)` | binds a property: `"width"`, `"fills.0"`, `"fills.0.stops.1"`, `"effects.0.color"`, `"cornerRadii.2"`, `"strokeSides.top"`, `"fontWeight"`, … |
+| `setRangeTextStyleId(nodeId, start, end, styleId \| null)`, `getRangeTextStyleId(nodeId, start, end)` | a text style on part of a text (positions in UTF-16 units, end not included); the getter answers the ID, `null` or `"mixed"` |
+| `setRangeBoundVariable(nodeId, start, end, field, variableId \| null)`, `getRangeBoundVariable(nodeId, start, end, field)` | binds part of a text: `field` is `fontFamily`, `fontSize`, `fontWeight`, `italic` (or Figma's `fontStyle`), `lineHeight`, `letterSpacing`, `paragraphSpacing` or `color` (or `fills`) |
 | `setVariableMode(nodeId, collectionId, modeId \| null)` | the mode of a collection for a layer or page and what is in it |
 | `resolveVariable(variableId, nodeId)` | the variable's value where that layer is, in its mode (read permission) |
 | `extendCollection(collectionId, name?)` | an extended collection of a collection (the file's or a library's): the parent's variables and modes, overriding nothing yet |

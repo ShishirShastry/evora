@@ -48,7 +48,7 @@ export const STYLE_TARGETS: Record<keyof StyleRefs, { type: StyleType; keys: rea
 };
 
 /** What a style gives the layer properties it sets, with the parts bound to variables resolved in the mode of the layer. */
-function styleValues(style: Style, ref: keyof StyleRefs, doc?: Document, nodeId?: NodeId): Props {
+export function styleValues(style: Style, ref: keyof StyleRefs, doc?: Document, nodeId?: NodeId): Props {
   const values = staticStyleValues(style, ref);
   if (!doc || nodeId === undefined || !style.boundVariables) return values;
   return resolveStyleBindings(doc, style, ref, values, nodeId);

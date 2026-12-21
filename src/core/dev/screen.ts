@@ -68,7 +68,7 @@ function linkHref(link: string | undefined): string | null {
  * stretches that end up the same are joined. One run, with no CSS, for a
  * text styled all alike.
  */
-export function textRuns(node: TextNode): TextRun[] {
+export function textRuns(node: TextNode, doc?: Document): TextRun[] {
   const length = node.characters.length;
   const cuts = new Set<number>([0, length]);
   for (const range of node.styleRanges) {
@@ -84,7 +84,7 @@ export function textRuns(node: TextNode): TextRun[] {
     // Later ranges win where ranges overlap, as they are applied in order.
     const style: TextRangeStyle = {};
     for (const range of node.styleRanges) if (range.start <= from && range.end >= to) Object.assign(style, range);
-    const declarations = rangeCssFor(node, style);
+    const declarations = rangeCssFor(node, style, undefined, doc);
     const href = linkHref(style.hyperlink);
     const last = runs[runs.length - 1];
     if (last && last.href === href && last.declarations.join('') === declarations.join('')) last.text += node.characters.slice(from, to);
@@ -213,7 +213,7 @@ function htmlOf(doc: Document, id: NodeId, options: ScreenCodeOptions): ScreenHt
     if (node.type === 'TEXT') {
       // Stretches styled differently are spans (links are anchors), each with a class for what it changes.
       const spanClasses = new Map<string, string>();
-      const inner = textRuns(node)
+      const inner = textRuns(node, doc)
         .map((run) => {
           const text = escapeHtml(run.text);
           let spanClass = '';

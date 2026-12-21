@@ -53,6 +53,8 @@ them together with Phase 10.
 
 - Desktop app: Close window is now Ctrl+Shift+W (Ctrl+W closes the tab).
 - Plugins written for Figma run unchanged: a Figma-compatible `figma` global in the plugin sandbox (nodes with their properties, auto layout, text and ranges, components, instances and properties, variables, styles, `figma.ui`, `clientStorage`, events, parameters and relaunch buttons, `exportAsync`, `figma.util`). **Manage plugins ▸ Import Figma plugin…** (and the Development tab) load `manifest.json` + `code.js` + `ui.html`, under Evora's permissions and network allowlist; unsupported parts of the API throw clear errors. Samples in `plugins/figma-examples/`.
+- Text styles and variables on part of a text, as in Figma: while editing, the Text panel's **Style** and **Bind a property of the selection…** apply a text style or bind font family, size, weight, italic, line height, letter spacing, paragraph spacing and colour of just the selected characters. Changing the style or variable, or the layer's mode, updates every part that uses it; a hand edit of that property detaches the part. Shown per part in Inspect and in Dev Mode CSS (`var(--name, value)`), kept in `.fig` files (`styleIdForText`, `variableConsumptionMap` and `colorVar` on the parts' style entries) and available to plugins (`setRangeTextStyleId`, `getRangeTextStyleId`, `setRangeBoundVariable`, `getRangeBoundVariable`).
+- Paragraph spacing per paragraph (a range's `paragraphSpacing`, read at the paragraph's first character).
 
 ## [1.2.0] - 2026-12-21
 

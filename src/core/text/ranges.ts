@@ -45,7 +45,19 @@ export const RANGE_STYLE_KEYS = [
   'indentLevel',
   'fontFeatures',
   'fontVariations',
+  'paragraphSpacing',
+  'textStyleId',
+  'boundVariables',
 ] as const;
+/** Map-valued keys, dropped when empty. */
+const MAP_KEYS: ReadonlySet<string> = new Set(['fontFeatures', 'fontVariations', 'boundVariables']);
+/**
+ * The range keys a text style sets, and the keys a variable can be bound to
+ * on a range: a hand edit of one of them takes it off its style or variable.
+ */
+export const RANGE_STYLED_KEYS: readonly string[] = ['fontFamily', 'fontSize', 'fontWeight', 'italic', 'lineHeight', 'lineHeightPercent', 'letterSpacing', 'letterSpacingPercent', 'textDecoration', 'paragraphSpacing'];
+/** The binding key a range key belongs to ("lineHeightPercent" is the line height). */
+export const rangeBindingKey = (key: string): string => (key === 'lineHeightPercent' ? 'lineHeight' : key === 'letterSpacingPercent' ? 'letterSpacing' : key);
 /** Keys whose values are colours, compared by their channels. */
 const COLOR_KEYS: ReadonlySet<string> = new Set(['color', 'textDecorationColor']);
 export type RangeStyleKey = (typeof RANGE_STYLE_KEYS)[number];
@@ -70,6 +82,8 @@ export interface CharacterStyle extends TextStyle {
   fontFeatures?: Record<string, number> | null;
   /** Variable font axes, or null/absent for the font's defaults. */
   fontVariations?: Record<string, number> | null;
+  /** For a paragraph, read at its first character: its own space after, or null/absent for the layer's. */
+  paragraphSpacing?: number | null;
 }
 
 /** A change to make to a range: values to set, and null for a colour to take away again. */
@@ -126,6 +140,7 @@ export function rangeCharacterStyle(node: BaseStyle, range: TextRangeStyle): Cha
     indentLevel: range.indentLevel ?? 0,
     fontFeatures: mergeTagMaps(node.fontFeatures, range.fontFeatures),
     fontVariations: mergeTagMaps(node.fontVariations, range.fontVariations),
+    paragraphSpacing: range.paragraphSpacing ?? null,
   };
 }
 
@@ -159,7 +174,7 @@ function tidyRange(start: number, end: number, style: RangeStylePatch): TextStyl
     const value = style[key];
     if (value === undefined || value === null) continue;
     const color = value as RGB;
-    if ((key === 'fontFeatures' || key === 'fontVariations') && Object.keys(value as object).length === 0) continue;
+    if (MAP_KEYS.has(key) && Object.keys(value as object).length === 0) continue;
     (range as unknown as Record<string, unknown>)[key] = COLOR_KEYS.has(key) ? { r: color.r, g: color.g, b: color.b } : typeof value === 'object' ? { ...(value as object) } : value;
     any = true;
   }
@@ -249,6 +264,25 @@ export function spliceRanges(ranges: readonly TextStyleRange[], at: number, remo
 export function styleRange(node: TextNode, start: number, end: number, patch: RangeStylePatch): TextStyleRange[] {
   const base = baseCharacterStyle(node);
   const flattened = flatten([...node.styleRanges, { ...patch, start, end }], node.characters.length);
+  // A value given by hand takes the part it is given to off its text style and off a variable bound to it.
+  const touched = RANGE_STYLED_KEYS.filter((key) => key in patch);
+  const detachStyle = touched.length > 0 && !('textStyleId' in patch);
+  const unbind = new Set(touched.map(rangeBindingKey));
+  if ('color' in patch) unbind.add('color');
+  if (!('boundVariables' in patch) && (detachStyle || unbind.size > 0)) {
+    for (let i = 0; i < flattened.length; i++) {
+      const range = flattened[i] as TextStyleRange;
+      if (range.start < start || range.end > end) continue;
+      const next: TextStyleRange = { ...range };
+      if (detachStyle) delete next.textStyleId;
+      if (next.boundVariables) {
+        const kept = Object.fromEntries(Object.entries(next.boundVariables).filter(([key]) => !unbind.has(key)));
+        if (Object.keys(kept).length > 0) next.boundVariables = kept;
+        else delete next.boundVariables;
+      }
+      flattened[i] = next;
+    }
+  }
   const out: TextStyleRange[] = [];
   for (const range of flattened) {
     const style: RangeStylePatch = {};
@@ -268,10 +302,19 @@ export function styleRange(node: TextNode, start: number, end: number, patch: Ra
 
 /** The ranges with some kinds of change taken out everywhere, as when the whole layer is given a new value for them. */
 export function withoutRangeKeys(ranges: readonly TextStyleRange[], keys: readonly RangeStyleKey[], length: number): TextStyleRange[] {
+  // A whole-layer value for a key a range's text style or variable set takes the range off them too.
+  const detachStyle = keys.some((key) => RANGE_STYLED_KEYS.includes(key));
+  const unbind = new Set<string>(keys.map(rangeBindingKey));
   return flatten(
     ranges.map((range) => {
       const next: RangeStylePatch & { start: number; end: number } = { ...range };
       for (const key of keys) delete next[key];
+      if (detachStyle) delete next.textStyleId;
+      if (next.boundVariables) {
+        const kept = Object.fromEntries(Object.entries(next.boundVariables).filter(([key]) => !unbind.has(key)));
+        if (Object.keys(kept).length > 0) next.boundVariables = kept;
+        else delete next.boundVariables;
+      }
       return next;
     }),
     length,
@@ -341,7 +384,7 @@ export function styleTextRange(doc: Document, id: NodeId, start: number, end: nu
   return patchNodes(doc, { [id]: { styleRanges: styleRange(node, from, to, patch) } });
 }
 
-const LAYER_KEYS: readonly Exclude<RangeStyleKey, 'color' | 'hyperlink' | 'indentLevel'>[] = [
+const LAYER_KEYS: readonly Exclude<RangeStyleKey, 'color' | 'hyperlink' | 'indentLevel' | 'textStyleId' | 'boundVariables'>[] = [
   'fontFamily',
   'fontSize',
   'fontWeight',
@@ -357,6 +400,7 @@ const LAYER_KEYS: readonly Exclude<RangeStyleKey, 'color' | 'hyperlink' | 'inden
   'textDecorationColor',
   'textDecorationSkipInk',
   'listType',
+  'paragraphSpacing',
 ];
 /** A layer value in one unit also takes away the other unit, on the layer and on its ranges. */
 const UNIT_PAIRS: readonly [RangeStyleKey, RangeStyleKey][] = [

@@ -175,6 +175,8 @@ export function figPercentsIn(change: KiwiObject): { lineHeightPercent?: number;
 export interface TextOutContext {
   guidOf(id: NodeId): KiwiObject | null;
   miss(what: string): void;
+  /** Optional: adds a part's text style and variables to its entry (see `figRangeTokens.ts`). */
+  rangeTokens?(range: TextRangeStyle, entry: KiwiObject): void;
 }
 
 const DECORATION_DETAILS = ['textDecorationStyle', 'textDecorationThickness', 'textDecorationOffset', 'textDecorationColor', 'textDecorationSkipInk'] as const;
@@ -198,6 +200,7 @@ function rangeOut(node: TextNode, range: TextRangeStyle, ctx: TextOutContext): K
   if (range.fontFeatures) Object.assign(out, figFeaturesOut({ ...node.fontFeatures, ...range.fontFeatures }, ctx.miss));
   if (range.fontVariations) Object.assign(out, figVariationsOut({ ...node.fontVariations, ...range.fontVariations }));
   if (DECORATION_DETAILS.some((key) => range[key] !== undefined)) ctx.miss('Underline and strikethrough details (style, thickness, offset, colour, skip ink)');
+  ctx.rangeTokens?.(range, out);
   return out;
 }
 

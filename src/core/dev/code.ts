@@ -296,21 +296,30 @@ const DECORATION_STYLE_CSS = { SOLID: 'solid', DOTTED: 'dotted', DASHED: 'dashed
  * (whose own CSS has the rest). Empty when the stretch changes nothing CSS
  * can say. A link is not CSS: the caller makes it an `<a>`.
  */
-export function rangeCssFor(node: TextNode, range: TextRangeStyle, options?: Partial<CodeOptions>): string[] {
+export function rangeCssFor(node: TextNode, range: TextRangeStyle, options?: Partial<CodeOptions>, doc?: Document): string[] {
   return withCodeOptions(options, () => {
     const out: string[] = [];
     const add = (property: string, value: string): void => {
       out.push(`${property}: ${value};`);
     };
-    if (range.color) add('color', outColor(range.color));
-    if (range.fontFamily !== undefined && range.fontFamily !== node.fontFamily) add('font-family', cssFamily(range.fontFamily));
-    if (range.fontSize !== undefined && range.fontSize !== node.fontSize) add('font-size', fpx(range.fontSize));
-    if (range.fontWeight !== undefined && range.fontWeight !== node.fontWeight) add('font-weight', String(range.fontWeight));
+    // A key bound to a variable (with the document given) is written as the variable, and written even where it equals the layer's.
+    const bound = range.boundVariables ?? {};
+    const v = (key: string, value: string): string => {
+      const variable = doc?.variables[bound[key] ?? ''];
+      if (!variable || !codeOptions().variables) return value;
+      const named = variableCodeName(variable, 'WEB');
+      return /^var\(--[^,()]+\)$/.test(named) ? `${named.slice(0, -1)}, ${value})` : named;
+    };
+    const differs = (key: keyof TextRangeStyle & keyof TextNode): boolean => range[key] !== undefined && (range[key] !== node[key] || (doc !== undefined && bound[key] !== undefined));
+    if (range.color) add('color', v('color', outColor(range.color)));
+    if (differs('fontFamily')) add('font-family', v('fontFamily', cssFamily(range.fontFamily as string)));
+    if (differs('fontSize')) add('font-size', v('fontSize', fpx(range.fontSize as number)));
+    if (differs('fontWeight')) add('font-weight', v('fontWeight', String(range.fontWeight)));
     if (range.italic !== undefined && range.italic !== node.italic) add('font-style', range.italic ? 'italic' : 'normal');
     if (range.lineHeightPercent !== undefined) add('line-height', `${round(range.lineHeightPercent)}%`);
-    else if (range.lineHeight !== undefined && range.lineHeight !== node.lineHeight) add('line-height', fpx(range.lineHeight));
+    else if (differs('lineHeight')) add('line-height', v('lineHeight', fpx(range.lineHeight as number)));
     if (range.letterSpacingPercent !== undefined) add('letter-spacing', `${round(range.letterSpacingPercent / 100, 4)}em`);
-    else if (range.letterSpacing !== undefined && range.letterSpacing !== node.letterSpacing) add('letter-spacing', fpx(range.letterSpacing));
+    else if (differs('letterSpacing')) add('letter-spacing', v('letterSpacing', fpx(range.letterSpacing as number)));
     if (range.textDecoration !== undefined && range.textDecoration !== node.textDecoration) add('text-decoration', range.textDecoration === 'UNDERLINE' ? 'underline' : range.textDecoration === 'STRIKETHROUGH' ? 'line-through' : 'none');
     if (range.textDecorationStyle) add('text-decoration-style', DECORATION_STYLE_CSS[range.textDecorationStyle]);
     if (range.textDecorationColor) add('text-decoration-color', outColor(range.textDecorationColor));

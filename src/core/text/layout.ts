@@ -360,6 +360,8 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
     level: number;
     direction: 'ltr' | 'rtl';
     indent: number;
+    /** Its own space after (a range's, read at its first character), or null for the layer's. */
+    spacing: number | null;
   }
   const paragraphs: Paragraph[] = [];
   const counters: number[] = [];
@@ -387,7 +389,7 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
       // A marker looks like the start of its item, without any underline, strikethrough or link.
       marker = { text: listMarker(first.listType, level, counters[level] as number), style: { ...first, textDecoration: 'NONE', hyperlink: null } };
     } else counters.length = 0;
-    paragraphs.push({ start: offset, tokens, marker, list, level, direction: paragraphDirection(paragraph, node.direction), indent: 0 });
+    paragraphs.push({ start: offset, tokens, marker, list, level, direction: paragraphDirection(paragraph, node.direction), indent: 0, spacing: first.paragraphSpacing ?? null });
     offset += paragraph.length + 1;
   }
 
@@ -458,7 +460,9 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
   const spaceAfter = (row: { paragraph: number; wrapped: boolean }): number => {
     if (row.wrapped || row.paragraph >= lastParagraph) return 0;
     const both = (paragraphs[row.paragraph] as Paragraph).list && (paragraphs[row.paragraph + 1] as Paragraph).list;
-    return both && node.listSpacing !== undefined ? listSpacing : spacing;
+    if (both && node.listSpacing !== undefined) return listSpacing;
+    const own = (paragraphs[row.paragraph] as Paragraph).spacing;
+    return own !== null ? Math.max(0, own) : spacing;
   };
   let height = measured.reduce((sum, line) => sum + line.height + spaceAfter(line.row), 0);
   // Vertical trim: the box starts at the first line's cap height and ends at the last line's baseline.

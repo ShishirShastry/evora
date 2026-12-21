@@ -1,3 +1,4 @@
+import { figRangeTokensIn, figRangeTokensOut } from './figRangeTokens';
 import { figLayoutChildOut, figLayoutFrameOut, figTextOut } from './figLayout';
 import { evoraData, evoraEntry } from './figEvoraData';
 import { figExtrasIn, figExtrasOut, figExtrasSchema } from './figExtras';
@@ -922,6 +923,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       if (fill?.type === 'SOLID') out.color = fill.color;
       // Spacing and leading, links, OpenType features and variable axes of the part.
       Object.assign(out, figRangeDetailsIn(entry, num(entry.fontSize, num(change.fontSize, 12)), (guid) => idOf(guidKey(guid))));
+      // The part's text style and variables (style IDs and variables are read before the layers).
+      Object.assign(out, figRangeTokensIn(entry, { styleRef, aliasOf, typeOf: (variableId) => variables[variableId]?.type, miss }));
       // Figma's part replaces the layer's features and axes; here a part's are laid over the layer's, so only those that differ are kept.
       const own = (key: 'fontFeatures' | 'fontVariations', layerMap: Record<string, number> | undefined): void => {
         const map = out[key];
@@ -1827,7 +1830,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       });
       if (node.paragraphSpacing > 0) change.paragraphSpacing = node.paragraphSpacing;
       // Spacing and leading (px or %), features, axes, indents, parts styled apart, links and lists.
-      Object.assign(change, figTextDetailsOut(node, { guidOf: (target) => (isLayer(doc.nodes[target]) ? guid(target) : null), miss }));
+      Object.assign(change, figTextDetailsOut(node, { guidOf: (target) => (isLayer(doc.nodes[target]) ? guid(target) : null), miss, rangeTokens: (range, entry) => figRangeTokensOut(range, entry, tokens) }));
       Object.assign(change, figTextOut(node));
       if (node.textTruncation === 'MIDDLE') miss('Text cut short in the middle (written as cut at the end)');
     }

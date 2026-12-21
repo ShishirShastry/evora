@@ -87,6 +87,7 @@ import {
 } from '../core';
 import type { EditorStore } from '../state/editorStore';
 import { FigmaHost } from './figma/host';
+import { textRangeCall, TEXT_RANGE_PERMISSIONS } from './apiTextRanges';
 import type { Permission, PluginManifest } from './manifest';
 
 /** The owner shared plugin data is kept under: "shared:" and a namespace of letters, digits, "_" and ".". */
@@ -185,6 +186,7 @@ export const METHOD_PERMISSIONS: Readonly<Record<string, Permission | null>> = {
   'clientStorage.setAsync': 'storage',
   'clientStorage.deleteAsync': 'storage',
   'clientStorage.keysAsync': 'storage',
+  ...TEXT_RANGE_PERMISSIONS,
 };
 
 /** Events and the permission a plugin needs to be told of them. */
@@ -996,6 +998,18 @@ export class PluginApi {
         });
         return nodeInfo(this.doc(), this.doc().nodes[node.id] as DesignNode);
       }
+      case 'setRangeTextStyleId':
+      case 'getRangeTextStyleId':
+      case 'setRangeBoundVariable':
+      case 'getRangeBoundVariable':
+        return textRangeCall(method, args, {
+          doc: () => this.doc(),
+          layer: (id) => this.layer(id),
+          change: (fn) => this.change(fn),
+          fail: (message) => {
+            throw new PluginApiError(message);
+          },
+        });
       case 'setVariableMode': {
         const nodeId = idArg(a, 'a layer or page ID');
         if (!this.doc().nodes[nodeId]) throw new PluginApiError(`There is no layer or page with the ID "${nodeId}".`);

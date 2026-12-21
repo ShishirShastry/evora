@@ -1572,6 +1572,21 @@ export interface TextRangeStyle extends TextDetailStyle {
   listType?: TextListType;
   /** For a paragraph, read at its first character: how deep it is nested (0..4). */
   indentLevel?: number;
+  /** Optional. For a paragraph, read at its first character: the space after it in px, in place of the layer's `paragraphSpacing`. */
+  paragraphSpacing?: number;
+  /**
+   * Optional: the text style (by ID) these characters use. Its values are
+   * written into this range's own keys after every change (see
+   * `core/text/rangeTokens.ts`), so everything else just reads the range.
+   */
+  textStyleId?: string;
+  /**
+   * Optional: keys of this range bound to variables, key → variable ID
+   * (`fontFamily`, `fontSize`, `fontWeight`, `italic`, `lineHeight`,
+   * `letterSpacing`, `paragraphSpacing`, `color`). Resolved in the mode that
+   * applies to the layer and written into the range's own keys.
+   */
+  boundVariables?: Record<string, string>;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { rangeTokenSummary } from '../text/rangeTokens';
 import { instanceOf, isInstance, propsOf, setOf } from '../components/instances';
 import { slotSummary } from '../components/slots';
 import { isFrame, isLayer, type AnnotationProperty, type BlurEffect, type Document, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
@@ -204,6 +205,8 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
         if (range.letterSpacing !== undefined) parts.push(`tracking ${px(range.letterSpacing)}`);
         if (range.textDecoration && range.textDecoration !== 'NONE') parts.push(range.textDecoration.toLowerCase());
         if (range.color) parts.push(cssColor(range.color));
+        // Its text style and variables, by name (they gave the values above).
+        parts.push(...rangeTokenSummary(doc, range));
         return { label: `“${text.length > 18 ? `${text.slice(0, 17)}…` : text}”`, value: parts.join(', ') || 'Same as the text', color: range.color };
       }),
     );

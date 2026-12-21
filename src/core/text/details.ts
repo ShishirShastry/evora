@@ -1,3 +1,4 @@
+import { readRangeTokens } from './rangeTokenFields';
 import {
   LEADING_TRIMS,
   TEXT_DECORATION_STYLES,
@@ -82,6 +83,7 @@ export function readRangeExtras(raw: Raw): TextRangeStyle {
   const list = pick(raw.listType, TEXT_LIST_TYPES);
   if (list) out.listType = list;
   if (isNumber(raw.indentLevel)) out.indentLevel = Math.round(clamp(raw.indentLevel, 0, 4));
+  Object.assign(out, readRangeTokens(raw));
   return out;
 }
 

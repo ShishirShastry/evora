@@ -35,6 +35,7 @@ export * from './text/truncate';
 export * from './text/details';
 export * from './text/paragraphs';
 export * from './text/findReplace';
+export * from './text/rangeTokens';
 export * from './layout/grids';
 export * from './layout/flow';
 export * from './layout/autoLayout';

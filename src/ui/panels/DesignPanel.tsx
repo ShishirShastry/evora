@@ -48,6 +48,7 @@ import {
 } from '../../core';
 import { FontPicker } from './FontPicker';
 import { TextDetails } from './TextDetails';
+import { TextRangeTokens } from './TextRangeTokens';
 import { getCommand, styleText, updateLayers, type Command } from '../../state/commands';
 import { ColorField } from '../components/ColorField';
 import { MIXED, NumberField, type Mixed } from '../components/Fields';
@@ -351,6 +352,7 @@ function TextSection({ layers }: { layers: TextNode[] }) {
       <Row>
         <FontPicker value={family} onChange={(fontFamily) => style('Change font', { fontFamily })} />
       </Row>
+      {part && layers[0] && <TextRangeTokens layer={layers[0]} start={part.start} end={part.end} />}
       <Row>
         <select
           aria-label="Font weight"
