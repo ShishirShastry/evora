@@ -190,9 +190,8 @@ export function validateManifest(raw: unknown): PluginManifest {
   if (ui !== null && !FILE.test(ui)) throw new PluginFormatError('The manifest\'s "ui" must be a file name, like "ui.html".');
   if (ui !== null && !permissions.includes('ui')) throw new PluginFormatError('A plugin with a window ("ui") must ask for the "ui" permission.');
   const networkAccess = allowedDomains(raw.networkAccess);
-  return { id, name, version, description, author, kind, api, permissions, commands, widgets, main, ui, ...(networkAccess.length > 0 ? { networkAccess: { allowedDomains: networkAccess } } : {}), ...codegen };
   const figma = figmaExtras(raw.figma, commands);
-  return { id, name, version, description, author, kind, api, permissions, commands, widgets, main, ui, ...(networkAccess.length > 0 ? { networkAccess: { allowedDomains: networkAccess } } : {}), ...(figma ? { figma } : {}) };
+  return { id, name, version, description, author, kind, api, permissions, commands, widgets, main, ui, ...(networkAccess.length > 0 ? { networkAccess: { allowedDomains: networkAccess } } : {}), ...codegen, ...(figma ? { figma } : {}) };
 }
 
 function text(value: unknown, what: string, max: number): string {

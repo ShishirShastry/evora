@@ -301,8 +301,8 @@ function inScript(source: string): string {
  * with the "codegen" capability the codegen runtime before its code, in the
  * mode it runs in ("codegen" when Inspect starts it, "default" from the menu).
  */
-export function pluginSandboxDocument(bundle: PluginBundle, command: string | null, mode: 'codegen' | 'default' = 'default'): string {
-  const base = sandboxDocument(bundle, command);
+export function pluginSandboxDocument(bundle: PluginBundle, command: string | null, mode: 'codegen' | 'default' = 'default', options: { awaitParameters?: boolean } = {}): string {
+  const base = sandboxDocument(bundle, command, options);
   if (!bundle.manifest.capabilities?.includes('codegen')) return base;
   const script = `<script>(function (window, mode) {${inScript(CODEGEN_RUNTIME_SOURCE)}})(window, ${JSON.stringify(mode)});</script>`;
   // After the runtime's script, before the plugin's code: the runtime's script is the first one in the head.

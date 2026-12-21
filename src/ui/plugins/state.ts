@@ -8,7 +8,6 @@ import { createStore } from 'zustand/vanilla';
 import type { ConsoleLevel } from '../../plugins/session';
 import type { UiOptions } from '../../plugins/api';
 import type { CodegenResult } from '../../plugins/codegen';
-import type { PluginBundle } from '../../plugins/manifest';
 import type { FigmaParameter, PluginBundle } from '../../plugins/manifest';
 import { PluginRegistry, type InstalledPlugin, type PluginSource } from '../../plugins/storage';
 

@@ -116,8 +116,12 @@ export interface FakeSandbox {
  * Starts a plugin in a stand-in sandbox: the runtime and the plugin's code run
  * here, and talk to the app's session only through the channel, as copies.
  */
-export function startFake(bundle: PluginBundle, command: string | null, env: Omit<PluginApiEnvironment, 'manifest'>, options: { requestTimeoutMs?: number; makeApi?: (env: PluginApiEnvironment) => PluginApi; beforeCode?: (win: Record<string, unknown>) => void } = {}): FakeSandbox {
-export function startFake(bundle: PluginBundle, command: string | null, env: Omit<PluginApiEnvironment, 'manifest'>, options: { requestTimeoutMs?: number; awaitParameters?: boolean } = {}): FakeSandbox {
+export function startFake(
+  bundle: PluginBundle,
+  command: string | null,
+  env: Omit<PluginApiEnvironment, 'manifest'>,
+  options: { requestTimeoutMs?: number; makeApi?: (env: PluginApiEnvironment) => PluginApi; beforeCode?: (win: Record<string, unknown>) => void; awaitParameters?: boolean } = {},
+): FakeSandbox {
   const win = new FakeWindow();
   let toApp: ((message: Record<string, unknown>) => void) | null = null;
   const sent: Record<string, unknown>[] = [];
@@ -159,7 +163,6 @@ export function startFake(bundle: PluginBundle, command: string | null, env: Omi
   // The two scripts of the sandbox's document, as the frame runs them.
   new Function('window', 'parent', 'config', RUNTIME_SOURCE)(win, parent, config);
   options.beforeCode?.(win);
-  const run = new Function('window', wrapPluginCode(bundle.code));
   // A plugin written for Figma gets the `figma` global first (figma/shim.js).
   if (bundle.manifest.figma) new Function('window', figmaScript(figmaConfig(bundle, command, options.awaitParameters)))(win);
   const run = new Function('window', bundle.manifest.figma ? wrapFigmaCode(bundle.code) : wrapPluginCode(bundle.code));

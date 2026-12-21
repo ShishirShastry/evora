@@ -64,16 +64,14 @@ export function PluginsMount() {
     const setRunning = (fn: (list: RunningPlugin[]) => RunningPlugin[]): void => pluginsStore.setState((s) => ({ running: fn(s.running) }));
 
     /** Starts a plugin's sandbox. For a widget plugin there is one, without a command, kept while the editor is open. */
-    const start = (record: InstalledPlugin, command: string | null, key: string, mode: 'codegen' | 'default' = 'default'): Live => {
-    const start = (record: InstalledPlugin, command: string | null, key: string, awaitParameters = false): Live => {
+    const start = (record: InstalledPlugin, command: string | null, key: string, mode: 'codegen' | 'default' = 'default', awaitParameters = false): Live => {
       const manifest = record.bundle.manifest;
       const frame = document.createElement('iframe');
       frame.setAttribute('sandbox', SANDBOX_FLAGS);
       frame.setAttribute('title', `${manifest.name} (plugin code)`);
       frame.setAttribute('aria-hidden', 'true');
       frame.tabIndex = -1;
-      frame.srcdoc = pluginSandboxDocument(record.bundle, command, mode);
-      frame.srcdoc = sandboxDocument(record.bundle, command, { awaitParameters });
+      frame.srcdoc = pluginSandboxDocument(record.bundle, command, mode, { awaitParameters });
       const ui: UiFrameHandle = { frame: null, queue: [] };
       const close = (message: string | null): void => {
         entry.session.close(message);
@@ -110,8 +108,6 @@ export function PluginsMount() {
         resizeUI: (width, height) => setRunning((list) => list.map((item) => (item.key === key && item.ui ? { ...item, ui: { ...item.ui, width, height } } : item))),
         closeUI: () => setRunning((list) => list.map((item) => (item.key === key ? { ...item, ui: null } : item))),
         close,
-      };
-      const api = mode === 'codegen' ? new CodegenPluginApi(env, () => bumpCodegen(manifest.id)) : new PluginApi(env);
         // For plugins written for Figma (plugins/figma/host.ts).
         setUiVisible: (visible) => setRunning((list) => list.map((item) => (item.key === key && item.ui ? { ...item, ui: { ...item.ui, visible } } : item))),
         fonts: () => FONT_CANDIDATES.filter((family) => isFontAvailable(family)),
@@ -123,7 +119,8 @@ export function PluginsMount() {
         openExternal: (url) => {
           window.open(url, '_blank', 'noopener,noreferrer');
         },
-      });
+      };
+      const api = mode === 'codegen' ? new CodegenPluginApi(env, () => bumpCodegen(manifest.id)) : new PluginApi(env);
       const session = new PluginSession(api, frameChannel(frame), {
         ...(mode === 'codegen' ? { requestTimeoutMs: CODEGEN_TIMEOUT_MS } : {}),
         onConsole: (level, text) => log(manifest.id, level, text),
@@ -195,7 +192,7 @@ export function PluginsMount() {
           const figmaCommand = manifest.figma?.commands.find((entry) => entry.id === command);
           const parameters = figmaCommand?.parameters?.length && figmaCommand.parameterOnly !== false ? figmaCommand.parameters : null;
           setRunning((list) => [...list, { key, pluginId, name: manifest.name, command, ui: null, parameters }]);
-          start(record, command, key, parameters !== null);
+          start(record, command, key, 'default', parameters !== null);
         },
         placeWidget(pluginId, widgetId) {
           const record = findPlugin(pluginId);
