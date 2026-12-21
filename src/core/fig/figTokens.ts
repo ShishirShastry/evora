@@ -65,12 +65,12 @@ export function figVariableData(value: VariableValue, type: Variable['type'], ct
 
 const alias = (id: string, ctx: Pick<TokenContext, 'guid' | 'doc'>): KiwiObject => ({ value: { alias: { guid: ctx.guid(id) } }, dataType: 'ALIAS', resolvedDataType: ctx.doc.variables[id]?.type ?? 'FLOAT' });
 
-/** The style and variable nodes of a document, placed on the hidden page given. */
+/** The style and variable nodes of a document, placed on the hidden page given, hidden as Figma writes them. */
 export function figTokenNodes(parent: KiwiObject, ctx: TokenContext): KiwiObject[] {
   const out: KiwiObject[] = [];
   const identity = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 };
   let index = 0;
-  const base = (id: string, name: string, type: string): KiwiObject => ({ guid: ctx.guid(id), phase: 'CREATED', parentIndex: { guid: parent, position: ctx.position(index++) }, type, name, visible: true, opacity: 1, size: { x: 100, y: 100 }, transform: identity });
+  const base = (id: string, name: string, type: string): KiwiObject => ({ guid: ctx.guid(id), phase: 'CREATED', parentIndex: { guid: parent, position: ctx.position(index++) }, type, name, visible: false, opacity: 1, size: { x: 100, y: 100 }, transform: identity });
   for (const style of Object.values(ctx.doc.styles)) {
     if (style.boundVariables && Object.keys(style.boundVariables).length > 0) ctx.miss('Variables bound inside styles (the styles keep their values)');
     if (style.type === 'PAINT') out.push({ ...base(style.id, style.name, 'ROUNDED_RECTANGLE'), styleType: 'FILL', styleDescription: style.description, fillPaints: ctx.paintsOut(style.paints) });

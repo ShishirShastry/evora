@@ -165,17 +165,21 @@ describe('grid Auto Layout in .fig files', () => {
 });
 
 describe('prototype devices in .fig files', () => {
-  it('writes the device at its screen size, turned, with the background, and Evora’s settings come back exactly', async () => {
+  it('writes an iPhone 16 as Figma’s preset (screen upright, turned), with the background, and Evora’s settings come back exactly', async () => {
     const doc = createDocument('Device');
     const page = getPages(doc)[0] as PageNode;
     const settings = { device: 'IPHONE_16_PRO', orientation: 'LANDSCAPE' as const, model: 'natural', background: { r: 0.25, g: 0.5, b: 0.75 }, scaling: 'FILL' as const };
     const withSettings = { ...doc, nodes: { ...doc.nodes, [page.id]: { ...page, prototypeSettings: settings } } };
     const out = await writeFig(withSettings, {}, env);
     const canvas = named(await written(out.bytes), page.name);
-    expect(canvas.prototypeDevice).toEqual({ type: 'CUSTOM', size: { x: 402, y: 874 }, presetIdentifier: '', rotation: 'CCW_90' });
+    // Figma's identifiers, as seen in its files: maker, model and colour (as Apple names it, run together).
+    expect(canvas.prototypeDevice).toEqual({ type: 'PRESET', size: { x: 402, y: 874 }, presetIdentifier: 'APPLE_IPHONE_16_PRO_NATURALTITANIUM', rotation: 'CCW_90' });
     expect(canvas.prototypeBackgroundColor).toEqual({ r: 0.25, g: 0.5, b: 0.75, a: 1 });
     const read = await readFig(out.bytes, 'Device', env);
     expect(getPages(read.doc)[0]?.prototypeSettings).toEqual(settings);
+    // A device Figma's presets are not known for is written at its screen size.
+    const pixel = { ...doc, nodes: { ...doc.nodes, [page.id]: { ...page, prototypeSettings: { ...settings, device: 'PIXEL_9', model: '' } } } };
+    expect(named(await written((await writeFig(pixel, {}, env)).bytes), page.name).prototypeDevice).toEqual({ type: 'CUSTOM', size: { x: 412, y: 923 }, presetIdentifier: '', rotation: 'CCW_90' });
   });
 
   it('reads Figma’s preset, custom and presentation devices', async () => {
@@ -185,11 +189,16 @@ describe('prototype devices in .fig files', () => {
         { guid: g(0, 1), type: 'CANVAS', name: 'Preset', parentIndex: { guid: g(0, 0), position: 'a' }, prototypeDevice: { type: 'PRESET', size: { x: 393, y: 852 }, presetIdentifier: 'APPLE_IPHONE_16_PINK', rotation: 'NONE' }, prototypeBackgroundColor: { r: 1, g: 1, b: 1, a: 1 } },
         { guid: g(0, 2), type: 'CANVAS', name: 'Custom', parentIndex: { guid: g(0, 0), position: 'b' }, prototypeDevice: { type: 'CUSTOM', size: { x: 500, y: 700 }, presetIdentifier: '', rotation: 'CCW_90' } },
         { guid: g(0, 3), type: 'CANVAS', name: 'Slides', parentIndex: { guid: g(0, 0), position: 'c' }, prototypeDevice: { type: 'PRESENTATION', size: { x: 0, y: 0 }, presetIdentifier: '', rotation: 'NONE' } },
+        // The two below as in files made by Figma: a model by its identifier, and one Evora has no preset for (by its size).
+        { guid: g(0, 4), type: 'CANVAS', name: 'Plus', parentIndex: { guid: g(0, 0), position: 'd' }, prototypeDevice: { type: 'PRESET', size: { x: 430, y: 932 }, presetIdentifier: 'APPLE_IPHONE_16_PLUS_ULTRAMARINE', rotation: 'NONE' } },
+        { guid: g(0, 5), type: 'CANVAS', name: 'Older', parentIndex: { guid: g(0, 0), position: 'e' }, prototypeDevice: { type: 'PRESET', size: { x: 393, y: 852 }, presetIdentifier: 'APPLE_IPHONE_15_PRO_NATURALTITANIUM', rotation: 'NONE' } },
       ]),
       'Devices',
       env,
     );
-    const [preset, custom, slides] = getPages(read.doc) as PageNode[];
+    const [preset, custom, slides, plus, older] = getPages(read.doc) as PageNode[];
+    expect(plus?.prototypeSettings).toMatchObject({ device: 'IPHONE_16_PLUS', model: 'ultramarine' });
+    expect(older?.prototypeSettings).toMatchObject({ device: 'IPHONE_16', orientation: 'PORTRAIT' });
     expect(preset?.prototypeSettings).toEqual({ device: 'IPHONE_16', orientation: 'PORTRAIT', model: 'pink', background: { r: 1, g: 1, b: 1 }, scaling: 'FIT' });
     expect(custom?.prototypeSettings).toEqual({ device: 'CUSTOM', orientation: 'LANDSCAPE', model: '', background: null, scaling: 'FIT', width: 500, height: 700 });
     expect(slides?.prototypeSettings).toMatchObject({ device: 'NONE' });
@@ -314,25 +323,29 @@ describe('aspect lock, spacing, sections and width profiles in .fig files', () =
     doc = addLayer(doc, 'RECTANGLE', pageId, { name: 'Locked', width: 160, height: 90, constrainProportions: true } as LayerPatch).doc;
     doc = addLayer(doc, 'FRAME', pageId, { name: 'Around', width: 300, height: 50, layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'SPACE_AROUND', layoutWrap: 'WRAP', counterAxisAlignContent: 'SPACE_AROUND' } as LayerPatch).doc;
     doc = addLayer(doc, 'FRAME', pageId, { name: 'Evenly', width: 300, height: 50, layoutMode: 'VERTICAL', primaryAxisAlignItems: 'SPACE_EVENLY' } as LayerPatch).doc;
+    doc = addLayer(doc, 'FRAME', pageId, { name: 'Between', width: 300, height: 50, layoutMode: 'VERTICAL', primaryAxisAlignItems: 'SPACE_BETWEEN' } as LayerPatch).doc;
     doc = addLayer(doc, 'FRAME', pageId, { name: 'Section', width: 400, height: 400, kind: 'SECTION', clipsContent: false } as LayerPatch).doc;
     const profile = [{ position: 0, width: 0.2 }, { position: 0.5, width: 2 }, { position: 1, width: 0.2 }];
     doc = addLayer(doc, 'VECTOR', pageId, { name: 'Taper', width: 100, height: 10, network: { vertices: [{ x: 0, y: 5 }, { x: 100, y: 5 }], segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }] }, strokeWidthProfile: profile } as LayerPatch).doc;
     const out = await writeFig(doc, {}, env);
     expect(out.notWritten.sort()).toEqual([
-      'Auto Layout spaced around (Figma has no such spacing: written as space evenly, kept for Evora): 1',
+      'Auto Layout spaced around or evenly (Figma has neither: written as space between, kept for Evora): 2',
       'Lines of a wrapping layout spaced evenly or around (written as spaced between, kept for Evora): 1',
       'Variable-width strokes (Figma shows an even stroke; kept for Evora): 1',
     ]);
     const changes = await written(out.bytes);
     expect(named(changes, 'Locked')).toMatchObject({ proportionsConstrained: true, targetAspectRatio: { value: { x: 160, y: 90 } } });
     expect(named(changes, 'Around')).toMatchObject({ stackPrimaryAlignItems: 'SPACE_EVENLY', stackCounterAlignContent: 'SPACE_BETWEEN' });
+    // Figma's own “space between” is SPACE_EVENLY in its files (checked against Figma's REST API for the same file).
     expect(named(changes, 'Evenly')).toMatchObject({ stackPrimaryAlignItems: 'SPACE_EVENLY' });
+    expect(named(changes, 'Between')).toMatchObject({ stackPrimaryAlignItems: 'SPACE_EVENLY' });
     expect(named(changes, 'Section')).toMatchObject({ type: 'SECTION', frameMaskDisabled: true });
     const read = await readFig(out.bytes, 'Misc', env);
     expect(read.notConverted).toEqual([]);
     expect(byName(read.doc, 'Locked').constrainProportions).toBe(true);
     expect(byName(read.doc, 'Around')).toMatchObject({ primaryAxisAlignItems: 'SPACE_AROUND', counterAxisAlignContent: 'SPACE_AROUND' });
     expect(byName(read.doc, 'Evenly')).toMatchObject({ primaryAxisAlignItems: 'SPACE_EVENLY' });
+    expect(byName(read.doc, 'Between')).toMatchObject({ primaryAxisAlignItems: 'SPACE_BETWEEN' });
     expect(byName(read.doc, 'Section')).toMatchObject({ type: 'FRAME', kind: 'SECTION', clipsContent: false });
     expect((byName(read.doc, 'Taper') as VectorNode).strokeWidthProfile).toEqual(profile);
   });

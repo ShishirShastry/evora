@@ -4,19 +4,34 @@ import type { KiwiObject, KiwiValue } from './kiwi';
 /**
  * Image fills in `.fig` files: Figma's `paintFilter` adjustments and the
  * `transform` of a "Crop" (STRETCH) image, in both directions.
+ *
+ * Figma's paint filter has no `saturation`: its Saturation slider is kept as
+ * `vibrance`. Seen in files made by Figma, whose adjusted images carry
+ * exactly its seven adjustments (exposure, contrast, vibrance, temperature,
+ * tint, highlights, shadows), the plugin API's seven with `vibrance` in the
+ * place of `saturation`.
  */
 
-const ADJUSTMENTS = ['exposure', 'contrast', 'saturation', 'temperature', 'tint', 'highlights', 'shadows'] as const;
-/** Figma adjustments that have no counterpart here. */
-const UNSUPPORTED = ['detail', 'vignette', 'vibrance'] as const;
+/** Each adjustment here, and Figma's name for it. */
+const ADJUSTMENTS = [
+  ['exposure', 'exposure'],
+  ['contrast', 'contrast'],
+  ['saturation', 'vibrance'],
+  ['temperature', 'temperature'],
+  ['tint', 'tint'],
+  ['highlights', 'highlights'],
+  ['shadows', 'shadows'],
+] as const;
+/** Figma adjustments that have no counterpart here (not in Figma's own panel either). */
+const UNSUPPORTED = ['detail', 'vignette', 'brightness'] as const;
 
 const number = (value: KiwiValue | undefined): number => (typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(-1, value)) : 0);
 
 /** An image paint's adjustments from a Figma paint filter, and whether it used one this cannot draw. */
 export function figImageFilters(filter: KiwiObject): { values: Pick<ImagePaint, 'exposure' | 'contrast' | 'saturation'> & Partial<ImagePaint>; unsupported: boolean } {
   const values: Pick<ImagePaint, 'exposure' | 'contrast' | 'saturation'> & Partial<ImagePaint> = { exposure: 0, contrast: 0, saturation: 0 };
-  for (const key of ADJUSTMENTS) {
-    const value = number(filter[key]);
+  for (const [key, figma] of ADJUSTMENTS) {
+    const value = number(filter[figma]);
     if (value !== 0 || key === 'exposure' || key === 'contrast' || key === 'saturation') values[key] = value;
   }
   return { values, unsupported: UNSUPPORTED.some((key) => number(filter[key]) !== 0) };
@@ -26,10 +41,10 @@ export function figImageFilters(filter: KiwiObject): { values: Pick<ImagePaint, 
 export function figPaintFilter(paint: ImagePaint): KiwiObject | null {
   const out: KiwiObject = {};
   let any = false;
-  for (const key of ADJUSTMENTS) {
+  for (const [key, figma] of ADJUSTMENTS) {
     const value = paint[key] ?? 0;
     if (value !== 0) {
-      out[key] = value;
+      out[figma] = value;
       any = true;
     }
   }

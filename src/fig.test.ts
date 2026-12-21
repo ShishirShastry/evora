@@ -178,7 +178,7 @@ describe('writing and reading .fig files', () => {
     add(store, 'RECTANGLE', row, { width: 40, height: 40, name: 'Pinned', layoutPositioning: 'ABSOLUTE' } as LayerPatch);
     add(store, 'TEXT', row, { characters: 'A long label', name: 'Label', textAutoResize: 'HEIGHT', width: 50, maxLines: 2, textTruncation: 'ENDING' } as LayerPatch);
     const written = await writeFig(now(store), {}, env);
-    expect(written.notWritten).toEqual([]);
+    expect(written.notWritten).toEqual(['Auto Layout spaced around or evenly (Figma has neither: written as space between, kept for Evora): 1']);
     const read = await readFig(written.bytes, 'Layout', env);
     const named = byName(read.doc);
     expect(named.get('Row')).toMatchObject({ layoutWrap: 'WRAP', counterAxisSpacing: 6, primaryAxisAlignItems: 'SPACE_EVENLY', layoutSizingVertical: 'HUG', itemReverseZIndex: true, strokesIncludedInLayout: true, minWidth: 120 });
@@ -304,13 +304,15 @@ describe('reading files laid out as Figma’s', () => {
     const art = layers.get('Line art') as VectorNode;
     expect(art.network.vertices).toEqual([{ x: 0, y: 50 }, { x: 100, y: 0 }]);
     expect(art.network.segments[0]?.tangentStart).toEqual({ x: 20, y: 0 });
-    // The instance's component is in a library, which the file does not hold.
-    expect(layers.get('Library button')).toMatchObject({ kind: 'FRAME' });
+    // The instance's component is one Figma keeps on its hidden page: it comes over onto a library page, never shown.
+    const instance = Object.values(read.doc.nodes).find((node) => node.name === 'Library button' && node.type === 'FRAME' && (node as FrameNode).kind === 'INSTANCE') as FrameNode;
+    expect(instance).toBeDefined();
+    const main = read.doc.nodes[instance.componentId as string] as FrameNode;
+    expect(main).toMatchObject({ name: 'Library button', kind: 'COMPONENT' });
+    expect(read.doc.nodes[main.parentId as string]).toMatchObject({ type: 'PAGE', library: { id: 'figma-hidden-components' } });
     expect(read.notConverted.sort()).toEqual(
       [
-        'Components from libraries (kept in Figma on a hidden page): 1',
         'Image fills whose pictures are not in the file (a bare canvas.fig keeps none): 1',
-        'Instances of components that are not in the file (they are left as empty frames): 1',
         'Layers of the kind “WIDGET” (kept as boxes): 1',
         'Links to shared styles of other files (layers keep the look the styles gave them): 1',
         'Paints of the kind “EMOJI”: 1',

@@ -4,11 +4,12 @@ import { evoraData, evoraEntry } from './figEvoraData';
 import { figExtrasIn, figExtrasOut, figExtrasSchema } from './figExtras';
 import { figGridChildIn, figGridChildOut, figGridFrameIn, figGridFrameOut } from './figGrid';
 import { figDeviceIn, figDeviceOut } from './figDevice';
-import { figFeaturesIn, figFontName, figHyperlinkIn, figListsIn, figPercentsIn, figRangeDetailsIn, figTextDetailsOut, figVariationsIn } from './figText';
+import { figFeaturesIn, figFontName, figHyperlinkIn, figListsIn, figPercentsIn, figRangeDetailsIn, figTextDetailsOut, figVariationsIn, withoutStyleAxes } from './figText';
 import { figGridsOut, figLayerTokensOut, figPaintVariable, figTokenNodes } from './figTokens';
 import { normalizeRanges } from '../text/ranges';
 import { cleanProfile } from '../vector/widthProfile';
 import { figVideoFor, figVideoPlayback } from './figVideo';
+import { FIG_LIBRARY, isSoftDeleted, keptComponents, linkAssetRefs } from './figInternal';
 import { mirrorId } from '../components/instances';
 import { applyConstraints, setLayerBox } from '../ops/transform';
 import { patchNodes, setNodes } from '../document/mutate';
@@ -66,7 +67,7 @@ import { createId } from '../ids';
 import { restoreLayout } from '../layout/restore';
 import { applyToPoint, invert, multiply, type Matrix } from '../math/matrix';
 import { freshKeys } from '../order';
-import { getChildIds, getPages, sortByPaintOrder } from '../scene/tree';
+import { getChildIds, getLibraryPages, getPages, sortByPaintOrder } from '../scene/tree';
 import type { TextMeasurer } from '../text/layout';
 import { compileSchema, decodeBinarySchema, encodeBinarySchema, KiwiError, parseSchemaText, type KiwiObject, type KiwiValue } from './kiwi';
 import { figPropExtras } from './figComponentProps';
@@ -332,6 +333,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   };
   const blobs = list(message.blobs).map((blob) => obj(blob).bytes).map((bytes) => (bytes instanceof Uint8Array ? bytes : new Uint8Array(0)));
   const changes = list(message.nodeChanges).map(obj).filter((change) => str(change.phase, 'CREATED') !== 'REMOVED');
+  // Library styles and variables are referred to by their key: linked to their nodes, where the file has them.
+  linkAssetRefs(changes);
   const children = new Map<string, KiwiObject[]>();
   for (const change of changes) {
     const parent = obj(change.parentIndex);
@@ -415,7 +418,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         if (!crop) miss('Turned or skewed crops of image fills (shown whole)');
         const filters = figImageFilters(obj(paint.paintFilter ?? paint.filters));
         if (filters.unsupported) miss('Image adjustments other than exposure, contrast, saturation, temperature, tint, highlights and shadows');
-        const turn = num(paint.rotation, 0);
+        // Figma keeps turns past a whole one (450 in files made by it): kept here within one turn.
+        const turn = num(paint.rotation, 0) % 360;
         out.push({
           type: 'IMAGE',
           imageHash: hash,
@@ -620,11 +624,20 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   const canvases = (children.get(documentKey) ?? []).filter((change) => str(change.type) === 'CANVAS');
   const pageKeys = freshKeys(Math.max(1, canvases.length));
   let pageIndex = 0;
+  /** What is brought over from Figma's hidden page, by the page's key. */
+  const hiddenComponents = new Map<string, KiwiObject[]>();
   for (const canvasNode of canvases) {
     // Figma keeps a page of its own that is never shown, for shared styles, variables and the components of other files.
+    // Its components (of libraries, and deleted ones instances still show) go on a library page, never shown, as
+    // components added from a library do here, so the instances that use them show them.
     if (canvasNode.internalOnly === true) {
-      const kept = (children.get(guidKey(canvasNode.guid)) ?? []).filter((change) => str(change.type) === 'SYMBOL' || str(change.type) === 'INSTANCE');
-      if (kept.length > 0) miss('Components from libraries (kept in Figma on a hidden page)');
+      const kept = keptComponents(changes, children, guidKey(canvasNode.guid));
+      if (kept.roots.length === 0) continue;
+      hiddenComponents.set(guidKey(canvasNode.guid), kept.roots);
+      // Of a set of variants, only the variants shown are brought over.
+      for (const [key, variants] of kept.variants) children.set(key, variants);
+      const page = { ...createPage(FIG_LIBRARY.name, pageKeys[pageIndex++] as string), id: idOf(guidKey(canvasNode.guid)), library: { ...FIG_LIBRARY } };
+      nodes[page.id] = page;
       continue;
     }
     const page = { ...createPage(str(canvasNode.name, 'Page'), pageKeys[pageIndex++] as string), id: idOf(guidKey(canvasNode.guid)) };
@@ -643,18 +656,23 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     pages.push(page.id);
   }
 
+  // Deleted styles, variables and collections are kept by Figma, marked, until the deletion cannot be undone.
+  const softDeleted = new Set(changes.filter(isSoftDeleted).map((change) => guidKey(change.guid)));
   // Variables and their collections: Figma keeps them as nodes too.
   const collections: Record<string, VariableCollection> = {};
   const variables: Record<string, Variable> = {};
   for (const change of changes) {
-    if (str(change.type) !== 'VARIABLE_SET') continue;
+    if (str(change.type) !== 'VARIABLE_SET' || isSoftDeleted(change)) continue;
     const id = idOf(guidKey(change.guid));
     const modes = list(change.variableSetModes).map((mode) => ({ id: idOf(`mode:${guidKey(obj(mode).id)}`), name: str(obj(mode).name, 'Mode') }));
     collections[id] = { id, name: str(change.name, 'Collection'), modes: modes.length > 0 ? modes : [{ id: createId(), name: 'Mode 1' }], remote: null };
   }
   for (const change of changes) {
-    if (str(change.type) !== 'VARIABLE') continue;
-    const collection = collections[idOf(guidKey(obj(change.variableSetID).guid))];
+    if (str(change.type) !== 'VARIABLE' || isSoftDeleted(change)) continue;
+    const setKey = guidKey(obj(change.variableSetID).guid);
+    const collection = collections[idOf(setKey)];
+    // A variable of a deleted collection is deleted with it.
+    if (!collection && softDeleted.has(setKey)) continue;
     const resolved = str(change.variableResolvedType);
     const type = ({ COLOR: 'COLOR', FLOAT: 'FLOAT', STRING: 'STRING', BOOLEAN: 'BOOLEAN' } as Record<string, Variable['type']>)[resolved];
     if (!collection || !type) {
@@ -700,7 +718,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   const styles: Record<string, Style> = {};
   for (const change of changes) {
     const styleType = str(change.styleType);
-    if (!styleType || styleType === 'NONE') continue;
+    if (!styleType || styleType === 'NONE' || isSoftDeleted(change)) continue;
     const id = idOf(guidKey(change.guid));
     const base = { id, name: str(change.name, 'Style'), description: str(change.styleDescription, str(change.description)), paints: [] as Paint[], text: { fontFamily: 'Inter', fontSize: 16, fontWeight: 400, italic: false, lineHeight: null as number | null, letterSpacing: 0, textDecoration: 'NONE' as TextDecoration, textCase: 'ORIGINAL' as TextCase }, effects: [] as Effect[], grids: [], remote: null };
     if (styleType === 'TEXT') styles[id] = { ...base, type: 'TEXT', text: typeSettings(change) };
@@ -714,6 +732,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     if (!reference.guid) return undefined;
     const id = idOf(guidKey(reference.guid));
     if (styles[id]) return id;
+    // A deleted style: the layer keeps the look it gave, as in Figma.
+    if (softDeleted.has(guidKey(reference.guid))) return undefined;
     miss('Links to shared styles of other files (layers keep the look the styles gave them)');
     return undefined;
   };
@@ -910,7 +930,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     if (!perCharacter.some((value) => value !== 0)) return [];
     const table = new Map<number, KiwiObject>();
     const layerFeatures = figFeaturesIn(change);
-    const layerVariations = figVariationsIn(change.fontVariations);
+    const layerVariations = figVariationsIn(change.fontVariations, fontStyle(change.fontName));
     for (const entry of list(data.styleOverrideTable)) table.set(num(obj(entry).styleID), obj(entry));
     const styleOf = async (styleId: number): Promise<TextRangeStyle> => {
       const entry = table.get(styleId);
@@ -934,6 +954,15 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         else delete out[key];
       };
       own('fontFeatures', layerFeatures);
+      if (out.fontVariations) {
+        const layerFont = fontStyle(change.fontName);
+        const all = out.fontVariations;
+        const axes = withoutStyleAxes(all, { fontWeight: out.fontWeight ?? layerFont.fontWeight, italic: out.italic ?? layerFont.italic }) ?? {};
+        // An axis the layer sets apart from its style stays where the part has its own value for it.
+        for (const tag in layerVariations ?? {}) if (all[tag] !== undefined) axes[tag] = all[tag] as number;
+        if (Object.keys(axes).length > 0) out.fontVariations = axes;
+        else delete out.fontVariations;
+      }
       own('fontVariations', layerVariations);
       return out;
     };
@@ -1159,7 +1188,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           paddingBottom: num(change.stackPaddingBottom, num(change.stackVerticalPadding)),
         });
         if (change.bordersTakeSpace === true) props.strokesIncludedInLayout = true;
-        if (str(change.stackPrimarySizing).startsWith('RESIZE_TO_FIT') && props.layoutSizingHorizontal === undefined) props.layoutSizingHorizontal = 'HUG';
+        if (str(change.stackPrimarySizing, 'RESIZE_TO_FIT') !== 'FIXED' && props.layoutSizingHorizontal === undefined) props.layoutSizingHorizontal = 'HUG';
         if (str(change.stackCounterSizing).startsWith('RESIZE_TO_FIT') && props.layoutSizingVertical === undefined) props.layoutSizingVertical = 'HUG';
       }
       if (stack === 'HORIZONTAL' || stack === 'VERTICAL') {
@@ -1172,7 +1201,9 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         props.paddingRight = num(change.stackPaddingRight, num(change.stackHorizontalPadding));
         props.paddingBottom = num(change.stackPaddingBottom, num(change.stackVerticalPadding));
         const justify = str(change.stackPrimaryAlignItems, 'MIN');
-        props.primaryAxisAlignItems = justify === 'CENTER' ? 'CENTER' : justify === 'MAX' ? 'MAX' : justify === 'SPACE_AROUND' ? 'SPACE_AROUND' : justify === 'SPACE_EVENLY' || justify === 'SPACE_EVENLY_CSS' ? 'SPACE_EVENLY' : justify.startsWith('SPACE') ? 'SPACE_BETWEEN' : 'MIN';
+        // Figma's SPACE_EVENLY (its first value for it) and SPACE_BETWEEN are both its "space between": checked against
+        // Figma's own REST API for the same file. Figma has no spacing evenly or around.
+        props.primaryAxisAlignItems = justify === 'CENTER' ? 'CENTER' : justify === 'MAX' ? 'MAX' : justify.startsWith('SPACE') ? 'SPACE_BETWEEN' : 'MIN';
         const align = str(change.stackCounterAlignItems, 'MIN');
         props.counterAxisAlignItems = align === 'CENTER' ? 'CENTER' : align === 'MAX' ? 'MAX' : align === 'STRETCH' ? 'STRETCH' : align === 'BASELINE' ? 'BASELINE' : 'MIN';
         if (str(change.stackCounterAlignContent) === 'SPACE_BETWEEN') props.counterAxisAlignContent = 'SPACE_BETWEEN';
@@ -1182,8 +1213,10 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         if (change.stackReverseZIndex === true) props.itemReverseZIndex = true;
         if (change.bordersTakeSpace === true) props.strokesIncludedInLayout = true;
         // Hugging what is in it, along and across: Figma's "resize to fit".
+        // Along, a frame hugs unless the file says FIXED (no value is a hug); across, only when the file says so. Checked
+        // against Figma's REST API for the same file.
         const hugs = (value: KiwiValue | undefined): boolean => str(value).startsWith('RESIZE_TO_FIT');
-        const along = hugs(change.stackPrimarySizing);
+        const along = str(change.stackPrimarySizing, 'RESIZE_TO_FIT') !== 'FIXED';
         const across = hugs(change.stackCounterSizing);
         const horizontal = stack === 'HORIZONTAL';
         if (along && props[horizontal ? 'layoutSizingHorizontal' : 'layoutSizingVertical'] === undefined) props[horizontal ? 'layoutSizingHorizontal' : 'layoutSizingVertical'] = 'HUG';
@@ -1236,7 +1269,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       });
       const features = figFeaturesIn(change);
       if (features) props.fontFeatures = features;
-      const variations = figVariationsIn(change.fontVariations);
+      const variations = figVariationsIn(change.fontVariations, fontStyle(change.fontName));
       if (variations) props.fontVariations = variations;
       if (num(change.paragraphIndent) !== 0) props.paragraphIndent = num(change.paragraphIndent);
       if (num(change.listSpacing) > 0) props.listSpacing = num(change.listSpacing);
@@ -1324,7 +1357,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   for (const canvasNode of canvases) {
     const pageId = ids.get(guidKey(canvasNode.guid));
     if (!pageId || !nodes[pageId]) continue;
-    const inside = children.get(guidKey(canvasNode.guid)) ?? [];
+    const inside = hiddenComponents.get(guidKey(canvasNode.guid)) ?? children.get(guidKey(canvasNode.guid)) ?? [];
     const keys = freshKeys(Math.max(1, inside.length));
     for (let i = 0; i < inside.length; i++) await layer(inside[i] as KiwiObject, pageId, keys[i] as string, null, pageId);
   }
@@ -1656,12 +1689,8 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
         files.push({ name: `images/${toHex(key)}`, bytes: image.bytes });
       }
       if (paint.flipX || paint.flipY) miss('Mirrored image fills (written unmirrored)');
+      // Saturation is written as Figma's “vibrance” (see imagePaint.ts).
       const filter = figPaintFilter(paint);
-      // Figma's paint filter has no field named saturation (its schema has vibrance and brightness, whose meaning here is not confirmed).
-      if (filter && filter.saturation !== undefined) {
-        delete filter.saturation;
-        miss('Image saturation (Figma’s paint filter has no field for it)');
-      }
       const crop: KiwiObject = paint.scaleMode === 'CROP' ? { transform: { m00: paint.crop.width, m01: 0, m02: paint.crop.x, m10: 0, m11: paint.crop.height, m12: paint.crop.y } } : {};
       return {
         type: 'IMAGE',
@@ -1791,8 +1820,10 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
         plugin.push(...grid.plugin);
       }
       if (node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID') {
-        // Figma has no spacing "around": it is written as evenly, and kept for Evora.
-        const around = node.primaryAxisAlignItems === 'SPACE_AROUND';
+        // Figma writes its "space between" as SPACE_EVENLY. It has no spacing around or evenly: those are written as
+        // between, and kept for Evora.
+        const justify = node.primaryAxisAlignItems;
+        const around = justify === 'SPACE_AROUND' || justify === 'SPACE_EVENLY';
         Object.assign(change, {
           stackMode: node.layoutMode,
           stackSpacing: node.itemSpacing,
@@ -1800,12 +1831,12 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
           stackVerticalPadding: node.paddingTop,
           stackPaddingRight: node.paddingRight,
           stackPaddingBottom: node.paddingBottom,
-          stackPrimaryAlignItems: around ? 'SPACE_EVENLY' : node.primaryAxisAlignItems,
+          stackPrimaryAlignItems: justify.startsWith('SPACE') ? 'SPACE_EVENLY' : justify,
           stackCounterAlignItems: node.counterAxisAlignItems === 'STRETCH' ? 'MIN' : node.counterAxisAlignItems,
         });
         if (around) {
-          miss('Auto Layout spaced around (Figma has no such spacing: written as space evenly, kept for Evora)');
-          plugin.push(evoraEntry('primaryAxisAlignItems', 'SPACE_AROUND'));
+          miss('Auto Layout spaced around or evenly (Figma has neither: written as space between, kept for Evora)');
+          plugin.push(evoraEntry('primaryAxisAlignItems', justify));
         }
         Object.assign(change, figLayoutFrameOut(node));
         if (node.layoutWrap === 'WRAP' && (node.counterAxisAlignContent === 'SPACE_EVENLY' || node.counterAxisAlignContent === 'SPACE_AROUND')) {
@@ -1863,11 +1894,14 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
     getChildIds(doc, page.id).forEach((id, childIndex) => layerOut(id, pageGuid, positionKey(childIndex)));
     if (page.flows.length > 0) miss('Prototype flows');
   });
-  // Styles and variables, on Figma's hidden page.
-  if (Object.keys(doc.styles).length > 0 || Object.keys(doc.variableCollections).length > 0) {
+  // Styles, variables and the components of libraries (which instances show), on Figma's hidden page, where Figma keeps them.
+  const libraryRoots = getLibraryPages(doc).flatMap((page) => getChildIds(doc, page.id));
+  if (Object.keys(doc.styles).length > 0 || Object.keys(doc.variableCollections).length > 0 || libraryRoots.length > 0) {
     const hidden = guid('\u0000internal-canvas', 0);
     changes.push({ guid: hidden, phase: 'CREATED', parentIndex: { guid: documentGuid, position: positionKey(getPages(doc).length) }, type: 'CANVAS', name: 'Internal Only Canvas', visible: false, opacity: 1, internalOnly: true, transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 } });
-    changes.push(...figTokenNodes(hidden, { doc, guid: (key) => guid(key), paintsOut: (list) => paintsOut(list), effectsOut, position: positionKey, miss }));
+    const tokens = figTokenNodes(hidden, { doc, guid: (key) => guid(key), paintsOut: (list) => paintsOut(list), effectsOut, position: positionKey, miss });
+    changes.push(...tokens);
+    libraryRoots.forEach((id, index) => layerOut(id, hidden, positionKey(tokens.length + index)));
   }
 
   // Measurements, slot limits and extended collections (figExtras.ts).

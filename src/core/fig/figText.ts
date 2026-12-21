@@ -120,7 +120,13 @@ export function figVariationsOut(variations: Readonly<Record<string, number>> | 
   return { fontVariations: Object.entries(variations).map(([tag, value]) => ({ axisTag: axisTagNumber(tag), axisName: AXIS_LABELS[tag] ?? tag, value })) };
 }
 
-export function figVariationsIn(value: KiwiValue | undefined): Record<string, number> | undefined {
+/**
+ * Variable axes. Figma lists the axes of every variable font it sets, at the
+ * values its style already gives (Inter Bold: “wght” 700, “slnt” 0), so with
+ * the layer's `font`, the weight and an upright slant or italic that match it
+ * are left out: only axes set apart from the style remain.
+ */
+export function figVariationsIn(value: KiwiValue | undefined, font?: { fontWeight: number; italic: boolean }): Record<string, number> | undefined {
   const out: Record<string, number> = {};
   for (const item of Array.isArray(value) ? value : []) {
     if (!item || typeof item !== 'object' || Array.isArray(item) || item instanceof Uint8Array) continue;
@@ -128,6 +134,16 @@ export function figVariationsIn(value: KiwiValue | undefined): Record<string, nu
     const tag = typeof axis.axisTag === 'number' && axis.axisTag > 0 ? axisTagOf(axis.axisTag) : null;
     if (!tag || typeof axis.value !== 'number' || !Number.isFinite(axis.value)) continue;
     out[tag] = axis.value;
+  }
+  return withoutStyleAxes(out, font);
+}
+
+/** Axes without those at the values a font's style gives them anyway (see `figVariationsIn`); undefined when none are left. */
+export function withoutStyleAxes(axes: Readonly<Record<string, number>>, font?: { fontWeight: number; italic: boolean }): Record<string, number> | undefined {
+  const out: Record<string, number> = {};
+  for (const [tag, value] of Object.entries(axes)) {
+    if (font && ((tag === 'wght' && value === font.fontWeight) || ((tag === 'slnt' || tag === 'ital') && value === 0 && !font.italic) || (tag === 'ital' && value === 1 && font.italic))) continue;
+    out[tag] = value;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -255,11 +271,16 @@ export function figTextDetailsOut(node: TextNode, ctx: TextOutContext): Fields {
   let head = 0;
   const lines: KiwiObject[] = [];
   let previous = 'PLAIN';
+  let previousLevel = 0;
   for (const paragraph of paragraphs) {
     const { listType, indentLevel } = paragraphStyleAt(node, head);
     const lineType = LINE_TYPES[listType];
-    lines.push({ lineType, indentationLevel: lineType === 'PLAIN' ? 0 : indentLevel + 1, ...(lineType !== 'PLAIN' && previous !== lineType ? { isFirstLineOfList: true } : {}) });
+    const level = lineType === 'PLAIN' ? 0 : indentLevel + 1;
+    // As Figma marks them: the first item of a list, and the first of a list nested deeper (not a return to a shallower one).
+    const first = lineType !== 'PLAIN' && (previous !== lineType || level > previousLevel);
+    lines.push({ lineType, indentationLevel: level, ...(first ? { isFirstLineOfList: true } : {}) });
     previous = lineType;
+    previousLevel = level;
     head += paragraph.length + 1;
   }
   if (lines.some((line) => line.lineType !== 'PLAIN')) textData.lines = lines;
