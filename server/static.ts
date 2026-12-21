@@ -54,11 +54,10 @@ const TYPES: Record<string, string> = {
  * - Never framed by another site (`frame-ancestors 'none'`), no plugins
  *   (`object-src 'none'`), no `<base>` elsewhere, forms only to this site.
  */
-export function appCsp(host: string | undefined, frameAncestors = "'none'"): string {
 /** The two Google Fonts hosts the app may reach. */
 export const GOOGLE_FONTS_ORIGINS = 'https://fonts.googleapis.com https://fonts.gstatic.com';
 
-export function appCsp(host: string | undefined): string {
+export function appCsp(host: string | undefined, frameAncestors = "'none'"): string {
   const safeHost = host && /^[A-Za-z0-9.\-:[\]]+$/.test(host) ? host : null;
   const sockets = safeHost ? ` ws://${safeHost} wss://${safeHost}` : '';
   return [
