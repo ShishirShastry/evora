@@ -70,6 +70,8 @@ export interface SharingInfo {
 
 /** What GET …/link says, to anyone, about a file whose link is on. */
 export interface LinkStatus {
+  /** False when the file has no link anyone can open (or there is no such file). */
+  available: boolean;
   passwordRequired: boolean;
   /** Whether the person asking has given the password (always true without one). */
   unlocked: boolean;
@@ -451,9 +453,11 @@ export const extension: ApiExtension = (kit) => {
 
     route('GET', '/api/documents/:id/link', (ctx, params) => {
       const doc = store.docById(params.id as string);
-      if (!doc || doc.workspace_id === TRASH_WORKSPACE || doc.link_access === 'none') throw new HttpError(404, 'There is no such link');
+      // No link to speak of (or no such file: the same answer, so a file's existence is not told): null, not an error, so a refused visitor's page shows no failed request.
+      if (!doc || doc.workspace_id === TRASH_WORKSPACE || doc.link_access === 'none') return { available: false, passwordRequired: false, unlocked: false, expired: false, scope: 'file' } satisfies LinkStatus;
       const row = settingsOf(store, doc.id);
       return {
+        available: true,
         passwordRequired: !!row?.password_hash,
         unlocked: row ? unlocked(store, row, ctx.who) : true,
         expired: expired(row),

@@ -86,7 +86,7 @@ describe('link passwords', () => {
 
     const g = await guest();
     expect((await call(server, 'GET', `/api/documents/${doc.id}/registers`, { guest: g })).status).toBe(403);
-    expect((await call(server, 'GET', `/api/documents/${doc.id}/link`, { guest: g })).body).toEqual({ passwordRequired: true, unlocked: false, expired: false, scope: 'file' });
+    expect((await call(server, 'GET', `/api/documents/${doc.id}/link`, { guest: g })).body).toEqual({ available: true, passwordRequired: true, unlocked: false, expired: false, scope: 'file' });
     expect((await call(server, 'POST', `/api/documents/${doc.id}/unlock`, { body: { password: 'open sesame' } })).status).toBe(401);
     expect((await call(server, 'POST', `/api/documents/${doc.id}/unlock`, { guest: g, body: { password: 'wrong' } })).status).toBe(403);
     expect((await call(server, 'POST', `/api/documents/${doc.id}/unlock`, { guest: g, body: { password: 'open sesame' } })).body).toEqual({ ok: true });

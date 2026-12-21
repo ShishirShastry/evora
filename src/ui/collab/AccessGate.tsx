@@ -30,7 +30,7 @@ export function AccessGate({ docId, api = defaultApi, signedIn, onUnlocked }: Ac
     let current = true;
     sharing
       .linkStatus(docId)
-      .then((result) => current && setStatus(result))
+      .then((result) => current && setStatus(result.available === false ? null : result))
       // No link to speak of: only a request for access is offered.
       .catch(() => current && setStatus(null));
     return () => {

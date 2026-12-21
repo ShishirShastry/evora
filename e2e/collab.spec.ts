@@ -373,7 +373,7 @@ test.describe.serial('collaboration', () => {
     // Ada's pointer over her canvas shows on Ben's, with her name, where she points.
     const box = await canvas(ada.page).boundingBox();
     if (!box) throw new Error('canvas not visible');
-    await ada.page.mouse.move(box.x + 300, box.y + 700, { steps: 3 });
+    await ada.page.mouse.move(box.x + 300, box.y + 600, { steps: 3 });
     const pointer = ben.page.locator('[data-cursor="Ada"]');
     await expect(pointer).toContainText('Ada');
     await expect(pointer).toHaveCSS('opacity', '1');
@@ -382,7 +382,7 @@ test.describe.serial('collaboration', () => {
       .poll(async () => {
         const at = await pointer.boundingBox();
         // Within a pixel or two: the pointer is sent in page units rounded to a tenth.
-        return at && theirs ? Math.abs(at.x - theirs.x - 300) <= 2 && Math.abs(at.y - theirs.y - 700) <= 2 : false;
+        return at && theirs ? Math.abs(at.x - theirs.x - 300) <= 2 && Math.abs(at.y - theirs.y - 600) <= 2 : false;
       })
       .toBe(true);
 

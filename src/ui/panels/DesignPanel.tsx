@@ -1065,9 +1065,8 @@ export function DesignPanel() {
 
       {!slicesOnly && <EffectsSection layers={layers} />}
 
-      <SelectionColorsSection layers={layers} />
+      {!slicesOnly && <SelectionColorsSection layers={layers} />}
 
-      <StylesSection layers={layers} />
       {!slicesOnly && <StylesSection layers={layers} />}
 
       {!slicesOnly && <VariablesSection layers={layers} />}

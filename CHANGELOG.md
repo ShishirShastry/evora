@@ -11,6 +11,8 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-21
+
 ### Added
 
 - Selection colours in the Design panel: every colour of the selected layers and what is in them (fills, strokes, gradient stops, effects, text parts) with counts; change one everywhere in one undo step, swap or detach styles and variables, give a colour a style or variable, select the layers using a colour, and show all for long lists.
@@ -27,10 +29,6 @@ them together with Phase 10.
 - Slices: the **Slice** tool (**S**) draws `SLICE` layers that export whatever shows in their box, with their own export settings, listed in **File ▸ Export…** and kept in `.fig` files as Figma SLICE nodes. Export settings of every layer are now written to `.fig`.
 - Sharing controls for shared files: links that open the prototype only, link passwords (hashed, limited attempts) and expiry, embed code with an `/embed/<id>` route and allowed sites, requests for access (notify owners, grant or deny), transferring ownership, and a setting that keeps viewers from copying, exporting and Dev Mode (in the app and on the server).
 - Google Fonts in the font picker: a searchable section (bundled list of 1,907 families with categories, styles and variable axes, so search works offline), a category filter, files fetched on demand (only the scripts the text uses), cached for offline use (desktop: user-data folder `google-fonts/`; web: Cache Storage) and embedded in the document like uploaded fonts, so files open offline and on other machines and PDF/SVG exports embed them. A **Google Fonts** checkbox in the font menu turns it off.
-
-### Changed
-
-- The Content-Security-Policy (web server and desktop app) now allows exactly `https://fonts.googleapis.com` and `https://fonts.gstatic.com` in `style-src`, `font-src` and `connect-src`.
 - Photoshop, After Effects, Framer and Pencil files: **File ▸ Import from…** / **Export to Photoshop, After Effects, Framer, Pencil…**, drag and drop, the file browser's **Import file…** and the desktop app's Open and Save dialogs. Imports list what they left out.
   - Photoshop `.psd`/`.psb` import: layers, groups, editable text, shapes, masks, clipping, blend modes, layer styles, artboards. Export: a layered `.psd` with a composite.
   - After Effects: Lottie/Bodymovin `.json` and `.lottie` import into frames with a motion timeline; export as Lottie, dotLottie and an After Effects script (`.jsx`) that rebuilds layers and keyframes. `.aep` projects: an outline of compositions and layer names only.
@@ -39,23 +37,24 @@ them together with Phase 10.
 - Dev Mode code for videos: HTML `<video>` (autoplay, loop, muted, controls, poster, `object-fit`), SwiftUI `VideoPlayer`, a Compose Media3 ExoPlayer stub; animated GIFs as `<img>`, a SwiftUI note and Compose Coil `AsyncImage`.
 - Grid tracks can be moved by dragging their labels on the canvas; what is in them moves with them ("Move column" / "Move row").
 - Grid editing on the canvas (track labels, "+" and "×", edges, dropping into a cell, spanning) works on rotated grids.
-
-### Changed
-- **File ▸ Place image…** is now **Place image or video…**.
-- A GIF with one frame is a still image: no play button, no playback, no "first frame" export note. GIFs record their frame count when placed (optional `AssetInfo.frames`, no schema change).
 - Codegen plugins, as in Figma: a plugin with the `codegen` capability, `codegenLanguages` and `codegenPreferences` adds its languages to Dev Mode's Inspect (under **Plugins**); its `evora.codegen.on('generate', …)` returns code sections for the selected layer (3-second limit, read-only), with its unit, choice and action preferences under the code. A sample plugin, `plugins/examples/jsx-codegen`.
 - A VS Code extension (`vscode/`, not published): browse files on a self-hosted server or the desktop app's server with an access token, and `.evora` files in the workspace; Inspect data and Evora's code for a layer; insert or copy code; design tokens on hover; open a layer in Evora.
 - Developer API: `GET /api/v1/files` lists the files the token's account can open.
 - Tabs: several files open at once in tabs above the editor, home first (name, unsaved dot, close, middle-click close, drag to reorder, scrolling row). Ctrl+T new file, Ctrl+W close tab, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+1…9. Each tab keeps its undo history, selection and view; background tabs are not drawn. Tabs are restored after a reload or restart. "Open in new tab" in the file browser.
 - Desktop app: New file in a tab, Close tab, Next / Previous tab and the list of tabs in the menus; the window title, menus and MCP live bridge follow the active tab.
-
-### Changed
-
-- Desktop app: Close window is now Ctrl+Shift+W (Ctrl+W closes the tab).
 - Plugins written for Figma run unchanged: a Figma-compatible `figma` global in the plugin sandbox (nodes with their properties, auto layout, text and ranges, components, instances and properties, variables, styles, `figma.ui`, `clientStorage`, events, parameters and relaunch buttons, `exportAsync`, `figma.util`). **Manage plugins ▸ Import Figma plugin…** (and the Development tab) load `manifest.json` + `code.js` + `ui.html`, under Evora's permissions and network allowlist; unsupported parts of the API throw clear errors. Samples in `plugins/figma-examples/`.
 - Text styles and variables on part of a text, as in Figma: while editing, the Text panel's **Style** and **Bind a property of the selection…** apply a text style or bind font family, size, weight, italic, line height, letter spacing, paragraph spacing and colour of just the selected characters. Changing the style or variable, or the layer's mode, updates every part that uses it; a hand edit of that property detaches the part. Shown per part in Inspect and in Dev Mode CSS (`var(--name, value)`), kept in `.fig` files (`styleIdForText`, `variableConsumptionMap` and `colorVar` on the parts' style entries) and available to plugins (`setRangeTextStyleId`, `getRangeTextStyleId`, `setRangeBoundVariable`, `getRangeBoundVariable`).
 - Paragraph spacing per paragraph (a range's `paragraphSpacing`, read at the paragraph's first character).
+
+### Changed
+
+- The Content-Security-Policy (web server and desktop app) now allows exactly `https://fonts.googleapis.com` and `https://fonts.gstatic.com` in `style-src`, `font-src` and `connect-src`.
+- **File ▸ Place image…** is now **Place image or video…**.
+- A GIF with one frame is a still image: no play button, no playback, no "first frame" export note. GIFs record their frame count when placed (optional `AssetInfo.frames`, no schema change).
+- Desktop app: Close window is now Ctrl+Shift+W (Ctrl+W closes the tab).
+
 ### Fixed
+
 - `.fig` import, checked against files made by Figma: instances of library components (and of deleted components Figma keeps) now show their components instead of empty frames; library styles and variables referred to by key are linked; deleted styles and variables are left out; frames with no sizing along their direction hug, as in Figma; Figma's "space between" (SPACE_EVENLY) is read as space between; image saturation is Figma's vibrance; Inter's axes at the style's own values are not added; image turns past 360° are kept.
 - `.fig` export: space between is written as Figma writes it, saturation as vibrance, iPhone 16 devices as Figma's presets, nested list items marked as Figma marks them, styles hidden, and library components onto Figma's hidden page so their instances keep them.
 

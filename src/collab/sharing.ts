@@ -30,6 +30,8 @@ export interface SharingInfo {
 }
 
 export interface LinkStatus {
+  /** False when the file has no link anyone can open (or there is no such file): the rest is then empty. */
+  available: boolean;
   passwordRequired: boolean;
   unlocked: boolean;
   expired: boolean;
