@@ -115,7 +115,6 @@ export function menuSpec(platform: string): SpecMenu[] {
       command('desktop.saveSketch', 'Save a copy as .sketch…'),
       separator,
       command('file.import', 'Import file…'),
-      command('file.placeImage', 'Place image…', 'Ctrl+Shift+K'),
       command('file.importDesign', 'Import from Photoshop, After Effects, Framer, Pencil…'),
       command('file.placeImage', 'Place image or video…', 'Ctrl+Shift+K'),
       command('file.export', 'Export…', 'Ctrl+Shift+E'),

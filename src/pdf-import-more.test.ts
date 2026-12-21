@@ -159,7 +159,7 @@ describe('password-protected files', () => {
 describe('the desktop app’s Open', () => {
   it('lists .pdf in its Open dialog and opens a PDF as a new file, asking for its password', async () => {
     expect(diskFileKind('Brochure.PDF')).toBe('pdf');
-    expect(readFileSync('electron/files.ts', 'utf8')).toMatch(/extensions: \['evora', 'opendesign', 'fig', 'svg', 'pdf'\]/);
+    expect(readFileSync('electron/files.ts', 'utf8')).toMatch(/extensions: \['evora', 'opendesign', 'fig', 'sketch', 'svg', 'pdf'/);
     const storage = new MemoryStorage();
     const bridge = { linkByPath: async () => null, setLink: async () => undefined };
     const opened = await openDiskFile(storage, bridge as never, { path: '/work/Secret.pdf', name: 'Secret.pdf', bytes: PROTECTED, mtimeMs: 1 }, approximateMeasurer, { askPassword: async () => 'secret' });
