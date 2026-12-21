@@ -988,6 +988,15 @@ In **Manage plugins…**, each installed plugin has:
 
 The **Development** tab loads a plugin from its files (`manifest.json`, its code and its window's HTML) and reloads it after each change. The [plugin guide](../plugins/PLUGINS.md) explains how to write one.
 
+### Plugins written for Figma
+
+Many plugins written for Figma run in Evora unchanged. In **Manage plugins… ▸ Installed**, choose **Import Figma plugin…** and pick the plugin's `manifest.json`, `code.js` and `ui.html` together (the **Development** tab loads them the same way, with **Reload**). The install dialog shows the same permissions as for any plugin: such a plugin asks to read and change the file, export, keep its data on this device and, with a window, show one. Its network access is Evora's allowlist: the https addresses its manifest names; a plugin that asks for any address ("*") gets none, and the import says so.
+
+Its menu commands appear under **Main menu ▸ Plugins** and in the Actions menu (Ctrl+K). A command with parameters (Figma's quick actions) first asks for them one at a time, with the plugin's suggestions as you type; Enter takes a suggestion, Esc stops the plugin. Buttons a plugin leaves on layers (Figma's relaunch buttons) appear in the Design panel under **Plugins** when those layers are selected. Everything one run of such a plugin changes is one undo step.
+
+Not everything in Figma's plugin API exists in Evora: a plugin that uses such a part (team libraries, FigJam objects, payments, prototype interactions, …) gets an error saying so in its console. Figma widgets do not run.
+
+
 Limits: a plugin stuck in an endless loop can freeze its tab. A plugin's errors appear only in its console.
 
 ---

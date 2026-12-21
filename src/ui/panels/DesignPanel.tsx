@@ -60,6 +60,7 @@ import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorCont
 import { AutoLayoutSection, ResizingSection } from './AutoLayoutSection';
 import { allInGrid, GridChildSection } from './GridLayoutFields';
 import { ComponentSection } from './ComponentSections';
+import { RelaunchSection } from '../plugins/RelaunchSection';
 import { LocalTokens, StylesSection, VariablesSection } from './TokenSections';
 import { ExportSection, PageExportSection } from './ExportSection';
 import { SelectionColorsSection } from './SelectionColorsSection';
@@ -855,6 +856,8 @@ export function DesignPanel() {
           </Row>
         )}
       </Section>
+
+      <RelaunchSection layers={layers} />
 
       <ComponentSection layers={layers} />
 

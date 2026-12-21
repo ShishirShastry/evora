@@ -113,6 +113,7 @@ export class PluginSession {
     this.ready.catch(() => undefined);
     this.readyTimer = setTimeout(() => this.failReady(new Error(`${api.manifest.name} did not start.`)), options.readyTimeoutMs ?? 10_000);
     this.stopListening = channel.listen((message) => this.receive(message));
+    api.sendEvent = (name, data) => this.post({ kind: 'event', name, data });
   }
 
   get closed(): boolean {

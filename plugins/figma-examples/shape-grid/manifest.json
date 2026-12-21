@@ -1,0 +1,15 @@
+{
+  "name": "Shape grid",
+  "id": "1100000000000000001",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": { "allowedDomains": ["none"] },
+  "menu": [
+    { "name": "Grid of cards", "command": "grid" },
+    { "separator": true },
+    { "name": "Tidy selection into a row", "command": "row" }
+  ],
+  "relaunchButtons": [{ "command": "grid", "name": "Make another grid" }]
+}

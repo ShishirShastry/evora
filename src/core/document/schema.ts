@@ -575,6 +575,8 @@ export interface DeletedComponentRecord {
   deletedAt: string;
   nodes?: string;
   asset?: string;
+  /** Optional: data plugins keep on the page (and, on the first page, Figma plugins' document data), as on layers. */
+  pluginData?: Record<string, Record<string, string>>;
 }
 
 /** An edge of a layer, for a measurement. */

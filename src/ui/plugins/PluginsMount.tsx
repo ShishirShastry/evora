@@ -18,6 +18,10 @@ import { useEditorContext } from '../editor/EditorContext';
 import { exportEnvironment } from '../editor/exporting';
 import { InstallDialog, PluginManager } from './PluginManager';
 import { PluginWindow, type UiFrameHandle } from './PluginWindow';
+import { ParameterPrompt, type ParameterAnswer } from './ParameterPrompt';
+import { FONT_CANDIDATES, isFontAvailable } from '../../engine/text/measure';
+import { fitRect } from '../../engine/viewport';
+import { getSelectionFrame } from '../../engine/input/selectionFrame';
 import { log, pluginRegistry, pluginsStore, refreshInstalled, rememberLastRun, toast, type RunningPlugin } from './state';
 
 /** A plugin running in this editor: its session, and its window's frame once there is one. */
@@ -61,6 +65,7 @@ export function PluginsMount() {
 
     /** Starts a plugin's sandbox. For a widget plugin there is one, without a command, kept while the editor is open. */
     const start = (record: InstalledPlugin, command: string | null, key: string, mode: 'codegen' | 'default' = 'default'): Live => {
+    const start = (record: InstalledPlugin, command: string | null, key: string, awaitParameters = false): Live => {
       const manifest = record.bundle.manifest;
       const frame = document.createElement('iframe');
       frame.setAttribute('sandbox', SANDBOX_FLAGS);
@@ -68,6 +73,7 @@ export function PluginsMount() {
       frame.setAttribute('aria-hidden', 'true');
       frame.tabIndex = -1;
       frame.srcdoc = pluginSandboxDocument(record.bundle, command, mode);
+      frame.srcdoc = sandboxDocument(record.bundle, command, { awaitParameters });
       const ui: UiFrameHandle = { frame: null, queue: [] };
       const close = (message: string | null): void => {
         entry.session.close(message);
@@ -90,7 +96,7 @@ export function PluginsMount() {
         },
         notify: (message, options) => toast(message, options.error, options.timeout),
         showUI: (options: UiOptions) => {
-          if (!record.bundle.ui) {
+          if (!record.bundle.ui && !options.html) {
             log(manifest.id, 'error', 'evora.showUI: this plugin has no window ("ui" in its manifest).');
             return;
           }
@@ -106,6 +112,18 @@ export function PluginsMount() {
         close,
       };
       const api = mode === 'codegen' ? new CodegenPluginApi(env, () => bumpCodegen(manifest.id)) : new PluginApi(env);
+        // For plugins written for Figma (plugins/figma/host.ts).
+        setUiVisible: (visible) => setRunning((list) => list.map((item) => (item.key === key && item.ui ? { ...item, ui: { ...item.ui, visible } } : item))),
+        fonts: () => FONT_CANDIDATES.filter((family) => isFontAvailable(family)),
+        zoomTo: (ids) => {
+          const state = store.getState();
+          const frame = getSelectionFrame(state.doc, ids.filter((id) => state.doc.nodes[id]));
+          if (frame && state.canvasSize.width > 0) state.setViewport(fitRect(frame.bounds, state.canvasSize, 96, 16));
+        },
+        openExternal: (url) => {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        },
+      });
       const session = new PluginSession(api, frameChannel(frame), {
         ...(mode === 'codegen' ? { requestTimeoutMs: CODEGEN_TIMEOUT_MS } : {}),
         onConsole: (level, text) => log(manifest.id, level, text),
@@ -173,8 +191,11 @@ export function PluginsMount() {
           // Running a plugin again restarts it, as in Figma.
           for (const entry of live.current.values()) if (entry.pluginId === pluginId && !entry.key.startsWith('widget:') && !entry.key.startsWith('codegen:')) entry.session.close();
           const key = `run:${++nextKey}`;
-          setRunning((list) => [...list, { key, pluginId, name: manifest.name, command, ui: null }]);
-          start(record, command, key);
+          // A Figma command with parameters asks for them first (unless it can also run without them), with the plugin answering as they are typed.
+          const figmaCommand = manifest.figma?.commands.find((entry) => entry.id === command);
+          const parameters = figmaCommand?.parameters?.length && figmaCommand.parameterOnly !== false ? figmaCommand.parameters : null;
+          setRunning((list) => [...list, { key, pluginId, name: manifest.name, command, ui: null, parameters }]);
+          start(record, command, key, parameters !== null);
         },
         placeWidget(pluginId, widgetId) {
           const record = findPlugin(pluginId);
@@ -257,15 +278,50 @@ export function PluginsMount() {
     };
   }, [store, storage, images]);
 
+  const prompting = running.find((item) => item.parameters);
+  const promptEntry = prompting ? live.current.get(prompting.key) : undefined;
+  const promptCommand = promptEntry?.bundle.manifest.commands.find((command) => command.id === prompting?.command);
+
   return (
     <>
       <div ref={sandboxes} hidden data-plugin-sandboxes="" />
+      {prompting && promptEntry && (
+        <ParameterPrompt
+          key={prompting.key}
+          pluginName={prompting.name}
+          commandName={promptCommand?.name ?? prompting.name}
+          parameters={prompting.parameters ?? []}
+          query={(key, text, given) => promptEntry.session.request('figma.input', [key, text, given]) as Promise<ParameterAnswer>}
+          onCancel={() => promptEntry.session.close()}
+          onDone={(values) => {
+            pluginsStore.setState((s) => ({ running: s.running.map((item) => (item.key === prompting.key ? { ...item, parameters: null } : item)) }));
+            promptEntry.session.request('figma.run', [values]).catch((error: unknown) => {
+              log(prompting.pluginId, 'error', error instanceof Error ? error.message : String(error));
+            });
+          }}
+        />
+      )}
       {running
-        .filter((item) => item.ui?.visible)
+        // A window asked for with visible: false still runs (hidden), as in Figma: plugins use one for work the sandbox cannot do.
+        .filter((item) => item.ui && !item.parameters)
         .map((item) => {
           const entry = live.current.get(item.key);
-          if (!entry || !entry.bundle.ui) return null;
-          return <PluginWindow key={item.key} title={item.ui!.title} width={item.ui!.width} height={item.ui!.height} html={entry.bundle.ui} handle={entry.ui} allowedDomains={entry.bundle.manifest.networkAccess?.allowedDomains} onClose={() => entry.session.close()} />;
+          const html = item.ui?.html ?? entry?.bundle.ui;
+          if (!entry || !html) return null;
+          return (
+            <PluginWindow
+              key={item.key}
+              title={item.ui!.title}
+              width={item.ui!.width}
+              height={item.ui!.height}
+              html={html}
+              handle={entry.ui}
+              allowedDomains={entry.bundle.manifest.networkAccess?.allowedDomains}
+              figma={item.ui!.figma}
+              hidden={!item.ui!.visible}
+              onClose={() => entry.session.close()}
+            />
+          );
         })}
       {(running.some((item) => !item.ui?.visible) || toasts.length > 0) && (
         <div className="pointer-events-none fixed bottom-[84px] left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">

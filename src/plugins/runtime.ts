@@ -14,6 +14,7 @@
  * sandbox's document as it is, and run by the tests against a stand-in window.
  */
 import type { PluginBundle } from './manifest';
+import FIGMA_SHIM from './figma/shim.js?raw';
 
 /** Every message between the app and a sandbox carries this, so that other messages are ignored. */
 export const MESSAGE_TAG = 'evora-plugin';
@@ -150,6 +151,14 @@ var call = function (method, args) {
     }
   });
 };
+// Hooks for the Figma compatibility layer (figma/shim.js): raw events and requests from the app.
+var rawEvent = null;
+var rawRequest = null;
+window.__evoraHost = {
+  call: call,
+  onEvent: function (fn) { rawEvent = fn; },
+  onRequest: function (fn) { rawRequest = fn; },
+};
 var listen = function (event, on) {
   post({ kind: 'listen', event: event, on: on });
 };
@@ -244,6 +253,10 @@ var clone = function (value) {
   return value === undefined ? null : JSON.parse(JSON.stringify(value));
 };
 var answer = async function (method, args) {
+  if (rawRequest) {
+    var raw = rawRequest(method, args);
+    if (raw !== undefined) return clone(await raw);
+  }
   if (method === 'widget.initial') {
     var widget = widgetOf(args[0]);
     var initial = typeof widget.initialState === 'function' ? await widget.initialState() : widget.initialState;
@@ -278,6 +291,7 @@ window.addEventListener('message', function (event) {
     if (message.ok) waiting.resolve(message.value);
     else waiting.reject(new Error(message.error));
   } else if (message.kind === 'event') {
+    if (rawEvent && rawEvent(message.name, message.data)) return;
     emit(message.name, message.data);
   } else if (message.kind === 'call') {
     answer(message.method, message.args || []).then(
@@ -314,6 +328,49 @@ export function wrapPluginCode(code: string): string {
   return `(async function (evora, console) {\n${code}\n})(window.evora, window.console).catch(function (error) { window.__evoraReport(error); });\nwindow.__evoraReady();`;
 }
 
+/**
+ * A Figma plugin's code (manifest "figma"): run once the `figma` global has
+ * the document (figma/shim.js), with `figma`, `__html__` and `__uiFiles__`
+ * as Figma gives them; then Figma's "run" event.
+ */
+export function wrapFigmaCode(code: string): string {
+  return `window.__figmaStart.then(function () {\nvar done = (async function (figma, __html__, __uiFiles__, console) {\n${code}\n})(window.figma, window.__html__, window.__uiFiles__, window.console);\nwindow.__figmaAfterRun();\nreturn done;\n}).catch(function (error) { window.__evoraReport(error); });\nwindow.__evoraReady();`;
+}
+
+/** What the Figma layer is told when it starts. */
+export interface FigmaConfig {
+  pluginId: string;
+  pluginName: string;
+  permissions: string[];
+  uiHtml: string | null;
+  /** Figma's name of the command it was run with ('' when the manifest has no menu). */
+  figmaCommand: string;
+  figmaPermissions: string[];
+  relaunchButtons: { command: string; name: string }[];
+  /** The person is choosing the command's parameters: "run" comes when they are done. */
+  awaitParameters: boolean;
+}
+
+export function figmaConfig(bundle: PluginBundle, command: string | null, awaitParameters = false): FigmaConfig {
+  const figma = bundle.manifest.figma;
+  const entry = figma?.commands.find((item) => item.id === command);
+  return {
+    pluginId: bundle.manifest.id,
+    pluginName: bundle.manifest.name,
+    permissions: [...bundle.manifest.permissions],
+    uiHtml: bundle.ui,
+    figmaCommand: entry ? entry.command : '',
+    figmaPermissions: [...(figma?.permissions ?? [])],
+    relaunchButtons: (figma?.relaunchButtons ?? []).map((button) => ({ command: button.command, name: button.name })),
+    awaitParameters,
+  };
+}
+
+/** The Figma layer, as a statement for the sandbox (after the runtime). */
+export function figmaScript(config: FigmaConfig): string {
+  return `(function (window, evora, host, config) {\n${FIGMA_SHIM}\n})(window, window.evora, window.__evoraHost, ${JSON.stringify(config)});`;
+}
+
 /** Text that is safe inside an inline script: a "</script" in it would end the script early. */
 function inScript(source: string): string {
   return source.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
@@ -326,7 +383,7 @@ export function pluginCsp(allowed: readonly string[] = []): string {
 }
 
 /** The document of a plugin's code sandbox: the runtime, then the plugin's code. Nothing is shown. */
-export function sandboxDocument(bundle: PluginBundle, command: string | null): string {
+export function sandboxDocument(bundle: PluginBundle, command: string | null, options: { awaitParameters?: boolean } = {}): string {
   const config: RuntimeConfig = {
     pluginId: bundle.manifest.id,
     pluginName: bundle.manifest.name,
@@ -338,7 +395,8 @@ export function sandboxDocument(bundle: PluginBundle, command: string | null): s
     '<!doctype html><html><head><meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${pluginCsp(bundle.manifest.networkAccess?.allowedDomains)}">`,
     `<script>(function (window, parent, config) {${inScript(RUNTIME_SOURCE)}})(window, window.parent, ${inScript(JSON.stringify(config))});</script>`,
-    `<script>${inScript(wrapPluginCode(bundle.code))}</script>`,
+    ...(bundle.manifest.figma ? [`<script>${inScript(figmaScript(figmaConfig(bundle, command, options.awaitParameters)))}</script>`] : []),
+    `<script>${inScript(bundle.manifest.figma ? wrapFigmaCode(bundle.code) : wrapPluginCode(bundle.code))}</script>`,
     '</head><body></body></html>',
   ].join('\n');
 }
@@ -348,18 +406,51 @@ export function sandboxDocument(bundle: PluginBundle, command: string | null): s
  * Evora's colours as CSS variables (`--evora-bg`, `--evora-text`, …) so a
  * plugin can look at home in both themes.
  */
-export function uiDocument(html: string, theme: 'dark' | 'light', allowedDomains: readonly string[] = []): string {
+export function uiDocument(html: string, theme: 'dark' | 'light', allowedDomains: readonly string[] = [], options: { figma?: { themeColors: boolean } } = {}): string {
   const colors =
     theme === 'dark'
       ? '--evora-bg:#1c1c1f;--evora-panel:#141415;--evora-field:#1e1e21;--evora-line:#27272b;--evora-text:#f2f2f4;--evora-dim:#a0a0a8;--evora-accent:#0d99ff;--evora-danger:#ff5a5f;color-scheme:dark;'
       : '--evora-bg:#ffffff;--evora-panel:#ffffff;--evora-field:#f1f1f4;--evora-line:#e2e2e7;--evora-text:#18181c;--evora-dim:#66666f;--evora-accent:#0d8bf2;--evora-danger:#e5484d;color-scheme:light;';
-  const base = `<style>:root{${colors}}html,body{margin:0;background:var(--evora-bg);color:var(--evora-text);font:12px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;}</style>`;
+  // A plugin written for Figma styles its own window, as in Figma; with `themeColors` it gets Figma's colour variables and class.
+  const figma = options.figma;
+  const base = figma
+    ? `<style>:root{${colors}${figma.themeColors ? figmaThemeColors(theme) : ''}}</style>`
+    : `<style>:root{${colors}}html,body{margin:0;background:var(--evora-bg);color:var(--evora-text);font:12px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;}</style>`;
   return [
-    '<!doctype html><html><head><meta charset="utf-8">',
+    `<!doctype html><html${figma?.themeColors ? ` class="figma-${theme}"` : ''}><head><meta charset="utf-8">`,
     `<meta http-equiv="Content-Security-Policy" content="${pluginCsp(allowedDomains)}">`,
     base,
     '</head><body>',
     html,
     '</body></html>',
   ].join('\n');
+}
+
+/** Figma's theme variables for a plugin's window (`themeColors: true`), from Evora's colours. */
+function figmaThemeColors(theme: 'dark' | 'light'): string {
+  const dark = theme === 'dark';
+  const vars: Record<string, string> = {
+    bg: dark ? '#1c1c1f' : '#ffffff',
+    'bg-secondary': dark ? '#141415' : '#f5f5f5',
+    'bg-tertiary': dark ? '#27272b' : '#e6e6e6',
+    'bg-hover': dark ? '#27272b' : '#f1f1f4',
+    'bg-brand': dark ? '#0d99ff' : '#0d8bf2',
+    'bg-brand-hover': dark ? '#0b87e0' : '#0b7bd6',
+    'bg-danger': dark ? '#ff5a5f' : '#e5484d',
+    text: dark ? '#f2f2f4' : '#18181c',
+    'text-secondary': dark ? '#a0a0a8' : '#66666f',
+    'text-tertiary': dark ? '#7a7a82' : '#8a8a92',
+    'text-onbrand': '#ffffff',
+    'text-brand': dark ? '#0d99ff' : '#0d8bf2',
+    'text-danger': dark ? '#ff5a5f' : '#e5484d',
+    border: dark ? '#27272b' : '#e2e2e7',
+    'border-strong': dark ? '#3a3a40' : '#c8c8d0',
+    'border-brand': dark ? '#0d99ff' : '#0d8bf2',
+    icon: dark ? '#f2f2f4' : '#18181c',
+    'icon-secondary': dark ? '#a0a0a8' : '#66666f',
+    'icon-onbrand': '#ffffff',
+  };
+  return Object.entries(vars)
+    .map(([name, value]) => `--figma-color-${name}:${value};`)
+    .join('');
 }

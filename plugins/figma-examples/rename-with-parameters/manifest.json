@@ -1,0 +1,11 @@
+{
+  "name": "Rename with a pattern",
+  "id": "1100000000000000004",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "parameters": [
+    { "name": "Pattern", "key": "pattern", "description": "Use # for the number" },
+    { "name": "Start at", "key": "start", "allowFreeform": true, "optional": true }
+  ]
+}

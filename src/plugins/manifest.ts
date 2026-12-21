@@ -75,6 +75,31 @@ export interface PluginManifest {
   codegenLanguages?: CodegenLanguage[];
   /** A codegen plugin's settings, shown under its code. */
   codegenPreferences?: CodegenPreference[];
+  /**
+   * A plugin written for Figma (optional; see src/plugins/figma/): its code
+   * gets Figma's `figma` global. Made from Figma's manifest.json by
+   * `figmaBundle` (figma/manifest.ts).
+   */
+  figma?: FigmaExtras;
+}
+
+/** A parameter a Figma command asks for (Figma's manifest "parameters"). */
+export interface FigmaParameter {
+  name: string;
+  key: string;
+  description?: string;
+  allowFreeform?: boolean;
+  optional?: boolean;
+}
+
+/** What Evora keeps of a Figma manifest. */
+export interface FigmaExtras {
+  /** For each of the plugin's commands (by its ID in "commands"): Figma's command name, and its parameters. */
+  commands: { id: string; command: string; parameters?: FigmaParameter[]; parameterOnly?: boolean }[];
+  /** Buttons a layer's relaunch data shows (Figma's "relaunchButtons"). */
+  relaunchButtons?: { command: string; name: string; multipleSelection?: boolean }[];
+  /** Figma's own permissions ("currentuser", "activeusers", …). */
+  permissions?: string[];
 }
 
 /** An installable plugin: the manifest with the code and the window's HTML in it. */
@@ -166,6 +191,47 @@ export function validateManifest(raw: unknown): PluginManifest {
   if (ui !== null && !permissions.includes('ui')) throw new PluginFormatError('A plugin with a window ("ui") must ask for the "ui" permission.');
   const networkAccess = allowedDomains(raw.networkAccess);
   return { id, name, version, description, author, kind, api, permissions, commands, widgets, main, ui, ...(networkAccess.length > 0 ? { networkAccess: { allowedDomains: networkAccess } } : {}), ...codegen };
+  const figma = figmaExtras(raw.figma, commands);
+  return { id, name, version, description, author, kind, api, permissions, commands, widgets, main, ui, ...(networkAccess.length > 0 ? { networkAccess: { allowedDomains: networkAccess } } : {}), ...(figma ? { figma } : {}) };
+}
+
+function text(value: unknown, what: string, max: number): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) throw new PluginFormatError(`${what} must be text of 1 to ${max} characters.`);
+  return value;
+}
+
+/** The Figma part of a manifest, checked: its commands must be the plugin's. */
+function figmaExtras(raw: unknown, commands: PluginCommand[]): FigmaExtras | null {
+  if (raw === undefined || raw === null) return null;
+  if (!isObject(raw) || !Array.isArray(raw.commands)) throw new PluginFormatError('The manifest\'s "figma" must be { "commands": [...] }.');
+  const out: FigmaExtras = {
+    commands: raw.commands.slice(0, 50).map((item) => {
+      if (!isObject(item) || !commands.some((command) => command.id === item.id)) throw new PluginFormatError('Each of "figma.commands" must name one of the plugin\'s commands.');
+      const entry: FigmaExtras['commands'][number] = { id: item.id as string, command: typeof item.command === 'string' ? item.command.slice(0, 200) : '' };
+      if (Array.isArray(item.parameters)) {
+        entry.parameters = item.parameters.slice(0, 20).map((p) => {
+          if (!isObject(p)) throw new PluginFormatError('A Figma parameter must be { "name", "key" }.');
+          const parameter: FigmaParameter = { name: text(p.name, 'A parameter\'s "name"', 100), key: text(p.key, 'A parameter\'s "key"', 100) };
+          if (typeof p.description === 'string') parameter.description = p.description.slice(0, 300);
+          if (typeof p.allowFreeform === 'boolean') parameter.allowFreeform = p.allowFreeform;
+          if (typeof p.optional === 'boolean') parameter.optional = p.optional;
+          return parameter;
+        });
+      }
+      if (typeof item.parameterOnly === 'boolean') entry.parameterOnly = item.parameterOnly;
+      return entry;
+    }),
+  };
+  if (Array.isArray(raw.relaunchButtons)) {
+    out.relaunchButtons = raw.relaunchButtons.slice(0, 20).map((b) => {
+      if (!isObject(b)) throw new PluginFormatError('A relaunch button must be { "command", "name" }.');
+      const button: NonNullable<FigmaExtras['relaunchButtons']>[number] = { command: text(b.command, 'A relaunch button\'s "command"', 100), name: text(b.name, 'A relaunch button\'s "name"', 100) };
+      if (b.multipleSelection === true) button.multipleSelection = true;
+      return button;
+    });
+  }
+  if (Array.isArray(raw.permissions)) out.permissions = raw.permissions.filter((p): p is string => typeof p === 'string' && /^[a-z]{1,30}$/.test(p)).slice(0, 10);
+  return out;
 }
 
 const DOMAIN = /^https:\/\/(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(:\d{1,5})?$/;

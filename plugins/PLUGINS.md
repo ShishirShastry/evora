@@ -14,6 +14,8 @@ This page describes the format, the API and how to develop one. The examples in 
 
 Each `examples/<name>.evora-plugin` is the installable file made from the folder of the same name.
 
+Plugins written for **Figma's Plugin API** also run, unchanged: see [§8](#8-plugins-written-for-figma) and the samples in [`figma-examples/`](figma-examples/).
+
 ## 1. What a plugin is
 
 A plugin is a folder with:
@@ -381,3 +383,69 @@ With a collaboration server (`npm run server`), Evora has a directory of plugins
 | `DELETE /api/plugins/directory/:id` | `{}` | the publisher |
 
 Everything is free and unlimited.
+
+## 8. Plugins written for Figma
+
+Evora runs plugins written for [Figma's Plugin API](https://developers.figma.com/docs/plugins/api/) as they are: their code gets a `figma` global (and `__html__`, `__uiFiles__`) that behaves like Figma's.
+
+### Loading one
+
+Choose its `manifest.json`, `code.js` and `ui.html` (the files the manifest names) together:
+
+- **Plugins › Manage plugins… › Import Figma plugin…** installs it, after the usual dialog;
+- **Plugins › Development… › Load from files…** loads it for development, with **Reload**.
+
+In code, `figmaBundle(manifest, code, ui)` from `src/plugins/figma/manifest.ts` makes the bundle (an ordinary `.evora-plugin`, which can be installed, shared and published like any other); it answers `{ bundle, warnings }`.
+
+Figma's manifest is turned into Evora's:
+
+| Figma | Evora |
+|---|---|
+| `id` | `figma.<id>` |
+| `menu` (with submenus and separators) | the plugin's commands; `figma.command` is Figma's command name. Without a menu, one command named after the plugin (`figma.command` is `''`) |
+| `parameters`, `parameterOnly` (top level or per command) | asked for before the command runs (see below) |
+| `relaunchButtons` | buttons in the Design panel (see below) |
+| `networkAccess.allowedDomains` | Evora's allowlist, as https origins (`example.com` → `https://example.com`, paths dropped). `"none"` is none; `"*"`, plain `http` and `devAllowedDomains` are left out, with a warning |
+| `ui` (one file, or several by name) | the window (`__html__`); with several, `main` or the first is `__html__` |
+| `permissions` (`currentuser`, `activeusers`) | `figma.currentUser` / `figma.activeUsers` work only with them, as in Figma |
+| `editorType` | must include `"figma"`: FigJam-, Slides- and Dev Mode-only plugins are refused |
+| `containsWidget` | refused: Figma widgets do not run (write an Evora widget, §5) |
+| `capabilities` (`codegen`, `inspect`, `textreview`) | ignored, with a warning: the plugin runs as an ordinary one |
+
+Evora's permissions still apply: such a plugin asks for `read`, `write`, `export`, `storage` and (with a window) `ui`, which the install dialog shows. Its code and window run in the same sandboxes as any plugin (§2), with the same policy.
+
+### How it works
+
+Figma's API is synchronous (`figma.createRectangle()` answers with a node, `node.x = 10` takes effect at once), but a sandbox reaches the file only through messages. So the `figma` layer (`src/plugins/figma/shim.js`) keeps a **copy of the document** in the sandbox, sent when the plugin starts. Reads come from the copy; a change is made to the copy at once and sent to Evora, with the others made in the same turn, as a list of operations (`src/plugins/figma/host.ts` checks and carries them out). Evora then sends back what changed (`"figma.sync"`), and changes others make in a shared file reach the copy the same way. IDs of new layers, variables and styles are chosen in the sandbox, so they are the file's own.
+
+What follows from this:
+
+- What Evora **works out** (Auto Layout positions and hugging sizes, a group's box, an instance's layers after a change to its component, a text's size) is in the copy after the plugin's next `await` (of any promise, e.g. `await figma.loadFontAsync(…)`). A new text's size is estimated in the meantime.
+- An operation Evora refuses (a layer moved into an instance, say) is reported in the plugin's console, and the copy is read again from the file.
+- **Undo:** everything one run changes is one undo step, named after the plugin, as in Figma; `figma.commitUndo()` starts a new step, `figma.triggerUndo()` undoes.
+- IDs are Evora's (16 letters and digits), not Figma's `"1:2"`; `figma.root.id` is `"0:0"`.
+- `x`, `y`, `rotation`, `relativeTransform` are Figma's (anticlockwise, about the top-left corner, in the space of the nearest frame or page past groups); Evora's file keeps its own.
+- `figma.root.setPluginData` is kept on the file's first page. Relaunch data is plugin data under `relaunch:<plugin ID>`.
+
+### What it covers
+
+- **The document:** `figma.root`, `figma.currentPage` (and `setCurrentPageAsync`), `page.selection`, `figma.getNodeById(Async)`, `figma.loadAllPagesAsync`, `figma.createPage`, page `backgrounds`, `guides`, `on('nodechange')`.
+- **Nodes:** `FRAME`, `GROUP`, `COMPONENT`, `COMPONENT_SET`, `INSTANCE`, `SECTION`, `RECTANGLE`, `ELLIPSE` (`arcData`), `LINE`, `POLYGON`, `STAR`, `VECTOR` (`vectorNetwork`, `vectorPaths`), `TEXT`, `BOOLEAN_OPERATION`; `figma.mixed` where values differ (corner radii, stroke sides, text ranges).
+- **Properties:** name, visible, locked, opacity, blendMode, isMask, maskType, x, y, width, height, rotation, transforms and bounds, `resize` (with constraints), `resizeWithoutConstraints`, `rescale`, constraints, fills and strokes (solid, gradients with `gradientTransform`, images; colours bound to variables), stroke weight, align, cap, join, dash and per-side weights, effects (shadows, blurs, progressive blur), corner radius and smoothing, per-corner radii, clipsContent, layout grids, guides, export settings.
+- **Auto Layout:** `layoutMode` (`HORIZONTAL`, `VERTICAL`, `GRID`), sizing modes, alignment, spacing, padding, wrap, `layoutAlign`, `layoutGrow`, `layoutSizingHorizontal/Vertical`, `layoutPositioning`, min and max sizes, strokes in layout, z-order, grid tracks and cells.
+- **Text:** `characters`, `fontName`, `fontSize`, alignment, auto-resize and truncation, case, decoration, letter spacing and line height (pixels or percent), paragraph spacing and indent, hyperlinks, `insertCharacters`, `deleteCharacters`, `getRange*` / `setRange*` (font, size, fills, decoration, spacing, line height, hyperlink, list options, indentation), `getStyledTextSegments`. As in Figma, text cannot be changed until its fonts are loaded (`figma.loadFontAsync`); `figma.listAvailableFontsAsync` lists the fonts Evora has.
+- **Structure:** `appendChild`, `insertChild`, `clone`, `remove`, `children`, `findAll`, `findOne`, `findChild(ren)`, `findAllWithCriteria` (types, plugin data, shared plugin data), `figma.group`, `ungroup`, `flatten`, `union`, `subtract`, `intersect`, `exclude`, `createNodeFromSvg`.
+- **Components:** `createComponent`, `createComponentFromNode`, `combineAsVariants`, `createInstance`, `mainComponent` / `getMainComponentAsync`, `swapComponent`, `detachInstance`, `resetOverrides`, `componentProperties`, `setProperties` (text, boolean, instance swap and variant values), `componentPropertyDefinitions`, `add/edit/deleteComponentProperty`, `componentPropertyReferences`, `variantProperties`, `getInstancesAsync`, `description`, `documentationLinks`.
+- **Variables:** `figma.variables` (local variables and collections, sync and async, create, alias), variable `name`, `description`, `valuesByMode`, `setValueForMode`, `scopes`, `codeSyntax`, `resolveForConsumer`, `remove`; collection `modes`, `addMode`, `renameMode`, `removeMode`; `setBoundVariableForPaint`, node `setBoundVariable`, `boundVariables`, explicit and resolved variable modes.
+- **Styles:** local paint, text, effect and grid styles (create, read, change, remove), `fillStyleId`, `strokeStyleId`, `effectStyleId`, `gridStyleId`, `textStyleId` (and their `set…Async`), `getStyleConsumersAsync`.
+- **Plugin data:** `get/setPluginData`, `getPluginDataKeys`, shared plugin data, `setRelaunchData` / `getRelaunchData`.
+- **The plugin:** `figma.showUI` (with `width`, `height`, `title`, `visible`, `themeColors`: the window gets Figma's `--figma-color-*` variables and `figma-light` / `figma-dark` class), `figma.ui.postMessage`, `onmessage`, `on/once/off('message')`, `resize`, `show`, `hide`, `close`; `figma.clientStorage`; `figma.notify`; `figma.closePlugin`; `figma.on/once/off` for `selectionchange`, `currentpagechange`, `documentchange` (with `documentChanges`, `origin` `LOCAL` or `REMOTE`), `stylechange`, `run` and `close`; `figma.viewport` (`center`, `zoom`, `bounds`, `scrollAndZoomIntoView`); `exportAsync` (PNG, JPG, SVG, `SVG_STRING`, PDF; scale, width or height); `getCSSAsync`; `figma.createImage`, `createImageAsync`, `getImageByHash`; `figma.util` (`rgb`, `rgba`, `solidPaint`), `base64Encode/Decode`, `getSelectionColors`, `currentUser`.
+
+**Parameters and quick actions.** A command whose manifest has `parameters` asks for them before it runs, one at a time: as the person types, the plugin's `figma.parameters.on('input', ({ key, query, parameters, result }) => …)` gives suggestions (`result.setSuggestions`, `setError`); then `figma.on('run', ({ command, parameters }) => …)` gets the values. A command with `"parameterOnly": false` runs from the menu without them. Every other command gets `run` with no parameters after its code starts.
+
+**Relaunch buttons.** `node.setRelaunchData({ edit: 'Edit this chart' })` with a matching entry in `relaunchButtons` shows the button in the Design panel when that layer is selected (with `multipleSelection`, also for several); it runs that command.
+
+### What it does not cover
+
+These throw an error that names them and says they are not supported in Evora: `figma.teamLibrary`, `importComponentByKeyAsync`, `importComponentSetByKeyAsync`, `importStyleByKeyAsync`, `importVariableByKeyAsync` (libraries are added in the Assets panel), `figma.payments`, `figma.codegen`, `figma.textreview`, `figma.timer`, `figma.annotations`, `figma.devResources`, `figma.vscode`, FigJam and Slides objects (`createSticky`, `createConnector`, `createShapeWithText`, `createCodeBlock`, `createSlide`, …), `createSlice`, `createTable`, `createGif`, `createVideoAsync`, `createLinkPreviewAsync`, `createNodeFromJSXAsync`, `createBooleanOperation`, `reactions` and `setReactionsAsync`, `annotations` on nodes, `outlineStroke`, `fillGeometry`, `strokeGeometry`, dev resources, the `drop` and timer events, `exportAsync` with `JSON_REST_V1`, `setRangeTextCase`, `setRangeTextStyleId`, `setRangeFillStyleId` (Evora sets these for a whole text layer), page `clone`, a `VIDEO` paint set by a plugin, and plugin data on styles, variables and collections. Blend modes Evora lacks (`LINEAR_BURN`, `LINEAR_DODGE`) become the nearest it has; `SMALL_CAPS` text case is refused.
+

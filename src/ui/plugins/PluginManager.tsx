@@ -3,11 +3,12 @@ import { useStore } from 'zustand';
 import { getAccount } from '../../collab/account';
 import type { JsonValue } from '../../core';
 import { createDirectory, type DirectoryEntry } from '../../plugins/directory';
-import { compareVersions, makeBundle, parseBundle, PERMISSION_LABELS, BUNDLE_EXTENSION, type PluginBundle } from '../../plugins/manifest';
+import { compareVersions, parseBundle, PERMISSION_LABELS, BUNDLE_EXTENSION, type PluginBundle } from '../../plugins/manifest';
+import { bundleFromFiles, manifestOf, type PluginFile } from './pluginFiles';
 import type { InstalledPlugin, PluginSource } from '../../plugins/storage';
 import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
-import { clearConsole, pluginRegistry, pluginsStore, refreshInstalled, toast, type ManagerTab } from './state';
+import { clearConsole, log, pluginRegistry, pluginsStore, refreshInstalled, toast, type ManagerTab } from './state';
 
 /** A rounded well pressed into the dialog, which lists sit in. */
 const WELL = 'rounded-[12px] bg-bg/50 shadow-[var(--ev-sunk)]';
@@ -108,6 +109,7 @@ export function InstallDialog({ bundle, source }: { bundle: PluginBundle; source
               {installed ? ` · replaces version ${installed.bundle.manifest.version}` : ''}
             </div>
             {manifest.description && <p className="m-0 mt-1.5 leading-[1.5] text-dim">{manifest.description}</p>}
+            {manifest.figma && <p className="m-0 mt-1.5 leading-[1.5] text-dim">Written for Figma: it runs with Figma’s plugin API, under the permissions below.</p>}
           </div>
         </div>
         <section aria-label="Permissions" className="flex flex-col gap-2">
@@ -335,13 +337,32 @@ function InstalledTab() {
       }
     });
   };
+  // A plugin written for Figma: its manifest.json, code.js and ui.html, chosen together.
+  const fromFigma = (): void => {
+    setProblem('');
+    void chooseFiles('.json,.js,.mjs,.html,.htm', true).then(async (files) => {
+      if (files.length === 0) return;
+      try {
+        const { bundle, warnings } = await bundleFromFiles(files.map((file) => ({ name: file.name, read: () => readText(file) })));
+        if (warnings.length > 0) setProblem(warnings.join('\n'));
+        askToInstall(bundle, 'file');
+      } catch (error) {
+        setProblem(errorText(error));
+      }
+    });
+  };
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
         <p className={NOTE}>Installed plugins and widgets are available in every file on this device.</p>
-        <button type="button" className="ev-button ev-button-primary flex-none !px-3" onClick={fromFile}>
-          Install from file…
-        </button>
+        <div className="flex flex-none gap-2 max-sm:flex-col">
+          <button type="button" className="ev-button flex-none !px-3" onClick={fromFigma}>
+            Import Figma plugin…
+          </button>
+          <button type="button" className="ev-button ev-button-primary flex-none !px-3" onClick={fromFile}>
+            Install from file…
+          </button>
+        </div>
       </div>
       {problem && (
         <p role="alert" className="m-0 text-danger">
@@ -457,7 +478,7 @@ function BrowseTab() {
 
 /** Files of a plugin in development, kept so "Reload" reads them again from the disk. */
 interface DevFiles {
-  read(): Promise<{ manifest: string; code: string; ui: string | null }>;
+  files: PluginFile[];
   names: string;
 }
 
@@ -466,10 +487,13 @@ const devFiles = new Map<string, DevFiles>();
 type FileHandle = { name: string; getFile(): Promise<File> };
 type PickerWindow = Window & { showOpenFilePicker?: (options: { multiple: boolean; types?: unknown[] }) => Promise<FileHandle[]> };
 
-/** Asks for a plugin's files (manifest.json, its code and its window's HTML), keeping the way back to them where the browser allows. */
+/**
+ * Asks for a plugin's files (manifest.json, its code and its window's HTML; Evora's or Figma's),
+ * keeping the way back to them where the browser allows.
+ */
 async function pickDevelopmentFiles(): Promise<DevFiles | null> {
   const picker = (window as PickerWindow).showOpenFilePicker;
-  let handles: { name: string; read(): Promise<string> }[];
+  let handles: PluginFile[];
   if (picker) {
     try {
       const chosen = await picker.call(window, { multiple: true });
@@ -482,34 +506,15 @@ async function pickDevelopmentFiles(): Promise<DevFiles | null> {
     handles = files.map((file) => ({ name: file.name, read: () => file.text() }));
   }
   if (handles.length === 0) return null;
-  const manifestFile = handles.find((handle) => handle.name === 'manifest.json') ?? handles.find((handle) => handle.name.endsWith('.json'));
-  if (!manifestFile) throw new Error('Choose the plugin\'s manifest.json together with its code (and its window\'s HTML, if it has one).');
-  return {
-    names: handles.map((handle) => handle.name).join(', '),
-    async read() {
-      const manifest = await manifestFile.read();
-      let parsed: { main?: unknown; ui?: unknown };
-      try {
-        parsed = JSON.parse(manifest) as { main?: unknown; ui?: unknown };
-      } catch {
-        throw new Error('manifest.json is not valid JSON.');
-      }
-      const main = typeof parsed.main === 'string' ? parsed.main : 'main.js';
-      const codeFile = handles.find((handle) => handle.name === main) ?? handles.find((handle) => /\.m?js$/.test(handle.name));
-      if (!codeFile) throw new Error(`The code (${main}) was not among the files chosen.`);
-      const uiName = typeof parsed.ui === 'string' ? parsed.ui : null;
-      const uiFile = uiName ? (handles.find((handle) => handle.name === uiName) ?? handles.find((handle) => /\.html?$/.test(handle.name))) : undefined;
-      if (uiName && !uiFile) throw new Error(`The window's HTML (${uiName}) was not among the files chosen.`);
-      return { manifest, code: await codeFile.read(), ui: uiFile ? await uiFile.read() : null };
-    },
-  };
+  manifestOf(handles);
+  return { files: handles, names: handles.map((handle) => handle.name).join(', ') };
 }
 
 async function loadDevelopment(files: DevFiles): Promise<string> {
-  const { manifest, code, ui } = await files.read();
-  const bundle = makeBundle(JSON.parse(manifest), code, ui);
+  const { bundle, warnings } = await bundleFromFiles(files.files);
   await pluginRegistry().install(bundle, 'development');
   devFiles.set(bundle.manifest.id, files);
+  for (const warning of warnings) log(bundle.manifest.id, 'warn', warning);
   await refreshInstalled();
   return bundle.manifest.name;
 }
@@ -547,7 +552,7 @@ function DevelopmentTab() {
     <div className="flex flex-col gap-4">
       <section aria-label="Plugins in development" className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
-          <p className={NOTE}>Load a plugin from its files (manifest.json, its code and its window’s HTML) while you write it, and reload it after each change. The format and the API are in plugins/PLUGINS.md.</p>
+          <p className={NOTE}>Load a plugin from its files (manifest.json, its code and its window’s HTML) while you write it, and reload it after each change. Plugins written for Figma load the same way (manifest.json, code.js, ui.html). The format and the API are in plugins/PLUGINS.md.</p>
           <button type="button" className="ev-button ev-button-primary flex-none !px-3" onClick={choose}>
             Load from files…
           </button>

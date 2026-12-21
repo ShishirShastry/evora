@@ -8,7 +8,7 @@ import { addLayer, createDocument, getPages, type Document, type JsonValue, type
 import { createEditorStore, type EditorStore } from '../state/editorStore';
 import { PluginApi, type ClientStorage, type PluginApiEnvironment } from './api';
 import { makeBundle, parseBundle, type PluginBundle } from './manifest';
-import { RUNTIME_SOURCE, wrapPluginCode, type RuntimeConfig } from './runtime';
+import { figmaConfig, figmaScript, RUNTIME_SOURCE, wrapFigmaCode, wrapPluginCode, type RuntimeConfig } from './runtime';
 import { PluginSession, type ConsoleLevel, type PluginChannel } from './session';
 
 // Node's, which the app's own types do not describe.
@@ -117,6 +117,7 @@ export interface FakeSandbox {
  * here, and talk to the app's session only through the channel, as copies.
  */
 export function startFake(bundle: PluginBundle, command: string | null, env: Omit<PluginApiEnvironment, 'manifest'>, options: { requestTimeoutMs?: number; makeApi?: (env: PluginApiEnvironment) => PluginApi; beforeCode?: (win: Record<string, unknown>) => void } = {}): FakeSandbox {
+export function startFake(bundle: PluginBundle, command: string | null, env: Omit<PluginApiEnvironment, 'manifest'>, options: { requestTimeoutMs?: number; awaitParameters?: boolean } = {}): FakeSandbox {
   const win = new FakeWindow();
   let toApp: ((message: Record<string, unknown>) => void) | null = null;
   const sent: Record<string, unknown>[] = [];
@@ -159,6 +160,9 @@ export function startFake(bundle: PluginBundle, command: string | null, env: Omi
   new Function('window', 'parent', 'config', RUNTIME_SOURCE)(win, parent, config);
   options.beforeCode?.(win);
   const run = new Function('window', wrapPluginCode(bundle.code));
+  // A plugin written for Figma gets the `figma` global first (figma/shim.js).
+  if (bundle.manifest.figma) new Function('window', figmaScript(figmaConfig(bundle, command, options.awaitParameters)))(win);
+  const run = new Function('window', bundle.manifest.figma ? wrapFigmaCode(bundle.code) : wrapPluginCode(bundle.code));
   try {
     run(win);
   } catch (error) {

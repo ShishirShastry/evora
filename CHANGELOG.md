@@ -52,6 +52,7 @@ them together with Phase 10.
 ### Changed
 
 - Desktop app: Close window is now Ctrl+Shift+W (Ctrl+W closes the tab).
+- Plugins written for Figma run unchanged: a Figma-compatible `figma` global in the plugin sandbox (nodes with their properties, auto layout, text and ranges, components, instances and properties, variables, styles, `figma.ui`, `clientStorage`, events, parameters and relaunch buttons, `exportAsync`, `figma.util`). **Manage plugins ▸ Import Figma plugin…** (and the Development tab) load `manifest.json` + `code.js` + `ui.html`, under Evora's permissions and network allowlist; unsupported parts of the API throw clear errors. Samples in `plugins/figma-examples/`.
 
 ## [1.2.0] - 2026-12-21
 

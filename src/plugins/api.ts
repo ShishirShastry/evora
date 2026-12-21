@@ -86,6 +86,7 @@ import {
   type VariableValue,
 } from '../core';
 import type { EditorStore } from '../state/editorStore';
+import { FigmaHost } from './figma/host';
 import type { Permission, PluginManifest } from './manifest';
 
 /** The owner shared plugin data is kept under: "shared:" and a namespace of letters, digits, "_" and ".". */
@@ -210,6 +211,10 @@ export interface UiOptions {
   height: number;
   title: string;
   visible: boolean;
+  /** HTML a plugin written for Figma gave `figma.showUI` in place of its own window's file. */
+  html?: string;
+  /** A plugin written for Figma: its window gets Figma's theme colours when it asks for them. */
+  figma?: { themeColors: boolean };
 }
 
 /** What the API needs from around it: the editor, and the parts of the app a plugin can reach. */
@@ -230,6 +235,19 @@ export interface PluginApiEnvironment {
   addImage?(bytes: Uint8Array, mimeType: string): Promise<{ hash: string; width: number; height: number }>;
   /** The bytes of an image of the file (`getImageBytes`). */
   loadImage?(hash: string): Promise<Uint8Array | null>;
+  // For plugins written for Figma (figma/host.ts):
+  /** Font families that can be used here (`figma.listAvailableFontsAsync`). */
+  fonts?(): string[];
+  /** Shows layers on the canvas (`figma.viewport.scrollAndZoomIntoView`). */
+  zoomTo?(ids: string[]): void;
+  /** Shows or hides the plugin's window without closing it (`figma.ui.show` / `hide`). */
+  setUiVisible?(visible: boolean): void;
+  /** Saves a version of the file (`figma.saveVersionHistoryAsync`); answers its ID. */
+  saveVersion?(title: string): Promise<string>;
+  /** Opens a web address in a new tab (`figma.openExternal`). */
+  openExternal?(url: string): void;
+  /** The person (`figma.currentUser`). */
+  user?: { id: string; name: string; photoUrl: string | null; color: string; sessionId: number };
 }
 
 /** A layer as a plugin sees it. */
@@ -435,6 +453,9 @@ function repairedPaints(value: unknown): { paints: Style['paints']; effects: Sty
 export class PluginApi {
   private batch: { base: Document; working: Document } | null = null;
   private readonly granted: ReadonlySet<Permission>;
+  private figma: FigmaHost | null = null;
+  /** Sends an event to the sandbox whether or not the plugin listens (set by its session; the Figma layer's "figma.sync"). */
+  sendEvent: ((name: string, data: unknown) => void) | null = null;
 
   constructor(private readonly env: PluginApiEnvironment) {
     this.granted = new Set(env.manifest.permissions);
@@ -488,6 +509,7 @@ export class PluginApi {
 
   /** Ends a batch that was left open (the plugin closed in the middle of one), keeping what it did. */
   finish(): void {
+    this.figma?.dispose();
     if (this.batch) this.endBatch();
   }
 
@@ -556,6 +578,11 @@ export class PluginApi {
 
   /** Carries out one call. */
   async call(method: string, args: readonly unknown[]): Promise<unknown> {
+    if (method.startsWith('figma.')) {
+      // The Figma compatibility layer (figma/host.ts): it checks the permissions itself, call by call.
+      this.figma ??= new FigmaHost({ env: this.env, allows: (permission) => this.allows(permission), send: (name, data) => this.sendEvent?.(name, data) });
+      return this.figma.call(method, args);
+    }
     if (!Object.hasOwn(METHOD_PERMISSIONS, method)) throw new PluginApiError(`evora.${method} is not part of the plugin API.`);
     const needed = METHOD_PERMISSIONS[method] ?? null;
     if (!this.allows(needed)) {

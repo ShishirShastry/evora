@@ -1,0 +1,8 @@
+{
+  "name": "Button kit",
+  "id": "1100000000000000003",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "permissions": ["currentuser"]
+}

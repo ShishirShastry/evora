@@ -9,6 +9,7 @@ import type { ConsoleLevel } from '../../plugins/session';
 import type { UiOptions } from '../../plugins/api';
 import type { CodegenResult } from '../../plugins/codegen';
 import type { PluginBundle } from '../../plugins/manifest';
+import type { FigmaParameter, PluginBundle } from '../../plugins/manifest';
 import { PluginRegistry, type InstalledPlugin, type PluginSource } from '../../plugins/storage';
 
 export interface ConsoleLine {
@@ -24,6 +25,8 @@ export interface RunningPlugin {
   name: string;
   command: string | null;
   ui: UiOptions | null;
+  /** A command of a plugin written for Figma that asks for parameters: asked for before it runs (Figma's quick actions). */
+  parameters?: FigmaParameter[] | null;
 }
 
 export interface Toast {

@@ -1011,6 +1011,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     if (categories) page.annotationCategories = categories;
     const deleted = deletedComponentsOf(raw.deletedComponents);
     if (deleted.length > 0) page.deletedComponents = deleted;
+    Object.assign(page, pluginDataOf(raw.pluginData));
     return page;
   }
   if (typeof type !== 'string' || !(LAYER_TYPES as readonly string[]).includes(type)) return null;

@@ -1,0 +1,9 @@
+{
+  "name": "Palette to variables",
+  "id": "1100000000000000002",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "networkAccess": { "allowedDomains": ["none"] }
+}

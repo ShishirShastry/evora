@@ -19,6 +19,10 @@ interface PluginWindowProps {
   onClose(): void;
   /** The addresses its manifest lets it reach. */
   allowedDomains?: readonly string[];
+  /** A plugin written for Figma: it styles its own window, with Figma's theme colours when it asks. */
+  figma?: { themeColors: boolean };
+  /** The window runs but is not shown (`visible: false`, `figma.ui.hide()`). */
+  hidden?: boolean;
 }
 
 /**
@@ -28,12 +32,12 @@ interface PluginWindowProps {
  * only, an opaque origin, no network), which talks to the plugin through
  * `parent.postMessage({ pluginMessage })`.
  */
-export function PluginWindow({ title, width, height, html, handle, onClose, allowedDomains }: PluginWindowProps) {
+export function PluginWindow({ title, width, height, html, handle, onClose, allowedDomains, figma, hidden }: PluginWindowProps) {
   const theme = useEditor((s) => s.theme);
   const [place, setPlace] = useState(() => ({ x: Math.max(0, Math.min(Math.max(16, window.innerWidth - width - 280), window.innerWidth - width)), y: 72 }));
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   // The document is made once: a new theme or HTML would reload the window and lose what is in it.
-  const [srcDoc] = useState(() => uiDocument(html, theme, allowedDomains));
+  const [srcDoc] = useState(() => uiDocument(html, theme, allowedDomains, figma ? { figma } : {}));
 
   useEffect(() => {
     // Kept inside the window when the window is resized.
@@ -64,7 +68,7 @@ export function PluginWindow({ title, width, height, html, handle, onClose, allo
     <section
       aria-label={title}
       className="ev-popover fixed z-40 flex max-h-[calc(100vh-8px)] max-w-[calc(100vw-8px)] flex-col overflow-hidden !rounded-[12px]"
-      style={{ left: place.x, top: place.y, width }}
+      style={{ left: place.x, top: place.y, width, ...(hidden ? { display: 'none' } : {}) }}
       onKeyDown={(event) => {
         // Keys pressed in the window are for the window, not for the canvas behind it.
         event.stopPropagation();
