@@ -32,8 +32,7 @@ export interface DiskLink {
   mtimeMs: number;
 }
 
-export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'pdf' | 'sketch';
-export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'design';
+export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'pdf' | 'sketch' | 'design';
 
 /** Other apps' files Evora opens as a new design (src/core/formats): Photoshop, Lottie / After Effects, web pages (Framer), Pencil. */
 export const DESIGN_FILE_EXTENSIONS: readonly string[] = ['psd', 'psb', 'lottie', 'json', 'aep', 'html', 'htm', 'pen', 'ep', 'epz', 'epgz'];
@@ -43,13 +42,11 @@ export interface SaveRequest {
   path: string | null;
   /** The name the Save dialog suggests. */
   suggestedName: string;
-  kind: 'evora' | 'fig' | 'sketch';
-  /** The file's content: text for `.evora`, bytes for `.fig` and `.sketch`. */
-  kind: 'evora' | 'fig' | 'export';
+  kind: 'evora' | 'fig' | 'sketch' | 'export';
   /** For `export`: the file's extension (".psd") and what the Save dialog calls such files. */
   extension?: string;
   filterName?: string;
-  /** The file's content: text for `.evora`, bytes for `.fig`. */
+  /** The file's content: text for `.evora`, bytes for `.fig`, `.sketch` and exports. */
   data: string | Uint8Array;
 }
 

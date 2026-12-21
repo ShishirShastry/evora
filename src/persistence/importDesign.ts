@@ -4,6 +4,9 @@ import { importFileText } from './files';
 import { importPdfBytes, looksLikePdf, type ReadPdfOptions } from './pdf';
 import { importSketchBytes, looksLikeSketch } from './sketch';
 import type { DocumentStorage } from './storage';
+import { designFormatOf, importDesignBytes } from './formats';
+import { snapshotPage } from './formats/html';
+import { DESIGN_IMPORT_ACCEPT } from '../core/formats';
 
 /**
  * Opening a design file of any kind Evora reads as a new local file: an
@@ -12,13 +15,13 @@ import type { DocumentStorage } from './storage';
  * editor, and by files dropped there.
  */
 
-export type ImportedKind = 'evora' | 'sketch' | 'fig' | 'pdf';
+export type ImportedKind = 'evora' | 'sketch' | 'fig' | 'pdf' | 'design';
 
 /** What the file picker offers. */
-export const IMPORT_ACCEPT = [FILE_EXTENSION, ...LEGACY_FILE_EXTENSIONS, '.sketch', '.fig', '.pdf', 'application/pdf', 'application/json'].join(',');
+export const IMPORT_ACCEPT = [FILE_EXTENSION, ...LEGACY_FILE_EXTENSIONS, '.sketch', '.fig', '.pdf', 'application/pdf', 'application/json', ...DESIGN_IMPORT_ACCEPT].join(',');
 
 /** The title of the dialog that lists what could not be brought over. */
-export const IMPORT_TITLES: Record<ImportedKind, string> = { evora: 'File opened', sketch: 'Sketch file opened', fig: 'Figma file opened', pdf: 'PDF opened' };
+export const IMPORT_TITLES: Record<ImportedKind, string> = { evora: 'File opened', sketch: 'Sketch file opened', fig: 'Figma file opened', pdf: 'PDF opened', design: 'File opened' };
 
 /** Whether a dropped file is one this opens as a new file (rather than a picture placed on the canvas). */
 export function opensAsFile(name: string, bytes?: Uint8Array): boolean {
@@ -27,6 +30,8 @@ export function opensAsFile(name: string, bytes?: Uint8Array): boolean {
 
 export async function importDesignFile(storage: DocumentStorage, file: { name: string; type?: string; bytes: Uint8Array }, measurer?: TextMeasurer, pdf: ReadPdfOptions = {}): Promise<{ id: string; notConverted: string[]; kind: ImportedKind }> {
   const { name, bytes } = file;
+  // Photoshop, Lottie / After Effects, web pages (Framer), Pencil (src/persistence/formats).
+  if (designFormatOf(name, bytes)) return { ...(await importDesignBytes(storage, bytes, name, { measurer, snapshot: (page) => snapshotPage(page) })), kind: 'design' };
   if (looksLikeSketch(name)) return { ...(await importSketchBytes(storage, bytes, name, measurer)), kind: 'sketch' };
   if (looksLikePdf(name, file.type ?? '', bytes)) return { ...(await importPdfBytes(storage, bytes, name, measurer, pdf)), kind: 'pdf' };
   if (looksLikeFig(name, bytes)) return { ...(await importFigBytes(storage, bytes, name, measurer)), kind: 'fig' };

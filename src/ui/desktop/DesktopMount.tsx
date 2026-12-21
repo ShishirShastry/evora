@@ -66,8 +66,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
         if (opened.notConverted.length > 0) setMessage({ title: `${file.name} was opened. These parts of it could not be brought over, so they are missing or simplified:`, lines: opened.notConverted });
         else if (opened.repairs.length > 0) setMessage({ title: 'This file had problems that were repaired when it was opened.', lines: opened.repairs });
       } catch (error) {
-        const known = error instanceof FileFormatError || error instanceof FigError || error instanceof PdfImportError || (error instanceof Error && (error.name === 'UnsupportedFileError' || error.name === 'SketchError'));
-        const known = error instanceof FileFormatError || error instanceof FigError || (error instanceof Error && (error.name === 'UnsupportedFileError' || error.name === 'FormatImportError'));
+        const known = error instanceof FileFormatError || error instanceof FigError || error instanceof PdfImportError || (error instanceof Error && (error.name === 'UnsupportedFileError' || error.name === 'SketchError' || error.name === 'FormatImportError'));
         setMessage({ title: `${file.name} could not be opened.`, lines: [known ? (error as Error).message : `That did not work. ${error instanceof Error ? error.message : ''}`] });
       }
     };
