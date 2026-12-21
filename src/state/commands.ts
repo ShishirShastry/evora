@@ -1153,7 +1153,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     id: 'file.placeImage',
-    label: 'Place image…',
+    label: 'Place image or video…',
     group: 'File',
     shortcut: 'Ctrl+Shift+K',
     keys: [{ code: 'KeyK', ctrl: true, shift: true }],

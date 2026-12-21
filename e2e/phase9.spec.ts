@@ -90,7 +90,7 @@ async function menu(page: Page, group: string, item: string | RegExp): Promise<v
 
 async function placeImage(page: Page, file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
-  await menu(page, 'File', /Place image/);
+  await menu(page, 'File', /Place image or video/);
   await (await chooser).setFiles(file);
 }
 

@@ -4,7 +4,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  * Grid Auto Layout edited on the canvas, in the real browser with a real
  * mouse: a grid made from a frame, tracks added with the "+" buttons over the
  * track pills, a column edge dragged, and a rectangle dragged into a chosen
- * cell (with that cell shown while it is held there). What the grid became is
+ * cell (with that cell shown while it is held there), then a column moved by
+ * dragging its pill (the rectangle goes with it). What the grid became is
  * read back from the properties panel. A new file opens at 100 %, and the
  * frame is drawn from (100, 100) on the canvas, so its own coordinates are
  * the canvas's less 100.
@@ -141,5 +142,20 @@ test('a grid: tracks added on the canvas, a column edge dragged, a child dropped
   await layer(page, 'Frame 1').click();
   await expect(field(page, 'Column 1 size')).toHaveValue('1.2fr');
   await expect(field(page, 'Number of rows')).toHaveValue('2');
+
+  // The second column's pill (above x 100 + 240 + 80) dragged onto the first column: the columns swap, and the
+  // rectangle in the second column goes with its column to the first.
+  await canvas(page).focus();
+  await drag(page, [410, 88], [180, 88]);
+  await expect(field(page, 'Column 1 size')).toHaveValue('0.8fr');
+  await expect(field(page, 'Column 2 size')).toHaveValue('1.2fr');
+  await layer(page, 'Rectangle 1').click();
+  await expect(field(page, 'Grid column')).toHaveValue('1');
+  await expect(field(page, 'Grid row')).toHaveValue('2');
+  await expect(field(page, 'X position')).toHaveValue('0');
+  await canvas(page).focus();
+  await page.keyboard.press('Control+z');
+  await layer(page, 'Rectangle 1').click();
+  await expect(field(page, 'Grid column')).toHaveValue('2');
   expect(errors).toEqual([]);
 });

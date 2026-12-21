@@ -81,12 +81,65 @@ export function isGifAsset(info: AssetInfo | undefined): boolean {
   return info?.mimeType === 'image/gif';
 }
 
+/**
+ * Whether an asset is a GIF that moves: a GIF not known to have a single
+ * frame. A one-frame GIF is a still image: no play button, never played, and
+ * exports and code treat it like a PNG.
+ */
+export function isAnimatedGifAsset(info: AssetInfo | undefined): boolean {
+  return isGifAsset(info) && info?.frames !== 1;
+}
+
+/**
+ * How many frames a GIF holds, by walking its blocks (no decoding). Null for
+ * bytes that are not a GIF. A damaged file counts the frames before the damage.
+ */
+export function countGifFrames(bytes: Uint8Array): number | null {
+  if (bytes.length < 13 || bytes[0] !== 0x47 || bytes[1] !== 0x49 || bytes[2] !== 0x46) return null;
+  let at = 13;
+  const packed = bytes[10] as number;
+  if (packed & 0x80) at += 3 * (1 << ((packed & 7) + 1));
+  const skipSubBlocks = (): void => {
+    while (at < bytes.length) {
+      const n = bytes[at++] as number;
+      if (n === 0) return;
+      at += n;
+    }
+  };
+  let frames = 0;
+  while (at < bytes.length) {
+    const block = bytes[at++];
+    if (block === 0x3b) break;
+    if (block === 0x21) {
+      at++; // label
+      skipSubBlocks();
+      continue;
+    }
+    if (block !== 0x2c) break;
+    if (at + 9 > bytes.length) break;
+    const p = bytes[at + 8] as number;
+    at += 9;
+    if (p & 0x80) at += 3 * (1 << ((p & 7) + 1));
+    at++; // LZW minimum code size
+    skipSubBlocks();
+    frames++;
+  }
+  return frames;
+}
+
+/** An imported GIF's frame count, for its `AssetInfo` (nothing for other types or unreadable bytes). */
+export function gifAssetExtras(mimeType: string, bytes: Uint8Array): Partial<AssetInfo> {
+  if (mimeType !== 'image/gif') return {};
+  const frames = countGifFrames(bytes);
+  return frames && frames > 0 ? { frames } : {};
+}
+
 /** Whether a document uses any video fill or GIF image fill: then the prototype viewer plays media. */
 export function usesMedia(doc: Document): boolean {
   for (const id in doc.nodes) {
     const node = doc.nodes[id];
     if (!node || node.type === 'PAGE') continue;
-    for (const paint of node.fills) if (paint.type === 'IMAGE' && (paint.video || isGifAsset(doc.assets[paint.imageHash]))) return true;
+    for (const paint of node.fills) if (paint.type === 'IMAGE' && (paint.video || isAnimatedGifAsset(doc.assets[paint.imageHash]))) return true;
   }
   return false;
 }
@@ -175,7 +228,9 @@ export function videoPaintExtras(item: Raw): Partial<ImagePaint> {
 
 /** An asset's duration, when it has one (validation). */
 export function mediaAssetExtras(item: Raw): Partial<AssetInfo> {
-  return typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0 ? { duration: seconds(item.duration, 0) } : {};
+  const out: Partial<AssetInfo> = typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0 ? { duration: seconds(item.duration, 0) } : {};
+  if (typeof item.frames === 'number' && Number.isInteger(item.frames) && item.frames >= 1 && item.frames <= 1_000_000) out.frames = item.frames;
+  return out;
 }
 
 /** A trigger's video moment, kept only for "Video hits time" (validation). */
@@ -197,7 +252,7 @@ export function videoActionExtras(item: Raw): Partial<Action> {
 export function exportsMediaStill(doc: Document, ids: readonly NodeId[]): boolean {
   const shows = (id: NodeId): boolean => {
     const node = doc.nodes[id];
-    return !!node && node.type !== 'PAGE' && node.fills.some((paint) => paint.type === 'IMAGE' && (paint.video !== undefined || isGifAsset(doc.assets[paint.imageHash])));
+    return !!node && node.type !== 'PAGE' && node.fills.some((paint) => paint.type === 'IMAGE' && (paint.video !== undefined || isAnimatedGifAsset(doc.assets[paint.imageHash])));
   };
   return ids.some((id) => doc.nodes[id] !== undefined && (shows(id) || getDescendantIds(doc, id).some(shows)));
 }

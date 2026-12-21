@@ -117,12 +117,12 @@ async function pixel(page: Page, at: [number, number]): Promise<RGB> {
   }, at);
 }
 
-/** Chooses File → Place image… and answers the file chooser. */
+/** Chooses File → Place image or video… and answers the file chooser. */
 async function placeImage(page: Page, file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('menuitem', { name: 'File' }).click();
-  await page.getByRole('menuitem', { name: /Place image/ }).click();
+  await page.getByRole('menuitem', { name: /Place image or video/ }).click();
   await (await chooser).setFiles(file);
 }
 

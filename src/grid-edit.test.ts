@@ -248,14 +248,17 @@ describe('the track handles on the canvas', () => {
     expect(hovered?.pluses.map((plus) => plus.centre)).toEqual([100, 200, 300, 400].map((x) => ({ x, y: 88 })));
     const dragging = gridHandleLayout(doc, frameId, VIEW, { id: frameId, hot: { kind: 'edge', axis: 'columns', index: 0 }, active: true });
     expect(dragging?.pills.slice(0, 3).map((pill) => pill.text)).toEqual(['1fr · 100', '1fr · 100', '1fr']);
-    expect(gridHandleLayout(lay({ ...doc, nodes: { ...doc.nodes, [frameId]: { ...frameOf(doc, frameId), rotation: 30 } } } as Document), frameId, VIEW)?.interactive).toBe(false);
+    // A rotated grid is edited too (its handles turn with it: src/grid-reorder.test.ts); a locked one is not.
+    expect(gridHandleLayout(lay({ ...doc, nodes: { ...doc.nodes, [frameId]: { ...frameOf(doc, frameId), rotation: 30 } } } as Document), frameId, VIEW)?.interactive).toBe(true);
+    expect(gridHandleLayout({ ...doc, nodes: { ...doc.nodes, [frameId]: { ...frameOf(doc, frameId), locked: true } } } as Document, frameId, VIEW)?.interactive).toBe(false);
   });
 
   it('finds the button, the pills or the edge under the pointer', () => {
     const { doc, frameId, ids } = grid();
     expect(gridHandleAt(doc, [frameId], VIEW, { x: 200, y: 88 })?.hit).toEqual({ kind: 'add', axis: 'columns', index: 1 });
     expect(gridHandleAt(doc, [frameId], VIEW, { x: 163, y: 88 })?.hit).toEqual({ kind: 'remove', axis: 'columns', index: 0 });
-    expect(gridHandleAt(doc, [frameId], VIEW, { x: 140, y: 88 })?.hit).toEqual({ kind: 'band', axis: 'columns' });
+    expect(gridHandleAt(doc, [frameId], VIEW, { x: 140, y: 88 })?.hit).toEqual({ kind: 'pill', axis: 'columns', index: 0 });
+    expect(gridHandleAt(doc, [frameId], VIEW, { x: 215, y: 88 })?.hit).toEqual({ kind: 'band', axis: 'columns' });
     expect(gridHandleAt(doc, [frameId], VIEW, { x: 87, y: 200 })?.hit).toEqual({ kind: 'add', axis: 'rows', index: 1 });
     expect(gridHandleAt(doc, [frameId], VIEW, { x: 202, y: 150 })?.hit).toEqual({ kind: 'edge', axis: 'columns', index: 0 });
     expect(gridHandleAt(doc, [frameId], VIEW, { x: 150, y: 199 })?.hit).toEqual({ kind: 'edge', axis: 'rows', index: 0 });

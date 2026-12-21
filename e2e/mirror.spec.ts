@@ -86,7 +86,7 @@ test('a picture is mirrored by Flip, and by a resize dragged past its fixed edge
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('menuitem', { name: 'File' }).click();
-  await page.getByRole('menuitem', { name: /Place image/ }).click();
+  await page.getByRole('menuitem', { name: /Place image or video/ }).click();
   await (await chooser).setFiles({ name: 'two halves.png', mimeType: 'image/png', buffer: TWO_HALVES });
   await expect(field(page, 'Width')).toHaveValue('200');
   await expectPixel(page, left + 10, cy, RED);

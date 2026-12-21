@@ -2,6 +2,7 @@ import { isFrame, isLayer, type Document, type FrameNode, type ImagePaint, type 
 import { getChildIds } from '../scene/tree';
 import { composeLength, cssLength, iosNumber, withCodeOptions, type CodeOptions } from './options';
 import { composeColor, composeFor, cssFor, kotlinString, rangeCssFor, swiftColor, swiftFor, swiftString } from './code';
+import { composeGifHead, composeVideoLines, isAnimatedGifPaint, SWIFT_GIF_NOTE, swiftVideoLines, videoElementHtml, videoFillOf } from './mediaCode';
 
 /**
  * Code for a whole screen: a frame, or any layer that holds others, written
@@ -185,10 +186,14 @@ function htmlOf(doc: Document, id: NodeId, options: ScreenCodeOptions): ScreenHt
     if (node.rotation !== 0) declarations.push('transform-origin: 0 0;');
 
     const drawn = isDrawn(doc, node);
-    const image = imageOf(node);
+    const video = drawn ? null : videoFillOf(node);
+    const image = video ? null : imageOf(node);
     if (drawn) {
       // The drawing has its own fills, strokes and effects; the CSS only places and sizes it.
       declarations.push(...own.filter((line) => /^(width|height|flex|align-self|min-width|max-width|min-height|max-height|transform): /.test(line)), 'overflow: visible;');
+    } else if (video) {
+      // cssFor gives a video its object-fit; the poster is the element's own.
+      declarations.push(...own.filter((line) => !line.startsWith('background: ')));
     } else if (image) {
       declarations.push(...own.filter((line) => !line.startsWith('background: ')), `object-fit: ${image.scaleMode === 'FIT' ? 'contain' : 'cover'};`);
     } else {
@@ -203,6 +208,7 @@ function htmlOf(doc: Document, id: NodeId, options: ScreenCodeOptions): ScreenHt
       if (svg) return [svg.replace(/^\s*(<\?xml[^>]*\?>\s*)?<svg\b/, `<svg class="${cls}" aria-label="${escapeHtml(node.name)}" role="img"`)];
       return [`<div class="${cls}"><!-- ${escapeHtml(node.name).replace(/--/g, '- -')}: export this layer as an SVG asset --></div>`];
     }
+    if (video) return [videoElementHtml(doc, video, cls, node.name)];
     if (image) return [`<img class="${cls}" src="${escapeHtml(doc.assets[image.imageHash]?.name ?? 'image')}" alt="${escapeHtml(node.name)}">`];
     if (node.type === 'TEXT') {
       // Stretches styled differently are spans (links are anchors), each with a class for what it changes.
@@ -248,6 +254,7 @@ function toJsx(html: string): string {
         .replace(/<!--\s*([\s\S]*?)\s*-->/g, (_, text: string) => `{/* ${text.replace(/\*\//g, '* /')} */}`)
         .replace(/ class="/g, ' className="')
         .replace(/<(img|br|hr|input)\b([^>]*?)\s*\/?>/g, '<$1$2 />')
+        .replace(/<video\b[^>]*>/g, (tag) => tag.replace(/ autoplay\b/, ' autoPlay').replace(/ playsinline\b/, ' playsInline'))
         .replace(/ (?!aria-|data-)([a-z]+(?:-[a-z]+)+)=/g, (_, attr: string) => ` ${attr.replace(/-([a-z])/g, (__, c: string) => c.toUpperCase())}=`)
         .replace(/ xlink:href=/g, ' xlinkHref=')
         .replace(/ xml:space=/g, ' xmlSpace=')
@@ -356,12 +363,19 @@ function swiftLook(node: LayerNode): string[] {
 function swiftView(doc: Document, node: LayerNode, isRoot: boolean): string[] {
   const size = sizes(doc, node, isRoot);
   const modifiers = (list: readonly string[]): string[] => indent(list);
+  const video = isDrawn(doc, node) ? null : videoFillOf(node);
+  if (video) {
+    const player = swiftVideoLines(doc, video);
+    const clip = swiftShape(node) !== 'Rectangle()' ? [`.clipShape(${swiftShape(node)})`] : ['.clipped()'];
+    return [...player.head, ...modifiers([...player.modifiers, ...swiftFrame(size, null), ...clip, ...(node.opacity < 1 ? [`.opacity(${round(node.opacity)})`] : [])])];
+  }
   const image = imageOf(node);
   if (isDrawn(doc, node) || image) {
+    const gif = image && isAnimatedGifPaint(doc, image) ? [SWIFT_GIF_NOTE] : [];
     const head = `Image(${swiftString(assetName(doc, node, image))})${image ? '' : ' // Exported from this layer as an asset'}`;
     const mode = image ? [`.aspectRatio(contentMode: .${image.scaleMode === 'FIT' ? 'fit' : 'fill'})`] : [];
     const clip = image && swiftShape(node) !== 'Rectangle()' ? [`.clipShape(${swiftShape(node)})`] : image ? ['.clipped()'] : [];
-    return [head, ...modifiers(['.resizable()', ...mode, ...swiftFrame(size, null), ...clip, ...(node.opacity < 1 ? [`.opacity(${round(node.opacity)})`] : [])])];
+    return [...gif, head, ...modifiers(['.resizable()', ...mode, ...swiftFrame(size, null), ...clip, ...(node.opacity < 1 ? [`.opacity(${round(node.opacity)})`] : [])])];
   }
   if (node.type === 'TEXT') {
     // The text's own code, with its size set for where it is.
@@ -472,14 +486,20 @@ function composeModifiers(doc: Document, node: LayerNode, isRoot: boolean, offse
 const modifierArgument = (modifiers: readonly string[]): string[] => (modifiers.length === 0 ? [] : ['modifier = Modifier', ...modifiers.map((entry) => `    ${entry}`)].map((line, index, all) => (index === all.length - 1 ? `${line},` : line)));
 
 function composeView(doc: Document, node: LayerNode, isRoot: boolean, offset: boolean): string[] {
+  const video = isDrawn(doc, node) ? null : videoFillOf(node);
+  if (video) {
+    const modifiers = composeModifiers(doc, node, isRoot, offset, false);
+    modifiers.push(`.clip(${composeShape(node)})`);
+    return composeVideoLines(doc, video, modifierArgument(modifiers));
+  }
   const image = imageOf(node);
   if (isDrawn(doc, node) || image) {
     const modifiers = composeModifiers(doc, node, isRoot, offset, false);
     if (image && node.type === 'ELLIPSE') modifiers.push('.clip(CircleShape)');
     else if (image && radiusOf(node)) modifiers.push(`.clip(${composeShape(node)})`);
+    const gif = image !== null && isAnimatedGifPaint(doc, image);
     return [
-      'Image(',
-      `    painter = painterResource(R.drawable.${assetName(doc, node, image)}),`,
+      ...(gif ? composeGifHead(assetName(doc, node, image)) : ['Image(', `    painter = painterResource(R.drawable.${assetName(doc, node, image)}),`]),
       `    contentDescription = ${kotlinString(node.name)},`,
       ...(image ? [`    contentScale = ContentScale.${image.scaleMode === 'FIT' ? 'Fit' : 'Crop'},`] : []),
       ...indent(modifierArgument(modifiers)),

@@ -1,5 +1,5 @@
 import { createStore } from 'zustand/vanilla';
-import { getDescendantIds, isGifAsset, isLayer, videoOf, type DesignNode, type Document, type NodeId, type NodeMap } from '../core';
+import { getDescendantIds, isAnimatedGifAsset, isLayer, videoOf, type DesignNode, type Document, type NodeId, type NodeMap } from '../core';
 
 /**
  * Videos and animated GIFs playing on the editing canvas. Per window and
@@ -35,7 +35,7 @@ export function setCanvasMedia(patch: Partial<CanvasMediaState>): void {
 export function hasPlayableMedia(doc: Document, node: DesignNode | undefined): boolean {
   if (!isLayer(node)) return false;
   if (videoOf(node)) return true;
-  return node.fills.some((paint) => paint.type === 'IMAGE' && paint.visible && !paint.video && isGifAsset(doc.assets[paint.imageHash]));
+  return node.fills.some((paint) => paint.type === 'IMAGE' && paint.visible && !paint.video && isAnimatedGifAsset(doc.assets[paint.imageHash]));
 }
 
 const pageMedia = new WeakMap<NodeMap, Map<NodeId, NodeId[]>>();

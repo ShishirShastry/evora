@@ -36,6 +36,13 @@ them together with Phase 10.
   - After Effects: Lottie/Bodymovin `.json` and `.lottie` import into frames with a motion timeline; export as Lottie, dotLottie and an After Effects script (`.jsx`) that rebuilds layers and keyframes. `.aep` projects: an outline of compositions and layer names only.
   - Framer: saved web pages (`.html`, or `.zip` with their files) import as frames, Auto Layout, text and pictures; export as data for a new Framer plugin (`plugins/framer-evora-import`, not yet run in Framer).
   - Pencil: pencil.dev `.pen` and Evolus Pencil `.ep`/`.epz`/`.epgz` import; `.pen` and `.ep` export.
+- Dev Mode code for videos: HTML `<video>` (autoplay, loop, muted, controls, poster, `object-fit`), SwiftUI `VideoPlayer`, a Compose Media3 ExoPlayer stub; animated GIFs as `<img>`, a SwiftUI note and Compose Coil `AsyncImage`.
+- Grid tracks can be moved by dragging their labels on the canvas; what is in them moves with them ("Move column" / "Move row").
+- Grid editing on the canvas (track labels, "+" and "×", edges, dropping into a cell, spanning) works on rotated grids.
+
+### Changed
+- **File ▸ Place image…** is now **Place image or video…**.
+- A GIF with one frame is a still image: no play button, no playback, no "first frame" export note. GIFs record their frame count when placed (optional `AssetInfo.frames`, no schema change).
 
 ## [1.2.0] - 2026-12-21
 

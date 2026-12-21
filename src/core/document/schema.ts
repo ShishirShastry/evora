@@ -249,6 +249,8 @@ export interface AssetInfo {
   };
   /** For a video asset (optional): how long it plays, in seconds. */
   duration?: number;
+  /** For a GIF asset (optional): how many frames it has. 1 is a still picture, which never plays; absent = not counted (may be animated). */
+  frames?: number;
 }
 
 export type StrokeAlign = 'INSIDE' | 'CENTER' | 'OUTSIDE';

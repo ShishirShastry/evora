@@ -301,7 +301,7 @@ test('an SVG file placed as layers that can be edited', async ({ page }) => {
     '</svg>';
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('menuitem', { name: 'File' }).click();
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: 'Place image…' }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: 'Place image or video…' }).click()]);
   await chooser.setFiles({ name: 'badge.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg, 'utf8') });
 
   // It is a frame named after the file, with a layer for each thing in the drawing, not a picture.

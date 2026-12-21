@@ -48,7 +48,7 @@ export function pickImageFiles(multiple = true): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    // Videos only where several files may be placed (Place image…); replacing an image fill takes an image.
+    // Videos only where several files may be placed (Place image or video…); replacing an image fill takes an image.
     input.accept = multiple ? 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v,application/pdf,.pdf' : 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
     input.multiple = multiple;
     input.onchange = () => resolve([...(input.files ?? [])]);

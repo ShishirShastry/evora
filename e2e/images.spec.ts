@@ -78,12 +78,12 @@ async function expectPixel(page: Page, x: number, y: number, expected: RGB): Pro
   await expect.poll(() => pixel(page, x, y), { message: `pixel at ${x}, ${y}` }).toEqual(expected);
 }
 
-/** Chooses File → Place image… and answers the file chooser. */
+/** Chooses File → Place image or video… and answers the file chooser. */
 async function placeFromMenu(page: Page, file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Main menu' }).click();
   await page.getByRole('menuitem', { name: 'File' }).click();
-  await page.getByRole('menuitem', { name: /Place image/ }).click();
+  await page.getByRole('menuitem', { name: /Place image or video/ }).click();
   await (await chooser).setFiles(file);
 }
 

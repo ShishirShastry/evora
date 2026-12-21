@@ -74,6 +74,7 @@ interface AssetInfo {
     source?: 'google';                 // fetched from Google Fonts; absent for an uploaded file
   };
   duration?: number;                   // a video asset's length in seconds
+  frames?: number;                     // optional (1.3, no version change): a GIF's frame count; 1 = a still image
 }
 ```
 

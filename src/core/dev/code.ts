@@ -5,6 +5,7 @@ import { slotCode } from '../components/slots';
 import { isFrame, isGradient, isLayer, type CodeConnect, type CodePlatform, type Document, type FrameNode, type GradientPaint, type LayerNode, type NodeId, type Paint, type RGB, type TextNode, type TextRangeStyle, type Variable } from '../document/schema';
 import { getChildIds } from '../scene/tree';
 import { interactionCss } from './interactions';
+import { swiftVideoLines, composeVideoLines, videoFiles, videoFillOf, videoObjectFit } from './mediaCode';
 import { activeFeatures, featureSettingsCss, fontFeatureCss, isFeatureOn, tagNumber } from '../text/opentype';
 import { composeStyledText, swiftStyledText } from './rangeCode';
 import { codeOptions, composeFont, composeLength, cssLength, iosNumber, outColor, withCodeOptions, type CodeOptions } from './options';
@@ -82,7 +83,8 @@ function gradientCss(paint: GradientPaint, width: number, height: number): strin
 function paintCss(paint: Paint, node: LayerNode, doc: Document): string {
   if (paint.type === 'SOLID') return outColor(paint.color, paint.opacity);
   if (paint.type === 'IMAGE') {
-    const name = doc.assets[paint.imageHash]?.name ?? 'image';
+    // A video's background is its poster frame; the <video> element plays it.
+    const name = paint.video ? videoFiles(doc, { ...paint, video: paint.video }).poster : (doc.assets[paint.imageHash]?.name ?? 'image');
     const size = paint.scaleMode === 'FIT' ? 'contain' : paint.scaleMode === 'TILE' ? 'auto' : 'cover';
     return `url("${name}") center / ${size} ${paint.scaleMode === 'TILE' ? 'repeat' : 'no-repeat'}`;
   }
@@ -278,6 +280,8 @@ function cssOf(doc: Document, id: NodeId): string {
   for (const line of interactionCss(node)) out.push(line);
   if (filters.length > 0) add('filter', filters.join(' '));
   if (node.blendMode !== 'NORMAL') add('mix-blend-mode', node.blendMode.toLowerCase().replace(/_/g, '-'));
+  const video = videoFillOf(node);
+  if (video) add('object-fit', videoObjectFit(video));
   return out.join('\n');
 }
 
@@ -396,6 +400,9 @@ function swiftOf(doc: Document, id: NodeId): string {
     if (colour) lines.push(`    .background(${colour})`);
     if (radius > 0) lines.push(`    .clipShape(${shape})`);
     else if (node.clipsContent) lines.push('    .clipped()');
+  } else if (videoFillOf(node)) {
+    const video = swiftVideoLines(doc, videoFillOf(node) as NonNullable<ReturnType<typeof videoFillOf>>);
+    lines.push(...video.head, ...video.modifiers.map((line) => `    ${line}`));
   } else {
     lines.push(shape);
     if (colour) lines.push(`    .fill(${colour})`);
@@ -403,6 +410,7 @@ function swiftOf(doc: Document, id: NodeId): string {
   const stroke = visiblePaints(node.strokes)[0];
   if (stroke?.type === 'SOLID' && node.strokeWeight > 0 && node.type !== 'TEXT') lines.push(`    .overlay(${shape}.stroke(${swiftColor(stroke.color, stroke.opacity)}, lineWidth: ${iosNumber(node.strokeWeight)}))`);
   if (node.type !== 'TEXT' || node.layoutSizingHorizontal === 'FIXED') lines.push(`    .frame(width: ${iosNumber(node.width)}, height: ${iosNumber(node.height)})`);
+  if (videoFillOf(node)) lines.push(`    .${shape === 'Rectangle()' ? 'clipped()' : `clipShape(${shape})`}`);
   for (const effect of node.effects) {
     if (!effect.visible) continue;
     if (effect.type === 'DROP_SHADOW') lines.push(`    .shadow(color: ${swiftColor(effect.color, effect.opacity)}, radius: ${iosNumber(effect.blur / 2)}, x: ${iosNumber(effect.offsetX)}, y: ${iosNumber(effect.offsetY)})`);
@@ -468,6 +476,12 @@ function composeOf(doc: Document, id: NodeId): string {
     const spaced = spreads(node.primaryAxisAlignItems) ? `Arrangement.${align}` : node.itemSpacing !== 0 ? `Arrangement.spacedBy(${dp(node.itemSpacing)})` : `Arrangement.${align === 'Start' ? (node.layoutMode === 'VERTICAL' ? 'Top' : 'Start') : align === 'End' ? (node.layoutMode === 'VERTICAL' ? 'Bottom' : 'End') : 'Center'}`;
     const head = node.layoutMode === 'GRID' ? composeGridHead(node, modifier) : node.layoutMode === 'HORIZONTAL' ? `Row(\n    horizontalArrangement = ${spaced},\n    ${modifier},\n) {` : node.layoutMode === 'VERTICAL' ? `Column(\n    verticalArrangement = ${spaced},\n    ${modifier},\n) {` : `Box(\n    ${modifier},\n) {`;
     return [head, ...children, '}'].join('\n');
+  }
+  const video = videoFillOf(node);
+  if (video) {
+    const lines = ['modifier = Modifier', ...[...modifiers, `.clip(${shape})`].map((entry) => `    ${entry}`)];
+    lines[lines.length - 1] += ',';
+    return composeVideoLines(doc, video, lines).join('\n');
   }
   return `Box(\n    ${modifier},\n)`;
 }

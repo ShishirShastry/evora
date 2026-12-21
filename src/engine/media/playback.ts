@@ -2,7 +2,7 @@ import {
   applyVideoCommand,
   getDescendantIds,
   getWorldBounds,
-  isGifAsset,
+  isAnimatedGifAsset,
   isLayer,
   STAGE_ID,
   videoOf,
@@ -129,7 +129,7 @@ const SETTLE_MS = 500;
 /** The GIF image fills of a layer (visible ones), by hash. */
 function gifHashesOf(doc: Document, node: LayerNode): string[] {
   const out: string[] = [];
-  for (const paint of node.fills) if (paint.type === 'IMAGE' && !paint.video && paint.visible && isGifAsset(doc.assets[paint.imageHash]) && !out.includes(paint.imageHash)) out.push(paint.imageHash);
+  for (const paint of node.fills) if (paint.type === 'IMAGE' && !paint.video && paint.visible && isAnimatedGifAsset(doc.assets[paint.imageHash]) && !out.includes(paint.imageHash)) out.push(paint.imageHash);
   return out;
 }
 

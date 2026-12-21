@@ -477,3 +477,43 @@ export function dragGridSpan(doc: Document, id: NodeId, hx: number, hy: number, 
   if (Object.keys(sizing).length > 0) next = patchNodes(next, { [id]: sizing });
   return next;
 }
+
+/**
+ * Moves the track at `from` to `to` (both counted before the move), as
+ * dragging a track's pill on the canvas does. What is in the grid moves with
+ * its tracks: every child is pinned to the cell it has now, then its start in
+ * that axis follows its track. A child spanning tracks starts at the first
+ * of them in the new order.
+ */
+export function moveGridTrack(doc: Document, frameId: NodeId, axis: GridAxis, from: number, to: number): Document {
+  const frame = doc.nodes[frameId];
+  if (!isGridLayout(frame)) return doc;
+  const tracks = tracksOf(frame, axis);
+  const n = tracks.length;
+  if (from < 0 || from >= n || to < 0 || to >= n || from === to) return doc;
+  const order = tracks.map((_, k) => k);
+  const [moved] = order.splice(from, 1);
+  order.splice(to, 0, moved as number);
+  const nextIndex = new Map(order.map((old, index) => [old, index]));
+  const [track] = tracks.splice(from, 1);
+  tracks.splice(to, 0, track as GridTrackSize);
+  const patches: Record<NodeId, LayerPatch> = { [frame.id]: { [KEY[axis]]: tracks } };
+  const flow = gridChildren(doc, frame);
+  const { cells } = placeGridItems(
+    gridColumns(frame).length,
+    gridRows(frame).length,
+    flow.map((node: LayerNode) => ({ column: node.gridColumnAnchorIndex, row: node.gridRowAnchorIndex, columnSpan: node.gridColumnSpan ?? 1, rowSpan: node.gridRowSpan ?? 1 })),
+  );
+  flow.forEach((child, k) => {
+    const cell = cells[k];
+    if (!cell) return;
+    const start = axis === 'columns' ? cell.column : cell.row;
+    const span = axis === 'columns' ? cell.columnSpan : cell.rowSpan;
+    let first = Infinity;
+    for (let t = start; t < start + span; t++) first = Math.min(first, nextIndex.get(t) ?? t);
+    // A child in a row the grid added beyond its own (auto-placed overflow) stays where it is.
+    const moved = start >= n ? start : Math.max(0, Math.min(Math.max(0, n - span), first));
+    patches[child.id] = axis === 'columns' ? { gridColumnAnchorIndex: moved, gridRowAnchorIndex: cell.row } : { gridColumnAnchorIndex: cell.column, gridRowAnchorIndex: moved };
+  });
+  return patchNodes(doc, patches);
+}

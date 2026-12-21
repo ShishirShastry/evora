@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * Video fills with a real video file, in the browser: a WebM placed through
- * File → Place image…, its poster frame on the canvas, playing on the
+ * File → Place image or video…, its poster frame on the canvas, playing on the
  * editing canvas (the button over the selected layer, the View settings),
  * and a prototype that plays it and pauses and rewinds it with Video actions.
  *
@@ -102,7 +102,7 @@ test('a real video: placed with its poster frame, played on the canvas, and play
 
   // Placed: a rectangle of the video's size, selected, showing its first frame (red), still.
   const chooser = page.waitForEvent('filechooser');
-  await menu(page, 'File', /Place image/);
+  await menu(page, 'File', /Place image or video/);
   await (await chooser).setFiles(VIDEO);
   await expect(layer(page, 'rgb-thirds')).toBeVisible({ timeout: 15_000 });
   await expect(field(page, 'Width')).toHaveValue('160');

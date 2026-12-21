@@ -11,12 +11,18 @@ export { gridFrameForSelection };
  * "120px", "auto") in a small pill above each column and left of each row.
  * Hovering over the pills shows "+" buttons between the tracks and a "×" in
  * each pill; the edge under the pointer, or being dragged, is drawn solid. A
- * layer dragged into the grid shows the cell (or cells) it will take.
+ * layer dragged into the grid shows the cell (or cells) it will take; a pill
+ * dragged to move its track is drawn darker. On a rotated frame all of it is
+ * turned with the frame.
  */
 
 const LINE = 'rgba(13, 153, 255, 0.55)';
 const PILL = '#0d99ff';
 const DROP_FILL = 'rgba(13, 153, 255, 0.16)';
+/** A pill being dragged to move its track. */
+const PILL_HELD = '#0768b5';
+/** How far the "×" sits in from a pill's end (as `gridHandleLayout` places it). */
+const REMOVE_OFFSET = 8;
 
 /** The cell a dragged layer goes to, or the span a grid child's edge is dragged to. */
 export interface GridDrop {
@@ -104,17 +110,28 @@ export function drawGridTracks(
     else ctx.rect(x, y, w, h);
   };
   for (const pill of layout.pills) {
-    const x = pill.centre.x - pill.width / 2;
-    ctx.fillStyle = PILL;
-    roundRect(x, pill.centre.y - PILL_HEIGHT / 2, pill.width, PILL_HEIGHT, PILL_HEIGHT / 2);
+    // Turned with the frame, about the pill's centre.
+    const turned = layout.angle !== 0;
+    if (turned) {
+      ctx.save();
+      ctx.translate(pill.centre.x, pill.centre.y);
+      ctx.rotate(layout.angle);
+    }
+    const cx = turned ? 0 : pill.centre.x;
+    const cy = turned ? 0 : pill.centre.y;
+    const x = cx - pill.width / 2;
+    const held = hot?.kind === 'pill' && hot.axis === pill.axis && hot.index === pill.index;
+    ctx.fillStyle = held ? PILL_HELD : PILL;
+    roundRect(x, cy - PILL_HEIGHT / 2, pill.width, PILL_HEIGHT, PILL_HEIGHT / 2);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(pill.text, x + 5, pill.centre.y + 0.5);
+    ctx.fillText(pill.text, x + 5, cy + 0.5);
     if (pill.remove) {
       const active = hot?.kind === 'remove' && hot.axis === pill.axis && hot.index === pill.index;
       ctx.fillStyle = active ? '#ffffff' : 'rgba(255, 255, 255, 0.75)';
-      ctx.fillText('×', pill.remove.x - 3, pill.remove.y);
+      ctx.fillText('×', cx + pill.width / 2 - REMOVE_OFFSET - 3, cy);
     }
+    if (turned) ctx.restore();
   }
   for (const plus of layout.pluses) {
     const active = hot?.kind === 'add' && hot.axis === plus.axis && hot.index === plus.index;

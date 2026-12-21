@@ -3,6 +3,7 @@ import {
   containerAt,
   placeInFlow,
   imagePaint,
+  gifAssetExtras,
   isImageMimeType,
   nameFromFile,
   placementInParent,
@@ -73,7 +74,7 @@ export async function importImageFiles(
       const hash = await sha256Hex(bytes);
       const decoded = await images.put(hash, { mimeType, bytes });
       await storage.saveAsset(hash, { mimeType, bytes });
-      imported.push({ hash, info: { mimeType, width: decoded.width, height: decoded.height, name: file.name } });
+      imported.push({ hash, info: { mimeType, width: decoded.width, height: decoded.height, name: file.name, ...gifAssetExtras(mimeType, new Uint8Array(bytes)) } });
     } catch {
       failed++;
     }

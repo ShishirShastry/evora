@@ -42,6 +42,8 @@ import {
   dragGridTrack,
   gridCellOf,
   gridTrackLines,
+  moveGridTrack,
+  trackIndexAt,
   isGridLayout,
   removeGridTrack,
   type GridTrackDrag,
@@ -224,6 +226,8 @@ type Mode =
   | { kind: 'grid-track'; drag: GridTrackDrag; startWorld: Point; base: Document }
   /** An edge of a grid child is being dragged across the tracks, changing its span. */
   | { kind: 'grid-span'; id: NodeId; frameId: NodeId; hx: number; hy: number; base: Document }
+  /** A track's pill is being dragged along its axis: the track (and what is in it) moves to `to`. */
+  | { kind: 'grid-move'; frameId: NodeId; axis: 'columns' | 'rows'; from: number; to: number; base: Document }
   /** A prototype connection is being dragged from a layer: where the pointer is on the page, and the frame it is over. */
   | { kind: 'connect'; fromId: NodeId; to: Point; targetId: NodeId | null }
   /** The measure tool (Developer Mode, Shift+M): a measurement being dragged from an edge of a layer to an edge of another. */
@@ -301,7 +305,7 @@ export class InteractionController {
   get isTransforming(): boolean {
     const kind = this.mode.kind;
     if (kind === 'vector') return this.vector.isTransforming;
-    return kind === 'move' || kind === 'resize' || kind === 'rotate' || kind === 'line-end' || kind === 'draw' || kind === 'grid-track' || kind === 'grid-span';
+    return kind === 'move' || kind === 'resize' || kind === 'rotate' || kind === 'line-end' || kind === 'draw' || kind === 'grid-track' || kind === 'grid-span' || kind === 'grid-move';
   }
 
   /** The prototype connection being dragged, for the overlay to draw: the layer it starts on and where it has got to on the page. */
@@ -600,6 +604,19 @@ export class InteractionController {
         this.host.requestRender();
         break;
       }
+      case 'grid-move': {
+        const frameNode = mode.base.nodes[mode.frameId];
+        if (!isGridLayout(frameNode)) break;
+        const local = applyToPoint(invert(getWorldMatrix(mode.base, mode.frameId)), world);
+        const lines = gridTrackLines(mode.base, frameNode);
+        const to = trackIndexAt(mode.axis === 'columns' ? lines.columns : lines.rows, mode.axis === 'columns' ? local.x : local.y);
+        if (to !== mode.to) {
+          this.mode = { ...mode, to };
+          this.state.updateGesture(() => moveGridTrack(mode.base, mode.frameId, mode.axis, mode.from, to));
+          this.setGridOverlay({ id: mode.frameId, hot: { kind: 'pill', axis: mode.axis, index: to }, active: true });
+        }
+        break;
+      }
       case 'grid-span': {
         this.state.updateGesture(() => dragGridSpan(mode.base, mode.id, mode.hx, mode.hy, world));
         const cell = gridCellOf(this.state.doc, mode.id);
@@ -705,6 +722,11 @@ export class InteractionController {
         state.commitGesture(mode.drag.axis === 'columns' ? 'Resize column' : 'Resize row');
         this.setGridOverlay(null);
         break;
+      case 'grid-move':
+        if (mode.to !== mode.from) state.commitGesture(mode.axis === 'columns' ? 'Move column' : 'Move row');
+        else state.cancelGesture();
+        this.setGridOverlay(null);
+        break;
       case 'grid-span':
         state.commitGesture('Change span');
         this.gridDrop = null;
@@ -772,7 +794,7 @@ export class InteractionController {
       return true;
     }
     this.state.cancelGesture();
-    if (mode.kind === 'grid-track') this.grid = null;
+    if (mode.kind === 'grid-track' || mode.kind === 'grid-move') this.grid = null;
     if (mode.kind === 'draw' || mode.kind === 'text') this.state.setTool('move');
     this.host.setCursor(this.idleCursor());
     this.host.requestRender();
@@ -886,7 +908,7 @@ export class InteractionController {
     const gridHit = this.updateGridHover(e);
     if (gridHit && gridHit.kind !== 'edge') {
       state.setHovered(null);
-      this.host.setCursor(gridHit.kind === 'band' ? 'default' : 'pointer');
+      this.host.setCursor(gridHit.kind === 'band' ? 'default' : gridHit.kind === 'pill' ? 'grab' : 'pointer');
       return;
     }
     // Crop mode's handles.
@@ -1082,6 +1104,16 @@ export class InteractionController {
       this.grid = null;
       this.updateGridHover(e);
       this.host.requestRender();
+      return;
+    }
+
+    // A track's pill: dragging it along its axis moves the track and what is in it.
+    if (gridHit && gridHit.hit.kind === 'pill') {
+      state.beginGesture();
+      state.setHovered(null);
+      this.mode = { kind: 'grid-move', frameId: gridHit.id, axis: gridHit.hit.axis, from: gridHit.hit.index, to: gridHit.hit.index, base: state.doc };
+      this.setGridOverlay({ id: gridHit.id, hot: gridHit.hit, active: true });
+      this.host.setCursor('grabbing');
       return;
     }
 
