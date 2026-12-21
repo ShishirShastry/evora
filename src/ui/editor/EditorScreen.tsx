@@ -303,10 +303,9 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
     return (
       <>
         <SharingSync docId={docId} store={load.store} />
-        <Editor key={docId} storage={storage} store={load.store} meta={meta} repairs={[]} onExit={onExit} shared={{ docId, seq: load.seq, threadId }} />
+        <Editor key={docId} tabKey={key} storage={storage} store={load.store} meta={meta} repairs={[]} onExit={onExit} shared={{ docId, seq: load.seq, threadId }} />
       </>
     );
-    return <Editor key={docId} tabKey={key} storage={storage} store={load.store} meta={meta} repairs={[]} onExit={onExit} shared={{ docId, seq: load.seq, threadId }} />;
   }
   return (
     <main className="flex h-full flex-col items-center justify-center gap-4 text-center">

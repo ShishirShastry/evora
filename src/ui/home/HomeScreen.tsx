@@ -18,7 +18,6 @@ import { getBrowserMeasurer } from '../../engine/text/measure';
 import { createFile, deleteFile, duplicateFile, listFiles, renameFile } from '../../persistence/files';
 import { deletedOutside, renamedOutside } from '../tabs/editorCache';
 import { openInNewTab, tabKey } from '../../state/tabs';
-import { createFile, deleteFile, duplicateFile, importFileText, listFiles, renameFile } from '../../persistence/files';
 import { clearSession } from '../../persistence/session';
 import type { DocumentStorage, FileSummary } from '../../persistence/storage';
 import { Dialog } from '../components/Dialog';
