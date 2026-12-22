@@ -8,6 +8,7 @@ import {
   codeOf,
   DEFAULT_SHAPE_FILL,
   hasCornerRadius,
+  isConnector,
   isInFlow,
   isLayer,
   isPage,
@@ -71,6 +72,7 @@ import { CodeSection } from '../code/CodeSection';
 import { ConstraintsSection, LayoutGridSection } from './LayoutSections';
 import { PaintList } from './PaintList';
 import { applyLive, Row, Section, SelectField, shared } from './panelParts';
+import { BoardSection, boardLabel, isBoardLayer } from './BoardSection';
 import { VectorSection } from './VectorSection';
 import { TextFitRow } from './TextFitRow';
 import { AspectLockButton, FramePresetRow, FramePresetsPanel, useFrameToolActive } from './FramePresets';
@@ -595,7 +597,8 @@ export function DesignPanel() {
   const slicesOnly = layers.every((layer) => layer.type === 'SLICE');
   const textLayers = layers.filter((layer): layer is TextNode => layer.type === 'TEXT');
   const stars = layers.filter((layer) => layer.type === 'STAR');
-  const vectors = layers.filter((layer): layer is VectorNode => layer.type === 'VECTOR');
+  // A connector's path is worked out from what it joins, so there are no points or outlines of it to set.
+  const vectors = layers.filter((layer): layer is VectorNode => layer.type === 'VECTOR' && !isConnector(layer));
   const ellipses = layers.filter((layer): layer is EllipseNode => layer.type === 'ELLIPSE');
   const booleans = layers.filter((layer): layer is BooleanOperationNode => layer.type === 'BOOLEAN_OPERATION');
   // Arrowheads go on strokes that have ends: lines, and vectors (where they show on open paths).
@@ -645,7 +648,7 @@ export function DesignPanel() {
     });
   };
 
-  const title = layers.length === 1 ? (codeOf(first) ? 'Code layer' : translateMessage(TYPE_LABELS[first.type])) : `${layers.length} layers`;
+  const title = layers.length === 1 ? (codeOf(first) ? 'Code layer' : translateMessage(boardLabel(first) ?? TYPE_LABELS[first.type])) : `${layers.length} layers`;
   // The heading shows the kind of the selected layers as the layers panel draws it, or a stack where kinds differ.
   const icons = layers.map(layerIcon);
   const icon = icons.every((name) => name === icons[0]) ? (icons[0] as IconName) : 'group';
@@ -667,6 +670,7 @@ export function DesignPanel() {
         <BooleanBar />
       </div>
 
+      {layers.every(isBoardLayer) && <BoardSection layers={layers} />}
       {layers.length === 1 && codeOf(first) && <CodeSection id={first.id} />}
 
       <Section title="Position and size">

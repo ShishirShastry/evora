@@ -1,3 +1,4 @@
+import { isConnector } from '../board/connectors';
 import { patchNodes, setNodes } from '../document/mutate';
 import { createId } from '../ids';
 import { isLayer, type DesignNode, type Document, type LayerNode, type NodeId, type VectorNetwork, type VectorNode } from '../document/schema';
@@ -25,7 +26,7 @@ import { vectorOf } from './vector';
 function changeable(doc: Document, node: LayerNode): boolean {
   if (!hasOutline(node) || node.sourceId !== null) return false;
   // A connector's path is worked out from what it joins.
-  if ((node as LayerNode & { connector?: unknown }).connector) return false;
+  if (isConnector(node)) return false;
   return [node.id, ...getAncestorIds(doc, node.id)].every((id) => {
     const each = doc.nodes[id];
     return !isLayer(each) || (each.visible && !each.locked);

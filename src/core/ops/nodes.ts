@@ -12,6 +12,7 @@ import {
 } from '../document/schema';
 import { createId } from '../ids';
 import { getChildIds, getDescendantIds, sortByPaintOrder, topLevelIds } from '../scene/tree';
+import { relinkConnectors } from '../board/connectors';
 import { insertionKeys, topIndex } from './ordering';
 
 /**
@@ -50,13 +51,15 @@ export function deleteNodes(doc: Document, ids: readonly NodeId[]): Document {
 /**
  * Copies a layer and its descendants with fresh IDs. The copy of the root
  * keeps the original's `parentId` and `order`; the caller repositions it.
+ * `copies`, when given, is told which layer each one is a copy of.
  */
-export function cloneSubtree(doc: Document, rootId: NodeId): LayerNode[] {
+export function cloneSubtree(doc: Document, rootId: NodeId, copies?: Map<NodeId, NodeId>): LayerNode[] {
   const root = doc.nodes[rootId];
   if (!isLayer(root)) return [];
   const idMap = new Map<NodeId, NodeId>([[rootId, createId()]]);
   const sourceIds = [rootId, ...getDescendantIds(doc, rootId)];
   for (const id of sourceIds) if (!idMap.has(id)) idMap.set(id, createId());
+  if (copies) for (const [from, to] of idMap) copies.set(from, to);
   const out: LayerNode[] = [];
   for (const id of sourceIds) {
     const node = doc.nodes[id];
@@ -81,10 +84,11 @@ function structuredCloneNode<T extends DesignNode>(node: T): T {
 export function duplicateNodes(doc: Document, ids: readonly NodeId[]): { doc: Document; ids: NodeId[] } {
   let next = doc;
   const created: NodeId[] = [];
+  const copies = new Map<NodeId, NodeId>();
   for (const id of sortByPaintOrder(doc, topLevelIds(doc, ids))) {
     const original = next.nodes[id];
     if (!isLayer(original)) continue;
-    const clones = cloneSubtree(next, id);
+    const clones = cloneSubtree(next, id, copies);
     const root = clones[0];
     if (!root) continue;
     const siblings = getChildIds(next, original.parentId);
@@ -95,5 +99,5 @@ export function duplicateNodes(doc: Document, ids: readonly NodeId[]): { doc: Do
     next = setNodes(next, changes);
     created.push(root.id);
   }
-  return { doc: next, ids: created };
+  return { doc: relinkConnectors(next, copies), ids: created };
 }

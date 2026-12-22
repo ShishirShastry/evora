@@ -1006,3 +1006,11 @@ These are reserved so that later versions extend the schema without restructurin
 - `repeat` on any layer — `{ kind: 'LINEAR' | 'RADIAL', count, dx?, dy?, angle?, cx?, cy?, rotateCopies? }`: live copies.
 
 **Optional addition (1.3, no version change).** `PageNode.deletedComponents?: DeletedComponentRecord[]`: main components deleted from the page, newest first (at most 50), for "Restore component": `{id, name, deletedAt (ISO), nodes?: string (the component and its layers as JSON) | asset?: string (hash of an asset of type `application/vnd.evora.component+deflate`, the same JSON raw-deflated)}`. Inline copies take at most 2 MB a page. A frame's `pluginData['evora:deletedMain']` may likewise hold `asset` in place of `nodes` for a copy over 2 MB.
+
+## Whiteboards (optional, no version change)
+
+- `PageNode.pageKind?: 'WHITEBOARD'` (absent = a design). What the page is for: which tools it has. A file is of the kind of its first page. New pages take the kind of the page they are added after.
+- `FrameNode.board?: { type: 'STICKY' } | { type: 'SHAPE', shape: 'RECTANGLE' | 'ROUNDED' | 'ELLIPSE' | 'DIAMOND' }`. The frame is a sticky note or a shape with text, picked and written in as one thing. It is an Auto Layout frame that holds one text; a shape's outline is another layer in it, out of the flow, stretched to the frame. Readers that do not know the field show ordinary layers.
+- `VectorNode.connector?: { start, end: { nodeId, side: 'TOP' | 'RIGHT' | 'BOTTOM' | 'LEFT' | 'AUTO' } | null, route: 'ELBOW' | 'STRAIGHT' | 'CURVED' }`. The vector joins layers. Its `network` runs from `start` (first vertex) to `end` (last vertex) and is worked out again after every change (`settleConnectors`); it is stored, so readers that do not know the field show the path as it last was. An end that is null, or names a layer that is not on the page, is loose, at the vertex where it is. `AUTO` is the side that faces the other end. Copied layers are renamed in their copied connectors; an end whose layer was not copied is null. In an instance the ends name the component's own layers and the path is the component's.
+
+Values that are not valid are dropped by `repairDocument`: the layers stay.

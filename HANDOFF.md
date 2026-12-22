@@ -20,6 +20,14 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
+## Whiteboards (unreleased, optional fields, no schema bump)
+
+- **Kinds of file** (`src/core/document/pageKind.ts`). The kind is a field of the page (`pageKind`), so it syncs, undoes and copies like any other; `FILE_KINDS` holds each kind's name and starting page, `NewFileMenu` lists them. To add a kind: `PageKind`/`PAGE_KINDS` in `schema.ts`, an entry in `FILE_KINDS`, a line in the menu, and what the editor shows for it (`onWhiteboard` in `EditorScreen` picks the dock).
+- **Sticky notes and shapes** (`src/core/board/items.ts`) are ordinary frames with `board` set, so painting, export and sync know nothing of them. `isWhole` in `hitTest.ts` makes them one thing to the pointer and keeps layers from being dropped into them. `TextEditor` keeps an empty text in one and names the frame after what is written.
+- **Connectors** (`board/connectors.ts`, path in `board/route.ts`) are vectors with `connector` set. `settleConnectors` runs last in `restoreLayout`, over all connectors, and changes only those whose path is not where it should be. `applyRemote` does not run it: when two people move and join a layer at the same moment, the path is put right by the next change anyone makes. Point editing, cutting and the like must leave connectors alone (`isConnector`), since the path is drawn again.
+- **Tools** (`engine/input/boardTool.ts`, class `BoardTool`, held by the controller as `board`), what they make next in `state/boardSettings.ts`, commands and keys in `state/boardCommands.ts`. S, R, O and X mean something else in a design file, so `boardCommandForKey` is asked before `commandForKey`, and the commands have no `keys`.
+- Tests: `src/whiteboard.test.ts`, `src/page-kind.test.ts`, `e2e/whiteboard.spec.ts` (with two people in one file).
+- Limits: elbow paths go round the two layers they join, not round others in between; one shadow and one text size to start with; `.fig` keeps the look, not the joining. **Not built:** text on connectors, stamps, voting, timer, templates, author names on notes, more shapes, `.jam` import, whiteboard tools in the MCP server.
 ## Interface languages (unreleased, no schema change)
 
 - English, de, es, fr, it, pt-BR, ja, ko, zh-CN (`src/i18n/languages.ts`). `i18n/README.md` explains the whole of it: the source stays plain English, `i18n/plugin.ts` rewrites its texts into look-ups when Vite builds, serves or tests, and `src/i18n/locales/<tag>.json` holds the translations. `npm run i18n` counts, lists and merges them.

@@ -1,16 +1,18 @@
 import { createPage, nextPageName } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
+import { fileKind, pageKindById } from '../document/pageKind';
 import { isPage, type DesignNode, type Document, type NodeId } from '../document/schema';
 import { getChildIds, getDescendantIds, getPages } from '../scene/tree';
 import { cloneSubtree } from './nodes';
+import { relinkConnectors } from '../board/connectors';
 import { insertionKeys } from './ordering';
 
-/** Adds an empty page after `afterId`, or at the end. */
+/** Adds an empty page after `afterId`, of the same kind (a design, a whiteboard…), or at the end, of the file's kind. */
 export function addPage(doc: Document, name?: string, afterId?: NodeId): { doc: Document; id: NodeId } {
   const pages = getChildIds(doc, null);
   const index = afterId !== undefined && pages.includes(afterId) ? pages.indexOf(afterId) + 1 : pages.length;
   const { keys, rekeyed } = insertionKeys(doc, null, index, 1);
-  const page = createPage(name ?? nextPageName(doc), keys[0] as string);
+  const page = createPage(name ?? nextPageName(doc), keys[0] as string, afterId !== undefined ? pageKindById(doc, afterId) : fileKind(doc));
   return { doc: setNodes(patchNodes(doc, rekeyed), { [page.id]: page }), id: page.id };
 }
 
@@ -28,8 +30,9 @@ export function duplicatePage(doc: Document, pageId: NodeId): { doc: Document; i
   if (!isPage(source)) return null;
   const added = addPage(doc, `${source.name} copy`, pageId);
   const changes: Record<NodeId, DesignNode> = {};
+  const copies = new Map<NodeId, NodeId>();
   for (const childId of getChildIds(doc, pageId)) {
-    const clones = cloneSubtree(doc, childId);
+    const clones = cloneSubtree(doc, childId, copies);
     clones.forEach((clone, i) => {
       changes[clone.id] = i === 0 ? { ...clone, parentId: added.id } : clone;
     });
@@ -37,7 +40,7 @@ export function duplicatePage(doc: Document, pageId: NodeId): { doc: Document; i
   const next = patchNodes(setNodes(added.doc, changes), {
     [added.id]: { backgroundColor: { ...source.backgroundColor }, guides: source.guides.map((guide) => ({ ...guide })) },
   });
-  return { doc: next, id: added.id };
+  return { doc: relinkConnectors(next, copies), id: added.id };
 }
 
 /** Moves a page to `index` in the page list. */
