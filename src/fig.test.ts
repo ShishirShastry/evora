@@ -543,8 +543,8 @@ describe('reading files laid out as Figma’s', () => {
 
     // Its logic: a key that counts, and a click that decides.
     expect(card.reactions).toMatchObject([
-      { trigger: { type: 'ON_KEY', key: 'ArrowRight' }, actions: [{ type: 'SET_VARIABLE', variableId: variable('count'), expression: '({count} + 1)' }] },
-      { trigger: { type: 'ON_CLICK' }, actions: [{ type: 'CONDITIONAL', expression: '({count} > 2)', then: [{ type: 'OPEN_LINK', expression: 'https://example.com/more' }], otherwise: [{ type: 'SET_VARIABLE', expression: '0' }] }] },
+      { trigger: { type: 'ON_KEY', key: 'ArrowRight' }, actions: [{ type: 'SET_VARIABLE', variableId: variable('count'), expression: '{count} + 1' }] },
+      { trigger: { type: 'ON_CLICK' }, actions: [{ type: 'CONDITIONAL', expression: '{count} > 2', then: [{ type: 'OPEN_LINK', expression: 'https://example.com/more' }], otherwise: [{ type: 'SET_VARIABLE', expression: '0' }] }] },
     ]);
 
     // The flipped frame is kept upright with its bar at the bottom, as Figma shows it, and its rounded corner is at the bottom too.

@@ -176,12 +176,20 @@ export async function figVectorIn(change: KiwiObject, { type, network, blob, evo
   }
 
   // Regions: those with a style of their own, and closed areas that are no region, which Figma leaves empty.
-  if (read.regions.length === 0) return out;
-  if (read.regions.every((region) => region.rule === 'EVENODD')) out.windingRule = 'EVENODD';
+  if (read.regions.length === 0 && !evora.regionsWithGaps) return out;
+  if (read.regions.length > 0 && read.regions.every((region) => region.rule === 'EVENODD')) out.windingRule = 'EVENODD';
   const fills = new Map<number, Paint[]>();
   for (const { style } of read.regions) {
     const own = styles.get(style)?.fillPaints;
     if (own !== undefined && !fills.has(style)) fills.set(style, (await paints(own)).filter((paint) => paint.type === 'SOLID' || paint.type.startsWith('GRADIENT_')));
+  }
+  // (Null for one with the layer's own fills.)
+  const gaps = new Map<string, Paint[] | null>();
+  for (const gap of Array.isArray(evora.regionsWithGaps) ? (evora.regionsWithGaps as ({ segments?: unknown; style?: unknown } | null)[]) : []) {
+    if (!Array.isArray(gap?.segments)) continue;
+    if (gap.style === 0) gaps.set(gap.segments.join(','), null);
+    const own = typeof gap.style === 'number' ? styles.get(gap.style)?.fillPaints : undefined;
+    if (own !== undefined) gaps.set(gap.segments.join(','), (await paints(own)).filter((paint) => paint.type === 'SOLID' || paint.type.startsWith('GRADIENT_')));
   }
   const holding = new Map<number, number[]>();
   const sets = read.regions.map((region) => new Set(region.loops.flat()));
@@ -192,9 +200,14 @@ export async function figVectorIn(change: KiwiObject, { type, network, blob, evo
       else holding.set(segment, [i]);
     }
   });
-  if (fills.size === 0 && holding.size === network.segments.length) return out;
+  if (fills.size === 0 && gaps.size === 0 && holding.size === network.segments.length) return out;
   const regionFills: RegionFill[] = [];
   for (const region of networkRegions(network, out.windingRule ?? 'NONZERO')) {
+    const kept = gaps.get(region.segments.join(','));
+    if (kept !== undefined) {
+      if (kept) regionFills.push({ segments: region.segments, fills: kept });
+      continue;
+    }
     // The file's region with the same outline; failing that the one it is a part of, or that is a part of it.
     const candidates = [...new Set(region.segments.flatMap((segment) => holding.get(segment) ?? []))];
     const within = (i: number): boolean => region.segments.every((segment) => (sets[i] as Set<number>).has(segment));
@@ -255,10 +268,13 @@ export function figVectorOut(node: LineNode | VectorNode, paints: (list: readonl
 
   // Once one region is written, Figma fills only the regions that are: so all of them are.
   const regions: BlobRegion[] = [];
+  const gaps: { segments: number[]; style: number }[] = [];
   if (node.type === 'VECTOR' && regionFillsOf(node)) {
     for (const region of networkRegions(node.network, node.windingRule)) {
       const own = fillsOfRegion(node, region);
       const drawn = region.loops.every((loop) => loop.every((step) => step.segment < node.network.segments.length));
+      // An outline with a gap is no loop for Figma: Evora keeps what such an area is filled with for itself.
+      if (!drawn && (own || region.filled)) gaps.push({ segments: region.segments, style: own ? styleFor({ fillPaints: paints(own) }) : 0 });
       if (!drawn || (!own && !region.filled)) continue;
       // The outline runs one way round and its holes the other, so that they are holes under either rule.
       const loops = region.loops.map((loop, i) => {
@@ -268,6 +284,7 @@ export function figVectorOut(node: LineNode | VectorNode, paints: (list: readonl
       regions.push({ style: own ? styleFor({ fillPaints: paints(own) }) : 0, rule: node.windingRule, loops });
     }
   }
+  if (gaps.length > 0) plugin.push(evoraEntry('regionsWithGaps', gaps));
   const needed = node.type === 'VECTOR' || points.size > 0;
   return { fields, plugin, data: needed ? { blob: writeBlobStyles(writeBlob(network), points, regions), table } : null };
 }

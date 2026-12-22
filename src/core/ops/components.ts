@@ -249,11 +249,13 @@ export function swapInstances(doc: Document, ids: readonly NodeId[], componentId
         if (same) propValues[same.id] = value;
       }
     }
-    // An instance that was the size of its component is the size of the new one; a size of its own it keeps.
+    // An instance that was the size of its component is the size of the new one; a size of its own it keeps. One it
+    // had from hugging the old content is not its own.
     const old = doc.nodes[node.componentId];
     const size: LayerPatch = {};
-    if (isFrame(old) && node.width === old.width) size.width = target.width;
-    if (isFrame(old) && node.height === old.height) size.height = target.height;
+    const hugged = isFrame(old) && old.layoutMode !== 'NONE';
+    if (isFrame(old) && (node.width === old.width || (hugged && node.layoutSizingHorizontal === 'HUG'))) size.width = target.width;
+    if (isFrame(old) && (node.height === old.height || (hugged && node.layoutSizingVertical === 'HUG'))) size.height = target.height;
     patches[id] = { componentId, overrides, propValues, ...size };
   }
   if (options.report) options.report.dropped += dropped;

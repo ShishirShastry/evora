@@ -283,6 +283,15 @@ class Output {
     this.bytes = new Uint8Array(Math.min(limit, Math.max(1024, size)));
   }
 
+  /** Makes room for all that is to come, when it is known how much that is: growing keeps the old bytes and the new ones at once. */
+  reserve(extra: number): void {
+    const size = this.length + extra;
+    if (size <= this.bytes.length || size > this.limit) return;
+    const bigger = new Uint8Array(size);
+    bigger.set(this.bytes.subarray(0, this.length));
+    this.bytes = bigger;
+  }
+
   private room(extra: number): void {
     if (this.length + extra <= this.bytes.length) return;
     // A few bytes can stand for gigabytes (a run of one byte, or a match repeated): what comes out is limited.
@@ -311,6 +320,12 @@ class Output {
     const bytes = this.bytes;
     let from = this.length - distance;
     let to = this.length;
+    // Long and apart: copied as a piece.
+    if (distance >= count && count > 48) {
+      bytes.copyWithin(to, from, from + count);
+      this.length = to + count;
+      return;
+    }
     for (let i = 0; i < count; i++) bytes[to++] = bytes[from++] as number;
     this.length = to;
   }
@@ -499,7 +514,7 @@ export const MAX_DECOMPRESSED_BYTES = 2 ** 30;
 
 export function zstdDecompress(bytes: Uint8Array, maxOutput: number = MAX_DECOMPRESSED_BYTES): Uint8Array {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const out = new Output(bytes.length * 4, maxOutput);
+  const out = new Output(0, maxOutput);
   let at = 0;
   while (at < bytes.length) {
     if (at + 4 > bytes.length) throw new ZstdError('The compressed data ends too soon.');
@@ -526,7 +541,12 @@ export function zstdDecompress(bytes: Uint8Array, maxOutput: number = MAX_DECOMP
       at += length;
       if (id !== 0) throw new ZstdError('The compressed data needs a dictionary, which is not supported.');
     }
-    at += sizeFlag === 0 ? (single ? 1 : 0) : sizeFlag === 1 ? 2 : sizeFlag === 2 ? 4 : 8;
+    const sizeBytes = sizeFlag === 0 ? (single ? 1 : 0) : sizeFlag === 1 ? 2 : sizeFlag === 2 ? 4 : 8;
+    let content = sizeFlag === 1 ? 256 : 0;
+    for (let i = 0; i < sizeBytes; i++) content += (bytes[at + i] ?? 0) * 2 ** (8 * i);
+    at += sizeBytes;
+    // What a frame says it comes to is believed only as far as data of this size may reasonably unpack.
+    out.reserve(sizeBytes > 0 && content <= bytes.length * 64 ? content : bytes.length * 4);
     const frameStart = out.length;
     const state: FrameState = { huffman: null, literalLengths: null, offsets: null, matchLengths: null, repeats: [1, 4, 8] };
     for (;;) {
@@ -553,7 +573,8 @@ export function zstdDecompress(bytes: Uint8Array, maxOutput: number = MAX_DECOMP
     }
     if (checksum) at += 4;
   }
-  return out.bytes.slice(0, out.length);
+  // As it is when it fits: a copy would take as much again.
+  return out.length === out.bytes.length ? out.bytes : out.bytes.slice(0, out.length);
 }
 
 /**

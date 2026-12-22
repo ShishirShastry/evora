@@ -119,6 +119,20 @@ describe('areas with fills of their own', () => {
     expect(at(await again<VectorNode>(coloured([]).doc), 75)).toEqual([]);
   });
 
+  it('come back the same when their outline has a gap', async () => {
+    // Two boxes side by side that do not touch, each open on one side.
+    const network = lines(
+      [[0, 0], [40, 0], [40, 100], [0, 100], [60, 0], [100, 0], [100, 100], [60, 100]],
+      [[0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7]],
+    );
+    const { doc, id } = one('VECTOR', { network, fills: [BLUE] });
+    const node = doc.nodes[id] as VectorNode;
+    const red = patchNode(doc, id, { regionFills: withRegionFills(node, regionAt(regionsOf(node), { x: 75, y: 50 })!, [RED]) });
+    const read = await again<VectorNode>(red);
+    expect(at(read, 75)).toMatchObject([{ color: { r: 1, g: 0, b: 0 } }]);
+    expect(at(read, 25)).toBeNull();
+  });
+
   it('turn over with a layer that is flipped', () => {
     const gradient = { ...gradientPaint('GRADIENT_LINEAR', { r: 1, g: 0, b: 0 }, { r: 0, g: 0, b: 1 }), from: { x: 0, y: 0 }, to: { x: 1, y: 0.25 } };
     const { doc, id } = coloured([gradient]);

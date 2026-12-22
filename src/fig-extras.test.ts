@@ -3,6 +3,7 @@ import {
   addComponentProp,
   addLayer,
   addMeasurement,
+  measurementsOn,
   approximateMeasurer,
   compileSchema,
   createComponent,
@@ -22,6 +23,7 @@ import {
   type FrameNode,
   type KiwiObject,
   type LayerNode,
+  type LayerPatch,
   type NodeId,
   type PageNode,
 } from './core';
@@ -114,7 +116,7 @@ describe('Dev Mode measurements in .fig files', () => {
     const a = named(changes, 'A').guid;
     const b = named(changes, 'B').guid;
     expect(canvas.measurements).toMatchObject([
-      { fromNode: a, toNode: b, fromNodeSide: 'RIGHT', toSameSide: false, outerOffsetFixed: 12 },
+      { fromNode: a, toNode: b, fromNodeSide: 'RIGHT', toSameSide: false, innerOffsetRelative: expect.closeTo(0.6, 5) },
       { fromNode: a, toNode: b, fromNodeSide: 'LEFT', toSameSide: true, freeText: 'Gutter' },
     ]);
     const read = await readFig(out.bytes, 'Measured', env);
@@ -138,6 +140,7 @@ describe('Dev Mode measurements in .fig files', () => {
         parentIndex: { guid: g(0, 0), position: 'a' },
         measurements: [
           { id: g(5, 1), fromNode: g(1, 1), toNode: g(1, 2), fromNodeSide: 'BOTTOM', toSameSide: true, outerOffsetFixed: -8 },
+          { id: g(5, 3), fromNode: g(1, 1), toNode: g(1, 2), fromNodeSide: 'BOTTOM', toSameSide: false, innerOffsetRelative: 0.5 },
           { id: g(5, 2), fromNode: g(1, 1), toNode: g(9, 9), fromNodeSide: 'TOP', toSameSide: false },
         ],
       },
@@ -146,9 +149,35 @@ describe('Dev Mode measurements in .fig files', () => {
     ]);
     const read = await readFig(bytes, 'Figma', env);
     const page = getPages(read.doc)[0] as PageNode;
-    expect(page.measurements).toHaveLength(1);
-    expect(page.measurements![0]).toMatchObject({ start: { nodeId: byName(read.doc, 'One').id, side: 'BOTTOM' }, end: { nodeId: byName(read.doc, 'Two').id, side: 'BOTTOM' }, offset: -8 });
+    expect(page.measurements).toHaveLength(2);
+    const [one, two] = [byName(read.doc, 'One').id, byName(read.doc, 'Two').id];
+    // The first line is 8 before the left end of the edge; the second a quarter from its right end.
+    const lines = measurementsOn(read.doc, page.id);
+    expect(page.measurements).toMatchObject([
+      { start: { nodeId: one, side: 'BOTTOM' }, end: { nodeId: two, side: 'BOTTOM' } },
+      { start: { nodeId: one, side: 'BOTTOM' }, end: { nodeId: two, side: 'TOP' } },
+    ]);
+    const edge = byName(read.doc, 'One');
+    expect(lines.map((line) => line.from.x)).toEqual([edge.x - 8, edge.x + edge.width * 0.75]);
     expect(read.notConverted.join('\n')).toContain('Measurements to layers that are not in the file');
+  });
+});
+
+describe('grid track limits in .fig files', () => {
+  it('writes a limit Figma has as its minimum or maximum, keeps the others for Evora, and reads both back', async () => {
+    const doc = createDocument('Grid');
+    const columns = [{ type: 'FLEX', value: 1, min: 80 }, { type: 'HUG', value: 0, max: 200 }, { type: 'HUG', value: 0, min: 40 }, { type: 'FIXED', value: 50 }] as const;
+    const rows = [{ type: 'FLEX', value: 1, max: 90 }, { type: 'HUG', value: 0, min: 10, max: 60 }] as const;
+    const out = await writeFig(addLayer(doc, 'FRAME', pageOf(doc), { name: 'Grid', width: 400, height: 200, layoutMode: 'GRID', layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', gridColumnSizes: [...columns], gridRowSizes: [...rows] } as LayerPatch).doc, {}, env);
+    expect(out.notWritten).toEqual(['The largest size of a grid column or row that is flexible or has a smallest size too (Figma has one limit; kept for Evora): 1']);
+    const grid = named(await written(out.bytes), 'Grid');
+    expect(((grid.gridColumnsSizing as KiwiObject).entries as KiwiObject[]).map((entry) => entry.trackSize)).toEqual([
+      { minSizing: { type: 'FIXED', value: 80 }, maxSizing: { type: 'FLEX', value: 1 } },
+      { minSizing: { type: 'HUG', value: 0 }, maxSizing: { type: 'FIXED', value: 200 } },
+      { minSizing: { type: 'FIXED', value: 40 }, maxSizing: { type: 'HUG', value: 0 } },
+      { minSizing: { type: 'FIXED', value: 50 }, maxSizing: { type: 'FIXED', value: 50 } },
+    ]);
+    expect(byName((await readFig(out.bytes, 'Grid', env)).doc, 'Grid')).toMatchObject({ gridColumnSizes: columns, gridRowSizes: rows });
   });
 });
 
@@ -199,7 +228,7 @@ describe('extended collections in .fig files', () => {
 });
 
 describe('slot limits in .fig files', () => {
-  it('writes them as Evora plugin data on the component, by the property’s name', async () => {
+  it('writes them in Figma’s own field of the property', async () => {
     let doc = createDocument('Slots');
     const pageId = pageOf(doc);
     const frame = addLayer(doc, 'FRAME', pageId, { name: 'Card', width: 100, height: 100 });
@@ -208,12 +237,11 @@ describe('slot limits in .fig files', () => {
     doc = setSlotSettings(prop.doc, component.id, prop.id, { minChildren: 1, maxChildren: 3, allowPreferredValuesOnly: true });
     const out = await writeFig(doc, {}, env);
     const card = named(await written(out.bytes), 'Card');
-    const entry = (card.pluginData as KiwiObject[]).find((item) => item.key === 'slotLimits')!;
-    expect(entry.pluginID).toBe('evora');
-    expect(JSON.parse(entry.value as string)).toEqual([{ name: 'Content', minChildren: 1, maxChildren: 3, allowPreferredValuesOnly: true }]);
+    expect(card.componentPropDefs).toMatchObject([{ name: 'Content', type: 'SLOT', slotPropConfig: { minChildren: 1, maxChildren: 3, allowPreferredValuesOnly: true } }]);
+    expect((byName((await readFig(out.bytes, 'Slots', env)).doc, 'Card') as FrameNode).componentProps).toMatchObject([{ name: 'Content', minChildren: 1, maxChildren: 3, allowPreferredValuesOnly: true }]);
   });
 
-  it('reads them onto the SLOT property of that name in a file with Figma’s property definitions', async () => {
+  it('reads them from a file of Evora 1.3, which kept them as plugin data, onto the SLOT property of that name', async () => {
     const limits = [{ name: 'Content', minChildren: 5, maxChildren: 2, allowPreferredValuesOnly: true }, { name: 'Gone', maxChildren: 1 }];
     const bytes = figmaFile([
       { guid: g(0, 0), type: 'DOCUMENT', name: 'Document' },
