@@ -1,7 +1,7 @@
 import { sameValue } from '../history/diff';
 import { changedIds, idsOf } from '../document/changes';
 import type { Document, NodeId } from '../document/schema';
-import { setNodes } from '../document/mutate';
+import { setNodes, throughVersions } from '../document/mutate';
 import { normalizeGroups } from '../ops/groups';
 import { fitVectors } from '../ops/vector';
 import { fitTextLayers, type TextMeasurer } from '../text/layout';
@@ -11,7 +11,7 @@ import { syncInstances } from '../components/instances';
 import { applyMotionTokens } from '../prototype/motionTokens';
 import { applyTokens } from '../tokens/tokens';
 import { settleConnectors } from '../board/connectors';
-import { applyAutoLayout, restAt } from './autoLayout';
+import { applyAutoLayout, knownInOrder, oweLayout, restAt } from './autoLayout';
 
 /** More rounds than any real nesting needs; a document that has not settled by then is left as it is. */
 const MAX_ROUNDS = 8;
@@ -26,6 +26,13 @@ const MAX_ROUNDS = 8;
  * what is typed, removed or resized in the same undo step.
  */
 export function restoreLayout(previous: Document, next: Document, measurer: TextMeasurer, all = false): Document {
+  return throughVersions(() => restore(previous, next, measurer, all));
+}
+
+/** From this many nodes, what a layout of all of a document finds is remembered for the document an edit was made to. */
+const LARGE = 2000;
+
+function restore(previous: Document, next: Document, measurer: TextMeasurer, all: boolean): Document {
   // Instances first: what was changed in one becomes its override, and every instance gets its component's layers.
   // Styles and variables before that: their values are written into the layers that use them, and a layer whose
   // styled or bound property the edit changed is taken off the style or variable.
@@ -34,8 +41,13 @@ export function restoreLayout(previous: Document, next: Document, measurer: Text
   let doc = normalizeGroups(fitVectors(previous, fitTextLayers(previous, fitTextRanges(previous, synced), measurer)));
   // With nothing before it (a file just opened), or when text may measure differently (`all`), every frame is laid out.
   const everything = all || idsOf(previous.nodes).length === 0;
+  // In a file just opened nothing says which frames are in order, so an edit has all of them laid out. That is once for
+  // most edits, but a drag makes each of its steps from the document it began with: what the first step finds is
+  // remembered for that document, and the others lay out only that and what they bear on.
+  const first = !everything && previous !== next && idsOf(previous.nodes).length >= LARGE && !knownInOrder(previous, measurer);
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const laid = applyAutoLayout(doc, measurer, everything && round === 0);
+    if (first && round === 0) oweLayout(previous, [...changedIds(previous.nodes, doc.nodes), ...changedIds(doc.nodes, laid.nodes)], measurer);
     // A component that fitting or the layout resized is taken to its instances, which are then fitted and laid out too.
     const again = applyRangeTokens(laid, applyTokens(laid, syncInstances(synced, laid, false), false));
     if (again === doc) break;

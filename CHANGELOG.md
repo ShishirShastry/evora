@@ -51,6 +51,7 @@ them together with Phase 10.
 - Files with more than 10,000 components can be worked in: moving, dragging, editing and undoing no longer slow down with the size of the whole file, and such files open much faster. The Components list and the component picker make only the rows in view.
 - A file that takes long to save is saved after a longer pause while you work (four seconds at most), so that saving does not hold you up. Closing or hiding the window still saves at once.
 - Files too large for the browser to store in one piece (from about 200,000 layers) can be opened, saved and opened again. A save of a large file writes only the parts that changed, and its versions take less room.
+- Drawing and dragging inside a large file that was just opened no longer lays out the whole file at every step.
 - Large `.fig` files are read in the background, so the window goes on answering, and the home screen says which file is being opened.
 - A large file no longer stops for a long time after opening while the fonts in it arrive.
 - Figma opens `.fig` files saved by Evora. Before, it refused them (“Internal error during import”), as they had no picture of the file in them. Animation, the height of texts and the background of pages show there too.

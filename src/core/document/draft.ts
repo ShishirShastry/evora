@@ -1,6 +1,6 @@
 import { carryIndexes } from '../scene/spatial';
 import { amendStructure, shareStructure } from '../scene/tree';
-import { beginDraft, carryOrder, changesInside, copyNodes, endDraft, forgetOrder, recordChange } from './changes';
+import { beginDraft, carryOrder, changesInside, copyNodes, endDraft, forgetOrder, isLayered, recordChange } from './changes';
 import { patched } from './mutate';
 import type { DesignNode, Document, NodeId, NodePatch } from './schema';
 
@@ -44,6 +44,7 @@ export class Draft {
       before.set(id, prev);
       this.touched.add(id);
       if (value === null) {
+        if (isLayered(this.nodes)) this.nodes = this.whole(this.nodes);
         delete this.nodes[id];
         if (!this.added.delete(id)) this.removed.add(id);
       } else {
@@ -55,6 +56,16 @@ export class Draft {
     if (!this.nodes || !structural) return;
     forgetOrder(this.nodes);
     amendStructure(this.start.nodes, this.nodes, before);
+  }
+
+  /** The same nodes in a map that can be deleted from. */
+  private whole(nodes: Record<NodeId, DesignNode>): Record<NodeId, DesignNode> {
+    const copy = copyNodes(nodes, true);
+    shareStructure(nodes, copy);
+    endDraft(nodes);
+    beginDraft(copy, this.start.nodes);
+    this.doc = { ...this.doc, nodes: copy };
+    return copy;
   }
 
   /** Merges property patches into existing nodes, as `patchNodes` does. Returns the ids of those that changed. */

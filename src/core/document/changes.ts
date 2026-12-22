@@ -1,4 +1,4 @@
-import type { DesignNode, NodeId, NodeMap } from './schema';
+import type { DesignNode, Document, NodeId, NodeMap } from './schema';
 
 /**
  * What changed from one version of a document to another, without comparing
@@ -40,6 +40,8 @@ interface Settled {
   basis: readonly unknown[];
   /** Nodes the pass changes every time, and another changes back (see `settle`). */
   resting: readonly NodeId[];
+  /** Nodes the pass would change, which it still has to (see `settle`). */
+  owed: readonly NodeId[];
 }
 
 /** Things kept for all versions of a document together (see `familyOf`). */
@@ -144,7 +146,7 @@ const places = new WeakMap<readonly NodeId[], ReadonlyMap<NodeId, number>>();
 export function idsOf(nodes: NodeMap): readonly NodeId[] {
   let known = orders.get(nodes);
   if (!known) {
-    known = Object.keys(nodes);
+    known = Object.keys(bases.has(nodes) ? wholeCopy(nodes) : nodes);
     orders.set(nodes, known);
   }
   return known;
@@ -153,16 +155,68 @@ export function idsOf(nodes: NodeMap): readonly NodeId[] {
 /** From this many nodes, a map is copied faster by its known list of IDs than by spreading it. */
 const LARGE = 1000;
 
-/** A copy of a map to change, with the nodes in the same order. */
-export function copyNodes(nodes: NodeMap): Record<NodeId, DesignNode> {
-  const ids = idsOf(nodes);
-  if (ids.length < LARGE) return { ...nodes };
+/**
+ * Maps laid over another: an object that holds only the nodes that differ and finds the others in the map it was made
+ * from, its prototype. Making one takes as long as the change is large, not as the document is. `nodes[id]` and
+ * `id in nodes` answer as they do for a whole map; Object.keys, Object.values and spreading see only the nodes that
+ * differ, so these maps never leave `overLayers`, and what runs in it lists nodes with `idsOf`.
+ */
+const bases = new WeakMap<NodeMap, NodeMap>();
+let layering = false;
+
+/** A map over another holds at most this part of the document's nodes; with more it is copied whole. */
+const LAYERED_PART = 1 / 8;
+
+/** Runs a pass that makes many versions of a document of which only the last is kept: those between are not copied whole. */
+export function overLayers(pass: () => Document): Document {
+  if (layering) return pass();
+  layering = true;
+  try {
+    return pass();
+  } finally {
+    layering = false;
+  }
+}
+
+/** Whether a map is laid over another (see `bases`). Nothing can be deleted from such a map. */
+export function isLayered(nodes: NodeMap): boolean {
+  return bases.has(nodes);
+}
+
+/** A copy of a map to change, with the nodes in the same order. One from which nodes will be deleted has to be `whole`. */
+export function copyNodes(nodes: NodeMap, whole = false): Record<NodeId, DesignNode> {
+  const count = idsOf(nodes).length;
+  if (count < LARGE) return { ...nodes };
+  if (!layering || whole) return wholeCopy(nodes);
+  const base = bases.get(nodes);
+  const own = base ? Object.keys(nodes) : [];
+  if (own.length > count * LAYERED_PART) return wholeCopy(nodes);
+  const copy = Object.create(base ?? nodes) as Record<NodeId, DesignNode>;
+  for (const id of own) copy[id] = nodes[id] as DesignNode;
+  bases.set(copy, base ?? nodes);
+  return copy;
+}
+
+function wholeCopy(nodes: NodeMap): Record<NodeId, DesignNode> {
   const copy: Record<NodeId, DesignNode> = {};
+  const base = bases.get(nodes);
+  // (A map over another whose order is not known has the added nodes at its end, as if they were added to a copy.)
+  const ids = orders.get(nodes) ?? idsOf(base ?? nodes);
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i] as NodeId;
     copy[id] = nodes[id] as DesignNode;
   }
+  if (base && !orders.has(nodes)) for (const id of Object.keys(nodes)) copy[id] = nodes[id] as DesignNode;
   return copy;
+}
+
+/** The whole map of the same version as one that is laid over another: to everything that asks what changed, the two are one. */
+export function wholeOf(nodes: NodeMap): NodeMap {
+  if (!bases.has(nodes)) return nodes;
+  const whole = wholeCopy(nodes);
+  versions.set(whole, versionOf(nodes));
+  carryOrder(nodes, whole, [], []);
+  return whole;
 }
 
 /** An object puts keys like these before all others, whenever they were added. */
@@ -223,6 +277,8 @@ export interface Touched {
   left: NodeId[];
   /** The nodes that were said to be at rest when the pass was settled. */
   resting: readonly NodeId[];
+  /** The nodes the pass still had to change when it was settled. */
+  owed: readonly NodeId[];
 }
 
 /**
@@ -235,17 +291,21 @@ export interface Touched {
  * and what follows it would change them back. The pass may leave them alone
  * for as long as nothing round them changes, and has to look at them when
  * something does.
+ *
+ * `owed` are nodes the pass changes when it is run on `from`, for a pass that
+ * was only tried on it: on a later version it has to look at them whatever
+ * else changed.
  */
-export function settle(pass: string, from: NodeMap, to: NodeMap, basis: readonly unknown[] = [], resting: readonly NodeId[] = []): void {
+export function settle(pass: string, from: NodeMap, to: NodeMap, basis: readonly unknown[] = [], resting: readonly NodeId[] = [], owed: readonly NodeId[] = []): void {
   const at = versionOf(from);
   const version = versionOf(to);
   if (at.family !== version.family) return;
-  (version.settled ??= new Map()).set(pass, { from: at, basis, resting });
+  (version.settled ??= new Map()).set(pass, { from: at, basis, resting, owed });
 }
 
 /** Everything that changed since a pass was last settled on the same basis, or null when it has to look at the whole document. */
 export function touchedSince(pass: string, nodes: NodeMap, basis: readonly unknown[] = []): Touched | null {
-  const touched: Touched = { ids: [], deep: [], left: [], resting: [] };
+  const touched: Touched = { ids: [], deep: [], left: [], resting: [], owed: [] };
   let end: Version | null = null;
   for (let version: Version | null = versions.get(nodes) ?? null; version; version = version.parent) {
     if (version === end) return touched;
@@ -254,6 +314,7 @@ export function touchedSince(pass: string, nodes: NodeMap, basis: readonly unkno
       if (mark && mark.basis.length === basis.length && mark.basis.every((value, i) => value === basis[i])) {
         end = mark.from;
         touched.resting = mark.resting;
+        touched.owed = mark.owed;
         if (version === end) return touched;
       }
     }
