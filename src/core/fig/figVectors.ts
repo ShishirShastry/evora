@@ -165,7 +165,8 @@ export async function figVectorIn(change: KiwiObject, { type, network, blob, evo
   if (ARROW_OF[end]) out.endArrow = ARROW_OF[end];
   if (!ARROW_OF[start] && plainCap(start) !== plainCap(whole)) out.startCap = plainCap(start);
   if (!ARROW_OF[end] && plainCap(end) !== plainCap(whole)) out.endCap = plainCap(end);
-  if (type === 'LINE' || !network) return out;
+  // An outline that stands in for the points has its corners rounded, and its areas made, already.
+  if (type === 'LINE' || !network || read.points.length !== network.vertices.length) return out;
 
   // Corners: the layer's radius, and that of single points.
   if (typeof change.cornerRadius === 'number' && change.cornerRadius > 0) out.cornerRadius = change.cornerRadius;
