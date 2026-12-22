@@ -442,11 +442,8 @@ describe('reading files laid out as Figma’s', () => {
         strokePaints: [paint(0, 0, 0)],
         strokeWeight: 1,
         borderStrokeWeightsIndependent: true,
-        borderTopWeight: 0,
-        borderRightWeight: 0,
+        // Figma leaves out the sides without a stroke.
         borderBottomWeight: 4,
-        strokeWeight: 1,
-        borderLeftWeight: 0,
         styleIdForGrid: { guid: g(6, 1) },
         guides: [{ axis: 'Y', offset: 20 }],
         exportSettings: [
