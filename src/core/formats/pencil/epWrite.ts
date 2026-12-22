@@ -1,3 +1,4 @@
+import { splitRegionFills } from '../../ops/regionLayers';
 import { isLayer, type Document, type LayerNode, type NodeId, type Paint, type TextNode } from '../../document/schema';
 import { invert, multiply, type Matrix } from '../../math/matrix';
 import { getChildIds, getDescendantIds, getPages, getWorldMatrix } from '../../scene/tree';
@@ -131,7 +132,8 @@ async function frameShapes(ctx: Ctx, frameId: NodeId, withOwnFill: boolean): Pro
 }
 
 /** Top-level frames (of some pages, or of all) as a Pencil document. */
-export async function writeEpXml(doc: Document, env: EpWriteEnvironment, pageIds?: readonly NodeId[]): Promise<{ xml: string; warnings: string[] }> {
+export async function writeEpXml(source: Document, env: EpWriteEnvironment, pageIds?: readonly NodeId[]): Promise<{ xml: string; warnings: string[] }> {
+  const doc = splitRegionFills(source);
   const ctx: Ctx = { doc, env, warnings: [], seq: 0 };
   const pages: string[] = [];
   for (const page of getPages(doc)) {

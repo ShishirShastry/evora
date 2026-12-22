@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { getAccount, getGuest, subscribeAccount, type Account, type GuestIdentity } from '../../collab/account';
+import { dateLocale } from '../../i18n/translate';
 
 /** The account signed in on this device, kept up to date (also when it changes in another tab). */
 export function useAccount(): Account | null {
@@ -22,7 +23,7 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   if (hours < 24) return `${hours} h ago`;
   const days = Math.round(hours / 24);
   if (days < 7) return `${days} d ago`;
-  return new Date(then).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return new Date(then).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 /** Copies text to the clipboard; resolves to whether the browser allowed it. */

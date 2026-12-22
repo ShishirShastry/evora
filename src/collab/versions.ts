@@ -5,6 +5,7 @@ import { API_BASE, parseKey, type DocInfo, type Register, type Role, type UserRe
 import { documentFromRegisters } from './registers';
 import type { VersionKind } from '../persistence/versions';
 import type { ReviewStatus } from './reviews';
+import { dateLocale, translateMessage } from '../i18n/translate';
 
 /**
  * Version history and branching, for the app: a typed client for the
@@ -158,7 +159,7 @@ export function createVersionsApi(options: VersionsApiOptions = {}) {
     }
     if (!response.ok) {
       const error = (data as { error?: unknown }).error;
-      throw new ApiError(typeof error === 'string' && error ? error : `The collaboration server answered with an error (${response.status}).`, response.status);
+      throw new ApiError(typeof error === 'string' && error ? translateMessage(error) : `The collaboration server answered with an error (${response.status}).`, response.status);
     }
     return data as T;
   }
@@ -253,11 +254,11 @@ export function versionTime(iso: string, now: number = Date.now()): string {
     const minutes = Math.floor(age / 60_000);
     return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`;
   }
-  const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const time = at.toLocaleTimeString(dateLocale('en-GB'), { hour: '2-digit', minute: '2-digit' });
   const today = new Date(now);
   if (at.toDateString() === today.toDateString()) return `Today at ${time}`;
   if (new Date(now - DAY_MS).toDateString() === at.toDateString()) return `Yesterday at ${time}`;
-  return `${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} at ${time}`;
+  return `${at.toLocaleDateString(dateLocale('en-GB'), { day: 'numeric', month: 'short', year: 'numeric' })} at ${time}`;
 }
 
 // ------------------------------------------------------------------ automatic versions

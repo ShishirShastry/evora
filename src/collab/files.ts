@@ -3,6 +3,7 @@ import { ApiError, type ApiOptions, type BranchFields } from './api';
 
 export type { BranchFields, FileBranch } from './api';
 import { API_BASE, type DocInfo, type UserRef } from './protocol';
+import { translateMessage } from '../i18n/translate';
 
 /**
  * Advanced file management (Phase 9): projects (folders) inside a workspace,
@@ -76,7 +77,7 @@ export function createRequester(options: ApiOptions = {}) {
       } catch {
         // Not JSON: the status says what there is to say.
       }
-      throw new ApiError(message, response.status);
+      throw new ApiError(translateMessage(message), response.status);
     }
     return response;
   }

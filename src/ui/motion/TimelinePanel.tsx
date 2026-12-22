@@ -340,7 +340,7 @@ function MotionPreview({ doc, frame, time }: { doc: Document; frame: FrameNode; 
   }, [doc, frame, time, zoom, measurer, images]);
   return (
     <div className="flex w-[216px] flex-none items-center justify-center border-r border-line bg-bg p-2">
-      <canvas ref={canvas} aria-label="Animation preview" className="block" />
+      <canvas lang="en" ref={canvas} aria-label="Animation preview" className="block" />
     </div>
   );
 }

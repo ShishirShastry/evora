@@ -4,6 +4,7 @@ import type { Autosaver } from '../../persistence/autosave';
 import type { CloseAction, DiskLink, EvoraDesktop, McpRequest } from '../../persistence/desktopContract';
 import { desktopBridge, diskBaseline, isDiskDirty, saveFigToDisk, saveSketchToDisk, saveToDisk, type SaveMode } from '../../persistence/desktop';
 import { exportFileText } from '../../persistence/files';
+import { translateMessage } from '../../i18n/translate';
 import type { DocumentStorage } from '../../persistence/storage';
 import { getCommand, runCommand, type AppActions } from '../../state/commands';
 import type { EditorStore } from '../../state/editorStore';
@@ -150,7 +151,7 @@ export function useDesktopEditor(options: Options): void {
       } catch (error) {
         // Electron wraps errors from the main process in "Error invoking remote method '…': Error: …"; show only the message.
         const message = (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
-        notify('The file could not be saved.', [message]);
+        notify('The file could not be saved.', [translateMessage(message)]);
         return false;
       }
     };

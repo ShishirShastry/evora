@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import type { UpdateStatus } from '../src/persistence/desktopContract.js';
 import { readJson, writeJson } from './jsonStore.js';
 import { macDownloadUrl, signedWithDeveloperId } from './updateNotice.js';
+import { inWords } from './words.js';
 
 /**
  * Automatic updates from the project's GitHub Releases (the "publish"
@@ -132,8 +133,8 @@ function load(): Updater {
 async function message(title: string, detail: string): Promise<void> {
   const window = windowFor();
   const options = { type: 'info' as const, message: title, detail, buttons: ['OK'] };
-  if (window) await dialog.showMessageBox(window, options);
-  else await dialog.showMessageBox(options);
+  if (window) await dialog.showMessageBox(window, inWords(options));
+  else await dialog.showMessageBox(inWords(options));
 }
 
 async function failed(text: string): Promise<void> {
@@ -146,7 +147,7 @@ async function failed(text: string): Promise<void> {
     defaultId: 0,
     cancelId: 1,
   };
-  const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
+  const { response } = window ? await dialog.showMessageBox(window, inWords(options)) : await dialog.showMessageBox(inWords(options));
   if (response === 0) void shell.openExternal(RELEASES_URL);
 }
 
@@ -155,14 +156,12 @@ async function offerDownload(version: string, url: string): Promise<void> {
   const options = {
     type: 'info' as const,
     message: `Evora ${version} is available.`,
-    detail:
-      `You have ${app.getVersion()}. On a Mac this copy of Evora can't install updates itself yet, so download the new version, open it and drag Evora to Applications to replace this copy. ` +
-      'Your files and settings stay as they are. macOS may ask you to allow Evora again in System Settings ▸ Privacy & Security, as it did the first time.',
+    detail: `You have ${app.getVersion()}. On a Mac this copy of Evora can’t install updates itself yet, so download the new version, open it and drag Evora to Applications to replace this copy. Your files and settings stay as they are. macOS may ask you to allow Evora again in System Settings ▸ Privacy & Security, as it did the first time.`,
     buttons: ['Download', 'Later'],
     defaultId: 0,
     cancelId: 1,
   };
-  const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
+  const { response } = window ? await dialog.showMessageBox(window, inWords(options)) : await dialog.showMessageBox(inWords(options));
   if (response === 0) void shell.openExternal(url);
 }
 
@@ -176,7 +175,7 @@ async function offerRestart(version: string): Promise<void> {
     defaultId: 0,
     cancelId: 1,
   };
-  const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
+  const { response } = window ? await dialog.showMessageBox(window, inWords(options)) : await dialog.showMessageBox(inWords(options));
   if (response === 0) installUpdate();
 }
 

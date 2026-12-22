@@ -627,6 +627,18 @@ describe('links to variables in .fig files', () => {
     await trip(e.doc());
   });
 
+  it('keeps how sharp corners may be, changed inside an instance, and says that line ends are not written', async () => {
+    const e = editor('Corners');
+    const frame = e.add('FRAME', e.page, { name: 'Icon', width: 100, height: 100 });
+    const box = e.add('RECTANGLE', frame, { name: 'Box', width: 50, height: 50, strokes: [solidPaint(RED)] });
+    const line = e.add('LINE', frame, { name: 'Line', y: 80, width: 50, strokes: [solidPaint(RED)] } as LayerPatch);
+    const use = e.instance(e.component(frame), e.page, { x: 0, y: 200 });
+    e.act((doc) => patchNode(doc, mirrorId(use, box), { strokeMiterAngle: 45 } as LayerPatch));
+    await trip(e.doc());
+    e.act((doc) => patchNode(doc, mirrorId(use, line), { endCap: 'ROUND' } as LayerPatch));
+    expect((await writeFig(e.doc(), {}, env)).notWritten.join()).toContain('Line ends');
+  });
+
   it('says that code changed inside an instance is not written', async () => {
     const e = editor('Code');
     const frame = e.add('FRAME', e.page, { name: 'Clock', width: 100, height: 100 });

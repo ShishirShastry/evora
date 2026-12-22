@@ -61,7 +61,11 @@ function generate(points: readonly Point[], first: number, last: number, u: read
   const alpha2 = determinant === 0 ? 0 : (c00 * x1 - c01 * x0) / determinant;
   const span = length(sub(p3, p0));
   const tiny = 1e-6 * span;
-  if (alpha1 < tiny || alpha2 < tiny) {
+  // Points along a straight line say next to nothing about the handles, which can then come out thousands of times too long.
+  let along = 0;
+  for (let i = first; i < last; i++) along += length(sub(points[i + 1] as Point, points[i] as Point));
+  const long = 2 * along;
+  if (alpha1 < tiny || alpha2 < tiny || alpha1 > long || alpha2 > long) {
     // The least-squares answer is degenerate: fall back on handles a third of the way along.
     return { p0, p1: add(p0, scale(tangent1, span / 3)), p2: add(p3, scale(tangent2, span / 3)), p3 };
   }

@@ -18,6 +18,7 @@ import { onFontDataChange } from '../../engine/text/fontData';
 import { axesOfFont, featuresOfFont } from '../../engine/text/shaping';
 import { MIXED, NumberField, type Mixed } from '../components/Fields';
 import { Row, SelectField } from './panelParts';
+import { translateMessage } from '../../i18n/translate';
 
 interface OpenTypeDetailsProps {
   /** A value over the text in question (the selected part while editing), or mixed. */
@@ -102,15 +103,16 @@ export function OpenTypeDetails({ font, style }: OpenTypeDetailsProps) {
           <span className="text-[11px] font-medium text-ink">Variable axes</span>
           {axes.map((axis) => {
             const value = variations === null ? MIXED : (variations[axis.tag] ?? (axis.tag === 'wght' && weight !== MIXED ? weight : axis.default));
+            const axisName = translateMessage(AXIS_LABELS[axis.tag] ?? axis.name ?? axis.tag);
             const commit = (next: number): void => style(`Change ${(AXIS_LABELS[axis.tag] ?? axis.name).toLowerCase()}`, { fontVariations: { ...variations, [axis.tag]: Math.min(axis.max, Math.max(axis.min, next)) } });
             return (
               <Row key={axis.tag}>
                 <span className={LABEL} title={axis.tag}>
-                  {AXIS_LABELS[axis.tag] ?? axis.name ?? axis.tag}
+                  {axisName}
                 </span>
                 <input
                   type="range"
-                  aria-label={`${AXIS_LABELS[axis.tag] ?? axis.name} axis`}
+                  aria-label={`${axisName} axis`}
                   className="min-w-0 flex-1"
                   min={axis.min}
                   max={axis.max}

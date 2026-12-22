@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Dialog } from '../components/Dialog';
 import { actionIndex, loadRecentActions, rememberAction, searchActions } from './actions';
+import { GROUP_TITLES } from './menus';
 import { useEditorContext } from './EditorContext';
 
 const LIMIT = 60;
@@ -73,7 +74,7 @@ export function ActionsPalette({ onClose }: { onClose: () => void }) {
             >
               <span className="w-3 flex-none text-center">{entry.checked ? '✓' : ''}</span>
               <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-              <span className="flex-none text-[11px] text-dim">{recent.includes(entry.id) && query === '' ? 'Recent' : entry.section}</span>
+              <span className="flex-none text-[11px] text-dim">{recent.includes(entry.id) && query === '' ? 'Recent' : (GROUP_TITLES[entry.section] ?? entry.section)}</span>
               {entry.shortcut && <kbd className="flex-none rounded border border-line bg-field px-1.5 py-0.5 font-sans text-[11px] text-dim">{entry.shortcut}</kbd>}
             </li>
           ))}

@@ -1,3 +1,5 @@
+import { splitRegionFills } from '../ops/regionLayers';
+import { vectorOf } from '../ops/vector';
 import {
   isLayer,
   isPage,
@@ -17,6 +19,7 @@ import {
 import { writeZip, type ZipEntry } from '../files/zip';
 import { getChildIds } from '../scene/tree';
 import { shapeNetwork } from '../vector/shapes';
+import { miterLimitOf, strokeCapOf } from '../vector/strokeStyle';
 
 /**
  * Writes a document as a Sketch file (`.sketch`): a ZIP archive of
@@ -63,7 +66,8 @@ const exportOptions = (formats: Json[] = []): Json => ({ _class: 'exportOptions'
 const ruler = (guides: number[] = []): Json => ({ _class: 'rulerData', base: 0, guides: guides.map((g) => Math.round(g)) });
 
 /** Writes the document as a `.sketch` archive. `images` holds the bytes of the pictures it uses, by hash. */
-export function writeSketch(doc: Document, images: Readonly<Record<string, { bytes: Uint8Array }>>): SketchWritten {
+export function writeSketch(source: Document, images: Readonly<Record<string, { bytes: Uint8Array }>>): SketchWritten {
+  const doc = splitRegionFills(source);
   const missed = new Map<string, number>();
   const miss = (what: string): void => void missed.set(what, (missed.get(what) ?? 0) + 1);
   const uuids = new Map<string, string>();
@@ -201,10 +205,10 @@ export function writeSketch(doc: Document, images: Readonly<Record<string, { byt
     return {
       _class: 'style',
       do_objectID: uuid(),
-      borderOptions: { _class: 'borderOptions', isEnabled: true, dashPattern: [...node.dashPattern], lineCapStyle: node.strokeCap === 'ROUND' ? 1 : node.strokeCap === 'SQUARE' ? 2 : 0, lineJoinStyle: node.strokeJoin === 'ROUND' ? 1 : node.strokeJoin === 'BEVEL' ? 2 : 0 },
+      borderOptions: { _class: 'borderOptions', isEnabled: true, dashPattern: [...node.dashPattern], lineCapStyle: strokeCapOf(node) === 'ROUND' ? 1 : strokeCapOf(node) === 'SQUARE' ? 2 : 0, lineJoinStyle: node.strokeJoin === 'ROUND' ? 1 : node.strokeJoin === 'BEVEL' ? 2 : 0 },
       colorControls: { _class: 'colorControls', isEnabled: false, brightness: 0, contrast: 1, hue: 0, saturation: 1 },
       ...arrows,
-      miterLimit: 10,
+      miterLimit: miterLimitOf(node),
       windingRule: node.type === 'VECTOR' && node.windingRule === 'NONZERO' ? 0 : 1,
       fills,
       borders,
@@ -635,6 +639,12 @@ export function writeSketch(doc: Document, images: Readonly<Record<string, { byt
     }
     if (node.type === 'GROUP') return { ...common(node, 'group'), style: styleJson(node, { fills: false }), hasClickThrough: false, layers: childrenJson(id, pageId) };
     if (node.type === 'BOOLEAN_OPERATION') {
+      // Sketch combines outlines only: with strokes or letters in it, the result is written as one shape.
+      if (node.includeStrokes || node.includeText) {
+        miss('Boolean groups with strokes or text in them (written as one shape)');
+        const shape = vectorOf(node);
+        return shape && shapeJson(shape);
+      }
       const op = { UNION: 0, SUBTRACT: 1, INTERSECT: 2, EXCLUDE: 3 }[node.operation];
       const layers = childrenJson(id, pageId).map((child) => ({ ...child, booleanOperation: op }));
       return { ...common(node, 'shapeGroup'), style: styleJson(node), hasClickThrough: false, windingRule: 1, layers };

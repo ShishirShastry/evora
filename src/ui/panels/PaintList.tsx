@@ -162,7 +162,9 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
   const ids = layers.map((layer) => layer.id);
   const mixed = !sameList(layers, paintKey);
   const paints = mixed ? [] : (layers[0] as LayerNode)[paintKey];
-  const noun = paintKey === 'fills' ? 'fill' : 'stroke';
+  const isFill = paintKey === 'fills';
+  /** For the names of undo steps. The labels are written out whole, so that they can be translated. */
+  const noun = isFill ? 'fill' : 'stroke';
   // The paints whose Blend row was opened (it also shows while a paint has a blend mode).
   const [blendOpen, setBlendOpen] = useState<readonly number[]>([]);
 
@@ -195,16 +197,16 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
         <button
           type="button"
           className="ev-icon-button -my-0.5"
-          aria-label={`Add ${noun}`}
-          title={`Add ${noun}`}
+          aria-label={isFill ? 'Add fill' : 'Add stroke'}
+          title={isFill ? 'Add fill' : 'Add stroke'}
           onClick={() => setPaints(`Add ${noun}`, [...paints, solidPaint(defaultColor)])}
         >
           <Icon name="plus" size={14} />
         </button>
       }
     >
-      {mixed && <p className="m-0 text-[11px] text-dim">The selected layers have different {noun}s. Add one to replace them.</p>}
-      {!mixed && paints.length === 0 && <p className="m-0 text-[11px] text-faint">No {noun}</p>}
+      {mixed && <p className="m-0 text-[11px] text-dim">{isFill ? 'The selected layers have different fills. Add one to replace them.' : 'The selected layers have different strokes. Add one to replace them.'}</p>}
+      {!mixed && paints.length === 0 && <p className="m-0 text-[11px] text-faint">{isFill ? 'No fill' : 'No stroke'}</p>}
       {paints.map((paint, index) => {
         const name = `${title} ${index + 1}`;
         return (
@@ -246,7 +248,7 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
                 <button
                   type="button"
                   className="ev-icon-button"
-                  aria-label={paint.visible ? `Hide ${noun} ${index + 1}` : `Show ${noun} ${index + 1}`}
+                  aria-label={`${paint.visible ? 'Hide' : 'Show'} ${isFill ? 'fill' : 'stroke'} ${index + 1}`}
                   title={paint.visible ? 'Hide' : 'Show'}
                   onClick={() => replace(index, { ...paint, visible: !paint.visible }, paint.visible ? `Hide ${noun}` : `Show ${noun}`)}
                 >
@@ -255,7 +257,7 @@ export function PaintList({ title, paintKey, layers, defaultColor, allowImage = 
                 <button
                   type="button"
                   className="ev-icon-button"
-                  aria-label={`Remove ${noun} ${index + 1}`}
+                  aria-label={`Remove ${isFill ? 'fill' : 'stroke'} ${index + 1}`}
                   title="Remove"
                   onClick={() => setPaints(`Remove ${noun}`, paints.filter((_, i) => i !== index))}
                 >

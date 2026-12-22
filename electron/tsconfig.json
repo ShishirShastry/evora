@@ -17,6 +17,6 @@
     "sourceMap": false,
     "types": ["node"]
   },
-  "include": ["./*.ts", "./*.cts", "../src/persistence/desktopContract.ts"],
+  "include": ["./*.ts", "./*.cts", "../src/persistence/desktopContract.ts", "../src/i18n/translate.ts", "../src/i18n/languages.ts"],
   "exclude": ["./*.test.ts"]
 }

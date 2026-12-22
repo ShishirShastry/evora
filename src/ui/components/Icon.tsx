@@ -54,6 +54,10 @@ export type IconName =
   | 'pencil'
   | 'brush'
   | 'shapeBuilder'
+  | 'arrow'
+  | 'bucket'
+  | 'eraser'
+  | 'cut'
   | 'scale'
   | 'union'
   | 'subtract'
@@ -101,6 +105,21 @@ const PATHS: Record<IconName, ReactNode> = {
   rectangle: <rect {...s} x="2.5" y="3.5" width="11" height="9" rx="1" />,
   ellipse: <circle {...s} cx="8" cy="8" r="5.5" />,
   line: <path {...s} d="M3 13L13 3" />,
+  arrow: <path {...s} d="M3 13L13 3M7.5 3H13v5.5" />,
+  bucket: (
+    <>
+      <path {...s} d="M7 2.8l5.4 5.4-4.6 4.6a1.2 1.2 0 0 1-1.7 0L2.4 9.1a1.2 1.2 0 0 1 0-1.7zM2.2 8.2h10.1M5.2 1.5l2.6 2.6" />
+      <path d="M13.6 10.2s1.2 1.6 1.2 2.4a1.2 1.2 0 0 1-2.4 0c0-.8 1.2-2.4 1.2-2.4z" fill="currentColor" />
+    </>
+  ),
+  eraser: <path {...s} d="M9.2 2.9l3.9 3.9a1 1 0 0 1 0 1.4L8.3 13H5.6L2.9 10.3a1 1 0 0 1 0-1.4l5-6a1 1 0 0 1 1.3 0zM5.4 6l4.7 4.9M5.6 13h8" />,
+  cut: (
+    <>
+      <circle {...s} cx="4" cy="4.4" r="1.8" />
+      <circle {...s} cx="4" cy="11.6" r="1.8" />
+      <path {...s} d="M5.5 5.4L13.5 11.5M5.5 10.6L13.5 4.5" />
+    </>
+  ),
   polygon: <path {...s} d="M8 2.8l5.6 9.7H2.4z" />,
   star: <path {...s} d="M8 2.2l1.7 3.7 4 .5-3 2.7.8 4L8 11.1l-3.5 2 .8-4-3-2.7 4-.5z" />,
   eye: (

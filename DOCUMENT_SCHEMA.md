@@ -405,7 +405,7 @@ interface SliceNode extends LayerBase {
 
 **Arcs.** An ellipse with `arcSweep` below 360 is a slice (the arc and two straight sides to the centre); with `arcRatio` above 0 the middle is cut out, which makes a ring, or with a sweep a piece of a ring. The layer's box is always that of the whole ellipse, whatever part of it is shown. Hit testing, flattening and boolean operations use the real outline.
 
-**Arrowheads.** `startArrow` and `endArrow` say what is drawn at the loose ends of a stroke: nothing, an open arrow, a filled triangle, a dot or a diamond, sized from the stroke weight and painted with the stroke's paints. On a vector they apply to every open run of segments: `startArrow` to the end the run begins at (the lower-numbered point), `endArrow` to the other, and only at ends that are not branch points; a closed path shows none. Under a triangle the stroke is drawn slightly shorter so that it does not show through the tip. Arrowheads are not part of a layer's box.
+**Arrowheads.** `startArrow` and `endArrow` say what is drawn at the loose ends of a stroke: nothing, an open arrow, a filled triangle (either way round), a dot or a diamond, sized from the stroke weight and painted with the stroke's paints. On a vector they apply to every open run of segments: `startArrow` to the end the run begins at (the lower-numbered point), `endArrow` to the other, and only at ends that are not branch points; a closed path shows none. Under a triangle the stroke is drawn slightly shorter so that it does not show through the tip. Arrowheads are not part of a layer's box.
 
 **Groups.** A group's box is always the bounding box of its children, in the group's own (possibly rotated) frame of reference. This is an invariant the editor restores after every edit (`normalizeGroups`): the box is refitted when children move or resize, and a group whose last child is removed is deleted. Resizing a group scales its children; resizing a frame does not. A group is never hit directly on the canvas, only through its children.
 
@@ -997,6 +997,11 @@ These are reserved so that later versions extend the schema without restructurin
 ## Draw fields (1.1, optional, no version change)
 
 - `VectorNode.strokeBrush` — `{ id, size?, spacing?, angle?, jitter?, rotate?, seed? }`: a built-in stretch or scatter brush painted along the stroke.
+- `strokeMiterAngle` on any layer — degrees: mitered corners sharper than this are cut off. Absent: the canvas's limit of 10 (about 11.5°).
+- `dashCap` on any layer — `'NONE' | 'ROUND' | 'SQUARE'`: the ends of its dashes, when they are not those of the stroke.
+- `startCap`, `endCap` on lines and vectors — the same three: that end of the stroke, when it is not as the rest of it. An arrowhead there wins.
+- `VectorNode.regionFills` — `{ segments: number[], fills: Paint[] }[]`: regions with fills of their own (solid and gradient) in place of the layer's. A region is known by the indices of the segments that bound it, holes included, ascending. Empty `fills`: nothing is painted there.
+- `BooleanOperationNode.includeStrokes`, `includeText` — `true` when what strokes cover, and the letters of text, are part of the result. `network` keeps the last result, which is shown where the text's font is missing.
 - `TextNode.textPath` — `{ pathId, offset?, side?, align?, baselineShift? }`: the text runs along the vector `pathId`.
 - `repeat` on any layer — `{ kind: 'LINEAR' | 'RADIAL', count, dx?, dy?, angle?, cx?, cy?, rotateCopies? }`: live copies.
 
