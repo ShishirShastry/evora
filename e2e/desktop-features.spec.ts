@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { readZip } from '../src/core/files/zip';
-import { button, canvas, draw, layer, set } from './v11-helpers';
+import { button, canvas, click, drag, draw, layer, set } from './v11-helpers';
 
 /**
  * Features the browser tests cover in full, tried once in the desktop app
@@ -160,5 +160,40 @@ test('a website is previewed, saved as a ZIP archive, and published on a team se
   const site = await fetch(address as string);
   expect(site.status).toBe(200);
   expect(await site.text()).toContain('<title>');
+  expect(errors).toEqual([]);
+});
+
+test('a whiteboard with notes and a connector is saved to a file that opens as a whiteboard again', async () => {
+  await button(page, 'New file of another kind').click();
+  await page.getByRole('menuitem', { name: 'Whiteboard' }).click();
+  const tool = (name: string) => page.getByRole('toolbar', { name: 'Tools', exact: true }).getByRole('button', { name, exact: true });
+  await expect(tool('Sticky note')).toBeVisible();
+  for (const [key, at, text] of [['s', [200, 200], 'Collect ideas'], ['r', [560, 200], 'Decide']] as const) {
+    await canvas(page).focus();
+    await page.keyboard.press(key);
+    await click(page, [at[0], at[1]]);
+    await page.keyboard.type(text);
+    await page.keyboard.press('Escape');
+    await expect(layer(page, text)).toBeVisible();
+  }
+  await canvas(page).focus();
+  await page.keyboard.press('x');
+  await drag(page, [150, 150], [560, 170]);
+  await expect(layer(page, 'Connector')).toBeVisible();
+
+  const file = join(folder, 'Ideas.evora');
+  await app.evaluate(({ dialog }, target) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath: target })) as typeof dialog.showSaveDialog;
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [target] })) as typeof dialog.showOpenDialog;
+  }, file);
+  await nativeMenu('File', 'Save as…');
+  await expect.poll(() => existsSync(file)).toBe(true);
+  await button(page, 'Back to home').click();
+  await expect(button(page, 'New design file')).toBeVisible();
+  await nativeMenu('File', 'Open…');
+  await expect(layer(page, 'Collect ideas')).toBeVisible();
+  await expect(layer(page, 'Connector')).toBeVisible();
+  await expect(tool('Sticky note')).toBeVisible();
+  await expect(tool('Frame')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
