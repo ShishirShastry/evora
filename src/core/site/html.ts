@@ -1,7 +1,8 @@
 import { withCodeOptions } from '../dev/options';
 import { gridChildCss } from '../dev/gridCode';
+import { CODE_SANDBOX, codeDocument, codeOf } from '../code/codeLayer';
 import { videoFillOf } from '../dev/mediaCode';
-import { isFrame, isLayer, type Document, type FrameNode, type ImagePaint, type LayerNode, type NodeId, type Paint, type ShadowEffect } from '../document/schema';
+import { isFrame, isLayer, type Document, type FrameNode, type ImagePaint, type LayerCode, type LayerNode, type NodeId, type Paint, type ShadowEffect } from '../document/schema';
 import { TYPE_LABELS } from '../document/factory';
 import { stretchedAcross } from '../layout/autoLayout';
 import { gridColumns, gridRows } from '../layout/grid';
@@ -81,6 +82,7 @@ const NOTES = {
   effects: 'Noise, texture and progressive blur on a frame with layers in it were left out.',
   corners: 'Smooth corners are drawn as plain round corners.',
   video: 'A video behind the contents of a frame is shown as a still picture.',
+  code: 'A code layer with a blur or in a mask is a still picture on the website.',
   text: 'Text that CSS cannot draw (outlined, on a path, shortened in the middle, or with a special fill) is a picture on the website.',
 } as const;
 
@@ -152,6 +154,7 @@ export function drawingOf(doc: Document, node: LayerNode): Drawing {
   if (pixelEffects(node)) return 'PNG';
   const arc = node.type === 'ELLIPSE' && (node.arcSweep < 360 || node.arcRatio > 0);
   const box = node.type === 'FRAME' || node.type === 'RECTANGLE' || (node.type === 'ELLIPSE' && !arc);
+  if (box && codeOf(node)) return 'BOX';
   if (box && cssLook(node) && !smoothed(node)) return 'BOX';
   if (box && videoFillOf(node)) return 'BOX';
   const inner = visibleEffects(node).some((effect) => effect.type === 'INNER_SHADOW' || (effect.type === 'DROP_SHADOW' && effect.spread !== 0));
@@ -693,6 +696,7 @@ class SiteWriter {
     if (drawing === 'TEXT' && node.type === 'TEXT') return this.text(node, place, inLink, element);
     if (drawing === 'PNG' || drawing === 'SVG') {
       if (node.type === 'TEXT') this.note(NOTES.text, node);
+      if ([node.id, ...getDescendantIds(this.doc, node.id)].some((id) => codeOf(this.doc.nodes[id]))) this.note(NOTES.code, node);
       if (isFrame(node) && getDescendantIds(this.doc, node.id).some((id) => (this.doc.nodes[id] as LayerNode).reactions.length > 0)) this.note(NOTES.interactions, node);
       const picture = this.picture(node, drawing, 'WHOLE');
       // A PNG has the layer's effects in it already.
@@ -739,7 +743,8 @@ class SiteWriter {
     const frame = isFrame(node) ? node : null;
     const clips = frame !== null && frame.clipsContent && holds;
     const video = videoFillOf(node);
-    const baked = !video && node.type !== 'GROUP' && !cssLook(node);
+    const code = codeOf(node);
+    const baked = !video && !code && node.type !== 'GROUP' && !cssLook(node);
     const declarations: Declarations = [...place, ...this.common(node, root), ...(frame ? this.layout(frame) : [])];
     if (smoothed(node) && !baked) this.note(NOTES.corners, node);
     const inner: string[] = [];
@@ -750,7 +755,8 @@ class SiteWriter {
     if (video) {
       const tag = this.videoTag(node, video);
       if (tag) inner.push(tag);
-    } else if (baked) inner.push(this.pictureTag(this.picture(node, 'PNG', 'LOOK'), holds ? '' : altText(node), true));
+    } else if (code) inner.push(this.codeTag(node, code));
+    else if (baked) inner.push(this.pictureTag(this.picture(node, 'PNG', 'LOOK'), holds ? '' : altText(node), true));
     else if (!holds && !insetShadow && node.type !== 'GROUP' && only?.type === 'IMAGE' && (only.scaleMode === 'FILL' || only.scaleMode === 'FIT')) {
       // A picture on its own is an image: it can be saved, and read out.
       const path = this.file(only.imageHash);
@@ -788,6 +794,12 @@ class SiteWriter {
       if (frame.clipsContent) declarations.push(['overflow', 'clip']);
     }
     return element(declarations, inner, stroke.overlay);
+  }
+
+  /** A code layer runs for visitors as it does in the editor: in a frame with an origin of its own and no network. */
+  private codeTag(node: LayerNode, code: LayerCode): string {
+    const cls = this.sheet.classFor([['position', 'absolute'], ['inset', '0'], ['width', '100%'], ['height', '100%'], ['border', '0'], ['border-radius', 'inherit'], ['background', '#ffffff']], 'code');
+    return `<iframe class="${cls}" title="${escapeHtml(altText(node) || node.name || 'Code')}" sandbox="${CODE_SANDBOX}" loading="lazy" srcdoc="${escapeHtml(codeDocument(code))}"></iframe>`;
   }
 
   private videoTag(node: LayerNode, paint: NonNullable<ReturnType<typeof videoFillOf>>): string | null {

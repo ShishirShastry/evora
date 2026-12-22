@@ -1,6 +1,7 @@
+import { codeOf, layerCode } from '../code/codeLayer';
 import { measurementPlace } from '../dev/measurements';
 import { isFrame, isLayer, isPage, type ComponentProp, type DesignNode, type Document, type Measurement, type MeasurementSide, type NodeId, type PageNode, type Variable, type VariableCollection, type VariableValue } from '../document/schema';
-import { evoraData } from './figEvoraData';
+import { evoraData, evoraEntry } from './figEvoraData';
 import { figFieldsSchema, guidKey, list, num, obj, withFields } from './figFields';
 import { figVariableData } from './figTokens';
 import type { KiwiObject } from './kiwi';
@@ -120,6 +121,12 @@ export function figExtrasOut(doc: Document, changes: KiwiObject[], ctx: FigExtra
       }
       if (out.length > 0) page.measurements = out;
       continue;
+    }
+    // The code of a code layer, which Figma sees as a rectangle with a picture.
+    const code = codeOf(node);
+    if (code) {
+      const change = changeOf(id);
+      if (change) change.pluginData = [...list(change.pluginData), evoraEntry('code', code)];
     }
   }
 
@@ -254,8 +261,16 @@ export function figExtrasIn(changes: readonly KiwiObject[], ctx: FigExtrasInCont
       }
     }
 
-    // Slot limits, from Evora's plugin data, on the SLOT property of the same name.
     const data = evoraData(change);
+    // Code layers, from Evora's plugin data.
+    const code = layerCode(data.code);
+    if (code) {
+      const id = idOf(guidKey(change.guid));
+      const node = nodes[id];
+      if (node?.type === 'RECTANGLE') nodes[id] = { ...node, code };
+    }
+
+    // Slot limits, from Evora's plugin data, on the SLOT property of the same name.
     if (Array.isArray(data.slotLimits)) {
       const id = idOf(guidKey(change.guid));
       const node = nodes[id];

@@ -627,6 +627,16 @@ describe('links to variables in .fig files', () => {
     await trip(e.doc());
   });
 
+  it('says that code changed inside an instance is not written', async () => {
+    const e = editor('Code');
+    const frame = e.add('FRAME', e.page, { name: 'Clock', width: 100, height: 100 });
+    const layer = e.add('RECTANGLE', frame, { name: 'Code', width: 100, height: 100, code: { html: '<b>1</b>', css: '', js: '' } } as LayerPatch);
+    const use = e.instance(e.component(frame), e.page, { x: 0, y: 200 });
+    expect((await writeFig(e.doc(), {}, env)).notWritten).toEqual([]);
+    e.act((doc) => patchNode(doc, mirrorId(use, layer), { code: { html: '<b>2</b>', css: '', js: '' } } as LayerPatch));
+    expect((await writeFig(e.doc(), {}, env)).notWritten.join()).toContain('Code changed on code layers inside instances');
+  });
+
   it('keeps the place of a text made wider in an instance before it was centred', async () => {
     const e = editor('Grown');
     const frame = e.add('FRAME', e.page, { name: 'Tag', width: 200, height: 40 });

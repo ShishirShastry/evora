@@ -65,6 +65,7 @@ function fieldsOf(node: LayerNode, changed: ReadonlySet<string>, owner: string, 
   if (any('cornerRadius', 'cornerRadii') && (node.type === 'FRAME' || node.type === 'RECTANGLE')) Object.assign(out, figCornersOut(node));
   if (any('layoutPositioning')) out.stackPositioning = node.layoutPositioning === 'ABSOLUTE' ? 'ABSOLUTE' : 'AUTO';
   if (any('reactions')) out.prototypeInteractions = ctx.reactions(node.reactions, owner);
+  if (any('code')) ctx.miss('Code changed on code layers inside instances (opens with the component’s code)');
   if (any('variableModes')) out.variableModeBySetMap = ctx.tokens(node).variableModeBySetMap ?? { entries: [] };
   if (node.type === 'FRAME') {
     if (any('clipsContent')) out.frameMaskDisabled = !node.clipsContent;

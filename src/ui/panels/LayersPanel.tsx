@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import {
+  codeOf,
   getChildIds,
   isContainer,
   isLayer,
@@ -339,6 +340,8 @@ export function LayersPanel() {
                   name={
                     node.isMask
                       ? 'mask'
+                      : codeOf(node)
+                        ? 'code'
                       : node.type === 'BOOLEAN_OPERATION'
                         ? OPERATION_ICONS[node.operation]
                         : node.type === 'FRAME' && (node.kind === 'COMPONENT' || node.kind === 'COMPONENT_SET')
