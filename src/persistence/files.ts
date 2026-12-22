@@ -14,6 +14,7 @@ import {
   type FileKind,
   type FileMeta,
 } from '../core';
+import { readDeviceFolders } from './deviceFolders';
 import { summarize, type DocumentStorage, type FileSummary } from './storage';
 
 /** File-level operations of the file browser. Each returns what the caller needs to refresh its list. */
@@ -25,8 +26,10 @@ export interface OpenedFile {
   repairs: string[];
 }
 
-export async function listFiles(storage: DocumentStorage): Promise<FileSummary[]> {
-  const files = await storage.list();
+/** The files on this device, the last edited first. Those in the trash are left out, or with `trashed` they alone are listed. */
+export async function listFiles(storage: DocumentStorage, options: { trashed?: boolean } = {}): Promise<FileSummary[]> {
+  const { trash } = readDeviceFolders();
+  const files = (await storage.list()).filter((file) => file.id in trash === (options.trashed ?? false));
   return files.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
 }
 

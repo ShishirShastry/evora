@@ -46,7 +46,8 @@ type Route =
  * Phase 9: `#/community` is the Community and `#/community/<id>` one of its
  * resources; `#/recents` and `#/favorites` are the file browser showing
  * those; `#/workspace/<id>/project/<project>` one project's files, and
- * `#/workspace/<id>/trash` a workspace's trash.
+ * `#/workspace/<id>/trash` a workspace's trash. `#/folder/<id>` is a folder of
+ * the files on this device, and `#/trash` their trash.
  */
 export function parseRoute(full: string): Route {
   // A link to layers in a file (`…/node/<id>,<id>`) opens the file; the editor selects them.
@@ -79,6 +80,9 @@ export function parseRoute(full: string): Route {
   if (trash) return { screen: 'home', view: { kind: 'trash', id: trash[1] as string } };
   const community = /^#\/community(?:\/([0-9A-Za-z_-]+))?$/.exec(hash);
   if (community) return { screen: 'community', id: community[1] ?? null };
+  if (hash === '#/trash') return { screen: 'home', view: { kind: 'device-trash' } };
+  const folder = /^#\/folder\/([0-9A-Za-z_-]+)$/.exec(hash);
+  if (folder) return { screen: 'home', view: { kind: 'local', folderId: folder[1] as string } };
   if (hash === '#/shared') return { screen: 'home', view: { kind: 'shared' } };
   if (hash === '#/recents') return { screen: 'home', view: { kind: 'recents' } };
   if (hash === '#/favorites') return { screen: 'home', view: { kind: 'favorites' } };

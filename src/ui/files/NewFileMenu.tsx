@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FileKind } from '../../core';
 import { Icon } from '../components/Icon';
-import { PopupMenu } from '../components/Menu';
+import { PopupMenu, type MenuItem } from '../components/Menu';
 
 /** The kinds of file that can be started, as the menu lists them. */
 const NEW_FILES: readonly { kind: FileKind; label: string }[] = [
@@ -10,8 +10,10 @@ const NEW_FILES: readonly { kind: FileKind; label: string }[] = [
   { kind: 'SLIDES', label: 'Slides' },
 ];
 
-/** The arrow beside a "New file" button: starts a file of another kind. */
-export function NewFileMenu({ label = 'New file of another kind', disabled, onCreate }: { label?: string; disabled?: boolean; onCreate: (kind: FileKind) => void }) {
+/** The arrow beside a "New file" button: starts a file of another kind, or (with `onTemplate`) leads to the templates. */
+export function NewFileMenu({ label = 'New file of another kind', disabled, onCreate, onTemplate }: { label?: string; disabled?: boolean; onCreate: (kind: FileKind) => void; onTemplate?: () => void }) {
+  const items: MenuItem[] = NEW_FILES.map(({ kind, label: name }) => ({ label: name, onSelect: () => onCreate(kind) }));
+  if (onTemplate) items.push({ type: 'separator' }, { label: 'From a template…', onSelect: onTemplate });
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   return (
     <>
@@ -30,7 +32,7 @@ export function NewFileMenu({ label = 'New file of another kind', disabled, onCr
       >
         <Icon name="chevronDown" size={12} />
       </button>
-      {at && <PopupMenu x={at.x} y={at.y} label="New file" items={NEW_FILES.map(({ kind, label: name }) => ({ label: name, onSelect: () => onCreate(kind) }))} onClose={() => setAt(null)} />}
+      {at && <PopupMenu x={at.x} y={at.y} label="New file" items={items} onClose={() => setAt(null)} />}
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { openInNewTab } from '../../state/tabs';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { errorMessage, type EvoraApi } from '../../collab/api';
+import { serverGone } from '../../collab/serverStatus';
 import { filterFiles, localFavorites, localRecents, setLocalFavorite, sortFiles, type BranchFields, type FileInfo, type FilesApi, type Project, type TrashedFile } from '../../collab/files';
 import type { DocInfo, Workspace } from '../../collab/protocol';
 import { listFiles } from '../../persistence/files';
@@ -8,8 +9,9 @@ import type { DocumentStorage, FileSummary } from '../../persistence/storage';
 import { Avatar } from '../collab/Avatar';
 import { timeAgo } from '../collab/hooks';
 import { Dialog } from '../components/Dialog';
+import { Icon } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
-import { BranchList, BranchToggle, Confirm, ErrorNote, FileTable, FileToolbar, Glyph, useListPrefs, useLocalFileMarks, useOpenBranches, type BranchRow, type FileRow } from './parts';
+import { BranchList, BranchToggle, Confirm, devicePlace, ErrorNote, FileTable, FileToolbar, Glyph, useDeviceFolders, useListPrefs, useLocalFileMarks, useOpenBranches, type BranchRow, type FileRow } from './parts';
 import { ThumbnailImage } from '../home/Thumbnail';
 
 /**
@@ -71,7 +73,7 @@ export function FileCards({ rows, label }: { rows: FileRow[]; label: string }) {
                   </span>
                 )}
                 <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-elevated/90 px-1.5 py-0.5 text-[10.5px] text-dim shadow-[var(--ev-raise)]">
-                  <Glyph name={row.shared ? 'globe' : 'folder'} size={11} />
+                  {row.shared ? <Glyph name="globe" size={11} /> : <Icon name="device" size={11} />}
                   {row.shared ? 'Shared' : 'This device'}
                 </span>
               </div>
@@ -151,6 +153,8 @@ interface QuickPageProps {
   signedIn: boolean;
   onOpenLocal: (id: string) => void;
   onOpenDoc: (doc: FileInfo) => void;
+  /** Moves a file on this device to the trash. */
+  onTrashLocal?: (file: FileSummary) => void;
 }
 
 const QUICK_TITLES: Record<QuickKind, string> = { recents: 'Recents', favorites: 'Favorites', search: 'Search' };
@@ -159,7 +163,8 @@ const QUICK_TITLES: Record<QuickKind, string> = { recents: 'Recents', favorites:
  * Recents, Favorites, or search results: the files on this device and, signed
  * in, the shared files, together. Recents keep the order they were opened in.
  */
-export function QuickPage({ kind, query = '', storage, files, signedIn, onOpenLocal, onOpenDoc }: QuickPageProps) {
+export function QuickPage({ kind, query = '', storage, files, signedIn, onOpenLocal, onOpenDoc, onTrashLocal }: QuickPageProps) {
+  const folders = useDeviceFolders();
   const marks = useLocalFileMarks();
   const [local, setLocal] = useState<FileSummary[] | null>(null);
   const [shared, setShared] = useState<FileInfo[] | null>(signedIn ? null : []);
@@ -170,7 +175,8 @@ export function QuickPage({ kind, query = '', storage, files, signedIn, onOpenLo
     void listFiles(storage)
       .then(setLocal)
       .catch(() => setLocal([]));
-  }, [storage]);
+    // Read again when a file goes to the trash or comes back.
+  }, [storage, folders]);
 
   const loadShared = useCallback(() => {
     if (!signedIn) {
@@ -185,7 +191,7 @@ export function QuickPage({ kind, query = '', storage, files, signedIn, onOpenLo
       })
       .catch((cause: unknown) => {
         setShared([]);
-        setError(errorMessage(cause));
+        setError(serverGone(cause) ? 'Your shared files cannot be shown, because your team server does not answer. The files on this device are below.' : errorMessage(cause));
       });
   }, [files, kind, query, signedIn]);
   useEffect(loadShared, [loadShared]);
@@ -195,7 +201,7 @@ export function QuickPage({ kind, query = '', storage, files, signedIn, onOpenLo
     return {
       id: `local:${file.id}`,
       name: file.name,
-      location: 'This device',
+      location: devicePlace(folders, file.id),
       updatedAt: file.updatedAt,
       createdAt: file.createdAt,
       favorite,
@@ -206,6 +212,7 @@ export function QuickPage({ kind, query = '', storage, files, signedIn, onOpenLo
         { label: 'Open', onSelect: () => onOpenLocal(file.id) },
         { label: 'Open in new tab', onSelect: () => openInNewTab({ kind: 'file', id: file.id, title: file.name }) },
         { label: favorite ? 'Remove from favorites' : 'Add to favorites', onSelect: () => setLocalFavorite(file.id, !favorite) },
+        ...(onTrashLocal ? ([{ type: 'separator' }, { label: 'Move to trash', danger: true, onSelect: () => onTrashLocal(file) }] as MenuItem[]) : []),
       ],
     };
   };

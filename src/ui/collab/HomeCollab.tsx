@@ -1,6 +1,7 @@
 import { openInNewTab } from '../../state/tabs';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { clearAccount } from '../../collab/account';
+import { serverGone } from '../../collab/serverStatus';
 import { ApiError, documentLink, errorMessage, inviteLink, type EvoraApi, type MembersResult } from '../../collab/api';
 import { filesApi as defaultFiles, filterFiles, sortFiles, type FileInfo, type FilesApi, type Project } from '../../collab/files';
 import type { DocInfo, Role, Workspace } from '../../collab/protocol';
@@ -17,6 +18,7 @@ import { DocGrid } from './DocCard';
 import { copyText, FREE_NOTE, ROLE_LABELS } from './hooks';
 import { InviteForm, MembersList, RoleSelect } from './Members';
 import { newSharedDocument } from './upload';
+import type { DeviceFolders } from '../../persistence/deviceFolders';
 
 /**
  * What the file browser shows: the files on this device, a workspace's shared
@@ -24,7 +26,8 @@ import { newSharedDocument } from './upload';
  * favourite files, or a workspace's trash.
  */
 export type HomeView =
-  | { kind: 'local' }
+  | { kind: 'local'; folderId?: string }
+  | { kind: 'device-trash' }
   | { kind: 'workspace'; id: string; projectId?: string }
   | { kind: 'shared' }
   | { kind: 'recents' }
@@ -43,15 +46,19 @@ export function homeViewHash(view: HomeView): string {
       return '#/recents';
     case 'favorites':
       return '#/favorites';
+    case 'device-trash':
+      return '#/trash';
     default:
-      return '#/';
+      return view.kind === 'local' && view.folderId ? `#/folder/${view.folderId}` : '#/';
   }
 }
 
 /** The workspaces of the signed-in person, read from the server, with a way to read them again. */
-export function useWorkspaces(api: EvoraApi, signedIn: boolean): { workspaces: Workspace[] | null; error: string | null; reload: () => void } {
+export function useWorkspaces(api: EvoraApi, signedIn: boolean): { workspaces: Workspace[] | null; error: string | null; gone: boolean; reload: () => void } {
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** No server answers: everything shared is out of reach, not just this list. */
+  const [gone, setGone] = useState(false);
   const reload = useCallback(() => {
     if (!signedIn) {
       setWorkspaces(null);
@@ -62,15 +69,17 @@ export function useWorkspaces(api: EvoraApi, signedIn: boolean): { workspaces: W
       .then((list) => {
         setWorkspaces(list);
         setError(null);
+        setGone(false);
       })
       .catch((cause: unknown) => {
+        setGone(serverGone(cause));
         // A session the server no longer knows (it ended, or the server's data was reset): signed out here too.
         if (cause instanceof ApiError && cause.status === 401) clearAccount();
         else setError(errorMessage(cause));
       });
   }, [api, signedIn]);
   useEffect(reload, [reload]);
-  return { workspaces, error, reload };
+  return { workspaces, error, gone, reload };
 }
 
 interface HomeRailProps {
@@ -82,7 +91,21 @@ interface HomeRailProps {
   /** Goes to the Community. */
   onCommunity?: () => void;
   files?: FilesApi;
+  /** Signed out, the rail has this device's files only, and a way to begin working with others. */
+  signedIn?: boolean;
+  onTeam?: () => void;
+  /** No server answers: what to do about it is said in place of the workspaces. */
+  serverGone?: boolean;
+  onRetry?: () => void;
+  /** The folders of the files on this device, listed under them. */
+  device?: DeviceFolders;
+  onNewFolder?: () => void;
+  /** Files on this device were dropped on a folder (null: on “Files on this device”), or on the trash. */
+  onDropFiles?: (fileIds: string[], to: { folderId: string | null } | 'trash') => void;
 }
+
+/** What the files being dragged from the file browser are carried as: their IDs, as JSON. */
+export const DRAGGED_FILES = 'application/x-evora-files';
 
 /** The projects of a workspace, read again whenever something in the file browser changes. */
 export function useProjects(files: FilesApi, workspaceId: string | null): Project[] {
@@ -106,18 +129,38 @@ export function useProjects(files: FilesApi, workspaceId: string | null): Projec
 }
 
 /**
- * The file browser's left rail while signed in, as Figma's: Recents and
- * Favorites, this device, files shared with you, the Community, then each
- * workspace; the open workspace shows its projects and its trash.
+ * The file browser's left rail, as Figma's: Recents and Favorites, this
+ * device with its folders and trash, and the Community; signed in, also the
+ * files shared with you and each workspace; the open workspace shows its
+ * projects and its trash.
  */
-export function HomeRail({ view, onView, workspaces, error, onNewWorkspace, onCommunity, files = defaultFiles }: HomeRailProps) {
+export function HomeRail({ view, onView, workspaces, error, onNewWorkspace, onCommunity, files = defaultFiles, signedIn = true, onTeam, serverGone: gone = false, onRetry, device, onNewFolder, onDropFiles }: HomeRailProps) {
+  const [over, setOver] = useState<string | null>(null);
   const openId = view.kind === 'workspace' || view.kind === 'trash' ? view.id : null;
   const projects = useProjects(files, openId);
   const row = 'ev-row flex h-8 w-full items-center gap-2 rounded-[8px] border-0 px-2 text-left';
-  const item = (selected: boolean, label: string, icon: ReactNode, onClick: () => void, detail?: string, key?: string, indent = false) => (
+  const dropOn = (key: string, to: { folderId: string | null } | 'trash') =>
+    onDropFiles && {
+      onDragOver: (event: DragEvent) => {
+        if (!event.dataTransfer.types.includes(DRAGGED_FILES)) return;
+        event.preventDefault();
+        setOver(key);
+      },
+      onDragLeave: () => setOver(null),
+      onDrop: (event: DragEvent) => {
+        const carried = event.dataTransfer.getData(DRAGGED_FILES);
+        setOver(null);
+        if (!carried) return;
+        event.preventDefault();
+        onDropFiles(JSON.parse(carried) as string[], to);
+      },
+    };
+  const item = (selected: boolean, label: string, icon: ReactNode, onClick: () => void, detail?: string, key?: string, indent = false, drop?: ReturnType<typeof dropOn>) => (
     <button
       key={key}
       type="button"
+      {...drop}
+      style={drop && over !== null && over === (key ?? 'device') ? { boxShadow: 'inset 0 0 0 1.5px var(--ev-ring)' } : undefined}
       aria-current={selected ? 'page' : undefined}
       className={`${row} ${indent ? '!h-7 pl-7 text-[12px]' : ''} ${selected ? 'bg-selected text-ink' : 'bg-transparent text-dim hover:bg-hover hover:text-ink'}`}
       onClick={onClick}
@@ -128,14 +171,62 @@ export function HomeRail({ view, onView, workspaces, error, onNewWorkspace, onCo
     </button>
   );
   return (
-    <nav aria-label="Workspaces" className="ev-panel flex w-[232px] flex-none flex-col gap-0.5 overflow-y-auto p-2 max-md:max-h-[36%] max-md:w-auto max-md:*:flex-none">
+    <nav aria-label={signedIn ? 'Workspaces' : 'Files'} className="ev-panel flex w-[232px] flex-none flex-col gap-0.5 overflow-y-auto p-2 max-md:max-h-[36%] max-md:w-auto max-md:*:flex-none">
       {item(view.kind === 'recents', 'Recents', <Glyph name="clock" size={15} />, () => onView({ kind: 'recents' }))}
       {item(view.kind === 'favorites', 'Favorites', <Icon name="star" size={15} />, () => onView({ kind: 'favorites' }))}
-      {item(view.kind === 'local', 'Files on this device', <Icon name="device" size={15} />, () => onView({ kind: 'local' }))}
-      {item(view.kind === 'shared', 'Shared with me', <Icon name="users" size={15} />, () => onView({ kind: 'shared' }))}
+      {item(view.kind === 'local' && !view.folderId, 'Files on this device', <Icon name="device" size={15} />, () => onView({ kind: 'local' }), undefined, undefined, false, dropOn('device', { folderId: null }))}
+      {device && (view.kind === 'local' || view.kind === 'device-trash') && (
+        <>
+          {device.folders.map((folder) =>
+            item(
+              view.kind === 'local' && view.folderId === folder.id,
+              folder.name,
+              <Glyph name="folder" size={14} />,
+              () => onView({ kind: 'local', folderId: folder.id }),
+              undefined,
+              folder.id,
+              true,
+              dropOn(folder.id, { folderId: folder.id }),
+            ),
+          )}
+          {onNewFolder && item(false, 'New folder…', <Icon name="plus" size={14} />, onNewFolder, undefined, 'new-folder', true)}
+          {item(view.kind === 'device-trash', 'Trash', <Icon name="trash" size={14} />, () => onView({ kind: 'device-trash' }), undefined, 'device-trash', true, dropOn('device-trash', 'trash'))}
+        </>
+      )}
+      {signedIn && item(view.kind === 'shared', 'Shared with me', <Icon name="users" size={15} />, () => onView({ kind: 'shared' }))}
       {onCommunity && item(false, 'Community', <Glyph name="globe" size={15} />, onCommunity)}
+      {!signedIn && (
+        <>
+          <div className="min-h-3 flex-1" />
+          <div className="flex flex-col gap-2 rounded-[10px] bg-field p-3 shadow-[var(--ev-sunk)] max-md:mt-2">
+            <span className="flex items-center gap-2 text-[12px] font-semibold text-ink">
+              <Icon name="users" size={15} />
+              Work with your team
+            </span>
+            <p className="m-0 text-[11.5px] leading-relaxed text-dim">Edit files together, comment and share links. Free, with no limits.</p>
+            <button type="button" className="ev-button !h-7" onClick={onTeam}>
+              Get started
+            </button>
+          </div>
+        </>
+      )}
+      {signedIn && (
+      <>
       <h2 className="m-0 mt-3 px-2 pb-1 text-[11px] font-semibold text-dim">Workspaces</h2>
-      {error && (
+      {error && gone && (
+        <div role="alert" className="mx-1 mb-1 flex flex-col gap-2 rounded-[8px] bg-field p-2.5 text-[11.5px] leading-relaxed text-dim shadow-[var(--ev-sunk)]">
+          Your team server does not answer. Files on this device work without it.
+          <span className="flex gap-1.5">
+            <button type="button" className="ev-button !h-7" onClick={onRetry}>
+              Try again
+            </button>
+            <button type="button" className="ev-button !h-7" onClick={onTeam}>
+              Details…
+            </button>
+          </span>
+        </div>
+      )}
+      {error && !gone && (
         <p role="alert" className="m-0 px-2 text-[11px] text-danger">
           {error}
         </p>
@@ -175,6 +266,8 @@ export function HomeRail({ view, onView, workspaces, error, onNewWorkspace, onCo
       </button>
       <div className="flex-1" />
       <p className="m-0 px-2 pt-3 text-[11px] leading-relaxed text-faint">{FREE_NOTE}. Unlimited workspaces and files.</p>
+      </>
+      )}
     </nav>
   );
 }

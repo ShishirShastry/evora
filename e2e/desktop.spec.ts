@@ -222,6 +222,15 @@ test('opens offline with the file browser; app://evora serves the app and keeps 
   await app.close();
 });
 
+test('signing in without a team server offers to set one up', async () => {
+  const { app, page, errors } = await launch(tempFolder());
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Work with your team' }).getByRole('button', { name: 'Set up a team server' }).click();
+  await expect(page.getByRole('dialog', { name: 'Collaboration' }).getByRole('button', { name: 'Start the server' })).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
 test('Save writes a .evora file that opens again identically, from the command line; unsaved changes are asked about', async () => {
   const folder = tempFolder();
   const first = join(folder, 'First.evora');

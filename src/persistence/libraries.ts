@@ -1,5 +1,5 @@
 import { publishCounts, type Publication } from '../core';
-import { openFile } from './files';
+import { listFiles, openFile } from './files';
 import type { DocumentStorage } from './storage';
 
 /** A file that is published as a library, as the list of libraries shows it. */
@@ -23,7 +23,7 @@ export async function loadLibrary(storage: DocumentStorage, id: string): Promise
 /** The files on this device that are published as libraries, by name, leaving out one (the file that is asking). */
 export async function listPublishedLibraries(storage: DocumentStorage, exceptId?: string): Promise<LibrarySummary[]> {
   const out: LibrarySummary[] = [];
-  for (const file of await storage.list()) {
+  for (const file of await listFiles(storage)) {
     if (file.id === exceptId) continue;
     const library = await loadLibrary(storage, file.id);
     if (!library) continue;

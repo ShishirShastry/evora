@@ -73,7 +73,7 @@ If your team runs an Evora server, open its address instead (for example `https:
 
 ### A tour of the interface
 
-**The file browser** is the first screen. It lists the files on this device as cards (or as a list). From here you can create, open, rename, duplicate, favourite, publish and delete files, and import files. When you are signed in to a server, a rail on the left adds your workspaces, files shared with you and the Community.
+**The file browser** is the first screen. It lists the files on this device as cards (or as a list). From here you can create, open, rename, duplicate, favourite, publish and delete files, keep them in folders, and import files (drop several at once to import them all). The rail on the left leads to your recent and favourite files, the files on this device with their folders and trash, and the Community. When you are signed in to a server, it adds your workspaces and the files shared with you. Without one, **Work with your team** says how to set one up.
 
 **Tabs.** Every file you open gets a tab in a bar above the editor, as in Figma. The home tab (the Evora logo) is always first and brings back the file browser. See [Tabs](#tabs).
 
@@ -104,7 +104,7 @@ Some things to know:
 
 - Files live in the browser profile that made them, and only at that address. A file made at `localhost:5173` does not appear at another address or in another browser.
 - **Clearing your browser's site data deletes your files.** For anything that matters, keep a copy on disk with **File ▸ Save a copy to disk…** (**Ctrl+Shift+S**).
-- Deleting a file from the file browser removes it from this device for good. There is no trash for files on this device. (Shared files go to a trash first; see [Trash](#trash).)
+- A file deleted from the file browser goes to the trash, where it can be restored for 30 days. See [Trash](#trash).
 - When a file is opened, it is checked and repaired if needed. If something was repaired, a message lists it. A file saved by a newer version of Evora is refused, with a message asking you to update.
 
 ### Tabs
@@ -980,7 +980,7 @@ Working together needs an Evora **collaboration server**. Anyone can run one, fo
 
 ### Accounts
 
-On the file browser, choose **Sign in**. The dialog has two tabs, **Sign in** and **Create account**. An account has a name, an email and a password of at least 8 characters. Once you are signed in, your avatar opens the account menu, with **Change name…**, **Email settings…**, **Access tokens…** and **Sign out**. (A guest's menu has **Sign in…** and **Create an account…**.)
+On the file browser, choose **Sign in**. (Where there is no team server to sign in to, Evora says how to set one up instead.) The dialog has two tabs, **Sign in** and **Create account**. An account has a name, an email and a password of at least 8 characters. Once you are signed in, your avatar opens the account menu, with **Change name…**, **Email settings…**, **Access tokens…** and **Sign out**. (A guest's menu has **Sign in…** and **Create an account…**.)
 
 **Continue with Google** appears in these dialogs when the server's owner has set it up (see the [self-hosting guide](self-hosting.md#continue-with-google)). In the desktop app it opens your browser to sign in with Google, then brings you back to Evora; your browser may ask whether to open Evora. It needs the team server at its public https address.
 
@@ -1176,6 +1176,14 @@ Limits: a copy keeps the source file's name, not the resource's title.
 
 ## Projects, favourites, recents, search and trash
 
+### Folders on this device
+
+Choose **New folder…** in the rail, under **Files on this device**. Drag files onto a folder, or choose **Move to folder…** in a file's menu. A new or imported file goes into the folder that is open. **Files on this device** lists every file, whatever folder it is in. The **⋯** button beside an open folder's name has **Rename folder…** and **Delete folder…** (its files are kept).
+
+### Several files at once
+
+In **Files on this device** and in folders, point at a file and click its box, or **Ctrl**-click files (**Cmd** on a Mac); **Shift**-click takes everything in between, and **Ctrl+A** every file listed. The bar at the bottom has **Duplicate**, **Add to favorites**, **Move to folder…** and **Move to trash** (or press **Delete**). **Escape** lets them go.
+
 ### Projects
 
 Inside a workspace, choose **New project…** to group files. A project's menu has **Rename project…** and **Delete project…** (its files move to the workspace itself). A shared file's menu has **Move to…**, to move it to another project or workspace.
@@ -1194,7 +1202,7 @@ Recents of shared files are recorded when you open them from the file browser, n
 
 Deleting a **shared** file (only an owner can) moves it to its workspace's **Trash**. Nobody can open it there, and anyone who has it open is disconnected. From the trash you can **Restore** it or **Delete forever…**. Files are deleted for good after 30 days.
 
-Deleting a file **on this device** is permanent. There is no trash for local files.
+A file **on this device** goes to the **Trash** in the rail, under **Files on this device** (**Move to trash** in its menu; **Undo** takes it back at once). **Restore** puts it back in the folder it was in. **Delete forever…** and **Empty trash…** cannot be undone. Files are deleted for good after 30 days, except one that was changed after it went to the trash, which leaves it instead.
 
 ---
 
