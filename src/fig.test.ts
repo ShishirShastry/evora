@@ -445,6 +445,7 @@ describe('reading files laid out as Figma’s', () => {
         borderTopWeight: 0,
         borderRightWeight: 0,
         borderBottomWeight: 4,
+        strokeWeight: 1,
         borderLeftWeight: 0,
         styleIdForGrid: { guid: g(6, 1) },
         guides: [{ axis: 'Y', offset: 20 }],
@@ -562,7 +563,7 @@ describe('reading files laid out as Figma’s', () => {
 
     // Changes inside instances: a name, a stroke, its sides, a size and its place in the flow; and one inside an instance inside.
     const chip = layers.get('Chip copy') as FrameNode;
-    expect(getLayer(doc, getChildIds(doc, chip.id)[0] as NodeId)).toMatchObject({ name: 'Background', strokeWeight: 3, strokeSides: { top: 5, right: 3, bottom: 3, left: 3 }, width: 60, height: 20, layoutPositioning: 'ABSOLUTE' });
+    expect(getLayer(doc, getChildIds(doc, chip.id)[0] as NodeId)).toMatchObject({ name: 'Background', strokeWeight: 3, strokeSides: { top: 5, right: 0, bottom: 0, left: 0 }, width: 60, height: 20, layoutPositioning: 'ABSOLUTE' });
     const pair = layers.get('Pair copy') as FrameNode;
     const inner = getLayer(doc, getChildIds(doc, pair.id)[0] as NodeId) as FrameNode;
     expect((getLayer(doc, getChildIds(doc, inner.id)[0] as NodeId)!.fills[0] as SolidPaint).color).toEqual(BLUE);

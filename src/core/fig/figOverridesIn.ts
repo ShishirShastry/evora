@@ -213,8 +213,8 @@ async function convert(override: KiwiObject, before: KiwiObject, target: LayerNo
   const sides = BORDERS.map((key) => has(key)).some(Boolean);
   if (has('borderStrokeWeightsIndependent') && override.borderStrokeWeightsIndependent === false) props.strokeSides = null;
   else if (override.borderStrokeWeightsIndependent === true || (target.strokeSides !== null && sides)) {
-    const weight = num(override.strokeWeight, target.strokeWeight);
-    const base = target.strokeSides ?? { top: weight, right: weight, bottom: weight, left: weight };
+    // A side that neither names has no stroke, as in the component itself.
+    const base = target.strokeSides ?? { top: num(before.borderTopWeight), right: num(before.borderRightWeight), bottom: num(before.borderBottomWeight), left: num(before.borderLeftWeight) };
     props.strokeSides = { top: num(override.borderTopWeight, base.top), right: num(override.borderRightWeight, base.right), bottom: num(override.borderBottomWeight, base.bottom), left: num(override.borderLeftWeight, base.left) };
   }
   const corners = CORNERS.map((key) => has(key)).some(Boolean);

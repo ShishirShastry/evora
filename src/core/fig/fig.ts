@@ -1099,7 +1099,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       reactions: reactionsOf(change.prototypeInteractions),
     };
     if (change.borderStrokeWeightsIndependent === true) {
-      props.strokeSides = { top: num(change.borderTopWeight, num(change.strokeWeight)), right: num(change.borderRightWeight, num(change.strokeWeight)), bottom: num(change.borderBottomWeight, num(change.strokeWeight)), left: num(change.borderLeftWeight, num(change.strokeWeight)) };
+      // Figma leaves out the sides without a stroke; its `strokeWeight` beside them is only what they had together before.
+      props.strokeSides = { top: num(change.borderTopWeight), right: num(change.borderRightWeight), bottom: num(change.borderBottomWeight), left: num(change.borderLeftWeight) };
       if (type !== 'FRAME' && type !== 'RECTANGLE') miss('Strokes of a different weight on each side of layers other than frames and rectangles (drawn with one weight)');
     }
     if (num(change.cornerSmoothing) > 0) (props as Record<string, unknown>).cornerSmoothing = Math.min(1, num(change.cornerSmoothing));

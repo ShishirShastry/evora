@@ -50,6 +50,7 @@ them together with Phase 10.
 - Arcs that run backwards in a `.fig` file (gauges swept to the left) show their whole arc, and not a thin sliver.
 - What is in a layer that fills its frame inside an instance is no longer scaled twice when the component's layer starts to fill its frame.
 - A bar in a layer that fills its frame (a player's progress, say) keeps its share of it in instances where that layer is wider than in the component.
+- A border on only some sides in a `.fig` file (the line under an active tab, between table rows) no longer shows on all four.
 - Opening a file no longer says layers were repaired when only the order of their links to styles differed.
 - Exported SVGs show right-to-left text where the design has it; before, it was moved left by its own width.
 - PDFs no longer lose Arabic, Hebrew or other text that was cut short with "…" when its font has no "…".
