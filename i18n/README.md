@@ -40,7 +40,7 @@ npm run i18n -- --merge de FILE   # puts in the translations of a JSON file, and
 
 ## Words the code relies on
 
-A translated text is no longer the English words that were written. Code must not compare it, or use it as a key. `npm run typecheck` type-checks the source once more with its texts looked up (`check.ts`), and fails where a text is used as one of a fixed set of values, such as `'File' | 'Edit'`. Keep an identifier for the code and a table of names for the screen, or list the constant in `CODE_CONSTANTS`.
+A translated text is no longer the English words that were written. Code must not compare it, or use it as a key. `npm run typecheck` type-checks the source once more with its texts looked up (`check.ts`), and fails where a text is used as one of a fixed set of values, such as `'File' | 'Edit'`, or compared with one. Keep an identifier for the code and a table of names for the screen, or list the constant in `CODE_CONSTANTS`.
 
 ## Add a language
 

@@ -14,7 +14,7 @@ export const TEXT_ATTRIBUTES = new Set([
 
 /** Properties whose text is never shown as it is: identifiers, keys, CSS, and names that are saved in a file. */
 export const CODE_PROPERTIES = new Set([
-  'id', 'key', 'code', 'group', 'type', 'kind', 'name', 'shortcut', 'className', 'style', 'icon', 'method', 'accept', 'mime', 'mimeType',
+  'id', 'key', 'code', 'html', 'css', 'js', 'group', 'type', 'kind', 'name', 'shortcut', 'className', 'style', 'icon', 'method', 'accept', 'mime', 'mimeType',
   'fontFamily', 'family', 'postscriptName', 'format', 'channel', 'event', 'section', 'keywords', 'extensions', 'credentials', 'cache', 'mode', 'accelerator',
   'boxShadow', 'background', 'filter', 'outline', 'border', 'transform', 'transition', 'gridTemplateColumns', 'font', 'cursor',
 ]);
@@ -55,7 +55,7 @@ export const NAME_TABLES = /_(LABELS?|TITLES|NAMES|TEXT|TEXTS|HINTS|NOTES)$/;
 /** Names from tables that also go into documents: the interface looks them up as it shows them (`translateMessage`). */
 export const SHOWN_NAMES: readonly string[] = ['Frame', 'Group', 'Section', 'Rectangle', 'Ellipse', 'Polygon', 'Star', 'Line', 'Vector', 'Text', 'Slice', 'Component', 'Weight', 'Width', 'Slant', 'Italic', 'Optical size'];
 /** Files that hold no words for people using the app, or whose words are data (names saved in files, code). */
-export const SKIPPED = /\.test\.tsx?$|\.d\.ts$|^src\/i18n\/|^src\/state\/sections\.ts$|^src\/core\/document\//;
+export const SKIPPED = /\.test\.tsx?$|\.d\.ts$|^src\/i18n\/|^src\/state\/sections\.ts$|^src\/core\/document\/|^src\/ui\/code\/helper\.ts$/;
 
 /** Constants whose text becomes part of a document, or is compared with one. */
 export const CODE_CONSTANTS = /^(BOOLEAN_NAMES|GROUP_ORDER|KEYWORDS|MENU_ORDER|SAME_IDS|KEY|LEGACY_KEY)$/;
