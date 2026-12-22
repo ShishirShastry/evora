@@ -190,6 +190,7 @@ If Evora is useful to you, **a star on GitHub helps other people find it.**
 npm run typecheck      # TypeScript: the app, the tooling, the server and the desktop app
 npm test               # unit tests (Vitest), the server's included
 npm run e2e            # browser tests (Playwright, Microsoft Edge)
+npm run verify         # everything GitHub checks on a pull request, before you push
 npm run build          # production build into dist/
 npm run desktop        # the desktop app in development
 npm run dist:desktop   # desktop installers for this system, into release/
