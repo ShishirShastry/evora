@@ -16,6 +16,7 @@ import {
   mirrorId,
   patchNode,
   patchNodes,
+  repairDocument,
   readFig,
   readZip,
   setInstanceProp,
@@ -783,6 +784,18 @@ describe('links to variables in .fig files', () => {
       expect(part / whole).toBeCloseTo(0.5, 2);
       expect(inner / whole).toBeCloseTo(0.25, 2);
     }
+    await trip(e.doc());
+  });
+
+  it('has a text that an instance keeps at a fixed size say so in Auto Layout too', async () => {
+    const e = editor('Fixed text');
+    const row = e.add('FRAME', e.page, { name: 'Row', width: 200, height: 40, layoutMode: 'HORIZONTAL' });
+    const text = e.add('TEXT', row, { characters: 'Label' });
+    const use = e.instance(e.component(row), e.page, { x: 0, y: 200 });
+    e.act((doc) => patchNode(doc, use, { overrides: { [text]: { textAutoResize: 'NONE' } } } as LayerPatch));
+    const fixed = { textAutoResize: 'NONE', layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED' };
+    expect(e.doc().nodes[mirrorId(use, text)]).toMatchObject(fixed);
+    expect(repairDocument(e.doc()).repairs).toEqual([]);
     await trip(e.doc());
   });
 });

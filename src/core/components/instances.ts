@@ -1,6 +1,7 @@
 import { applyConstraints } from '../ops/transform';
+import { textLayoutSizing } from '../document/factory';
 import { setNodes } from '../document/mutate';
-import { isFrame, isLayer, type ComponentProp, type DesignNode, type Document, type FrameNode, type InstanceOverrides, type LayerNode, type NodeId } from '../document/schema';
+import { isFrame, isLayer, type ComponentProp, type DesignNode, type Document, type FrameNode, type InstanceOverrides, type LayerNode, type NodeId, type TextNode } from '../document/schema';
 import { getAncestorIds, getChildIds } from '../scene/tree';
 import { refsBeside, tokenControlled } from '../tokens/tokens';
 import { scaleNetwork } from '../vector/network';
@@ -510,6 +511,8 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
       if (type === 'INSTANCE_SWAP' && !isComponent(doc.nodes[value as string])) continue;
       if (key in next) next[key] = value;
     }
+    // A text that the instance fits to its box otherwise hugs in the directions that says.
+    if (source.type === 'TEXT') Object.assign(next, textLayoutSizing(next as unknown as TextNode));
     // An instance in it swapped for another component (by an override or a property) is the new one's size, as when an
     // instance is swapped by hand, where it was the size of the one it replaced.
     const had = isInstance(source) ? (made ? source.componentId : ((existing as unknown as Props).componentId as NodeId | null)) : null;
