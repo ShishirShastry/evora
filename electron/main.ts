@@ -158,6 +158,12 @@ function bringForward(window: BrowserWindow): void {
   window.focus();
 }
 
+/**
+ * The window's size in a test run, on every system: what fits GitHub's Windows machines, whose screen is
+ * 1024 × 768 with a taskbar. A test that needs more room fails everywhere, not only there.
+ */
+const QUIET_SIZE = { width: 1024, height: 728 };
+
 /** In a test run: a place almost entirely off the bottom right of the main screen (a few pixels stay on it). */
 function quietPlace(): { x: number; y: number } {
   const area = screen.getPrimaryDisplay().workArea;
@@ -165,7 +171,7 @@ function quietPlace(): { x: number; y: number } {
 }
 
 function createWindow(): WindowRecord {
-  const place = QUIET ? { ...quietPlace(), width: 1440, height: 900, maximized: false } : savedWindowState();
+  const place = QUIET ? { ...quietPlace(), ...QUIET_SIZE, maximized: false } : savedWindowState();
   const window = new BrowserWindow({
     width: place?.width ?? 1440,
     height: place?.height ?? 900,

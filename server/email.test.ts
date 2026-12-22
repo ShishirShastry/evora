@@ -353,7 +353,7 @@ describe('the database before email (schema 2)', () => {
     const again = new Store(dir);
     expect(again.userById('u2')?.email_verified).toBe(1);
     again.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 });
 
@@ -601,7 +601,7 @@ describe('a migration stopped half way', () => {
       expect(store.userById('u2')?.email_verified).toBe(1);
     } finally {
       store.close();
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 });
