@@ -421,7 +421,7 @@ test('"Host a team server" starts the collaboration server, which answers /api/h
     // "Use it in this app" is on: once the server runs, the window saves and reloads (its security policy names the server).
     const reloaded = page.waitForEvent('load', { timeout: 60_000 });
     await dialog.getByRole('button', { name: 'Start the server' }).click();
-    await expect(page.getByRole('status', { name: 'Team server' })).toContainText(`Running on port ${HOST_PORT}`, { timeout: 30_000 });
+    await reloaded;
 
     // Others reach it on the network; here, at this computer's own address.
     const health = (await (await fetch(`http://127.0.0.1:${HOST_PORT}/api/health`)).json()) as { ok: boolean };
@@ -429,9 +429,7 @@ test('"Host a team server" starts the collaboration server, which answers /api/h
     // It serves the app too, for people with only a browser.
     expect(await (await fetch(`http://127.0.0.1:${HOST_PORT}/`)).text()).toContain('<div id="root">');
 
-    // The reloaded window's /api reaches that server. (The page before the reload could already reach
-    // it, and a dialog opened on it would go with the reload: so the reload is waited for.)
-    await reloaded;
+    // The reloaded window's /api reaches that server.
     await expect(page.getByRole('button', { name: 'New design file' })).toBeVisible();
     await expect
       .poll(async () => {
@@ -444,6 +442,8 @@ test('"Host a team server" starts the collaboration server, which answers /api/h
       .toBe(200);
 
     await menuClick(app, 'File', 'Collaboration…');
+    // The dialog that started it went with the reload, sometimes before it could say so.
+    await expect(page.getByRole('status', { name: 'Team server' })).toContainText(`Running on port ${HOST_PORT}`);
     await page.getByRole('dialog', { name: 'Collaboration' }).getByRole('button', { name: 'Stop the server' }).click();
     await expect(page.getByRole('status', { name: 'Team server' })).toContainText('Not running');
     await expect.poll(async () => fetch(`http://127.0.0.1:${HOST_PORT}/api/health`).then(() => 'up', () => 'down')).toBe('down');
