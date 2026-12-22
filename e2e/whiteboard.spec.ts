@@ -78,7 +78,7 @@ test('a whiteboard with notes, shapes and connectors, kept after a reload', asyn
   await expect(section(page, 'Whiteboard').getByRole('radio', { name: 'Blue' })).toHaveAttribute('aria-checked', 'true');
   await page.screenshot({ path: test.info().outputPath('whiteboard.png') });
 
-  await expect(page.getByRole('status').getByText('Saved')).toBeVisible();
+  await expect(status(page)).toHaveText('Saved');
   await page.reload();
   await expect(layer(page, 'Try them')).toBeVisible();
   await expect(layer(page, 'Connector')).toHaveCount(2);

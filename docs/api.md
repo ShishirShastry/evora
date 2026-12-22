@@ -779,6 +779,33 @@ routes exist either way; `mail` in the answer says which.
   `'self'` and the listed origins otherwise). Every other page of the app is
   never framed.
 
+### Websites
+
+A shared file can have one website, published from the app (**File ▸ Publish
+as website…**) and served at `/site/<name>/`.
+
+| Route | Access | Body | Answer |
+|---|---|---|---|
+| `GET /api/documents/:id/site` | Can open | — | `{enabled, site}`, `site` a `SiteInfo` or `null` |
+| `PUT /api/documents/:id/site?name=&title=` | Editor, with an account | A ZIP archive of the website | `SiteInfo` |
+| `DELETE /api/documents/:id/site` | Editor, with an account | — | `{}` |
+| `GET /site/<name>/<path>` | Anyone | — | The file; `index.html` for the address itself |
+
+- **`SiteInfo`**: `{name, title, publishedAt, publishedBy, size, files}`.
+- **`name`** is 3 to 48 lowercase letters, digits and hyphens. `409` when
+  another file has it. Publishing replaces the file's website as a whole;
+  under a new name, the old address stops working.
+- **The archive** needs an `index.html`, may have up to 3,000 files of the kinds
+  HTML, CSS, PNG, JPEG, WebP, AVIF, GIF, SVG, MP4, WebM, MOV and fonts, and may
+  come to at most the upload limit once unpacked (`400` otherwise; `413` when
+  the archive itself is larger).
+- **Served** with `Content-Security-Policy: sandbox allow-scripts …` without
+  `allow-same-origin`, `connect-src 'none'` and `form-action 'none'`: a page has
+  an origin of its own and cannot read the app's storage, call this API or send
+  forms. `ETag` with `Cache-Control: no-cache`; one `Range` is answered.
+- `404` while the file is in the trash; deleting the file deletes its website.
+- `403` on publishing, and `enabled: false`, when the server has `EVORA_SITES=off`.
+
 ### Images
 
 Images are stored per document and named by the SHA-256 of their bytes,

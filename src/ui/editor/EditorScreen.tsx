@@ -34,6 +34,7 @@ import { askPdfPassword } from '../components/PdfPasswordPrompt';
 import { LibrariesDialog } from './LibrariesDialog';
 import { BatchRenameMount } from './BatchRenameDialog';
 import { NudgeMount } from './NudgeDialog';
+import { WebsiteMount } from './WebsiteDialog';
 import { DesignFormatsMount, importDesignFiles, mayBeDesignFile } from './DesignFormatsDialog';
 import { LibraryToolHost, type LibraryTool } from './LibraryWorkflows';
 import { ComponentPicker } from '../components/ComponentPicker';
@@ -1003,6 +1004,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       <PluginsMount />
       <BatchRenameMount />
       <NudgeMount />
+      <WebsiteMount />
       <DesignFormatsMount />
       {actionsOpen && <ActionsPalette onClose={() => setActionsOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}

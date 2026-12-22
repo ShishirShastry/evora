@@ -116,6 +116,7 @@ import { canvasMedia, setCanvasMedia, setPlayAll } from './canvasMedia';
 import { openBatchRename } from './batchRename';
 import { frameSelection, resizeSelectionToFit, tidyUpSelection } from './layoutShortcuts';
 import { nudgeAmounts, openNudgeAmount } from './nudge';
+import { openWebsite } from './website';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
 import { getTimeline, toggleTimeline } from './timeline';
@@ -1177,6 +1178,7 @@ export const COMMANDS: readonly Command[] = [
   { id: 'file.tokens', label: 'Copy styles and variables…', group: 'File', run: ({ app }) => app.openLibraryTool?.('tokens') },
   { id: 'file.extendedCollections', label: 'Extended collections…', group: 'File', run: ({ app }) => app.openLibraryTool?.('extended') },
   { id: 'file.export', label: 'Export…', group: 'File', shortcut: 'Ctrl+Shift+E', keys: [{ code: 'KeyE', ctrl: true, shift: true }], run: ({ app }) => app.openExport?.() },
+  { id: 'file.website', label: 'Publish as website…', group: 'File', run: () => openWebsite() },
   { id: 'file.exportAnimation', label: 'Export animation…', group: 'File', run: () => openAnimationExport() },
   // Photoshop, After Effects (Lottie), Framer, Pencil: src/state/designFormats.ts and ui/editor/DesignFormatsDialog.tsx.
   { id: 'file.importDesign', label: 'Import from Photoshop, After Effects, Framer, Pencil…', group: 'File', run: () => openDesignImport() },

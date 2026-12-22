@@ -14,6 +14,7 @@ them together with Phase 10.
 ### Added
 
 - **Whiteboards**: a kind of file for ideas and diagrams, alone or with others at the same time. Start one from the arrow beside **New design file** or **New shared file**. It has its own tools: sticky notes (**S**), shapes with text (**R**, **O**; also rounded rectangles and diamonds) and connectors (**X**) that are elbowed, straight or curved and follow the layers they join. The dots round a selected note pull out a connector, or make the next note with a click.
+- **File ▸ Publish as website…** makes a website from the frames of a page: real text, links and images, pages that fit phones and computers when frames of different widths are put together, and prototype links between pages. **Download ZIP** gives files for any web host; a shared file can also be published on your own Evora server at `/site/<name>/`, updated and taken down. Published pages run apart from the app and cannot reach accounts or files. `EVORA_SITES=off` turns publishing off on a server.
 - **Frame selection** (Ctrl+Alt+G): puts the selected layers in a new frame of exactly their bounds, without moving them.
 - **Resize to fit** (Ctrl+Alt+Shift+R): fits the selected frames to their visible children; Auto Layout frames are set to hug, and sections keep their padding.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
