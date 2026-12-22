@@ -325,6 +325,9 @@ export function ResetPasswordScreen({ token, onHome, api = defaultApi }: { token
             <button type="submit" className="ev-button ev-button-primary" disabled={busy || !next}>
               Set the password
             </button>
+            <button type="button" className="ev-button" onClick={onHome}>
+              Back to files
+            </button>
           </form>
         )}
       </section>

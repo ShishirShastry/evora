@@ -555,14 +555,12 @@ test.describe.serial('collaboration', () => {
     const { ada } = people;
     const guest = await arrive(browser, 'Gil');
     try {
-      // Without an account, the link asks for a name; the file is not open to its link yet.
+      // The file is not open to its link yet: signing in is offered, and not a guest's name, which would only be refused.
       await guest.page.goto(fileUrl);
-      await guest.page.getByRole('textbox', { name: 'Your name' }).fill('Gil');
-      await guest.page.getByRole('button', { name: 'Continue as a guest' }).click();
-      await expect(guest.page.getByRole('alert')).toContainText('This file cannot be opened with your account.');
-      // The refused request is the one error expected here.
-      expect(guest.errors.filter((error) => !/status of 403/.test(error))).toEqual([]);
-      guest.errors.length = 0;
+      const closed = guest.page.getByRole('region', { name: 'Sign in to open this file' });
+      await expect(closed.getByRole('button', { name: 'Sign in' })).toBeVisible();
+      await expect(guest.page.getByRole('button', { name: 'Continue as a guest' })).toHaveCount(0);
+      expect(guest.errors).toEqual([]);
 
       // Ada lets anyone with the link view it.
       await ada.page.getByRole('button', { name: 'Share', exact: true }).click();
@@ -572,7 +570,10 @@ test.describe.serial('collaboration', () => {
       await expect(share.getByRole('textbox', { name: 'Link to this file' })).toHaveValue(new RegExp(`${fileUrl.replace(/[/#]/g, '.')}$`));
       await share.getByRole('button', { name: 'Close' }).click();
 
+      // Now the link asks for a name.
       await guest.page.getByRole('button', { name: 'Try again' }).click();
+      await guest.page.getByRole('textbox', { name: 'Your name' }).fill('Gil');
+      await guest.page.getByRole('button', { name: 'Continue as a guest' }).click();
       await expect(status(guest.page)).toHaveText('Synced');
       await expect(guest.page.getByText('View only', { exact: true })).toBeVisible();
       await sameLayers(ada.page, guest.page);

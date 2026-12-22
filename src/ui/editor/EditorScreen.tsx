@@ -62,6 +62,7 @@ import { AccessGate } from '../collab/AccessGate';
 import { AccessCover } from '../collab/AccessCover';
 import { SharingSync } from '../collab/SharingSync';
 import { createCollabSession, type CollabSession } from '../collab/session';
+import { SlowBack } from '../components/BackButton';
 import { PanelResizer } from '../components/PanelResizer';
 import { RightSidebar } from '../panels/RightSidebar';
 import { ComponentsPanel } from '../panels/ComponentSections';
@@ -185,6 +186,7 @@ function LocalEditorScreen({ storage, fileId, onExit, openShare }: { storage: Do
     <main className="flex h-full flex-col items-center justify-center gap-4 text-center">
       <Logo size={40} />
       {load.status === 'loading' && <p className="m-0 text-dim">Opening file…</p>}
+      {load.status === 'loading' && <SlowBack label="Back to files" onClick={onExit} />}
       {load.status === 'missing' && <p className="m-0">This file does not exist on this device.</p>}
       {load.status === 'error' && (
         <p role="alert" className="m-0 max-w-md text-danger">
@@ -283,6 +285,9 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
   const [attempt, setAttempt] = useState(0);
   const [meta] = useState<FileMeta>(() => ({ createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
   const key = tabKey('doc', docId);
+  /** Whether an account was signed in while this screen was up: without one now, the person has signed out. */
+  const hadAccount = useRef(false);
+  if (account) hadAccount.current = true;
 
   useEffect(() => {
     if (identity === null) {
@@ -317,7 +322,7 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
     };
   }, [docId, identity, attempt, key, meta]);
 
-  if (load.status === 'identify') return <GuestPrompt onReady={() => setAttempt((count) => count + 1)} onBack={onExit} />;
+  if (load.status === 'identify') return <GuestPrompt docId={docId} signedOut={hadAccount.current} onReady={() => setAttempt((count) => count + 1)} onBack={onExit} />;
   if (load.status === 'ready') {
     return (
       <>
@@ -330,12 +335,17 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
     <main className="flex h-full flex-col items-center justify-center gap-4 text-center">
       <Logo size={40} />
       {load.status === 'loading' && <p className="m-0 text-dim">Opening shared file…</p>}
+      {load.status === 'loading' && <SlowBack label="Back to files" onClick={onExit} />}
       {load.status === 'error' && load.trashed && <TrashedNotice docId={docId} message={load.message} />}
       {load.status === 'error' && !load.trashed && (
         <div role="alert" className="flex max-w-md flex-col gap-1.5">
-          <p className="m-0 text-danger">{load.denied ? 'This file cannot be opened with your account.' : 'The shared file could not be opened.'}</p>
-          <p className="m-0 text-dim">{load.message}</p>
-          {load.denied && <p className="m-0 text-dim">Ask someone who can share it to invite you, or to open its link to anyone. Sharing is free.</p>}
+          <p className="m-0 text-danger">{!load.denied ? 'The shared file could not be opened.' : account ? 'This file cannot be opened with your account.' : 'This file does not open for guests.'}</p>
+          {load.denied && !account ? (
+            <p className="m-0 text-dim">You are here as a guest, not signed in. If the file is shared with your account, sign in to open it.</p>
+          ) : (
+            <p className="m-0 text-dim">{load.message}</p>
+          )}
+          {load.denied && account && <p className="m-0 text-dim">Ask someone who can share it to invite you, or to open its link to anyone. Sharing is free.</p>}
         </div>
       )}
       {load.status === 'error' && load.denied && <AccessGate docId={docId} signedIn={account !== null} onUnlocked={() => setAttempt((count) => count + 1)} />}

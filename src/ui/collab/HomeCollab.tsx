@@ -15,6 +15,7 @@ import { NewFileMenu } from '../files/NewFileMenu';
 import { FileTable, FileToolbar, Glyph, useFilesStore, useListPrefs } from '../files/parts';
 import { useFocusSoon } from './AccountDialog';
 import { DocGrid } from './DocCard';
+import { copyThumbnail } from '../home/Thumbnail';
 import { copyText, FREE_NOTE, ROLE_LABELS } from './hooks';
 import { InviteForm, MembersList, RoleSelect } from './Members';
 import { newSharedDocument } from './upload';
@@ -341,12 +342,12 @@ function useDocActions({ api, files, canAddHere, onOpen, onChanged, onError, onN
 
   const duplicate = async (doc: DocInfo): Promise<void> => {
     if (canAddHere) {
-      await files.duplicateFile(doc.id);
+      await copyThumbnail(doc.id, (await files.duplicateFile(doc.id)).id);
       return;
     }
     const target = (await api.listWorkspaces()).find((workspace) => workspace.role !== 'viewer');
     if (!target) throw new Error('You cannot add files to any workspace. Make a workspace of your own first.');
-    await files.duplicateFile(doc.id, { workspaceId: target.id });
+    await copyThumbnail(doc.id, (await files.duplicateFile(doc.id, { workspaceId: target.id })).id);
   };
 
   const menuFor = (doc: DocInfo, rename: (() => void) | null): MenuItem[] => {

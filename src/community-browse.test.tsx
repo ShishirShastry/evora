@@ -8,7 +8,7 @@ import { makeClock, newClientId } from './collab/protocol';
 import { registersFromDocument } from './collab/registers';
 import { createDocument } from './core';
 import { MemoryStorage } from './persistence/storage';
-import { CommunityScreen } from './ui/community/CommunityScreen';
+import { CommunityScreen, forgetCommunityChoices } from './ui/community/CommunityScreen';
 
 /**
  * The Community page, rendered against a fake server: browsing lists what
@@ -18,7 +18,10 @@ import { CommunityScreen } from './ui/community/CommunityScreen';
  * an account.
  */
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  forgetCommunityChoices();
+});
 
 const author = { id: 'u1', name: 'Ana Lima', color: '#0d99ff' };
 const base = { description: '', tags: ['mobile'], author, coverAt: null, duplicates: 3, createdAt: '2026-11-17T10:00:00.000Z', updatedAt: '2026-11-17T10:00:00.000Z' };
@@ -82,6 +85,21 @@ describe('the Community page', () => {
     expect(screen.getByRole('status').textContent).toBe('2 resources');
     // Browsing needs no account: nothing asks for one, and "Your resources" is not offered.
     expect(screen.queryByRole('tab', { name: 'Your resources' })).toBeNull();
+  });
+
+  it('is as it was left after going to a file and back', async () => {
+    renderScreen(server());
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Search the Community' }), { target: { value: 'kit' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'UI kit' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Plugins & widgets' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search plugins and widgets' }), { target: { value: 'qr' } });
+    cleanup();
+    renderScreen(server());
+    expect(screen.getByRole('tab', { name: 'Plugins & widgets' }).getAttribute('aria-selected')).toBe('true');
+    expect((screen.getByRole('textbox', { name: 'Search plugins and widgets' }) as HTMLInputElement).value).toBe('qr');
+    fireEvent.click(screen.getByRole('tab', { name: 'Files & templates' }));
+    expect((screen.getByRole('textbox', { name: 'Search the Community' }) as HTMLInputElement).value).toBe('kit');
+    expect(screen.getByRole('radio', { name: 'UI kit' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('searches, filters by type and tag, and sorts, asking the server each time', async () => {

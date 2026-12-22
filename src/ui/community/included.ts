@@ -134,6 +134,7 @@ function matches(words: string, texts: readonly string[]): boolean {
     .every((word) => all.includes(word));
 }
 
+/** The newest first; what is as new as each other, by name. */
 const newestFirst = (a: { updatedAt: string }, b: { updatedAt: string }): number => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
 
 export function summaryOf(resource: IncludedResource): ResourceSummary {
@@ -166,7 +167,8 @@ export async function browseCommunity(community: CommunityApi, source: Included,
       (!query.tag || resource.tags.includes(query.tag)) &&
       (!query.q?.trim() || matches(query.q.trim(), [resource.title, resource.description, kindLabel(resource.kind), asListed(resource)?.by.name ?? '', ...resource.tags])),
   );
-  if (query.sort !== 'popular') own.sort(newestFirst);
+  // Nothing chosen: without a server, what comes with Evora is in the order it is recommended in.
+  if (query.sort === 'newest' || (!query.sort && answer.server !== 'none')) own.sort((a, b) => newestFirst(a, b) || a.title.localeCompare(b.title));
   const served = answer.value ?? { items: [], total: 0 };
   const from = Math.max(0, (query.offset ?? 0) - served.total);
   const room = Math.max(0, (query.limit ?? 24) - served.items.length);

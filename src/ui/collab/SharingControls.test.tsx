@@ -5,6 +5,7 @@ import { createApi } from '../../collab/api';
 import type { DocInfo, Role } from '../../collab/protocol';
 import type { SharingSettings } from '../../collab/sharing';
 import { AccessGate } from './AccessGate';
+import { GuestPrompt } from './Screens';
 import { DocumentShareDialog } from './ShareDialog';
 
 /**
@@ -151,7 +152,7 @@ describe('the Share dialog’s sharing controls', () => {
   });
 });
 
-function gateServer(status: { passwordRequired: boolean; unlocked: boolean; expired: boolean } | null, wrongPassword = 'nope') {
+function gateServer(status: { available?: boolean; passwordRequired: boolean; unlocked: boolean; expired: boolean } | null, wrongPassword = 'nope') {
   const sent: Sent[] = [];
   const api = createApi({
     auth: () => ({ token: null, guestToken: 'guest' }),
@@ -168,6 +169,26 @@ function gateServer(status: { passwordRequired: boolean; unlocked: boolean; expi
   return { api, sent };
 }
 
+describe('what someone without an account is offered first', () => {
+  it('is only signing in, for a file that is not open to its link', async () => {
+    const { api } = gateServer({ available: false, passwordRequired: false, unlocked: false, expired: false });
+    render(<GuestPrompt docId="d1" api={api} signedOut onReady={() => undefined} onBack={() => undefined} />);
+    expect(await screen.findByRole('region', { name: 'Sign in to open this file' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in' }).className).toContain('ev-button-primary');
+    expect(screen.queryByRole('button', { name: 'Continue as a guest' })).toBeNull();
+  });
+
+  it('is signing in before a guest’s name after signing out, and a guest’s name otherwise', async () => {
+    const { api } = gateServer({ passwordRequired: false, unlocked: true, expired: false });
+    const { unmount } = render(<GuestPrompt docId="d1" api={api} signedOut onReady={() => undefined} onBack={() => undefined} />);
+    expect((await screen.findByRole('button', { name: 'Continue as a guest' })).className).not.toContain('ev-button-primary');
+    expect(screen.getByRole('button', { name: 'Sign in' }).className).toContain('ev-button-primary');
+    unmount();
+    render(<GuestPrompt docId="d1" api={api} onReady={() => undefined} onBack={() => undefined} />);
+    expect((await screen.findByRole('button', { name: 'Continue as a guest' })).className).toContain('ev-button-primary');
+  });
+});
+
 describe('what someone refused a file is offered', () => {
   it('asks for the link’s password, says when it is wrong, and opens the file once it is right', async () => {
     const { api } = gateServer({ passwordRequired: true, unlocked: false, expired: false });
@@ -182,6 +203,8 @@ describe('what someone refused a file is offered', () => {
     await waitFor(() => expect(opened).toBe(1));
     // A guest cannot ask for access.
     expect(screen.getByText('Sign in to ask the owner for access.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
   it('says that a link has expired, and sends a request for access with a note', async () => {

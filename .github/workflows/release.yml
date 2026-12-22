@@ -288,6 +288,9 @@ jobs:
         run: |
           $setup = "release\Evora-Setup-$env:VERSION.exe"
           if (-not (Test-Path $setup)) { Write-Error "There is no $setup."; exit 1 }
+          # Never into a whole drive: uninstalling would remove everything on it (build/installer.nsh).
+          $refused = Start-Process -FilePath $setup -ArgumentList '/S', '/D=C:\' -Wait -PassThru
+          if ($refused.ExitCode -eq 0 -or (Test-Path 'C:\resources\app.asar')) { Write-Error "The installer did not refuse a whole drive (exit code $($refused.ExitCode))."; exit 1 }
           # Silent install for this user, as the installer does by default.
           Start-Process -FilePath $setup -ArgumentList '/S' -Wait
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\Evora\Evora.exe'

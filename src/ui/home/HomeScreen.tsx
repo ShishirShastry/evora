@@ -34,7 +34,8 @@ import { PopupMenu, type MenuItem } from '../components/Menu';
 import { DeviceTrash } from './DeviceTrash';
 import { MoveFilesDialog } from './MoveFilesDialog';
 import { TeamDialog } from './TeamStart';
-import { ThumbnailImage } from './Thumbnail';
+import { copyThumbnail, ThumbnailImage } from './Thumbnail';
+import { BackButton } from '../components/BackButton';
 import { dateLocale, translateMessage } from '../../i18n/translate';
 import { LanguageButton } from '../LanguageDialog';
 
@@ -276,6 +277,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
     attempt(async () => {
       for (const id of ids) {
         const copy = await duplicateFile(storage, id);
+        if (copy) await copyThumbnail(id, copy);
         const folderId = readDeviceFolders().places[id];
         if (copy && folderId) moveToFolder([copy], folderId);
       }
@@ -445,6 +447,21 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[1120px] px-4 pb-12 pt-7 sm:px-8">
           {account && <VerifyEmailNotice />}
+          {/* Everywhere but the start of the file browser: the way back to it (from a project, to its workspace). */}
+          {search.trim() ? (
+            <BackButton
+              className="mb-4"
+              label="Back to home"
+              onClick={() => {
+                setSearch('');
+                onNavigate('#/');
+              }}
+            />
+          ) : shown.kind === 'workspace' && shown.projectId ? (
+            <BackButton className="mb-4" label="Back to the workspace" onClick={() => onNavigate(homeViewHash({ kind: 'workspace', id: shown.id }))} />
+          ) : (
+            (shown.kind !== 'local' || shown.folderId) && <BackButton className="mb-4" label="Back to home" onClick={() => onNavigate('#/')} />
+          )}
           {search.trim() &&<QuickPage key={`search:${search.trim()}`} kind="search" query={search.trim()} storage={storage} files={filesApi} signedIn={account !== null} onOpenLocal={openLocal} onOpenDoc={openDoc} onTrashLocal={(file) => void trashFiles([file.id])} />}
           {!search.trim() && (
           <>

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addLayer, createDocument, getPages, type NodeId } from './core';
 import { indexedDbThumbnails, memoryThumbnails, onThumbnailChange } from './persistence/thumbnails';
 import { createEditorStore } from './state/editorStore';
-import { setThumbnailFrame, startThumbnailWriter } from './ui/home/Thumbnail';
+import { copyThumbnail, placeOnCard, setThumbnailFrame, startThumbnailWriter } from './ui/home/Thumbnail';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -48,6 +48,17 @@ describe('file thumbnails', () => {
     expect(drawn).toHaveLength(2);
     writer.stop();
     stopTold();
+  });
+
+  it('shows all of a design on the card, whatever its shape, and gives a copy the same picture', async () => {
+    expect(placeOnCard(400, 1000)).toEqual({ x: 150, y: 0, width: 100, height: 250 });
+    expect(placeOnCard(400, 100)).toEqual({ x: 0, y: 75, width: 400, height: 100 });
+    const thumbs = memoryThumbnails();
+    await thumbs.put({ id: 'a', url: 'data:a', nodeId: null, updatedAt: 'now' });
+    await copyThumbnail('a', 'b', thumbs);
+    await copyThumbnail('none', 'c', thumbs);
+    expect(await thumbs.get('b')).toMatchObject({ id: 'b', url: 'data:a' });
+    expect(await thumbs.get('c')).toBeNull();
   });
 
   it('"Set as thumbnail" draws the chosen frame from then on, and can go back to the first page', async () => {

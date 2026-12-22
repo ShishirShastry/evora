@@ -39,6 +39,9 @@ test('files are there without a server: search, types, tags, sorting, and a copy
 
   await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Recommended' });
   await expect.poll(() => names(page)).toEqual(recommended.slice(0, 24));
+  await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Newest' });
+  await expect.poll(() => names(page)).not.toEqual(recommended.slice(0, 24));
+  await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Recommended' });
   // The covers are pictures, not broken images.
   await expect.poll(() => page.getByRole('list', { name: 'Resources' }).locator('img').first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
 
@@ -77,7 +80,7 @@ test('a plugin is found, installed and run without a server', async ({ page }) =
   await page.getByRole('dialog', { name: 'Install plugin' }).getByRole('button', { name: 'Install', exact: true }).click();
   await expect(list.getByRole('button', { name: 'Installed: Lorem ipsum' })).toBeDisabled();
 
-  await page.getByRole('button', { name: 'Back to files' }).click();
+  await page.getByRole('button', { name: 'Back to home' }).click();
   await page.getByRole('button', { name: 'New design file' }).first().click();
   await expect(page.getByRole('application', { name: 'Design canvas' })).toBeVisible();
   await page.getByRole('button', { name: 'Main menu' }).click();
