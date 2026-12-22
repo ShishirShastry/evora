@@ -49,7 +49,23 @@ It is **free for everyone, for good**: no plans, no seats to count, no "upgrade 
 | **Made to be extended** | Sandboxed plugins and live widgets with a documented API, plus a community library of templates and UI kits. |
 | **Open source** | MIT licensed. Read the code, fork it, improve it. |
 
-## New in 1.4.1
+## New in 2.0
+
+- **🧰 A Community that comes with the app**: 13 files (templates, designs, UI kits, slides, a whiteboard and 265 icons) and 20 plugins and widgets. Search them, open your own copy, or install a plugin with a click. No account or server needed, and it works offline in the desktop app.
+- **🗂️ A home for your files**: folders, recent files and favourites, a trash that keeps deleted files for 30 days, and several files chosen at once. No account needed.
+- **🗳️ Timer and voting on whiteboards**: everyone sees the same time left, and votes stay hidden until the voting ends.
+- **⌨️ Type together**: two people can write in the same text at once, and both people's letters are kept.
+- **👥 Accounts and sharing**: profile pictures, change or reset your password, sign out everywhere, see who has access to a file, cancel invitations, and let invite links expire.
+
+Everything that changed is in the [changelog](CHANGELOG.md).
+
+<p align="center">
+  <img src="website/assets/screenshots/community.jpg" width="32%" alt="Evora's Community, with templates, UI kits, an icon library and design files that come with the app" />
+  <img src="website/assets/screenshots/files.jpg" width="32%" alt="Evora's home screen with five files, folders and the trash" />
+  <img src="website/assets/screenshots/voting.jpg" width="32%" alt="An Evora whiteboard with a running timer, a voting panel and votes on two sticky notes" />
+</p>
+
+## More than a design tool
 
 - **🗒️ Whiteboards** for ideas and diagrams: sticky notes, shapes with text, and connectors that follow what they join, alone or live with your team.
 - **📽️ Slides**: build a deck from eight layouts with the same tools you design with, then present it with speaker notes, the next slide and a timer in a second window. Export it as a PDF.
@@ -60,8 +76,6 @@ It is **free for everyone, for good**: no plans, no seats to count, no "upgrade 
 - **🗣️ Eight more languages** for the interface: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese. Native speakers haven't checked them yet, anything not translated shows in English, and [corrections are welcome](i18n/README.md).
 - **↔️ Right-to-left text**: lines that mix Arabic or Hebrew with left-to-right text read in the right order, on the canvas and in SVG and PDF.
 - **📂 More of your Figma files**: instance changes at every depth, slots, links, video interactions and animations come in, icons from icon fonts you don't have still show, and large files open much faster. In our test, an icon library with 19,845 components opened in under 30 seconds.
-
-Everything that changed is in the [changelog](CHANGELOG.md).
 
 <p align="center">
   <img src="website/assets/screenshots/whiteboard.jpg" width="49%" alt="An Evora whiteboard with coloured sticky notes and a flow of shapes joined by connectors" />
@@ -90,7 +104,7 @@ Everything that changed is in the [changelog](CHANGELOG.md).
 
 **🕓 Never lose work.** Automatic and named versions, side-by-side and overlay comparison, one-click restore, and branches you can merge back with every conflict laid out for you.
 
-**🔌 Extend it.** Install plugins that run safely in a sandbox with only the permissions you grant, drop interactive widgets on the canvas, and browse the community library for templates, UI kits and icon sets.
+**🔌 Extend it.** Install plugins that run safely in a sandbox with only the permissions you grant, drop interactive widgets on the canvas, and browse the built-in Community for templates, UI kits and icons.
 
 **📂 Bring your work with you.** Open `.fig` and SVG files as fully editable layers, and save your work as an open `.evora` file.
 
