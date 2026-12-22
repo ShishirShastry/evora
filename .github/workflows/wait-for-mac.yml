@@ -11,26 +11,34 @@ on:
   workflow_run:
     workflows: [Desktop app, Release]
     types: [completed]
+  # GitHub starts nothing when a run ends that a workflow's own token started,
+  # as "Cut a release" does. release.yml then starts this one itself.
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 'The id of the run that waits for a Mac'
+        required: true
+        type: string
 
 permissions: {}
 
 # One of these per run: the attempts it starts end in this event too.
 concurrency:
-  group: wait-for-mac-${{ github.event.workflow_run.id }}
+  group: wait-for-mac-${{ inputs.run || github.event.workflow_run.id }}
   cancel-in-progress: false
 
 jobs:
   wait:
     name: Ask for a Mac again
     # A run replaced by a newer push ends as "cancelled", not "failure".
-    if: github.event.workflow_run.conclusion == 'failure'
+    if: inputs.run || github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     permissions:
       actions: write # read the run's jobs and start those that never ran
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+      RUN: repos/${{ github.repository }}/actions/runs/${{ inputs.run || github.event.workflow_run.id }}
     steps:
       - name: Start the jobs that never got a machine, until they do
         run: |

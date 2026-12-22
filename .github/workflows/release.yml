@@ -560,3 +560,19 @@ jobs:
         run: |
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           gh workflow run release-links.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  # A run that "Cut a release" started does not set off wait-for-mac.yml when it
+  # ends, so ask for it here. It touches nothing if a job really failed.
+  ask-for-mac:
+    name: Ask for a Mac again if there was none
+    needs: [desktop, self-host]
+    if: ${{ !cancelled() && needs.desktop.result != 'success' && github.triggering_actor == 'github-actions[bot]' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start wait-for-mac.yml
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Start "Wait for a Mac" for this run
+        run: gh workflow run wait-for-mac.yml --repo "$GITHUB_REPOSITORY" --ref main -f run="$GITHUB_RUN_ID"
