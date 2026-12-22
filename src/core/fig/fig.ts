@@ -18,7 +18,7 @@ import { FIG_ICON_SKIP, figDrawnTexts, FigIcons, isIconFamily, type FigIconFont 
 import { slotMirror } from '../components/slots';
 import { applyConstraints, setLayerBox } from '../ops/transform';
 import { patchNodes, setNodes } from '../document/mutate';
-import { scaleNetwork } from '../vector/network';
+import { mapNetwork, networkBounds, scaleNetwork, translateNetwork } from '../vector/network';
 import { FIGMA_SCOPES } from '../tokens/tokens';
 import { createLayer, createPage } from '../document/factory';
 import {
@@ -67,7 +67,7 @@ import {
   POINTER_DELAY_TRIGGERS,
 } from '../document/schema';
 import { networkFromSubpaths, type Subpath } from '../import/pathData';
-import { mirrorNetwork } from '../vector/shapes';
+import { mirrorNetwork, shapeNetwork } from '../vector/shapes';
 import { repairDocument } from '../document/validate';
 import { readZip, writeZip, isZip } from '../files/zip';
 import { createId } from '../ids';
@@ -327,6 +327,18 @@ const codec = compileSchema(schema);
     throw error;
   }
   return convert(message, zipped, name, version, env, drawn);
+}
+
+/** A shape as Figma shows it under a transform that skews it: a vector of its outline, moved point by point. */
+function skewedShape(node: LayerNode, m: Matrix): LayerNode {
+  const outline = shapeNetwork(node);
+  const network = outline && mapNetwork(outline, (p) => applyToPoint(m, p));
+  const box = network && networkBounds(network);
+  if (!network || !box) return node;
+  const { fills, strokes, strokeWeight, strokeAlign, strokeCap, strokeJoin, dashPattern, effects, name, visible, locked, opacity, blendMode, isMask, constraints, scrollBehavior, reactions, styleRefs, boundVariables } = node;
+  const look = { fills, strokes, strokeWeight, strokeAlign, strokeCap, strokeJoin, dashPattern, effects, name, visible, locked, opacity, blendMode, isMask, constraints, scrollBehavior, reactions, styleRefs, boundVariables };
+  const made = createLayer('VECTOR', node.parentId, node.order, { ...look, x: box.x, y: box.y, width: Math.max(0.01, box.width), height: Math.max(0.01, box.height), network: translateNetwork(network, -box.x, -box.y), ...(node.type === 'VECTOR' ? { windingRule: node.windingRule } : {}) } as LayerPatch);
+  return { ...made, id: node.id } as LayerNode;
 }
 
 async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, name: string, version: number, env: FigEnvironment, drawn?: () => KiwiObject[]): Promise<FigRead> {
@@ -1079,7 +1091,11 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     // as a mirror left to right would leave them (the flip designers make most), and listed.
     const reversed = m[0] * m[3] - m[1] * m[2] < 0;
     const mirrorable = kind !== 'INSTANCE' && kind !== 'SYMBOL';
-    const flipped = reversed && mirrorable;
+    // A skewed shape (its sides no longer square to each other) is kept as a vector of what it looks like.
+    const skewed = Math.abs(m[0] * m[2] + m[1] * m[3]) > 0.001;
+    const redrawn = skewed && ['RECTANGLE', 'ELLIPSE', 'POLYGON', 'STAR', 'VECTOR'].includes(type);
+    if (skewed && !redrawn) miss('Skewed layers other than shapes (shown turned, and not skewed)');
+    const flipped = reversed && mirrorable && !redrawn;
     if (reversed && !mirrorable) miss('Flipped components and instances (shown unflipped)');
     const rotation = (reversed && !mirrorable ? Math.atan2(-m[1], -m[0]) : Math.atan2(m[1], m[0])) * (180 / Math.PI);
     const bound: Record<string, string> = {};
@@ -1093,7 +1109,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       y: centre.y - height / 2,
       width,
       height,
-      rotation: Math.abs(rotation) < 1e-6 ? 0 : rotation,
+      rotation: redrawn || Math.abs(rotation) < 1e-6 ? 0 : rotation,
       fills: await paints(change.fillPaints, { key: 'fills', out: bound }),
       strokes: await paints(change.strokePaints, { key: 'strokes', out: bound }),
       strokeWeight: num(change.strokeWeight, 1),
@@ -1407,6 +1423,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     if (gridStyle) props.styleRefs = { ...(props.styleRefs ?? {}), grids: gridStyle };
     nodes[id] = createLayer(type, parentId, order, props as LayerPatch);
     nodes[id] = { ...nodes[id], id } as DesignNode;
+    if (redrawn) nodes[id] = skewedShape(nodes[id] as LayerNode, m);
     // The text a node of another kind carries (a sticky note, a shape with text, a table cell) is a text layer in it.
     if (approximated && change.textData && str(obj(change.textData).characters) !== '') {
       const textId = idOf(`text:${guidKey(change.guid)}`);

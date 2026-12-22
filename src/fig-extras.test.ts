@@ -23,6 +23,7 @@ import {
   type FrameNode,
   type KiwiObject,
   type LayerNode,
+  type VectorNode,
   type LayerPatch,
   type NodeId,
   type PageNode,
@@ -263,5 +264,21 @@ describe('slot limits in .fig files', () => {
     const card = byName(read.doc, 'Card') as FrameNode;
     expect(card.componentProps.find((p) => p.name === 'Content')).toMatchObject({ type: 'SLOT', minChildren: 2, maxChildren: 2, allowPreferredValuesOnly: true });
     expect(card.componentProps.find((p) => p.name === 'Label')?.maxChildren).toBeUndefined();
+  });
+});
+
+describe('skewed shapes in .fig files', () => {
+  it('are read as vectors of what they look like, in the same place', async () => {
+    const top = { ...box('Top', 2, 0), size: { x: 20, y: 20 }, transform: { m00: 0.8944, m01: -0.8944, m02: 16, m10: 0.4472, m11: 0.4472, m12: 5 } };
+    const turned = { ...box('Turned', 3, 0), transform: { m00: 0, m01: -1, m02: 90, m10: 1, m11: 0, m12: 0 } };
+    const read = await readFig(figmaFile([{ guid: g(0, 0), type: 'DOCUMENT', name: 'Document' }, { guid: g(0, 1), type: 'CANVAS', name: 'Page 1', parentIndex: { guid: g(0, 0), position: 'a' } }, top, turned]), 'Skewed', env);
+    const shape = byName(read.doc, 'Top') as VectorNode;
+    // A flat diamond: 35.8 wide, 17.9 tall.
+    expect(shape).toMatchObject({ type: 'VECTOR', rotation: 0, y: 5 });
+    expect(shape.x).toBeCloseTo(16 - 17.888, 2);
+    expect(shape.width).toBeCloseTo(35.776, 2);
+    expect(shape.height).toBeCloseTo(17.888, 2);
+    expect(shape.network.vertices.map((v) => [Math.round(v.x), Math.round(v.y)])).toEqual([[18, 0], [36, 9], [18, 18], [0, 9]]);
+    expect(byName(read.doc, 'Turned')).toMatchObject({ type: 'RECTANGLE', rotation: 90 });
   });
 });
