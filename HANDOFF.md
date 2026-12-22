@@ -67,7 +67,7 @@ How to run and check the project: [README.md](README.md).
 - **CSS**: browsers ignore `var()` in a stop's `animation-timing-function` (checked in Chrome), so the easing variable is written only when all segments of a layer follow the same one.
 - `Dialog` is now a portal into the body: opened from a side panel it was under the canvas tools.
 - Tests: `src/motion-tokens.test.ts`, `e2e/motion-styles.spec.ts`.
-- **Limits**: nothing of it is written to `.fig` yet (listed as left out); instances of a component use the component's own modes; Figma's "hold" easing does not exist here; the Figma plugin API does not list animation styles; a custom spring goes to and from Figma's `bounce` by its damping ratio, which is a guess.
+- **Limits**: in Figma a style's keyframes are ordinary ones (see “Motion in .fig”); instances of a component use the component's own modes; Figma's "hold" easing does not exist here; the Figma plugin API does not list animation styles; a custom spring goes to and from Figma's `bounce` by its damping ratio, which is a guess.
 
 ## Motion: canvas playback, auto-keyframing, presets, code, animated SVG (unreleased, no schema change)
 
@@ -78,7 +78,7 @@ How to run and check the project: [README.md](README.md).
 - **Code**: `src/core/prototype/motionCode.ts` (`motionReact`, `motionJavaScript`, `motionJson`); springs are written as an easing function, as Motion allows no springs between more than two keyframes.
 - **Animated SVG**: `src/engine/export/animatedSvg.ts`. The vector scene is built at each moment (`sampleTimes`: evenly, at each keyframe, both sides of a wrap; at most 900) and merged: matrices and opacities become CSS keyframes with collinear stops dropped; an item that changes otherwise is written once per look, shown in turn with `visibility`. `exportSvg` takes `css`, and groups a `className`.
 - Tests: `src/motion-depth.test.ts`, `src/ui/motion/motionPanels.test.tsx`, `e2e/motion-depth.spec.ts`.
-- **Not done**: motion in `.fig`, keyframed shader properties, comments at a time.
+- **Not done**: keyframed shader properties, comments at a time.
 - Limits: moving the playhead with the keyboard shows on the canvas only while recording; layers in Auto Layout are not laid out again as they animate; saved keyframes of a duplicated frame still belong to the first frame's layers.
 
 ## Layout shortcuts and nudge amount (unreleased, no schema change)
@@ -91,6 +91,16 @@ How to run and check the project: [README.md](README.md).
 - Tests: `src/layout-shortcuts.test.ts`, `e2e/layout-shortcuts.spec.ts`.
 - Limits: number fields in panels still step by 1 and 10; framing layers inside an Auto Layout frame lets that layout reflow round the new frame; arrow keys in an Auto Layout flow still reorder, whatever the amount; bounds are the layers' boxes, without strokes or effects; Tidy up has no spacing handles or gap field; another open window takes new nudge amounts only after a reload.
 - `scripts/shortcut-table.mjs` drops or changes a few rows of the user guide's table that were edited by hand (Slice, Measure, Open in focus view); they were put back as they were.
+
+## Motion in .fig (unreleased, no schema change)
+
+- **All in `src/core/fig/figMotion.ts`**, hooked into `fig.ts` in five places. Reading: `figMotionNotes` first takes what is animated off the nodes, in place, so the rest of the reader sees a file at rest; `figMotionIn` makes the timelines last, when layers are where they rest. Writing: `figMotionOut` adds to the finished node changes.
+- **How Figma keeps it** is described at the top of that file. The structure and units come from the published notes of three other projects that looked into files Figma made (openpencil `packages/fig`, desigma `FIELDS.md`, fanta-edit `mapping/motion.rs`; facts only, no code) and from Figma's plugin documentation. Names, numbers and types are checked against the schema in `fixtures/fig/slots.fig`. **No animated file made by Figma was available, and no written file was opened in Figma.** Try both when there is one.
+- Turns are radians clockwise. Openpencil writes keyframes set by hand in degrees; desigma saw a real file with −1.5707964 for 90° in Figma's panel, and Figma's presets use radians in the same field.
+- **Guessed**: `EASING_DATA` on a keyframe and `TIMELINE_DURATION` on a frame as the places of variable links.
+- **Evora's plugin data**: `motion` on a frame (trigger, delay, animation inside instances), `animation` on a layer (which frame's timeline, styles used), `motionStyles` on the hidden page. A style is linked again only when all of its keyframes are still in the file (`linkMotionStyles`).
+- **Limits**: Figma has one timeline per outermost frame, so frames inside others play on that one there. Figma's own animation styles, path trims, 3D, strokes, effects and animation of layers inside instances made in Figma are shown at rest and listed. “Hold” becomes an extra keyframe a millisecond before the next. The prototype action **Play animation** is still not written.
+- Tests: `src/fig-motion.test.ts`.
 
 ## .fig: the remaining fields (unreleased, schema version unchanged)
 
@@ -112,7 +122,7 @@ How to run and check the project: [README.md](README.md).
 - **Many boolean groups** (`src/many-booleans.test.ts`): `normalizeGroups` gathers what groups and boolean groups change in a private copy of the nodes and writes it once; it used to copy the whole document for each one, so a real community kit (220,000 layers with its instances filled, thousands of boolean icons) never finished opening. `booleans.ts` also keeps results by what was combined, so the same icon in a thousand instances is worked out once.
 - `mirror` (`components/instances.ts`) now moves the layers of a new instance by their constraints when it is another size than its component, and leaves the size of a swapped one alone when the component's layer is resized.
 - `mergeOverrides`/`overridesBeyond` (`components/instances.ts`) now work at every depth: an instance's changes are laid over its component's, not put in their place.
-- Not done: what Figma keeps of its own work in instances (`derivedSymbolData`) is not written; Figma is expected to work it out again. Motion in `.fig` belongs to the motion work.
+- Not done: what Figma keeps of its own work in instances (`derivedSymbolData`) is not written; Figma is expected to work it out again. Motion is in “Motion in .fig”.
 
 ## 1.3 leftovers: .fig extras, Restore component, per-range native code, PDF (unreleased, no schema bump)
 
@@ -232,7 +242,7 @@ What the files showed, and what changed (new code in `src/core/fig/figInternal.t
 
 - **Device frames.** `PageNode.prototypeSettings?` (`core/document/motionTypes.ts`: device preset ID or `CUSTOM` with width/height, orientation, model colour ID, background, scaling FIT/FILL/ACTUAL/RESPONSIVE); presets, screen sizes, the vector bezel SVG (`svg` under the screen, `overlay` with the camera over it) and scaling in `core/prototype/devices.ts`. The panel is `ui/panels/PrototypeSettingsSection.tsx` (it hides the old one-word device menu once settings exist; the old `prototypeDevice` still works). The viewer (`PrototypeScreen.tsx`) adds a "SETTINGS" choice to its Device menu, a "Fill window" scale and draws `ui/prototype/DeviceFrame.tsx`.
 - **Motion.** `FrameNode.motion?` (duration, loop, trigger NONE/ON_LOAD/AFTER_DELAY, delay, tracks of keyframes per layer and property, easing per segment from `core/prototype/easing.ts`). Pure logic in `core/prototype/motion.ts` (sample, overrides, edit, `motionCss`); the player starts animations on `enter` and by the new action `PLAY_ANIMATION` (destination: a frame, or the nearest frame with motion) and lays them over each stage part (`Player.animated`). UI: `ui/motion/TimelinePanel.tsx` (mounted under the canvas; open state in `state/timeline.ts`, command `view.timeline`), the Prototype panel's "Animation" section and a "Play animation" target menu, Dev Mode's `ui/panels/MotionCodeSection.tsx`.
-- **Validation.** `prototypeSettingsOf` and `motionOf` in `motionTypes.ts`, called from `validate.ts`; absent fields stay absent. Prototype settings are mapped to and from `.fig` (`src/core/fig/figDevice.ts`); motion is not.
+- **Validation.** `prototypeSettingsOf` and `motionOf` in `motionTypes.ts`, called from `validate.ts`; absent fields stay absent. Prototype settings are mapped to and from `.fig` (`src/core/fig/figDevice.ts`), motion too (`figMotion.ts`).
 - **Tests.** `src/motion.test.ts` (sampling, easing incl. springs, editing, preview, player on load/after delay/loop/click, CSS, save and repair, presets, orientation, artwork, scaling), `src/ui/motion/motionPanels.test.tsx` (settings panel, timeline panel, View command, Dev Mode CSS), `src/ui/prototype/DeviceFrame.test.tsx` (viewer draws the model and background). No browser (Playwright) test yet.
 - **Limits.** Scale resizes a layer's box about its centre, not its children; a frame's own x/y track does not move the presented screen; springs become the nearest cubic-bezier in CSS; keyframe dragging snaps to whole milliseconds without snapping to other keyframes; tracks keep layer IDs, so a duplicated frame's copy has no tracks for its new layers.
 

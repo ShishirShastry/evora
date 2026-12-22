@@ -35,6 +35,7 @@ them together with Phase 10.
 - Lines and text can take part in boolean groups: a line with the width of its stroke, text with its letters. **Include strokes** and **Include text** in the Boolean group section turn that on and off.
 - `.fig` files keep arrowheads and the ends of lines, corner radii of vectors and their points, miter limits, and the colours of a vector's areas, in both directions.
 - Saving as `.fig` keeps prototypes (click, drag and every other trigger, actions, transitions, overlays, scrolling and flows), changes made inside instances, component properties, variants, slots, constraints, guides, smoothed corners, and links to variables on corners, border sides, shadows, gradients and layout grids, all in Figma's own fields. Slot limits, measurement positions and grid size limits now use Figma's fields too.
+- `.fig` files keep animation in both directions: keyframes of position, rotation, scale, opacity, size, corners and fill colour with their easing, a timeline's length and loop, Figma's animation presets on layers (as keyframes), and easing and timing variables. Animation styles, delays and animation inside instances are kept for Evora.
 - Opening a `.fig` file reads instance slots, links and changes at every depth inside library components, and video interactions.
 
 ### Changed

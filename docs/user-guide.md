@@ -773,6 +773,8 @@ A frame can animate its layers on a timeline, as in Figma Motion. Open the **Tim
 - In a prototype, **Play animation** (an action of any interaction, such as on click) starts the animation of the frame you choose, or of the frame the layer is in.
 - In Inspect (Dev Mode), the **Motion** section gives the frame's animation as CSS `@keyframes` with the `animation` that plays them, as a **React** component or **JavaScript** for the [Motion](https://motion.dev) library, or as **JSON**. The Motion code moves layers from where your own CSS puts them, and its springs are the same as Evora's.
 
+**Figma files.** A `.fig` file opens with its animation: keyframes, Figma's presets on layers (as ordinary keyframes), and easing and timing variables. Saving as `.fig` writes yours the same way. Figma has one timeline for each outermost frame, so in Figma the animation of a frame inside another plays on the outer frame's timeline, and layers using an animation style have ordinary keyframes; Evora reads both back as they were. Animated strokes, effects, path trims and 3D turns are listed and shown at rest. This hasn't been tried in Figma itself yet.
+
 Limits: scale changes a layer's box about its centre (its children and text size are not scaled); the frame itself animates its look, not its place on the screen; CSS has no springs, so a spring is written there as the nearest curve; Motion blends colours its own way, so the colours between two keyframes can differ a little; and a frame duplicated elsewhere keeps tracks only for its own layers.
 
 ---
