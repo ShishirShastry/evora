@@ -163,7 +163,13 @@ const GEOMETRY: readonly string[] = ['x', 'y', 'width', 'height', 'rotation'];
 
 type Props = Record<string, unknown>;
 
-const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** Whether two values are written the same. Most that are compared are the very same, or two empty lists. */
+const same = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (typeof a === 'string' || typeof a === 'boolean' || typeof b === 'string' || typeof b === 'boolean') return false;
+  if (Array.isArray(a) && Array.isArray(b) && (a.length === 0 || b.length === 0)) return a.length === b.length;
+  return JSON.stringify(a) === JSON.stringify(b);
+};
 
 export function isComponent(node: DesignNode | undefined): node is FrameNode {
   return isFrame(node) && node.kind === 'COMPONENT';
@@ -209,6 +215,27 @@ export function inComponent(doc: Document, id: NodeId): boolean {
  * and collaboration can rely on it.
  */
 export function mirrorId(instanceId: NodeId, sourceId: NodeId): NodeId {
+  let known = mirrorIds.get(instanceId);
+  let id = known?.get(sourceId);
+  if (id !== undefined) return id;
+  id = workOutMirrorId(instanceId, sourceId);
+  if (mirrorIdsKept >= MIRROR_IDS_MAX) {
+    mirrorIds.clear();
+    mirrorIdsKept = 0;
+    known = undefined;
+  }
+  if (!known) mirrorIds.set(instanceId, (known = new Map()));
+  known.set(sourceId, id);
+  mirrorIdsKept++;
+  return id;
+}
+
+/** The IDs worked out, by instance and source: the same ones are asked for again at every pass. */
+const mirrorIds = new Map<NodeId, Map<NodeId, NodeId>>();
+const MIRROR_IDS_MAX = 250_000;
+let mirrorIdsKept = 0;
+
+function workOutMirrorId(instanceId: NodeId, sourceId: NodeId): NodeId {
   const text = `${instanceId}:${sourceId}`;
   const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
   let out = '';
@@ -389,6 +416,60 @@ function captureOverrides(previous: Document, doc: Document): Document {
   return setNodes(doc, nodes);
 }
 
+/** For a layer of a component, what every new mirror of it that differs in nothing has in common. */
+const plainMirrors = new WeakMap<LayerNode, Props>();
+
+/** A new mirror of a component's layer, as it is where the instance says nothing about it; its own ID and parent are still to be given. */
+function plainMirror(source: LayerNode): Props {
+  let made = plainMirrors.get(source);
+  if (!made) {
+    made = {};
+    const from = source as unknown as Props;
+    for (const key in from) if (!NOT_COPIED.has(key)) made[key] = from[key];
+    // What it is exported as and what developers are told about it are the instance's own; a new one starts with none.
+    Object.assign(made, { exportSettings: [], devStatus: 'NONE', annotations: [], devResources: [], codeConnect: null, id: '', sourceId: source.id, parentId: '', order: source.order });
+    plainMirrors.set(source, made);
+  }
+  return made;
+}
+
+/** The properties of a component's layer that a mirror of it takes and that are not its geometry. */
+const takenKeys = new WeakMap<LayerNode, readonly string[]>();
+
+/**
+ * Whether a mirror about which its instance says nothing is in step with the
+ * component's layer already. False when that is not plain to see.
+ */
+function isPlainMirror(existing: LayerNode, source: LayerNode, sourceBefore: DesignNode | undefined): boolean {
+  if (existing.order !== source.order || existing.type !== source.type) return false;
+  const [now, from] = [existing as unknown as Props, source as unknown as Props];
+  if (sourceBefore !== source && isLayer(sourceBefore)) for (const key of GEOMETRY) if ((sourceBefore as unknown as Props)[key] !== from[key]) return false;
+  // At another size, its points are the component's scaled.
+  if (source.type === 'VECTOR' && (existing.width !== source.width || existing.height !== source.height)) return false;
+  let keys = takenKeys.get(source);
+  if (!keys) takenKeys.set(source, (keys = Object.keys(from).filter((key) => !NOT_COPIED.has(key) && !GEOMETRY.includes(key))));
+  for (const key of keys) if (now[key] !== from[key] && !same(now[key], from[key])) return false;
+  return true;
+}
+
+const hasNone = (of: object): boolean => {
+  for (const _ in of) return false;
+  return true;
+};
+
+/**
+ * Whether an instance of its own look is in step with its component's already,
+ * when it says nothing about that look. False when that is not plain to see.
+ */
+function isPlainRoot(instance: FrameNode, component: FrameNode, componentBefore: DesignNode | undefined): boolean {
+  if (component.id in instance.overrides) return false;
+  if (!hasNone(instance.styleRefs) || !hasNone(component.styleRefs) || !hasNone(instance.boundVariables) || !hasNone(component.boundVariables)) return false;
+  if (componentBefore !== component && isFrame(componentBefore) && (componentBefore.width !== component.width || componentBefore.height !== component.height)) return false;
+  const [now, from] = [instance as unknown as Props, component as unknown as Props];
+  for (const key of ROOT_COPIED) if (now[key] !== from[key] && !same(now[key], from[key])) return false;
+  return true;
+}
+
 /** Whether a component holds an instance of itself, by way of the components of the instances in it. */
 function holdsItself(doc: Document, componentId: NodeId): boolean {
   const seen = new Set<NodeId>();
@@ -437,40 +518,43 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
   const componentBefore = since.nodes[component.id];
 
   // The instance itself: its look and layout are the component's, except where it has its own.
-  const root: Props = { ...(instance as unknown as Props) };
-  const rootOverrides = instance.overrides[component.id] ?? {};
-  for (const key of ROOT_COPIED) root[key] = key in rootOverrides && ROOT_OVERRIDABLE.includes(key) ? rootOverrides[key] : (component as unknown as Props)[key];
-  // Its styles and bindings for that look are the component's too, unless it has its own; those for anything else are its own.
-  if ('styleRefs' in rootOverrides) root.styleRefs = rootOverrides.styleRefs;
-  else {
-    const refs: Props = { ...instance.styleRefs };
-    for (const ref of ['fills', 'strokes', 'effects'] as const) {
-      if (component.styleRefs[ref] && !(ref in rootOverrides)) refs[ref] = component.styleRefs[ref];
-      else delete refs[ref];
+  const plainRoot = !fresh && isPlainRoot(instance, component, componentBefore);
+  const root: Props = plainRoot ? (instance as unknown as Props) : { ...(instance as unknown as Props) };
+  if (!plainRoot) {
+    const rootOverrides = instance.overrides[component.id] ?? {};
+    for (const key of ROOT_COPIED) root[key] = key in rootOverrides && ROOT_OVERRIDABLE.includes(key) ? rootOverrides[key] : (component as unknown as Props)[key];
+    // Its styles and bindings for that look are the component's too, unless it has its own; those for anything else are its own.
+    if ('styleRefs' in rootOverrides) root.styleRefs = rootOverrides.styleRefs;
+    else {
+      const refs: Props = { ...instance.styleRefs };
+      for (const ref of ['fills', 'strokes', 'effects'] as const) {
+        if (component.styleRefs[ref] && !(ref in rootOverrides)) refs[ref] = component.styleRefs[ref];
+        else delete refs[ref];
+      }
+      root.styleRefs = refs;
     }
-    root.styleRefs = refs;
-  }
-  if ('boundVariables' in rootOverrides) root.boundVariables = rootOverrides.boundVariables;
-  else {
-    const copied = (key: string): boolean => ROOT_COPIED.includes(key.split('.')[0] as string);
-    const bound: Record<string, string> = {};
-    for (const key in instance.boundVariables) if (!copied(key)) bound[key] = instance.boundVariables[key] as string;
-    for (const key in component.boundVariables) if (copied(key) && !((key.split('.')[0] as string) in rootOverrides)) bound[key] = component.boundVariables[key] as string;
-    root.boundVariables = bound;
-  }
-  if (!fresh) {
-    for (const key of tokenControlled(root.styleRefs as LayerNode['styleRefs'], root.boundVariables as LayerNode['boundVariables'])) {
-      if (ROOT_COPIED.includes(key) && !(key in rootOverrides)) root[key] = (instance as unknown as Props)[key];
+    if ('boundVariables' in rootOverrides) root.boundVariables = rootOverrides.boundVariables;
+    else {
+      const copied = (key: string): boolean => ROOT_COPIED.includes(key.split('.')[0] as string);
+      const bound: Record<string, string> = {};
+      for (const key in instance.boundVariables) if (!copied(key)) bound[key] = instance.boundVariables[key] as string;
+      for (const key in component.boundVariables) if (copied(key) && !((key.split('.')[0] as string) in rootOverrides)) bound[key] = component.boundVariables[key] as string;
+      root.boundVariables = bound;
     }
+    if (!fresh) {
+      for (const key of tokenControlled(root.styleRefs as LayerNode['styleRefs'], root.boundVariables as LayerNode['boundVariables'])) {
+        if (ROOT_COPIED.includes(key) && !(key in rootOverrides)) root[key] = (instance as unknown as Props)[key];
+      }
+    }
+    // It is as big as the component until it is given a size of its own, and follows the component while it is.
+    if (isFrame(componentBefore) && !fresh) {
+      if (instance.width === componentBefore.width && component.width !== componentBefore.width) root.width = component.width;
+      if (instance.height === componentBefore.height && component.height !== componentBefore.height) root.height = component.height;
+    }
+    let rootChanged = false;
+    for (const key in root) if (!same(root[key], (instance as unknown as Props)[key])) rootChanged = true;
+    if (rootChanged) changes[instanceId] = root as unknown as DesignNode;
   }
-  // It is as big as the component until it is given a size of its own, and follows the component while it is.
-  if (isFrame(componentBefore) && !fresh) {
-    if (instance.width === componentBefore.width && component.width !== componentBefore.width) root.width = component.width;
-    if (instance.height === componentBefore.height && component.height !== componentBefore.height) root.height = component.height;
-  }
-  let rootChanged = false;
-  for (const key in root) if (!same(root[key], (instance as unknown as Props)[key])) rootChanged = true;
-  if (rootChanged) changes[instanceId] = root as unknown as DesignNode;
 
   const expected = new Set<NodeId>();
   const inner: NodeId[] = [];
@@ -487,6 +571,16 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
     const made = !isLayer(existing) || existing.sourceId !== source.id || fresh;
     const next: Props = made ? {} : { ...(existing as unknown as Props) };
     const from = source as unknown as Props;
+    // Most layers are simply the component's: nothing is said about them here. That is seen without working them out.
+    if (!(source.id in instance.overrides) && !BOUND.some(([key]) => source.propRefs[key] !== undefined && (source.propRefs[key] as string) in instance.propValues)) {
+      const parentId = source.parentId === component.id ? instanceId : mirroredParent(doc, instanceId, source.parentId);
+      if (!isLayer(existing)) {
+        changes[id] = { ...plainMirror(source), id, parentId } as DesignNode;
+        if (isInstance(source)) inner.push(id);
+        continue;
+      }
+      if (!made && existing.parentId === parentId && isPlainMirror(existing, source, sourceBefore)) continue;
+    }
     const swappedHere = !made && isInstance(source) && isInstance(existing) && existing.componentId !== source.componentId;
     for (const key in from) {
       if (NOT_COPIED.has(key)) continue;
@@ -678,7 +772,7 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
   let pending = queue;
   const done = new Set<NodeId>();
   for (let wave = 0; pending.length > 0 && wave < 200; wave++) {
-    const shallowest = Math.min(...pending.map((id) => depth.get(id) ?? 0));
+    const shallowest = pending.reduce((least, id) => Math.min(least, depth.get(id) ?? 0), Infinity);
     const now = pending.filter((id) => (depth.get(id) ?? 0) === shallowest && !done.has(id));
     const later = pending.filter((id) => (depth.get(id) ?? 0) !== shallowest);
     const changes: Record<NodeId, DesignNode | null> = {};
@@ -694,11 +788,12 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
     next = setNodes(next, changes);
     if (resized.length > 0) next = setNodes(next, constrained(next, resized));
     // An instance inside an instance that was made or changed is brought into step in its turn, even if it was before.
-    for (const id of inner) {
+    const again = new Set(inner);
+    for (const id of again) {
       done.delete(id);
       depth.set(id, getAncestorIds(next, id).length);
     }
-    pending = [...later.filter((id) => !inner.includes(id)), ...inner];
+    pending = [...later.filter((id) => !again.has(id)), ...inner];
   }
   return withComponentCopyAssets(next);
 }

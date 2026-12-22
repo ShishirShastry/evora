@@ -1223,7 +1223,7 @@ export function repairDocument(input: unknown): RepairResult {
     const node = nodes[key] as unknown as Raw;
     for (const prop in node) {
       if (prop === 'id' || prop === 'parentId' || prop === 'order') continue;
-      if (JSON.stringify(node[prop]) !== JSON.stringify(raw[prop])) {
+      if (node[prop] !== raw[prop] && JSON.stringify(node[prop]) !== JSON.stringify(raw[prop])) {
         adjusted++;
         break;
       }
