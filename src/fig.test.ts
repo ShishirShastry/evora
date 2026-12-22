@@ -6,6 +6,7 @@ import {
   createComponent,
   createDocument,
   createInstance,
+  decodeBinarySchema,
   encodeBinarySchema,
   FigError,
   getChildIds,
@@ -39,6 +40,9 @@ import {
   type TextNode,
   type VectorNode,
 } from './core';
+import { exportFigBytes } from './persistence/fig';
+import type { DocumentStorage } from './persistence/storage';
+import { memoryThumbnails, setDeviceThumbnails } from './persistence/thumbnails';
 import { createEditorStore, type EditorStore } from './state/editorStore';
 
 /**
@@ -94,6 +98,48 @@ function byName(doc: Document): Map<string, LayerNode> {
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='), (ch) => ch.charCodeAt(0));
 
 describe('writing and reading .fig files', () => {
+  it('writes what Figma does not fill in: a text without a line height of its own, and a page’s background', async () => {
+    const store = createEditorStore(createDocument('Defaults'));
+    const page = getPages(now(store))[0]!.id;
+    add(store, 'TEXT', page, { characters: 'Auto', name: 'Auto' });
+    const { bytes } = await writeFig(now(store), {}, env);
+    const canvas = (await readZip(bytes, env.inflateRaw)).find((entry) => entry.name === 'canvas.fig')!.bytes;
+    const view = new DataView(canvas.buffer, canvas.byteOffset);
+    const size = view.getUint32(12, true);
+    const part = async (at: number, length: number) => env.inflateRaw(canvas.slice(at, at + length));
+    const message = compileSchema(decodeBinarySchema(await part(16, size))).decode('Message', await part(20 + size, view.getUint32(16 + size, true)));
+    const changes = message.nodeChanges as KiwiObject[];
+    // Where these are left out, Figma gives lines no height, says a font is “mixed”, and gives a page no background.
+    expect(changes.find((change) => change.name === 'Auto')).toMatchObject({ lineHeight: { value: 100, units: 'PERCENT' }, textUserLayoutVersion: 5, fontVariations: [], fontVariantCommonLigatures: true, fontVariantContextualLigatures: true });
+    expect(changes.find((change) => change.type === 'CANVAS')).toMatchObject({ backgroundEnabled: true, backgroundOpacity: 1 });
+  });
+
+  it('keeps the order of more than 8,100 layers beside each other', async () => {
+    let doc = createDocument('Many');
+    const page = getPages(doc)[0]!.id;
+    const first = addLayer(doc, 'RECTANGLE', page, { name: '0' });
+    const nodes = { ...first.doc.nodes };
+    for (let i = 1; i < 9000; i++) nodes[`n${i}`] = { ...(nodes[first.id] as LayerNode), id: `n${i}`, name: String(i), order: `z${String(i).padStart(5, '0')}` } as LayerNode;
+    doc = { ...first.doc, nodes };
+    const read = await readFig((await writeFig(doc, {}, env)).bytes, 'Many', env);
+    const names = (from: Document) => getChildIds(from, getPages(from)[0]!.id).map((id) => getLayer(from, id)?.name);
+    expect(names(read.doc)).toEqual(names(doc));
+  });
+
+  it('saves with the picture the file browser shows, or a plain one where there is none', async () => {
+    const doc = createDocument('With a picture');
+    const picture = async () => (await readZip((await exportFigBytes({} as DocumentStorage, doc)).bytes, env.inflateRaw)).find((entry) => entry.name === 'thumbnail.png')!.bytes;
+    const store = memoryThumbnails();
+    setDeviceThumbnails(store);
+    try {
+      expect(imageSize(await picture())).toMatchObject({ width: 400, height: 300 });
+      await store.put({ id: doc.id, url: `data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`, nodeId: null, updatedAt: '' });
+      expect(await picture()).toEqual(PNG);
+    } finally {
+      setDeviceThumbnails(null);
+    }
+  });
+
   it('reads back what it writes: pages, frames, shapes, text, vectors, gradients, images, effects, components and instances', async () => {
     const store = createEditorStore(createDocument('Round trip'));
     const pageId = (getPages(now(store))[0] as { id: NodeId }).id;
@@ -120,9 +166,15 @@ describe('writing and reading .fig files', () => {
     expect(notWritten).toEqual([]);
     // It is an archive with the canvas, the image named by its SHA-1, and meta.json.
     const entries = await readZip(bytes, env.inflateRaw);
-    expect(entries.map((entry) => entry.name).sort()).toEqual(['canvas.fig', `images/${toHex(sha1(PNG))}`, 'meta.json'].sort());
+    expect(entries.map((entry) => entry.name).sort()).toEqual(['canvas.fig', `images/${toHex(sha1(PNG))}`, 'meta.json', 'thumbnail.png'].sort());
+    // Figma refuses an archive without a picture of the file ("Internal error during import"); a plain one will do.
+    const picture = (list: typeof entries) => list.find((entry) => entry.name === 'thumbnail.png')!.bytes;
+    expect(imageSize(picture(entries))).toMatchObject({ width: 400, height: 300 });
+    expect(picture(await readZip((await writeFig(before, {}, env, PNG)).bytes, env.inflateRaw))).toEqual(PNG);
     const canvas = entries.find((entry) => entry.name === 'canvas.fig')!.bytes;
     expect(String.fromCharCode(...canvas.subarray(0, 8))).toBe('fig-kiwi');
+    // Figma takes the animation out of files of old versions.
+    expect(canvas[8]).toBe(101);
 
     const read = await readFig(bytes, 'Round trip', env);
     expect(read.notConverted).toEqual([]);

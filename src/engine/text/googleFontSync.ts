@@ -72,9 +72,11 @@ export function uncovered(doc: Pick<Document, 'assets'>, use: StyleUse): string 
 export function googleFontAsset(file: GoogleFontFile): AssetInfo {
   const extension = /\.(woff2|woff|ttf|otf)(?:$|\?)/i.exec(file.url)?.[1]?.toLowerCase() ?? 'woff2';
   const weight = Math.min(900, Math.max(100, Math.round(file.weightMin / 100) * 100));
-  const font: FontInfo = { family: file.family, weight, italic: file.italic, source: 'google' };
+  const font: FontInfo = { family: file.family, weight, italic: file.italic };
   if (file.weightMax > file.weightMin) font.weightMax = file.weightMax;
   if (file.unicodeRange) font.unicodeRange = file.unicodeRange;
+  // Last, where a file that is opened has it: what is written differently counts as repaired.
+  font.source = 'google';
   const style = `${weight}${file.weightMax > file.weightMin ? `-${file.weightMax}` : ''}${file.italic ? 'italic' : ''}`;
   return { mimeType: `font/${extension}`, width: 1, height: 1, name: `${file.family}-${style}${file.subset ? `-${file.subset}` : ''}.${extension}`, font };
 }

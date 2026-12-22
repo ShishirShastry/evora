@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { adjacentSlide, shownSlides, slideNumber, slideOf, type Document, type NodeId } from '../../core';
+import { dateLocale } from '../../i18n/translate';
 import { ImageCache } from '../../engine/images/imageCache';
 import type { StoredAsset } from '../../persistence/storage';
 import { Icon } from '../components/Icon';
@@ -124,7 +125,7 @@ export function PresenterView({ doc, pageId, session, loadAsset }: { doc: Docume
           Reset timer
         </button>
         <span aria-label="Time now" className="tabular-nums text-dim">
-          {new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {new Date(now).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })}
         </span>
       </header>
       {closed && (

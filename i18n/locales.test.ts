@@ -21,5 +21,6 @@ describe('translations', () => {
     const texts = catalogue();
     const labels = ['win32', 'darwin'].flatMap((platform) => menuSpec(platform).flatMap((menu) => [menu.label, ...menu.items.flatMap((item) => ('label' in item && item.label ? [item.label] : []))]));
     expect([...new Set(labels)].filter((label) => label !== 'Evora' && !texts.has(label))).toEqual([]);
-  });
+    // It reads the whole source, which takes a few seconds.
+  }, 30_000);
 });

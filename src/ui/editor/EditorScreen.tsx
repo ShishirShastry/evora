@@ -12,11 +12,14 @@ import { createLibraryUpdates } from '../../collab/libraries';
 import { cloudAssetLoader, loadSharedDocument, openLiveDocument, type LiveDocument } from '../../collab/live';
 import { ImageCache } from '../../engine/images/imageCache';
 import type { InteractionController } from '../../engine/input/controller';
-import { bundledFonts, fontsUsedBy, loadFonts, onFontsSettled } from '../../engine/text/fonts';
+import { bundledFonts, fontsUsedBy, loadFonts, onFontsSettled, soon } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
 import { provideTextOutlines } from '../../state/textOutliner';
 import { createAutosaver, type Autosaver } from '../../persistence/autosave';
 import { pickFile, pickImageFiles, saveTextToDisk } from '../../persistence/diskIO';
+import { isLargeDocument } from '../../persistence/parts';
+import { registerEmbeddedFonts } from '../../engine/text/localFonts';
+import { prepareShaping } from '../../engine/text/shaping';
 import { IMPORT_ACCEPT, importDesignFile, opensAsFile, setImportReport, takeImportReport } from '../../persistence/importDesign';
 import { exportSketchBytes } from '../../persistence/sketch';
 import { exportFileName, exportFileText, openFile } from '../../persistence/files';
@@ -146,6 +149,8 @@ function LocalEditorScreen({ storage, fileId, onExit, openShare }: { storage: Do
         }
         // Text is measured on a canvas, which uses a fallback font for a face that has not been loaded.
         // So the faces of the bundled font, and whatever else the file's text is set in, are loaded first.
+        // A large file takes long to lay out again when a font arrives later, so all of its fonts are there before it is shown.
+        if (isLargeDocument(opened.doc)) await soon(registerEmbeddedFonts(opened.doc, storage).then(() => prepareShaping(opened.doc)));
         await loadFonts([...bundledFonts(), ...fontsUsedBy(opened.doc)]);
         if (cancelled) return;
         resetTextMeasurements();
@@ -933,7 +938,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
           store.getState().refitText();
         },
         // Not in the middle of a drag, which works from the document as it began. Text being typed is to be seen in its font.
-        () => store.getState().gesture !== null && store.getState().editingTextId === null,
+        { busy: () => store.getState().gesture !== null && store.getState().editingTextId === null, slow: isLargeDocument(store.getState().doc) },
       ),
     [store],
   );
