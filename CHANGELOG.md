@@ -13,6 +13,7 @@ them together with Phase 10.
 
 ### Added
 
+- **Code layers** (**File ▸ Add code layer…**): layers made of your own HTML, CSS and JavaScript. They show a picture of what the code draws and run on the canvas, in prototypes when you press **Run**, and on websites. The code runs apart from Evora: it cannot reach your files, account or the internet.
 - **File ▸ Publish as website…** makes a website from the frames of a page: real text, links and images, pages that fit phones and computers when frames of different widths are put together, and prototype links between pages. **Download ZIP** gives files for any web host; a shared file can also be published on your own Evora server at `/site/<name>/`, updated and taken down. Published pages run apart from the app and cannot reach accounts or files. `EVORA_SITES=off` turns publishing off on a server.
 - The Timeline's animation plays on the canvas, and shows there while the playhead is dragged.
 - **Auto-keyframe** in the Timeline: while it is on, what you change on the selected layers (on the canvas, in the Design panel or with a shortcut) becomes keyframes at the playhead, and the design itself stays as it was.

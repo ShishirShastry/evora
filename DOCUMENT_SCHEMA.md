@@ -793,6 +793,20 @@ interface WidgetData {
 
 **Not in the document.** Installed plugins (IndexedDB `evora-plugins` on each device), the plugin directory (on the collaboration server), plugin settings and stored data, and versions of a file (IndexedDB `evora-versions` for local files, the server for shared ones; a version is a copy of the document's registers) are not part of the document and do not change the schema.
 
+### 5.14 Code layers (optional, no version change)
+
+A `RECTANGLE` may carry `code`, which makes it a code layer:
+
+```ts
+interface LayerCode {
+  html: string;   // the page's body; each part is up to 200,000 characters, and longer text is cut off when a file is read
+  css: string;
+  js: string;
+}
+```
+
+Its first image fill is a picture of what the code drew when it was saved, an ordinary asset, so anything that draws layers can show it without running anything. Whether a layer is running is not in the document. An instance may override `code`. Code is untrusted: it runs only as `src/core/code/codeLayer.ts` describes.
+
 ## 6. Coordinate system and transforms
 
 - The page is an unbounded plane. X grows to the right, Y grows downwards. Units are CSS pixels at 100% zoom.
