@@ -980,9 +980,18 @@ Working together needs an Evora **collaboration server**. Anyone can run one, fo
 
 ### Accounts
 
-On the file browser, choose **Sign in**. The dialog has two tabs, **Sign in** and **Create account**. An account has a name, an email and a password of at least 8 characters. Once you are signed in, your avatar opens the account menu, with **Change name…**, **Email settings…**, **Access tokens…** and **Sign out**. (A guest's menu has **Sign in…** and **Create an account…**.)
+On the file browser, choose **Sign in**. The dialog has two tabs, **Sign in** and **Create account**. An account has a name, an email and a password of at least 8 characters. Once you are signed in, your avatar opens the account menu, with **Change name…**, **Email settings…**, **Access tokens…**, **Change password…**, **Sign out**, **Sign out everywhere…** and **Delete account…**. (A guest's menu has **Sign in…** and **Create an account…**.)
 
 **Continue with Google** appears in these dialogs when the server's owner has set it up (see the [self-hosting guide](self-hosting.md#continue-with-google)). In the desktop app it opens your browser to sign in with Google, then brings you back to Evora; your browser may ask whether to open Evora. It needs the team server at its public https address.
+
+**Your password.** **Change password…** asks for the current one and signs out every other device. **Sign out everywhere…** ends every sign-in, this one too. If you forgot your password, choose **Forgot your password?** in the **Sign in** dialog. A server that sends email sends you a link that works once, for one hour (the answer is the same whether or not there is an account with that address). On a server that does not, ask the person who runs it: they can make you a one-time link (see the [self-hosting guide](self-hosting.md#forgotten-passwords)).
+
+**Deleting your account** asks for your password and cannot be undone. The dialog lists what goes:
+
+- Workspaces that only you are in are deleted, with every file in them.
+- A workspace with other people in it is never deleted this way. If you are its only owner, make someone else an owner first, or delete the workspace yourself; until then the account cannot be deleted.
+- Files you made in other people's workspaces stay there and belong to an owner of the workspace. Your comments stay, by "Someone".
+- What you published in the Community, your access tokens and your invite links go. Files on your device are not touched.
 
 ### Access tokens, the developer API and webhooks
 
@@ -993,6 +1002,8 @@ On the file browser, choose **Sign in**. The dialog has two tabs, **Sign in** an
 When you are signed in, the file browser has a rail with **Recents**, **Favorites**, **Files on this device**, **Shared with me**, **Community** and your **Workspaces**. Choose **New workspace** to make one.
 
 A workspace holds shared files and projects. Invite people by email, or with an **Invite link** ("Anyone who opens it and signs in joins the workspace with this role"). Every seat is free.
+
+**New invite link** makes a link that works for 1, 7 or 30 days, or with no end, and ends every link made before it. **End it now** stops the link without making another. An invitation by email that nobody has taken up yet can be taken back with the **×** beside it, in **Members** and in a file's **Share** dialog.
 
 | Role | What they can do |
 |---|---|
@@ -1007,14 +1018,16 @@ A workspace holds shared files and projects. Invite people by email, or with an 
 Choose **Share** at the top of the right sidebar.
 
 - **A file on this device:** choose a workspace (or **A new workspace for it**) and **Share this file**. It becomes a shared file.
-- **A shared file:** see **People with access** and change their roles. Under **Who can open the link**, choose:
+- **A shared file:** see **People with access** and change their roles. People who have access through the workspace are listed by name, and so are guests who are in the file now. Under **Who can open the link**, choose:
   - **No one**: only the people invited can open it.
   - **Anyone with the link can view**: they can look and comment, also without an account.
   - **Anyone with the link can edit**: they can change the design, also without an account.
 
 Choose **Copy link** to copy it. Someone without an account who opens the link is asked for a name to show on their cursor and comments.
 
-People who may only view see a **View only** badge in the file header, and only the Move and Hand tools.
+People who may only view see a **View only** badge in the file header, and only the Move and Hand tools. The Design panel shows them values to read, not to change; **Export** stays usable.
+
+If your access is taken away while the file is open, a message covers it. Changes you had made that were not saved yet are kept on this device. When you are given access again the file comes back by itself, usually within half a minute (at once when you come back to the window), and those changes are sent if you can edit. If you can only view a file from now on, a message says how many of your last changes could not be saved.
 
 **Sharing controls** (owners and editors, under the link in the Share dialog; free for every file):
 
@@ -1034,11 +1047,11 @@ Shared files open at an address like `#/doc/<id>`. Everyone's changes reach ever
 
 - The avatars at the top of the right sidebar show who is in the file. Click one to **follow** that person's view. **Stop following**, or press **Escape**, to stop.
 - You see other people's cursors and selections on the canvas.
-- Undo and redo undo only your own changes.
+- Undo and redo undo only your own changes. A property that someone else has changed since keeps their value.
 
 The file header shows the connection: **Synced**, **Saving…**, **Connecting…**, **Offline** (with the number of changes waiting) or **No access**.
 
-Limits: when two people edit the same text at the same time, one whole version of that text wins. There is no merging letter by letter.
+**Typing in the same text.** Two or more people can type in one text at the same time, also after working offline: everyone's letters are kept, your cursor stays where you are typing, and undo takes out only your own letters. Two things cannot be merged. When two people replace the same word, both new words are kept, side by side, for you to choose from. When two people give the same letters a different style, one of the styles wins. This needs a server of version 2.0 or later; with an older one, the last whole version of the text wins.
 
 **Spotlight.** Choose **Spotlight me** beside the avatars to have everyone follow your view. Others see a notice and follow you after 3 seconds unless they choose **Not now** (they can **Rejoin** later). While you spotlight, a dashed ring shows how many people follow. Right-click an avatar for **Ask *name* to spotlight**; they see your request with a **Spotlight me** button.
 
@@ -1059,7 +1072,7 @@ Comments belong to shared files. Press **C** (or the comment button in the tool 
 - **Shift+C** hides or shows comment pins. Zoomed out below 50%, nearby pins gather into a numbered cluster; click it to zoom in.
 - **Copy link** (the link button in a thread, or on a row) copies a link that opens that comment.
 
-The bell on the file browser shows your **Notifications**: mentions, replies and invitations.
+The bell on the file browser, and beside your avatar in the editor, shows your **Notifications**: mentions, replies and invitations.
 
 ### Branches and version history extras
 
