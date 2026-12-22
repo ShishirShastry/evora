@@ -4,9 +4,12 @@ import { slotSummary } from '../components/slots';
 import { isFrame, isLayer, type AnnotationProperty, type BlurEffect, type Document, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
 import type { Rect } from '../math/geometry';
 import { getChildIds, getWorldBounds } from '../scene/tree';
+import { cssTiming } from '../prototype/motion';
+import { isEasing } from '../tokens/paths';
 import { modeFor as modeOf, resolveVariable } from '../tokens/tokens';
 import { extensionOfMode, variableValueIn } from '../tokens/extended';
 import { cssColor, variableCodeName } from './code';
+import { languageName } from '../text/language';
 import { interactionsOf } from './interactions';
 
 /**
@@ -152,6 +155,7 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
       { label: 'Line height', value: node.lineHeight === null ? 'Auto' : px(node.lineHeight), token: variableOf('lineHeight') },
       node.letterSpacing !== 0 && { label: 'Letter spacing', value: px(node.letterSpacing), token: variableOf('letterSpacing') },
       { label: 'Align', value: node.textAlign.toLowerCase() },
+      !!node.language && { label: 'Language', value: languageName(node.language) },
       node.textDecoration !== 'NONE' && { label: 'Decoration', value: node.textDecoration.toLowerCase() },
       node.textCase !== 'ORIGINAL' && { label: 'Case', value: node.textCase.toLowerCase() },
       { label: 'Content', value: node.characters, token: variableOf('characters') },
@@ -244,14 +248,14 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
     const variable = doc.variables[node.boundVariables[key] as string];
     if (!variable) continue;
     const value = resolveVariable(doc, variable.id, id);
-    const shown = value === null ? 'no value' : typeof value === 'object' ? cssColor(value) : String(value);
+    const shown = value === null ? 'no value' : isEasing(value) ? cssTiming(value) : typeof value === 'object' ? cssColor(value) : String(value);
     const chain = aliasChain(doc, variable.id, id);
     const via = chain.length > 1 ? `${chain.slice(1).join(' → ')} → ` : '';
     // A mode of an extended collection applies here: which one, and whether it overrides this variable.
     const modeId = modeOf(doc, id, variable.collectionId);
     const extension = modeId ? extensionOfMode(doc, modeId) : null;
     const theme = extension ? ` · ${extension.name} / ${extension.modes.find((mode) => mode.id === modeId)?.name ?? ''}${extension.overrides?.[variable.id]?.[modeId as string] !== undefined ? ', overridden' : ''}` : '';
-    tokens.push({ label: variable.name, value: `${via}${shown} (${variableCodeName(variable, 'WEB').replace(/^var\((.*)\)$/, '$1')})${theme}`, color: value !== null && typeof value === 'object' ? value : undefined });
+    tokens.push({ label: variable.name, value: `${via}${shown} (${variableCodeName(variable, 'WEB').replace(/^var\((.*)\)$/, '$1')})${theme}`, color: value !== null && typeof value === 'object' && !isEasing(value) ? value : undefined });
   }
   for (const ref of ['fills', 'strokes', 'text', 'effects', 'grids'] as const) {
     const style = doc.styles[node.styleRefs[ref] ?? ''];

@@ -241,6 +241,7 @@ The next tagged release is then signed (and notarized); the log of the
 | File | What it does |
 |---|---|
 | `.github/workflows/ci.yml` | Checks on every push and pull request to `main` |
+| `.github/workflows/desktop.yml` | The desktop app's tests on Windows, macOS and Linux |
 | `.github/workflows/cut-release.yml` | The one step that makes a release: version, notes, tag, and the start of the builds |
 | `.github/workflows/release.yml` | Builds, tests and publishes the release, on a `vX.Y.Z` tag or by hand |
 | `.github/workflows/release-links.yml` | Moves the download links to a release once it is published |

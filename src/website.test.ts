@@ -125,6 +125,13 @@ describe('what is written', () => {
     expect(site.css.match(/font-family: [^\n]*/)?.[0]).toMatch(/^font-family: "[^"\n]*(\\"[^"\n]*)*"/);
   });
 
+  it('says which way right-to-left text goes, and its language', () => {
+    const { doc, pageId } = design([['Home', {}, [['TEXT', { name: 'Hi', characters: 'שלום Evora!', language: 'he', x: 0, y: 0, width: 300, height: 40 }]]]]);
+    const site = write(doc, pageId, defaultSite(doc, pageId));
+    expect(site.css).toContain('direction: rtl');
+    expect(site.pages[0]?.html).toMatch(/<p [^>]*lang="he"[^>]*>שלום Evora!</);
+  });
+
   it('links pages and web addresses, and never runs a link', () => {
     const click = (action: object) => ({ reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [action] }] });
     const { doc, pageId, ids } = design([['Home'], ['About']]);

@@ -1,8 +1,12 @@
 import { setTable } from '../document/mutate';
-import type { Document, Variable, VariableCollection, VariableColor, VariableType, VariableValue } from '../document/schema';
+import type { Document, EasingValue, Variable, VariableCollection, VariableColor, VariableType, VariableValue } from '../document/schema';
 import { createId } from '../ids';
 import { cssVariableName } from '../dev/code';
-import { listCollections, listVariables } from '../ops/tokens';
+import { easingValueOf } from '../document/motionTypes';
+import { cssTiming } from '../prototype/motion';
+import { parseCubicBezier } from '../prototype/easing';
+import { isEasing } from './paths';
+import { blankValue, listCollections, listVariables } from '../ops/tokens';
 import { baseCollectionOf, variableValueIn } from './extended';
 
 /**
@@ -59,12 +63,16 @@ export function parseColor(text: string): VariableColor | null {
   return { ...color, r: round(color.r), g: round(color.g), b: round(color.b) };
 }
 
+/** An easing as the four numbers of a curve; a spring as the curve nearest it. */
+const cssCurve = (value: EasingValue): number[] => parseCubicBezier(cssTiming(value)) ?? [0.42, 0, 0.58, 1];
 const isAlias = (value: VariableValue | undefined): value is { alias: string } => typeof value === 'object' && value !== null && 'alias' in value;
 const tokenPath = (name: string): string[] => name.split('/').map((part) => part.trim()).filter(Boolean);
 
 function dtcgType(variable: Variable): string {
   if (variable.type === 'COLOR') return 'color';
   if (variable.type === 'BOOLEAN') return 'boolean';
+  if (variable.type === 'TIMING') return 'duration';
+  if (variable.type === 'EASING') return 'cubicBezier';
   if (variable.type === 'STRING') return variable.scopes.includes('FONT_FAMILY') ? 'fontFamily' : 'string';
   if (variable.scopes.includes('FONT_WEIGHT')) return 'fontWeight';
   return variable.scopes.some((scope) => DIMENSION_SCOPES.includes(scope)) ? 'dimension' : 'number';
@@ -106,7 +114,12 @@ export function exportDtcg(doc: Document, collectionId: string, modeId?: string)
       const target = doc.variables[value.alias];
       token.$value = target ? `{${tokenPath(target.name).join('.')}}` : null;
       if (target && target.collectionId !== base) token.$extensions = { 'com.figma.aliasData': { targetVariableName: target.name, targetVariableSetName: doc.variableCollections[target.collectionId]?.name ?? '' } };
-    } else if (variable.type === 'COLOR' && typeof value === 'object' && value !== null) {
+    } else if (isEasing(value)) {
+      token.$value = cssCurve(value);
+      // The format has no springs, and a named easing is kept by name.
+      token.$extensions = { 'com.evora.easing': value };
+    } else if (type === 'duration') token.$value = { value, unit: 'ms' };
+    else if (variable.type === 'COLOR' && typeof value === 'object' && value !== null) {
       token.$value = { colorSpace: 'srgb', components: [round(value.r), round(value.g), round(value.b)], alpha: value.a ?? 1, hex: colorHex({ r: value.r, g: value.g, b: value.b }) };
     } else if (type === 'dimension') token.$value = { value, unit: 'px' };
     else token.$value = value;
@@ -188,7 +201,10 @@ function parseValue(type: string, raw: unknown): { type: VariableType; value: Va
     } else return null;
     // rem and em as 16px; seconds as milliseconds.
     const factor = unit === 'rem' || unit === 'em' ? 16 : unit === 's' ? 1000 : 1;
-    return Number.isFinite(value) ? { type: 'FLOAT', value: round(value * factor) } : null;
+    return Number.isFinite(value) ? (type === 'duration' ? { type: 'TIMING', value: Math.max(0, round(value * factor)) } : { type: 'FLOAT', value: round(value * factor) }) : null;
+  }
+  if (type === 'cubicBezier') {
+    return Array.isArray(raw) && raw.length === 4 && raw.every((n) => typeof n === 'number' && Number.isFinite(n)) ? { type: 'EASING', value: easingValueOf({ easing: 'CUSTOM', bezier: raw }) } : null;
   }
   if (type === 'number' || type === 'fontWeight') {
     const weights: Record<string, number> = { thin: 100, hairline: 100, 'extra-light': 200, light: 300, normal: 400, regular: 400, medium: 500, 'semi-bold': 600, bold: 700, 'extra-bold': 800, black: 900 };
@@ -219,7 +235,7 @@ function walk(tree: unknown, skipped: ImportReport['skipped']): Parsed[] {
       if (typeof raw === 'string' && /^\{[^}]+\}$/.test(raw.trim())) {
         const alias = isObj(extensions['com.figma.aliasData']) ? extensions['com.figma.aliasData'] : {};
         const ref = raw.trim().slice(1, -1).split('.').join('/');
-        const type: VariableType = groupType === 'color' ? 'COLOR' : groupType === 'boolean' || figmaType === 'boolean' ? 'BOOLEAN' : groupType === 'string' || groupType === 'fontFamily' ? 'STRING' : 'FLOAT';
+        const type: VariableType = groupType === 'color' ? 'COLOR' : groupType === 'boolean' || figmaType === 'boolean' ? 'BOOLEAN' : groupType === 'string' || groupType === 'fontFamily' ? 'STRING' : groupType === 'duration' ? 'TIMING' : groupType === 'cubicBezier' ? 'EASING' : 'FLOAT';
         out.push({ name, type, value: { ref: typeof alias.targetVariableName === 'string' ? alias.targetVariableName : ref, collection: typeof alias.targetVariableSetName === 'string' ? alias.targetVariableSetName : undefined }, description, scopes });
         return;
       }
@@ -230,6 +246,7 @@ function walk(tree: unknown, skipped: ImportReport['skipped']): Parsed[] {
         skipped.push({ name, reason: `unsupported ${type ?? 'type'}` });
         return;
       }
+      if (parsed.type === 'EASING' && isObj(extensions['com.evora.easing'])) parsed.value = easingValueOf(extensions['com.evora.easing']);
       if (parsed.scope && !scopes.includes(parsed.scope)) scopes.push(parsed.scope);
       out.push({ name, type: parsed.type, value: parsed.value, description, scopes });
       return;
@@ -323,7 +340,6 @@ export function importDtcg(doc: Document, files: readonly TokenFile[], target: {
       else (variable.valuesByMode as Record<string, VariableValue>)[modeId] = token.value as VariableValue;
     }
   });
-  const blank = (type: VariableType): VariableValue => (type === 'COLOR' ? { r: 0, g: 0, b: 0 } : type === 'FLOAT' ? 0 : type === 'STRING' ? '' : false);
   const all = Object.values(variables);
   // Aliases, now every variable exists.
   for (const { variable, modeId, ref, collection: setName } of refs) {
@@ -341,7 +357,7 @@ export function importDtcg(doc: Document, files: readonly TokenFile[], target: {
     const values = variable.valuesByMode as Record<string, VariableValue>;
     const ordered: Record<string, VariableValue> = {};
     // In the collection's mode order, as a document stores them.
-    for (const mode of collection.modes) ordered[mode.id] = values[mode.id] ?? values[modeOf[0] as string] ?? values[firstMode] ?? blank(variable.type);
+    for (const mode of collection.modes) ordered[mode.id] = values[mode.id] ?? values[modeOf[0] as string] ?? values[firstMode] ?? blankValue(variable.type);
     variable.valuesByMode = ordered;
   }
   // Variables of an existing collection that the files did not name get a value in the modes just added.
@@ -349,7 +365,7 @@ export function importDtcg(doc: Document, files: readonly TokenFile[], target: {
   for (const variable of inCollection) {
     if (all.some((entry) => entry.id === variable.id) || newModes.length === 0 || variable.remote) continue;
     const values = { ...variable.valuesByMode };
-    for (const mode of newModes) values[mode.id] = values[firstMode] ?? blank(variable.type);
+    for (const mode of newModes) values[mode.id] = values[firstMode] ?? blankValue(variable.type);
     others[variable.id] = { ...variable, valuesByMode: values };
   }
   let next = setTable(doc, 'variableCollections', { [collection.id]: collection });
@@ -400,7 +416,9 @@ function cssValue(doc: Document, variable: Variable, modeId: string): string {
   }
   const value = valueOf(doc, variable, modeId);
   if (value === null) return 'initial';
+  if (isEasing(value)) return cssTiming(value);
   if (typeof value === 'object') return colorHex(value);
+  if (variable.type === 'TIMING') return `${round(value as number)}ms`;
   if (typeof value === 'number') return dtcgType(variable) === 'dimension' ? `${round(value)}px` : String(round(value));
   if (typeof value === 'string') return variable.scopes.includes('FONT_FAMILY') ? JSON.stringify(value) : JSON.stringify(value);
   return value ? '1' : '0';
@@ -440,7 +458,7 @@ export function exportScss(doc: Document): string {
       out.push(`$${slug(collection.name)}-${slug(mode.name)}: (`);
       for (const variable of variables) {
         const value = valueOf(doc, variable, mode.id);
-        out.push(`  '${slug(variable.name)}': ${value === null ? 'null' : typeof value === 'object' ? colorHex(value) : typeof value === 'string' ? JSON.stringify(value) : dtcgType(variable) === 'dimension' ? `${round(value as number)}px` : String(value)},`);
+        out.push(`  '${slug(variable.name)}': ${value === null ? 'null' : isEasing(value) ? cssTiming(value) : variable.type === 'TIMING' ? `${round(value as number)}ms` : typeof value === 'object' ? colorHex(value) : typeof value === 'string' ? JSON.stringify(value) : dtcgType(variable) === 'dimension' ? `${round(value as number)}px` : String(value)},`);
       }
       out.push(');');
     }
@@ -465,7 +483,9 @@ export function exportTailwind(doc: Document): string {
       else if (scopes.includes('FONT_WEIGHT')) put('fontWeight', name, value);
       else if (scopes.includes('OPACITY')) put('opacity', name, value);
       else put('spacing', name, value);
-    } else if (variable.type === 'STRING' && scopes.includes('FONT_FAMILY')) put('fontFamily', name, value);
+    } else if (variable.type === 'TIMING') put('transitionDuration', name, value);
+    else if (variable.type === 'EASING') put('transitionTimingFunction', name, value);
+    else if (variable.type === 'STRING' && scopes.includes('FONT_FAMILY')) put('fontFamily', name, value);
   }
   return `/** @type {import('tailwindcss').Config} */\nexport default ${JSON.stringify({ theme: { extend: theme } }, null, 2)};\n`;
 }
@@ -491,7 +511,11 @@ export function exportSwift(doc: Document): string {
         const value = valueOf(doc, variable, mode.id);
         if (value === null) continue;
         const literal =
-          typeof value === 'object'
+          isEasing(value)
+            ? `UnitCurve.bezier(startControlPoint: UnitPoint(x: ${cssCurve(value)[0]}, y: ${cssCurve(value)[1]}), endControlPoint: UnitPoint(x: ${cssCurve(value)[2]}, y: ${cssCurve(value)[3]}))`
+            : variable.type === 'TIMING'
+              ? `Duration.milliseconds(${round(value as number)})`
+          : typeof value === 'object'
             ? `Color(red: ${round(value.r, 3)}, green: ${round(value.g, 3)}, blue: ${round(value.b, 3)}, opacity: ${round(value.a ?? 1, 3)})`
             : typeof value === 'number'
               ? `CGFloat(${round(value)})`
@@ -509,7 +533,7 @@ export function exportSwift(doc: Document): string {
 
 /** Jetpack Compose constants: an object per collection with one object per mode. */
 export function exportKotlin(doc: Document): string {
-  const out = ['import androidx.compose.ui.graphics.Color', 'import androidx.compose.ui.unit.dp', ''];
+  const out = [...(Object.values(doc.variables).some((variable) => variable.type === 'EASING') ? ['import androidx.compose.animation.core.CubicBezierEasing'] : []), 'import androidx.compose.ui.graphics.Color', 'import androidx.compose.ui.unit.dp', ''];
   for (const collection of listCollections(doc)) {
     out.push(`object ${pascal(collection.name)} {`);
     for (const mode of collection.modes) {
@@ -518,7 +542,11 @@ export function exportKotlin(doc: Document): string {
         const value = valueOf(doc, variable, mode.id);
         if (value === null) continue;
         const literal =
-          typeof value === 'object'
+          isEasing(value)
+            ? `CubicBezierEasing(${cssCurve(value).map((n) => `${n}f`).join(', ')})`
+            : variable.type === 'TIMING'
+              ? `${Math.round(value as number)}`
+          : typeof value === 'object'
             ? `Color(0x${(byte(value.a ?? 1) + byte(value.r) + byte(value.g) + byte(value.b)).toUpperCase()})`
             : typeof value === 'number'
               ? dtcgType(variable) === 'dimension'

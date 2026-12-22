@@ -1,5 +1,7 @@
 import type { Font } from 'fontkit';
 import { needsShaping, type FontFeatures, type FontVariations } from '../../core/text/opentype';
+import { mirrored, type Direction } from '../../core/text/bidi';
+import { openTypeLanguage } from '../../core/text/language';
 import { fontFor, requestFontData } from './fontData';
 import type { OutlineCommand } from './sfnt';
 
@@ -18,6 +20,8 @@ export interface ShapeStyle {
   letterSpacing: number;
   fontFeatures?: FontFeatures | null;
   fontVariations?: FontVariations | null;
+  /** A BCP 47 tag; fonts can have other forms for some languages. */
+  language?: string;
 }
 
 export interface ShapedGlyph {
@@ -92,14 +96,17 @@ const fontId = (font: Font): number => {
   return id;
 };
 
-/** Shapes a run of text in a font. */
-export function shapeWith(font: Font, text: string, style: ShapeStyle): ShapedRun {
+/**
+ * Shapes a run of text in a font. The glyphs come in the order they are seen,
+ * left to right; without a direction, the text's script decides it.
+ */
+export function shapeWith(font: Font, text: string, style: ShapeStyle, direction?: Direction): ShapedRun {
   const instance = instanceFor(font, style);
-  const cacheKey = `${fontId(instance)}|${style.fontSize}|${style.letterSpacing}|${JSON.stringify(style.fontFeatures ?? {})}|${text}`;
+  const cacheKey = `${fontId(instance)}|${style.fontSize}|${style.letterSpacing}|${JSON.stringify(style.fontFeatures ?? {})}|${style.language ?? ''}|${direction ?? ''}|${text}`;
   const cached = runCache.get(cacheKey);
   if (cached) return cached;
   const scale = style.fontSize / instance.unitsPerEm;
-  const layout = instance.layout(text, featureArgument(style.fontFeatures));
+  const layout = instance.layout(direction === 'rtl' ? Array.from(text, mirrored).join('') : text, featureArgument(style.fontFeatures), undefined, openTypeLanguage(style.language), direction);
   const glyphs: ShapedGlyph[] = [];
   let x = 0;
   layout.glyphs.forEach((glyph, i) => {
@@ -118,13 +125,13 @@ export function shapeWith(font: Font, text: string, style: ShapeStyle): ShapedRu
  * Shapes a run in the face its style names, when that face's bytes are here.
  * Null otherwise, and the face is asked for, so a later call can shape.
  */
-export function shapeRun(text: string, style: ShapeStyle): ShapedRun | null {
+export function shapeRun(text: string, style: ShapeStyle, direction?: Direction): ShapedRun | null {
   const font = fontFor(style.fontFamily, style.fontWeight, style.italic, text);
   if (!font) {
     void requestFontData(style.fontFamily, style.fontWeight, style.italic);
     return null;
   }
-  return shapeWith(font, text, style);
+  return shapeWith(font, text, style, direction);
 }
 
 /** Whether a style is drawn shaped by Evora rather than by the canvas. */

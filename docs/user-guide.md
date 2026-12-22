@@ -422,7 +422,7 @@ The **Text** section sets the font family, weight, size, line height, letter spa
 
 **Links.** Select text and press **Shift+Ctrl+U**, or type in the **Link** field: a web address, `mailto:`, `tel:` or `#layer-id`. Pasting a web address over selected text links it. Links stay clickable in exported SVG and PDF. Typing right after a link does not extend it.
 
-**Lists and paragraphs.** Lists apply per paragraph: **Ctrl+Shift+8** bulleted, **Ctrl+Shift+7** numbered, or type `- ` or `1. ` at the start of a line. **Tab** and **Shift+Tab** (or **Ctrl+]** and **Ctrl+[**) nest an item up to five levels; bullets and numbers change by level (1, a, i). Enter in an empty item ends the list. **Type details** sets line height and letter spacing as a % of the size (per selected part too), a first-line paragraph indent, list spacing, wrap style (auto, balance, or pretty, which avoids a lone last word), vertical trim to cap height, text direction (auto-detects right-to-left scripts) and hanging punctuation.
+**Lists and paragraphs.** Lists apply per paragraph: **Ctrl+Shift+8** bulleted, **Ctrl+Shift+7** numbered, or type `- ` or `1. ` at the start of a line. **Tab** and **Shift+Tab** (or **Ctrl+]** and **Ctrl+[**) nest an item up to five levels; bullets and numbers change by level (1, a, i). Enter in an empty item ends the list. **Type details** sets line height and letter spacing as a % of the size (per selected part too), a first-line paragraph indent, list spacing, wrap style (auto, balance, or pretty, which avoids a lone last word), vertical trim to cap height, text direction (auto-detects right-to-left scripts), hanging punctuation and the text's language.
 
 **Decorations.** With underline or strikethrough on, choose solid, dotted, dashed, wavy or double, a thickness, an underline offset, a colour of its own, and whether the underline skips descenders (on by default). **Ctrl+Shift+X** switches strikethrough.
 
@@ -432,7 +432,11 @@ The **Text** section sets the font family, weight, size, line height, letter spa
 
 Line breaking keeps emoji and Indic conjuncts whole and breaks Chinese and Japanese between characters (never before 。、 and similar). While you edit, the canvas keeps drawing the text exactly as it is laid out; the editor on top only shows the caret and selection.
 
-Limits: right-to-left support places runs right to left but does not yet reorder mixed-direction text within a line. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
+**Right-to-left text.** Arabic, Hebrew and other right-to-left scripts are drawn, wrapped, edited and exported in the order they are read, also when a line mixes them with English or numbers. Each paragraph takes its direction from its first letter; **Text direction** under **Type details** sets it for the whole layer. Text on a path runs right to left too, with Arabic letters joined.
+
+**Language.** **Type details ▸ Language** says what language a layer is in: pick a name or type a code such as `pt-BR`. Fonts with letterforms of their own for a language use them, capitals follow its rules (Turkish İ), the browser can check spelling in it, and it is written to SVG and to HTML code. `.fig` and `.sketch` files do not keep it yet.
+
+Limits: an Arabic word that is styled in parts (one letter in another colour, say) is drawn unjoined where the style changes. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
 
 ### Width profiles and pen pressure
 
@@ -647,7 +651,7 @@ Changing a style changes every layer that uses it. Changing a styled property by
 
 ### Variables and modes
 
-Variables can be colours, numbers, strings or booleans, grouped in collections.
+Variables can be colours, numbers, strings, booleans, easings or timings (a length in milliseconds), grouped in collections. Easings and timings are for the Timeline's animations.
 
 - With nothing selected, the **Local variables** section has **Edit variables**. It opens a dialog with collections, modes (for example Light and Dark) and a row per variable, with its value in each mode. A variable can also stand for another variable.
 - With a layer selected, the **Variables** section binds a property to a variable (**Bind a property…**, then the variable). On a frame, it also chooses the mode of each collection that has more than one.
@@ -767,6 +771,9 @@ A frame can animate its layers on a timeline, as in Figma Motion. Open the **Tim
 - **Length** sets the duration, **Loop** plays it round, and the menu beside them says when it starts in a prototype: **On load**, **After delay** (with the wait), or only from an interaction's **Play animation** action. **Play** shows it on the canvas and in the small preview beside the tracks; so does dragging the playhead. When it stops, the canvas shows the design again.
 - **Auto-keyframe** records what you change. While it is on (the panel has a red edge), the canvas and the Design panel show the layers as they are at the playhead, and moving, resizing, turning or recolouring the selected layers, or changing their opacity or corner radius, sets keyframes there. The design itself stays as it was. A property that had no track also gets a keyframe at the start with the design's value, so that it moves. Anything that cannot be animated (names, strokes, new layers, a vector's points) changes the design as always. Turn it off, or close the Timeline, to go back to editing the design.
 - **Presets** adds a ready-made animation to the selected layers from the playhead on: **Fade**, **Move** and **Scale** in and out, **Fade and move in**, **Pop in**, **Spin**, **Pulse**, **Shake** and **Bounce**. Set its length, for moves a direction and a distance, and with several layers a **Stagger** between one and the next. It makes ordinary keyframes, which you can change afterwards.
+- **Your own animation styles.** With a layer that is animated selected and **Presets** open, type a name and choose **Save as style**. The style is then in the same list as the presets, under **Your styles**: select other layers, move the playhead and choose **Apply style**. Each layer moves from its own place and size, and goes on following the style. When the selected layer uses a style, the Timeline lists it with its start, **Detach** (keep the keyframes, stop following) and **Remove**. Changing one of the style's keyframes by hand detaches the layer too.
+  - Change a style's duration or easing under **Local styles** with nothing selected, or change a layer's animation, choose the style in the list and then **Update style from layer**. Every layer using it follows. Styles are published with a library like the others.
+- **Timing and easing variables.** Once the file has variables of the type **Timing** or **Easing**, the Timeline shows a list beside the length, the delay and a segment's easing to follow one. Keyframes are stretched or squeezed with a length that follows a variable, so a mode can make a whole animation faster. Typing a value takes it off the variable. Animation styles can follow variables too, in the mode of each layer that uses the style.
 - In a prototype, **Play animation** (an action of any interaction, such as on click) starts the animation of the frame you choose, or of the frame the layer is in.
 - In Inspect (Dev Mode), the **Motion** section gives the frame's animation as CSS `@keyframes` with the `animation` that plays them, as a **React** component or **JavaScript** for the [Motion](https://motion.dev) library, or as **JSON**. The Motion code moves layers from where your own CSS puts them, and its springs are the same as Evora's.
 
