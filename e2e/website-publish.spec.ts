@@ -136,6 +136,25 @@ test('publishes a shared file, updates it and takes it down', async ({ page, bro
   await visitor.close();
 });
 
+test('a code layer runs on a published website, apart from it', async ({ page, browser }) => {
+  await sharedFile(page, 'Coda');
+  await draw(page, 'f', [40, 60], [600, 500]);
+  await menu(page, 'File', 'Add code layer…');
+  const code = page.getByRole('dialog', { name: 'Add code layer' });
+  await code.getByRole('tab', { name: 'JavaScript' }).click();
+  await code.getByRole('textbox', { name: 'JavaScript' }).fill("document.querySelector('button').textContent = 'live ' + self.origin;");
+  await code.getByRole('button', { name: 'Add to canvas' }).click();
+  await expect(code).toHaveCount(0, { timeout: 15_000 });
+  await openDialog(page);
+  await dialog(page).getByLabel('Website address').fill(`coda-${RUN}`);
+  await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(dialog(page).getByRole('status')).toHaveText('The website is published.');
+  const visitor = await browser.newPage();
+  await visitor.goto((await dialog(page).getByRole('link').first().getAttribute('href')) as string);
+  await expect(visitor.frameLocator('iframe[title="Code"]').getByRole('button')).toHaveText('live null');
+  await visitor.close();
+});
+
 test('a published page cannot reach the app, whatever its files hold', async ({ page, context }) => {
   const { docId, token } = await sharedFile(page, 'Mallory');
   const hostile = `<!doctype html><title>Hostile</title><img id="img" src="a.png"><script>

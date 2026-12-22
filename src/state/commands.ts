@@ -113,10 +113,12 @@ import { canvasMedia, setCanvasMedia, setPlayAll } from './canvasMedia';
 import { openBatchRename } from './batchRename';
 import { frameSelection, resizeSelectionToFit, tidyUpSelection } from './layoutShortcuts';
 import { nudgeAmounts, openNudgeAmount } from './nudge';
+import { openCodeLayer } from './codeLayers';
 import { openWebsite } from './website';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
 import { getTimeline, toggleTimeline } from './timeline';
+import { isRecording, posedStore } from './motionPose';
 
 /**
  * Editor commands: everything a menu item, a toolbar button or a keyboard
@@ -1166,6 +1168,7 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyK', ctrl: true, shift: true }],
     run: ({ app }) => app.placeImage(),
   },
+  { id: 'file.codeLayer', label: 'Add code layer…', group: 'File', enabled: (state) => !state.readOnly, run: () => openCodeLayer(null) },
   { id: 'file.import', label: 'Import file…', group: 'File', run: ({ app }) => app.importFile?.() },
   { id: 'file.saveSketch', label: 'Save a copy as .sketch…', group: 'File', run: ({ app }) => app.saveSketch?.() },
   { id: 'file.home', label: 'Back to files', group: 'File', run: ({ app }) => app.goHome() },
@@ -2115,7 +2118,8 @@ export function runCommand(command: Command, env: CommandEnv): boolean {
   if (command.enabled && !command.enabled(env.store.getState())) return false;
   // A shared file whose viewers may not copy, export or use Dev Mode (src/state/shareRestrictions.ts).
   if (commandRestricted(command.id)) return false;
-  command.run(env);
+  // While the Timeline records keyframes, commands work on the layers as they are shown at the playhead.
+  command.run(isRecording() ? { ...env, store: posedStore(env.store) } : env);
   return true;
 }
 

@@ -748,11 +748,13 @@ A frame can animate its layers on a timeline, as in Figma Motion. Open the **Tim
 
 - **Add keyframe** records the selected layer's chosen property (X, Y, rotation, scale, opacity, fill colour, corner radius, width or height) at the playhead. Change the layer, move the playhead and add another: the value moves between them.
 - Each layer and property has a track of diamonds. Click one to select it (the playhead jumps to it), drag it along to move it, press **Delete** or choose **Delete keyframe** to remove it. With one selected, change its **Value** and the **easing** of the segment that starts at it (linear, ease, back curves, or a spring).
-- **Length** sets the duration, **Loop** plays it round, and the menu beside them says when it starts in a prototype: **On load**, **After delay** (with the wait), or only from an interaction's **Play animation** action. **Play** and the playhead slider preview it beside the tracks.
+- **Length** sets the duration, **Loop** plays it round, and the menu beside them says when it starts in a prototype: **On load**, **After delay** (with the wait), or only from an interaction's **Play animation** action. **Play** shows it on the canvas and in the small preview beside the tracks; so does dragging the playhead. When it stops, the canvas shows the design again.
+- **Auto-keyframe** records what you change. While it is on (the panel has a red edge), the canvas and the Design panel show the layers as they are at the playhead, and moving, resizing, turning or recolouring the selected layers, or changing their opacity or corner radius, sets keyframes there. The design itself stays as it was. A property that had no track also gets a keyframe at the start with the design's value, so that it moves. Anything that cannot be animated (names, strokes, new layers, a vector's points) changes the design as always. Turn it off, or close the Timeline, to go back to editing the design.
+- **Presets** adds a ready-made animation to the selected layers from the playhead on: **Fade**, **Move** and **Scale** in and out, **Fade and move in**, **Pop in**, **Spin**, **Pulse**, **Shake** and **Bounce**. Set its length, for moves a direction and a distance, and with several layers a **Stagger** between one and the next. It makes ordinary keyframes, which you can change afterwards.
 - In a prototype, **Play animation** (an action of any interaction, such as on click) starts the animation of the frame you choose, or of the frame the layer is in.
-- In Inspect (Dev Mode), the **Motion** section gives the frame's animation as CSS `@keyframes` with the `animation` that plays them.
+- In Inspect (Dev Mode), the **Motion** section gives the frame's animation as CSS `@keyframes` with the `animation` that plays them, as a **React** component or **JavaScript** for the [Motion](https://motion.dev) library, or as **JSON**. The Motion code moves layers from where your own CSS puts them, and its springs are the same as Evora's.
 
-Limits: scale changes a layer's box about its centre (its children and text size are not scaled); the frame itself animates its look, not its place on the screen; CSS has no springs, so a spring is written as the nearest curve; animations do not play on the editing canvas itself (the Timeline has its own preview), and a frame duplicated elsewhere keeps tracks only for its own layers.
+Limits: scale changes a layer's box about its centre (its children and text size are not scaled); the frame itself animates its look, not its place on the screen; CSS has no springs, so a spring is written there as the nearest curve; Motion blends colours its own way, so the colours between two keyframes can differ a little; and a frame duplicated elsewhere keeps tracks only for its own layers.
 
 ---
 
@@ -841,11 +843,26 @@ Limits: a picture is at most 16,384 pixels on a side. Vector PDFs embed a subset
 **File ▸ Export animation…**, or **Export animation…** in the Export section of a selected frame, makes a video or an animated GIF. Choose:
 
 - **What to export.** **Frame animation**: the frame's Motion timeline (looping if it is set to loop), with its playing shader fills, videos and GIFs. **Prototype flow**: the prototype played from the frame, each of its click interactions clicked in turn (top layer first, each once) with their transitions, pausing on each screen. **Recorded session**: what you did in the prototype viewer: present from the frame, choose **Record** in the viewer's bar (the prototype starts again), click, scroll and type, then **Stop**. The last session recorded from each start frame is kept in this browser (at most two minutes).
-- **Format** (**MP4**, **WebM** or **GIF**), **Frame rate**, **Size** (a scale of the frame or the prototype's screen), **Duration** (it starts at the source's own length), **Quality** for video, **Dither colours** and **Loop** for GIF, and **Show taps** (a mark where the pointer went down) for prototypes.
+- **Format** (**MP4**, **WebM**, **GIF**, or for a frame's timeline **SVG (animated)**), **Frame rate**, **Size** (a scale of the frame or the prototype's screen), **Duration** (it starts at the source's own length), **Quality** for video, **Dither colours** for GIF, **Loop** for GIF and SVG, and **Show taps** (a mark where the pointer went down) for prototypes.
 
 Every frame is drawn by the same renderer as the canvas at its own moment, so an export does not depend on how fast the computer is, and the same file always gives the same video. A progress bar counts the frames; **Cancel** stops the export. MP4 is H.264 where the browser can encode it (VP9 or AV1 in MP4 otherwise); WebM is VP9 (or VP8, AV1). Video needs WebCodecs (Chrome, Edge, the desktop app, recent Safari and Firefox); where it is missing only GIF is offered. GIFs are made in the background with a palette of up to 256 colours per frame.
 
+An **animated SVG** is one file that plays by itself in a browser, also as a picture on a page, and stays sharp at any size. A layer that moves, turns or fades is written once; one that changes colour, size or corner radius is written once for each look, so long animations of those make bigger files (a lower frame rate makes them smaller). Its background is transparent; videos and playing shader fills in it stand still.
+
 Limits: at most 3,840 pixels on a side and two minutes; no sound; video sizes are rounded up to even numbers; GIF frame rates stop at 50.
+
+### Code layers
+
+A code layer draws itself with your own HTML, CSS and JavaScript: a working slider, a chart, a small game. **File ▸ Add code layer…** opens a window with a tab for each language and a preview. **Run** (Ctrl+Enter) tries the code and shows its errors below; **Add to canvas** puts the layer in the middle of the view.
+
+- On the canvas the layer shows a picture of what the code drew. Select it and press **Run** to use it in place, and **Stop** to go back to the picture. Move, resize, round and mask it like any rectangle; after resizing, open the code and **Save** to make the picture again.
+- **Edit code…** in the Design tab, or a double-click on the layer, opens the code. Saving is one undo step.
+- In a prototype, press **Run** on the layer. On a [website](#publishing-as-a-website) the code runs for every visitor.
+- Exports (PNG, SVG, PDF) show the picture. `.fig` files keep the code for Evora; Figma shows the picture.
+
+Code that came with a file never runs until you press **Run** or **Save**. It runs apart from Evora and cannot see your files, your account or the internet, so put pictures and fonts in the code itself as `data:` addresses. Code that someone else changes while it runs stops.
+
+Limits: HTML, CSS and JavaScript only (no React components or packages); a running layer is in front of everything else on the canvas; the picture is taken just after the code starts, and in Safari it may not be possible to take it, in which case the layer keeps the fill it had.
 
 ### Publishing as a website
 
@@ -857,7 +874,7 @@ Limits: at most 3,840 pixels on a side and two minutes; no sound; video sizes ar
 - **Download ZIP** saves the website as plain files (HTML, one stylesheet, pictures and fonts). Unpack them on any web host; nothing else is needed.
 - **Publish** puts the website of a shared file on your Evora server, at an address like `https://evora.example.com/site/my-studio/`. Anyone who has the address can see it, without an account. Later changes show when you choose **Publish changes**; **Unpublish** takes it down. A file has one website. Publishing takes an account and the right to edit the file.
 
-At the width a frame was designed at, the page looks as it does on the canvas. Text is real text; what a web page cannot draw (some fills, effects, masks and shapes) becomes a picture. **Differences from the design** lists what was left out: animations, overlays, variables changed by clicks and other interactions. A font that is only installed on your computer is not given away with the website: upload it to the file (see [Text](#text)) to include it, and check that its licence allows use on the web.
+At the width a frame was designed at, the page looks as it does on the canvas. Text is real text; what a web page cannot draw (some fills, effects, masks and shapes) becomes a picture. [Code layers](#code-layers) run on the website. **Differences from the design** lists what was left out: animations, overlays, variables changed by clicks and other interactions. A font that is only installed on your computer is not given away with the website: upload it to the file (see [Text](#text)) to include it, and check that its licence allows use on the web.
 
 ---
 

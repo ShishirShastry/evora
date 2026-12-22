@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState } from 'react';
+import { CODE_SANDBOX, codeDocument, getWorldBounds, getWorldMatrix, isLayer, type Document, type LayerCode, type NodeId, type Rect } from '../../core';
+
+/** A matrix with named parts, as CSS has it. */
+export interface ScreenMatrix {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  e: number;
+  f: number;
+}
+
+/** A code layer that shows on the screen: where its box is, and what cuts it off, in screen pixels. */
+export interface CodePlace {
+  id: NodeId;
+  name: string;
+  width: number;
+  height: number;
+  /** The layer's own space (from its top left corner) to the screen. */
+  matrix: ScreenMatrix;
+  /** The part of the screen its frames let it show in, or null for all of it. */
+  clip: Rect | null;
+  opacity: number;
+}
+
+/** Where a layer is on a screen that shows page space scaled and moved. Null when it, or something it is in, is hidden or cuts it off altogether. */
+export function placeOf(doc: Document, id: NodeId, view: { scale: number; x: number; y: number }): CodePlace | null {
+  const node = doc.nodes[id];
+  if (!isLayer(node)) return null;
+  let clip: Rect | null = null;
+  let opacity = 1;
+  for (let at = doc.nodes[id]; isLayer(at); at = doc.nodes[at.parentId]) {
+    if (!at.visible) return null;
+    opacity *= at.opacity;
+    if (at.id === id || at.type !== 'FRAME' || !at.clipsContent) continue;
+    const box = getWorldBounds(doc, at.id);
+    if (clip) {
+      const x = Math.max(clip.x, box.x);
+      const y = Math.max(clip.y, box.y);
+      clip = { x, y, width: Math.min(clip.x + clip.width, box.x + box.width) - x, height: Math.min(clip.y + clip.height, box.y + box.height) - y };
+    } else clip = box;
+  }
+  const own = getWorldBounds(doc, id);
+  if (clip && (clip.width <= 0 || clip.height <= 0 || own.x >= clip.x + clip.width || own.y >= clip.y + clip.height || own.x + own.width <= clip.x || own.y + own.height <= clip.y)) return null;
+  const [a, b, c, d, e, f] = getWorldMatrix(doc, id);
+  const { scale } = view;
+  return {
+    id,
+    name: node.name,
+    width: node.width,
+    height: node.height,
+    matrix: { a: a * scale, b: b * scale, c: c * scale, d: d * scale, e: e * scale + view.x, f: f * scale + view.y },
+    clip: clip && { x: clip.x * scale + view.x, y: clip.y * scale + view.y, width: clip.width * scale, height: clip.height * scale },
+    opacity,
+  };
+}
+
+/** The middle of a layer's box on the screen. */
+export function middleOf(place: CodePlace): { x: number; y: number } {
+  const { matrix: m, width, height } = place;
+  return { x: (m.a * width) / 2 + (m.c * height) / 2 + m.e, y: (m.b * width) / 2 + (m.d * height) / 2 + m.f };
+}
+
+/** A code layer running where it is on the screen: in a frame of its own origin, with no network (src/core/code/codeLayer.ts). */
+export function CodeFrame({ place, code }: { place: CodePlace; code: LayerCode }) {
+  const { clip, matrix: m } = place;
+  const [left, top] = clip ? [clip.x, clip.y] : [0, 0];
+  return (
+    <div className="pointer-events-none absolute" style={clip ? { left, top, width: clip.width, height: clip.height, overflow: 'hidden' } : { left: 0, top: 0 }}>
+      <CodeDocument
+        title={place.name}
+        code={code}
+        className="pointer-events-auto absolute left-0 top-0 border-0 bg-white"
+        style={{ width: place.width, height: place.height, opacity: place.opacity, transformOrigin: '0 0', transform: `matrix(${m.a}, ${m.b}, ${m.c}, ${m.d}, ${m.e - left}, ${m.f - top})` }}
+      />
+    </div>
+  );
+}
+
+export function CodeDocument({ title, code, helper, className, style, onMessage }: { title: string; code: LayerCode; helper?: string; className?: string; style?: React.CSSProperties; onMessage?: (data: unknown) => void }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const [source] = useState(() => codeDocument(code, helper));
+  useEffect(() => {
+    if (!onMessage) return;
+    const listen = (event: MessageEvent): void => {
+      if (event.source && event.source === ref.current?.contentWindow) onMessage(event.data);
+    };
+    window.addEventListener('message', listen);
+    return () => window.removeEventListener('message', listen);
+  }, [onMessage]);
+  return <iframe ref={ref} title={title} sandbox={CODE_SANDBOX} referrerPolicy="no-referrer" srcDoc={source} className={className} style={style} />;
+}
+
+/** Run or Stop, above the top right corner of a layer so that it hides none of it, or in its middle. */
+export function RunButton({ place, running, centred = false, onClick }: { place: CodePlace; running: boolean; centred?: boolean; onClick: () => void }) {
+  const middle = middleOf(place);
+  const { matrix: m } = place;
+  const corner = { x: m.a * place.width + m.e, y: m.b * place.width + m.f };
+  return (
+    <button
+      type="button"
+      data-code-run={place.id}
+      aria-label={`${running ? 'Stop' : 'Run'} ${place.name}`}
+      title={running ? 'Stop this code' : 'Run this code'}
+      className="absolute flex h-7 items-center justify-center whitespace-nowrap rounded-full bg-black/65 px-3 text-[11px] font-medium text-white shadow hover:bg-black/80"
+      style={!centred ? { left: corner.x, top: corner.y, transform: 'translate(-100%, calc(-100% - 6px))' } : { left: middle.x, top: middle.y, transform: 'translate(-50%, -50%)' }}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={onClick}
+    >
+      {running ? 'Stop' : 'Run'}
+    </button>
+  );
+}

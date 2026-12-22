@@ -117,6 +117,7 @@ export function menuSpec(platform: string): SpecMenu[] {
       command('file.import', 'Import file…'),
       command('file.importDesign', 'Import from Photoshop, After Effects, Framer, Pencil…'),
       command('file.placeImage', 'Place image or video…', 'Ctrl+Shift+K'),
+      command('file.codeLayer', 'Add code layer…'),
       command('file.export', 'Export…', 'Ctrl+Shift+E'),
       command('file.exportDesign', 'Export to Photoshop, After Effects, Framer, Pencil…'),
       command('file.website', 'Publish as website…'),
