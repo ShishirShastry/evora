@@ -226,11 +226,12 @@ function rangeOut(node: TextNode, range: TextRangeStyle, ctx: TextOutContext): K
 const LINE_TYPES: Record<TextListType, string> = { NONE: 'PLAIN', BULLETED: 'UNORDERED_LIST', NUMBERED: 'ORDERED_LIST' };
 
 /**
- * What Figma writes for every text and style of text, and shows as “mixed”
- * where it is left out: the axes of its font, and its two kinds of ligatures.
+ * What Figma writes for every text and style of text. Where they are left out
+ * it shows the font and its features as “mixed”, and without the version of
+ * its text layout, lines are a pixel taller than Figma makes them today.
  */
 export function figTypeDefaultsOut(features?: Readonly<Record<string, number>>): Fields {
-  return { fontVariations: [], fontVariantCommonLigatures: features?.liga !== 0 || features?.clig !== 0, fontVariantContextualLigatures: features?.calt !== 0 };
+  return { textUserLayoutVersion: 5, fontVariations: [], fontVariantCommonLigatures: features?.liga !== 0 || features?.clig !== 0, fontVariantContextualLigatures: features?.calt !== 0 };
 }
 
 /**
