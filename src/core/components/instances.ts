@@ -462,6 +462,38 @@ function isPlainMirror(existing: LayerNode, source: LayerNode, sourceBefore: Des
   return true;
 }
 
+/** What a mirror was worked out from when it was found to be in step with the component's layer. */
+interface InStep {
+  existing: LayerNode;
+  override: Props | undefined;
+  propValues: FrameNode['propValues'];
+  properties: readonly ComponentProp[];
+}
+
+/** For a layer of a component, the mirrors of it that were found in step, by their IDs. */
+const inStep = new WeakMap<LayerNode, Map<NodeId, InStep>>();
+
+/**
+ * Whether a mirror was found in step before and nothing that was worked out
+ * from has changed since, other than where the mirror is and how big: that is
+ * the instance's own.
+ */
+function stillInStep(existing: LayerNode, source: LayerNode, sourceBefore: DesignNode | undefined, instance: FrameNode, properties: readonly ComponentProp[]): boolean {
+  const known = inStep.get(source)?.get(existing.id);
+  if (!known) return false;
+  if (sourceBefore !== source && isLayer(sourceBefore)) for (const key of GEOMETRY) if ((sourceBefore as unknown as Props)[key] !== (source as unknown as Props)[key]) return false;
+  if (known.override !== instance.overrides[source.id] && !same(known.override, instance.overrides[source.id])) return false;
+  if (known.propValues !== instance.propValues && !same(known.propValues, instance.propValues)) return false;
+  if (known.properties !== properties && !same(known.properties, properties)) return false;
+  if (known.existing === existing) return true;
+  // Its points go by its size.
+  if (source.type === 'VECTOR' && (known.existing.width !== existing.width || known.existing.height !== existing.height)) return false;
+  const [now, then] = [existing as unknown as Props, known.existing as unknown as Props];
+  for (const key in now) if (now[key] !== then[key] && !GEOMETRY.includes(key)) return false;
+  for (const key in then) if (!(key in now)) return false;
+  return true;
+}
+
 const hasNone = (of: object): boolean => {
   for (const _ in of) return false;
   return true;
@@ -579,6 +611,7 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
     const override = instance.overrides[source.id] ?? {};
     const sourceBefore = since.nodes[source.id];
     const made = !isLayer(existing) || existing.sourceId !== source.id || fresh;
+    if (!made && stillInStep(existing, source, sourceBefore, instance, properties) && existing.parentId === (source.parentId === component.id ? instanceId : mirroredParent(doc, instanceId, source.parentId))) continue;
     const next: Props = made ? {} : { ...(existing as unknown as Props) };
     const from = source as unknown as Props;
     // Most layers are simply the component's: nothing is said about them here. That is seen without working them out.
@@ -663,6 +696,11 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
     if (differs) {
       changes[id] = next as unknown as DesignNode;
       if (isInstance(source)) inner.push(id);
+    } else if (!made && !(source.propRefs.componentId && source.propRefs.componentId in instance.propValues)) {
+      // (What a property swaps in also goes by whether that component is there.)
+      let known = inStep.get(source);
+      if (!known) inStep.set(source, (known = new Map()));
+      known.set(id, { existing: existing as LayerNode, override: instance.overrides[source.id] as Props | undefined, propValues: instance.propValues, properties });
     }
   }
   // Mirrors of layers the component no longer has go, with what is in them.
