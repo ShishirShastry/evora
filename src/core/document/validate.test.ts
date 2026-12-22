@@ -97,6 +97,13 @@ describe('validation', () => {
     expect(repaired.repairs.join(' ')).toContain('order was rebuilt');
   });
 
+  it('says nothing about a file whose links to styles are in another order', () => {
+    const { doc, rectId } = sample();
+    const data = raw(doc);
+    Object.assign(data.nodes[rectId] as Record<string, unknown>, { styleRefs: { strokes: 'b', fills: 'a' } });
+    expect(repairDocument(data).repairs).toEqual([]);
+  });
+
   it('clamps and resets out-of-range values', () => {
     const { doc, rectId, starId } = sample();
     const data = raw(doc);

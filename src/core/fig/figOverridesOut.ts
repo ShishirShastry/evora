@@ -1,11 +1,12 @@
 import { mergeOverrides, mirrorId, ROOT_OVERRIDABLE } from '../components/instances';
 import { getChildIds } from '../scene/tree';
 import { isFrame, isLayer, type Document, type Effect, type FrameNode, type InstanceOverrides, type LayerNode, type LayoutGrid, type NodeId, type Reaction, type StyleRefs, type TextNode } from '../document/schema';
-import { refsBeside } from '../tokens/tokens';
+import { refsBeside, STYLE_TARGETS } from '../tokens/tokens';
 import { DEFAULT_MITER_ANGLE, miterLimitOfAngle } from '../vector/strokeStyle';
 import { figBindingFields, isInnerBinding } from './figBindings';
 import { NO_GUID, obj } from './figFields';
 import { figFontName } from './figText';
+import { FIG_SIZING, figArcOut, figSizingOut } from './figInside';
 import type { KiwiObject } from './kiwi';
 
 /**
@@ -49,6 +50,10 @@ function fieldsOf(node: LayerNode, changed: ReadonlySet<string>, owner: string, 
   if (any('name')) out.name = node.name;
   if (any('visible')) out.visible = node.visible;
   if (any('opacity')) out.opacity = node.opacity;
+  if (any('locked')) out.locked = node.locked;
+  if (any('cornerSmoothing')) out.cornerSmoothing = typeof node.cornerSmoothing === 'number' ? node.cornerSmoothing : 0;
+  if (any('layoutSizingHorizontal', 'layoutSizingVertical', 'layoutPositioning')) Object.assign(out, figSizingOut(ctx.doc, node));
+  if (node.type === 'ELLIPSE' && any('arcStart', 'arcSweep', 'arcRatio')) out.arcData = figArcOut(node);
   if (any('blendMode')) out.blendMode = node.blendMode === 'NORMAL' && (node.type === 'GROUP' || node.type === 'FRAME') ? 'PASS_THROUGH' : node.blendMode;
   if (any('fills')) out.fillPaints = ctx.paints(node, 'fills');
   if (any('strokes')) out.strokePaints = ctx.paints(node, 'strokes');
@@ -117,11 +122,12 @@ function fieldsOf(node: LayerNode, changed: ReadonlySet<string>, owner: string, 
 }
 
 /** What a change says of a layer's styles and variables: the ones it gives, and those it takes away. */
-function linksOf(before: LayerNode, after: LayerNode, ctx: FigOverrideOutContext): KiwiObject {
+function linksOf(before: LayerNode, after: LayerNode, changed: ReadonlySet<string>, ctx: FigOverrideOutContext): KiwiObject {
   const out: KiwiObject = {};
   const written = ctx.tokens(after);
   for (const ref of Object.keys(STYLES) as (keyof StyleRefs)[]) {
-    if (before.styleRefs[ref] === after.styleRefs[ref]) continue;
+    // (One that stays although what it decides is given too is said again: the new value would take it off.)
+    if (before.styleRefs[ref] === after.styleRefs[ref] && !(after.styleRefs[ref] && STYLE_TARGETS[ref].keys.some((key) => changed.has(key)))) continue;
     const field = STYLES[ref];
     out[field] = after.styleRefs[ref] && written[field] ? written[field] : { guid: NO_GUID };
   }
@@ -161,7 +167,7 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
       const inner = INNER.exec(key);
       if (inner && before.boundVariables[key] !== after.boundVariables[key]) changed.add(inner[1] as string);
     }
-    const fields = { ...fieldsOf(after, changed, `${instance.id}/${path.join('/')}`, ctx), ...linksOf(before, after, ctx) };
+    const fields = { ...fieldsOf(after, changed, `${instance.id}/${path.join('/')}`, ctx), ...linksOf(before, after, changed, ctx) };
     if (Object.keys(fields).length > 0) Object.assign(entry(path), fields);
   };
 
@@ -178,9 +184,9 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
   /**
    * The changes of one level: those to the layers of a component. `base` is
    * what the instance in the component changes there itself, which `overrides`
-   * is on top of.
+   * is on top of, and `values` what the properties of the instance are set to there.
    */
-  const level = (overrides: InstanceOverrides, base: InstanceOverrides, componentId: NodeId, path: readonly NodeId[], shown: LayerNode | null, depth: number): void => {
+  const level = (overrides: InstanceOverrides, base: InstanceOverrides, values: Props, componentId: NodeId, path: readonly NodeId[], shown: LayerNode | null, depth: number): void => {
     if (depth > 24) return;
     for (const sourceId in overrides) {
       const props = overrides[sourceId] as Props;
@@ -203,30 +209,32 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
       const { overrides: deeper, propValues, ownedSlots, ...own } = props;
       if (Array.isArray(ownedSlots) && ownedSlots.length > 0) ctx.miss('Slots changed in instances inside instances');
       const here = [...path, sourceId];
-      const before = { ...source, ...kept, ...links(source, kept) } as LayerNode;
+      const nested = isFrame(source) && source.kind === 'INSTANCE' ? shownIn(source, { ...kept, ...own }, values) : null;
+      const inner = nested === null ? undefined : doc.nodes[nested];
+      // One swapped for another component lays out as that one does.
+      const before = { ...source, ...(isFrame(inner) ? { layoutMode: inner.layoutMode } : {}), ...kept, ...links(source, kept) } as LayerNode;
       write(here, before, own);
       if (!isFrame(source) || source.kind !== 'INSTANCE') continue;
-      const nested = shownIn(source, { ...kept, ...own }, componentId, path, depth);
       if (propValues && nested) {
-        const changes = Object.fromEntries(Object.entries(propValues as Props).filter(([key, value]) => (kept.propValues as Props | undefined)?.[key] !== value && source.propValues[key] !== value));
+        const changes = Object.fromEntries(Object.entries(propValues as Props).filter(([key, value]) => ((kept.propValues as Props | undefined)?.[key] ?? source.propValues[key]) !== value));
         const assignments = ctx.assignments(changes, nested);
         if (assignments.length > 0) entry(here).componentPropAssignments = assignments;
       }
-      if (deeper && nested) level(deeper as InstanceOverrides, mergeOverrides(source.overrides, kept.overrides as InstanceOverrides | undefined), nested, here, before, depth + 1);
+      if (deeper && nested) level(deeper as InstanceOverrides, mergeOverrides(source.overrides, kept.overrides as InstanceOverrides | undefined), { ...source.propValues, ...(kept.propValues as Props | undefined), ...(propValues as Props | undefined) }, nested, here, before, depth + 1);
     }
   };
   /** The component a nested instance shows, with what is changed in it. */
-  const shownIn = (source: FrameNode, props: Props, componentId: NodeId, path: readonly NodeId[], depth: number): NodeId | null => {
-    // A value of the outermost instance's own property for it comes before what is changed on the layer.
-    const ref = depth === 0 && path.length === 0 && componentId === instance.componentId ? source.propRefs.componentId : undefined;
-    const chosen = ref ? instance.propValues[ref] : undefined;
+  const shownIn = (source: FrameNode, props: Props, values: Props): NodeId | null => {
+    // A value the instance it is in gives a property for it comes before what is changed on the layer.
+    const ref = source.propRefs.componentId;
+    const chosen = ref ? values[ref] : undefined;
     const id = typeof chosen === 'string' && isFrame(doc.nodes[chosen]) ? chosen : ((props.componentId as NodeId | undefined) ?? source.componentId);
     return id !== null && isFrame(doc.nodes[id]) ? id : null;
   };
 
   const component = instance.componentId === null ? undefined : doc.nodes[instance.componentId];
   if (!isFrame(component)) return [];
-  level(instance.overrides, {}, component.id, [], null, 0);
+  level(instance.overrides, {}, instance.propValues, component.id, [], null, 0);
 
   // Sizes given to layers in it. A layer the layout sizes, or one its frame's new size moved, has none of its own.
   const sized = (mirrorOf: NodeId, sourceParent: NodeId, path: readonly NodeId[], owner: NodeId, settled: boolean): void => {
@@ -250,10 +258,19 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
         return isLayer(child) && (!child.visible || child.layoutPositioning === 'ABSOLUTE');
       });
       const hugs = isFrame(node) && (node.layoutMode === 'NONE' || empty) ? ['FIXED', 'HUG'] : ['FIXED'];
-      const free = hugs.includes(node.layoutSizingHorizontal) && hugs.includes(node.layoutSizingVertical) && node.type !== 'GROUP' && node.type !== 'BOOLEAN_OPERATION' && (node.type !== 'TEXT' || node.textAutoResize === 'NONE') && !(inFlow && isFrame(parent) && parent.counterAxisAlignItems === 'STRETCH');
+      // Filling a frame that hugs, a layer has a size of its own that the frame follows.
+      const own = (axis: 'layoutSizingHorizontal' | 'layoutSizingVertical'): boolean => hugs.includes(node[axis]) || (node[axis] === 'FILL' && inFlow && isFrame(parent) && parent[axis] === 'HUG');
       // An instance shown as another component has that one's size, which is given to be sure of it.
-      const swapped = from !== source && (node.width !== source.width || node.height !== source.height);
-      if ((!same || swapped) && free && (settled || inFlow)) entry(here).size = { x: node.width, y: node.height };
+      const swappedSize = from !== source && (node.width !== source.width || node.height !== source.height);
+      const holds = node.type !== 'GROUP' && node.type !== 'BOOLEAN_OPERATION' && (node.type !== 'TEXT' || node.textAutoResize === 'NONE') && !(inFlow && isFrame(parent) && parent.counterAxisAlignItems === 'STRETCH');
+      // One that is fixed one way and hugs the other has its own size where the fixed one differs.
+      const wider = Math.abs(node.width - from.width) >= 0.01 && own('layoutSizingHorizontal');
+      const taller = Math.abs(node.height - from.height) >= 0.01 && own('layoutSizingVertical');
+      const free = holds && (wider || taller || (swappedSize && own('layoutSizingHorizontal') && own('layoutSizingVertical')));
+      // One whose sizing is changed here, to a fixed size, has the size it had then.
+      const written = entries.get(here.join('/'));
+      const fixed = written !== undefined && FIG_SIZING.some((field) => written[field] !== undefined) && (node.layoutSizingHorizontal === 'FIXED' || node.layoutSizingVertical === 'FIXED');
+      if ((free || (fixed && node.type !== 'TEXT')) && (settled || inFlow)) entry(here).size = { x: node.width, y: node.height };
       if (isFrame(node) && node.kind === 'INSTANCE') {
         // What an instance in it holds is that instance's, one step further along the path.
         const shown = node.componentId === null ? undefined : doc.nodes[node.componentId];
