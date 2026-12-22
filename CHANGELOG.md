@@ -58,6 +58,8 @@ them together with Phase 10.
 - Corners rounded all the way are round whatever their smoothing: avatars and tags are circles and pills again, and not squarish.
 - A column that hugs its width and whose children all fill it is as wide as what is in them, and so is a row's height, as in Figma. Before, the children became fixed and the column kept whatever width it had: table columns in files from Figma came out far too wide.
 - Skewed shapes in a `.fig` file, such as the tops of 3D bars, keep their look.
+- Files opened from Figma keep Auto Layout padding that is on the left or top side only. Before, the other side was given the same.
+- Texts in files opened from Figma have the line height of their text style, also where the file still holds an older percentage.
 - A file opened from Figma starts with its layout guides hidden, as in Figma. **View > Layout guides** shows them.
 - A border on only some sides in a `.fig` file (the line under an active tab, between table rows) no longer shows on all four.
 - Opening a file no longer says layers were repaired when only the order of their links to styles differed.

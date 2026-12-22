@@ -15,6 +15,7 @@ import {
   parseSchemaText,
   readFig,
   readZip,
+  resolveLineHeight,
   setSlotSettings,
   sha256Hex,
   writeFig,
@@ -23,6 +24,7 @@ import {
   type FrameNode,
   type KiwiObject,
   type LayerNode,
+  type TextNode,
   type VectorNode,
   type LayerPatch,
   type NodeId,
@@ -280,5 +282,30 @@ describe('skewed shapes in .fig files', () => {
     expect(shape.height).toBeCloseTo(17.888, 2);
     expect(shape.network.vertices.map((v) => [Math.round(v.x), Math.round(v.y)])).toEqual([[18, 0], [36, 9], [18, 18], [0, 9]]);
     expect(byName(read.doc, 'Turned')).toMatchObject({ type: 'RECTANGLE', rotation: 90 });
+  });
+});
+
+describe('what a .fig file leaves out', () => {
+  const fileOf = (...layers: KiwiObject[]) => figmaFile([{ guid: g(0, 0), type: 'DOCUMENT', name: 'Document' }, { guid: g(0, 1), type: 'CANVAS', name: 'Page 1', parentIndex: { guid: g(0, 0), position: 'a' } }, ...layers]);
+
+  it('reads a right or bottom padding that is not there as none', async () => {
+    const stack = { type: 'FRAME', stackMode: 'HORIZONTAL', stackPrimarySizing: 'FIXED', stackCounterSizing: 'FIXED', stackHorizontalPadding: 12, stackVerticalPadding: 8 };
+    const read = await readFig(fileOf({ ...box('One side', 2, 0), ...stack }, { ...box('Both sides', 3, 0), ...stack, stackPaddingRight: 12, stackPaddingBottom: 8 }), 'Paddings', env);
+    expect(byName(read.doc, 'One side')).toMatchObject({ paddingLeft: 12, paddingTop: 8, paddingRight: 0, paddingBottom: 0 });
+    expect(byName(read.doc, 'Both sides')).toMatchObject({ paddingLeft: 12, paddingTop: 8, paddingRight: 12, paddingBottom: 8 });
+  });
+
+  it('gives a text the line height of its style, not a percentage it had before', async () => {
+    const text = (name: string, id: number, more: KiwiObject): KiwiObject => ({ ...box(name, id, 0), type: 'TEXT', textData: { characters: 'Title' }, fontName: { family: 'Inter', style: 'Regular', postscript: '' }, fontSize: 20, ...more });
+    const style = text('Heading', 9, { styleType: 'TEXT', lineHeight: { value: 1.2, units: 'RAW' } });
+    const read = await readFig(
+      fileOf(style, text('Old', 2, { styleIdForText: { guid: g(1, 9) }, lineHeight: { value: 160, units: 'PERCENT' } }), text('Same', 3, { styleIdForText: { guid: g(1, 9) }, lineHeight: { value: 1.2, units: 'RAW' } })),
+      'Line heights',
+      env,
+    );
+    const old = byName(read.doc, 'Old') as TextNode;
+    expect(resolveLineHeight(old)).toBeCloseTo(24, 4);
+    expect(old.styleRefs.text).toBeDefined();
+    expect((byName(read.doc, 'Same') as TextNode).lineHeightPercent).toBe(120);
   });
 });

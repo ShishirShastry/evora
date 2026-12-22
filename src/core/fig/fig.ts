@@ -1252,8 +1252,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         Object.assign(props, grid, {
           paddingLeft: num(change.stackHorizontalPadding),
           paddingTop: num(change.stackVerticalPadding),
-          paddingRight: num(change.stackPaddingRight, num(change.stackHorizontalPadding)),
-          paddingBottom: num(change.stackPaddingBottom, num(change.stackVerticalPadding)),
+          paddingRight: num(change.stackPaddingRight),
+          paddingBottom: num(change.stackPaddingBottom),
         });
         if (change.bordersTakeSpace === true) props.strokesIncludedInLayout = true;
         if (str(change.stackPrimarySizing, 'RESIZE_TO_FIT') !== 'FIXED' && props.layoutSizingHorizontal === undefined) props.layoutSizingHorizontal = 'HUG';
@@ -1266,8 +1266,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         props.counterAxisSpacing = num(change.stackCounterSpacing, num(change.stackSpacing));
         props.paddingLeft = num(change.stackHorizontalPadding);
         props.paddingTop = num(change.stackVerticalPadding);
-        props.paddingRight = num(change.stackPaddingRight, num(change.stackHorizontalPadding));
-        props.paddingBottom = num(change.stackPaddingBottom, num(change.stackVerticalPadding));
+        props.paddingRight = num(change.stackPaddingRight);
+        props.paddingBottom = num(change.stackPaddingBottom);
         const justify = str(change.stackPrimaryAlignItems, 'MIN');
         // Figma's SPACE_EVENLY (its first value for it) and SPACE_BETWEEN are both its "space between": checked against
         // Figma's own REST API for the same file. Figma has no spacing evenly or around.
