@@ -1134,6 +1134,24 @@ describe('choosing how a layer is sized', () => {
     expect(size(hugging, frameId)[0]).toBe(400);
   });
 
+  it('hugs across its layout what fills it, as Figma does: the biggest of what is fixed and of what is in the others', () => {
+    const { doc, frameId } = frame({ layoutMode: 'VERTICAL', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG', width: 300 });
+    const cell = (width: number): LayerPatch => ({ type: 'FRAME', width: 300, height: 40, layoutMode: 'HORIZONTAL', paddingLeft: 16, paddingRight: 16, layoutSizingHorizontal: 'FILL', name: String(width) }) as LayerPatch;
+    const made = fill(doc, frameId, [cell(32), cell(80), { width: 300, height: 1, layoutSizingHorizontal: 'FILL' }]);
+    const [small, big, line] = made.ids as [NodeId, NodeId, NodeId];
+    const inside = [small, big].reduce((from, id, index) => addLayer(from, 'RECTANGLE', id, { width: index === 0 ? 32 : 80, height: 10 }).doc, made.doc);
+    const laid = lay(inside);
+    expect(frameOf(laid, frameId)).toMatchObject({ width: 112, layoutSizingHorizontal: 'HUG' });
+    for (const id of [small, big, line]) expect(getLayer(laid, id)).toMatchObject({ width: 112, layoutSizingHorizontal: 'FILL' });
+    // Something fixed that is bigger decides.
+    expect(frameOf(lay(addLayer(laid, 'RECTANGLE', frameId, { width: 200, height: 10 }).doc), frameId).width).toBe(200);
+    // Where nothing in it has a width of its own to ask for, it keeps the one it has.
+    const only = frame({ layoutMode: 'VERTICAL', layoutSizingHorizontal: 'HUG', width: 300 });
+    const alone = fill(only.doc, only.frameId, [{ width: 50, height: 10, layoutSizingHorizontal: 'FILL' }]);
+    expect(frameOf(lay(alone.doc), only.frameId).width).toBe(300);
+    expect(getLayer(lay(alone.doc), alone.ids[0] as NodeId)).toMatchObject({ width: 300, layoutSizingHorizontal: 'FILL' });
+  });
+
   it('sets a text’s own sizing mode to match', () => {
     const { doc, frameId } = frame({ layoutMode: 'VERTICAL' });
     const text = addLayer(doc, 'TEXT', frameId, { characters: 'Hello there' });

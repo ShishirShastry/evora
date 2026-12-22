@@ -16,6 +16,7 @@ import {
   mirrorId,
   patchNode,
   patchNodes,
+  repairDocument,
   readFig,
   readZip,
   setInstanceProp,
@@ -41,6 +42,7 @@ import {
 } from './core';
 import { createEditorStore } from './state/editorStore';
 import { documentDifferences } from './fig-shape';
+import { figDirectionIn, figLanguageIn, figLanguageOut } from './core/fig/figText';
 
 /**
  * Prototypes, changes inside instances, component properties, slots and links
@@ -670,5 +672,166 @@ describe('links to variables in .fig files', () => {
     e.add('RECTANGLE', frame, { name: 'Pinned', x: 10, y: 10, width: 20, height: 20, constraints: { horizontal: 'MAX', vertical: 'CENTER' } });
     const { changes } = await trip(e.doc());
     expect(objects(named(changes, 'Frame').guides)).toMatchObject([{ axis: 'X', offset: 20 }, { axis: 'Y', offset: 40 }]);
+  });
+
+  it('keeps how layers inside instances are sized, locked, smoothed and swept', async () => {
+    const e = editor('Sized inside');
+    const icon = e.add('FRAME', e.page, { name: 'Tag', x: 400, width: 40, height: 20, layoutMode: 'VERTICAL', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' });
+    e.add('RECTANGLE', icon, { name: 'Dot', width: 30, height: 10 });
+    const tag = e.component(icon);
+    const row = e.add('FRAME', e.page, { name: 'Row', width: 300, height: 60, layoutMode: 'HORIZONTAL', itemSpacing: 4, counterAxisSpacing: 4 });
+    const nested = e.instance(tag, row, { x: 0, y: 0 });
+    const box = e.add('FRAME', row, { name: 'Box', width: 50, height: 30, layoutMode: 'VERTICAL', layoutSizingHorizontal: 'FILL', layoutSizingVertical: 'HUG', cornerRadius: 8, locked: true });
+    e.add('RECTANGLE', box, { name: 'In', width: 20, height: 20 });
+    const gauge = e.add('ELLIPSE', row, { name: 'Gauge', width: 40, height: 40, arcStart: 0, arcSweep: 90, arcRatio: 0.8 } as LayerPatch);
+    const use = e.instance(e.component(row), e.page, { x: 0, y: 200 });
+    const at = (id: NodeId): LayerNode => e.doc().nodes[mirrorId(use, id)] as LayerNode;
+    e.act((doc) => patchNode(doc, mirrorId(use, box), { layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FILL', locked: false, cornerSmoothing: 0.6 } as LayerPatch));
+    e.act((doc) => patchNode(doc, mirrorId(use, nested), { layoutSizingHorizontal: 'FILL', layoutSizingVertical: 'FIXED' } as LayerPatch));
+    e.act((doc) => patchNode(doc, mirrorId(use, gauge), { arcSweep: 200 } as LayerPatch));
+    expect(at(box)).toMatchObject({ layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FILL', height: 60, locked: false });
+    // A change to the component leaves them as they are.
+    e.act((doc) => patchNode(doc, box, { opacity: 0.5 } as LayerPatch));
+    expect(at(box)).toMatchObject({ layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FILL', locked: false, opacity: 0.5 });
+    expect(at(gauge)).toMatchObject({ arcSweep: 200 });
+    await trip(e.doc());
+  });
+
+  it('reads an arc that runs backwards as what is between its ends', async () => {
+    const { figArcIn } = await import('./core/fig/figInside');
+    // From a kit of Figma's community: a gauge from 180° back to 135°, which Figma draws as an eighth of a ring.
+    const arc = figArcIn({ arcData: { startingAngle: Math.PI, endingAngle: (Math.PI * 3) / 4, innerRadius: 0.9 } }, false);
+    expect(arc.arcStart).toBeCloseTo(135);
+    expect(arc.arcSweep).toBeCloseTo(45);
+  });
+
+  it('keeps the even-odd rule of a shape whose holes run the same way round', async () => {
+    const e = editor('Rule');
+    const zero = { x: 0, y: 0 };
+    const square = (at: number, size: number): { x: number; y: number }[] => [{ x: at, y: at }, { x: at + size, y: at }, { x: at + size, y: at + size }, { x: at, y: at + size }];
+    const vertices = [...square(0, 60), ...square(20, 20)];
+    const segments = vertices.map((_, i) => ({ start: i, end: i % 4 === 3 ? i - 3 : i + 1, tangentStart: zero, tangentEnd: zero }));
+    e.add('VECTOR', e.page, { name: 'Ring', width: 60, height: 60, network: { vertices, segments }, windingRule: 'EVENODD', fills: [solidPaint({ r: 1, g: 0, b: 0 })] } as LayerPatch);
+    await trip(e.doc());
+  });
+
+  it('keeps what is set on a component that a property of a nested instance swapped in', async () => {
+    const e = editor('Swapped by property');
+    const icons = ['One', 'Two'].map((name, i) => {
+      const frame = e.add('FRAME', e.page, { name, x: 400 + i * 50, width: 20, height: 20 });
+      const dot = e.add('RECTANGLE', frame, { name: 'Dot', width: 10, height: 10 });
+      return { id: e.component(frame), dot };
+    });
+    const [one, two] = icons as [{ id: NodeId; dot: NodeId }, { id: NodeId; dot: NodeId }];
+    const cellFrame = e.add('FRAME', e.page, { name: 'Cell', x: 0, width: 80, height: 40 });
+    const icon = e.instance(one.id, cellFrame, { x: 5, y: 5 });
+    const text = e.add('TEXT', cellFrame, { name: 'Label', x: 30, y: 5, characters: '1' });
+    const cell = e.component(cellFrame);
+    const swap = e.made((doc) => addComponentProp(doc, cell, 'INSTANCE_SWAP', 'Icon'));
+    const label = e.made((doc) => addComponentProp(doc, cell, 'TEXT', 'Label'));
+    e.act((doc) => bindProp(bindProp(doc, icon, 'INSTANCE_SWAP', swap), text, 'TEXT', label));
+    e.act((doc) => patchNode(doc, cell, { componentProps: (doc.nodes[cell] as FrameNode).componentProps.map((prop) => (prop.id === label ? { ...prop, defaultValue: '1' } : prop)) } as LayerPatch));
+    const rowFrame = e.add('FRAME', e.page, { name: 'Row', x: 0, y: 100, width: 100, height: 60 });
+    const inRow = e.instance(cell, rowFrame, { x: 10, y: 10 });
+    e.act((doc) => setInstanceProp(doc, [inRow], label, '28'));
+    const row = e.component(rowFrame);
+    const use = e.instance(row, e.page, { x: 0, y: 200 });
+    const inner = mirrorId(use, inRow);
+    e.act((doc) => setInstanceProp(doc, [inner], swap, two.id));
+    // Back to what the cell itself says, which the row says otherwise.
+    e.act((doc) => setInstanceProp(doc, [inner], label, '1'));
+    const dot = mirrorId(mirrorId(inner, icon), two.dot);
+    expect(e.doc().nodes[dot]).toBeDefined();
+    e.act((doc) => patchNode(doc, dot, { opacity: 0.3 } as LayerPatch));
+    // Another one, with only the icon changed: its label stays what the row says.
+    const second = e.instance(row, e.page, { x: 200, y: 200 });
+    e.act((doc) => setInstanceProp(doc, [mirrorId(second, inRow)], swap, two.id));
+    // (Here it comes before the component in the file, whose own values are then not read yet.)
+    e.act((doc) => patchNode(doc, second, { order: '!' } as LayerPatch));
+    expect((e.doc().nodes[mirrorId(mirrorId(second, inRow), text)] as TextNode).characters).toBe('28');
+    await trip(e.doc());
+    expect((e.doc().nodes[mirrorId(inner, text)] as TextNode).characters).toBe('1');
+  });
+
+  it('scales what is in a layer that starts to fill its frame once in every instance', async () => {
+    const e = editor('Once');
+    const icon = e.add('FRAME', e.page, { name: 'Icon', x: 400, width: 100, height: 20 });
+    const dot = e.add('RECTANGLE', icon, { name: 'Dot', x: 0, width: 50, height: 10, constraints: { horizontal: 'SCALE', vertical: 'MIN' } });
+    const row = e.add('FRAME', e.page, { name: 'Row', width: 60, height: 40, layoutMode: 'HORIZONTAL' });
+    const nested = e.instance(e.component(icon), row);
+    const other = e.add('RECTANGLE', row, { name: 'Other', width: 10, height: 10 });
+    const use = e.instance(e.component(row), e.page, { x: 0, y: 200 });
+    e.act((doc) => patchNode(doc, mirrorId(use, other), { layoutSizingHorizontal: 'FILL' } as LayerPatch));
+    e.act((doc) => patchNode(doc, nested, { layoutSizingHorizontal: 'FILL' } as LayerPatch));
+    const icons = [nested, mirrorId(use, nested)].map((id) => [e.doc().nodes[id], e.doc().nodes[mirrorId(id, dot)]] as [LayerNode, LayerNode]);
+    for (const [frame, inside] of icons) expect(inside.width / frame.width).toBeCloseTo(0.5, 3);
+    await trip(e.doc());
+  });
+
+  it('keeps the scale of what is in a layer that fills more of its frame in an instance when the component gets wider', async () => {
+    const e = editor('Bar');
+    const row = e.add('FRAME', e.page, { name: 'Player', width: 200, height: 20, layoutMode: 'HORIZONTAL' });
+    const track = e.add('FRAME', row, { name: 'Track', width: 100, height: 4 });
+    const loaded = e.add('FRAME', track, { name: 'Loaded', x: 0, width: 50, height: 4, constraints: { horizontal: 'SCALE', vertical: 'MIN' } });
+    const active = e.add('RECTANGLE', loaded, { name: 'Active', x: 0, width: 25, height: 4, constraints: { horizontal: 'SCALE', vertical: 'MIN' } });
+    const label = e.add('RECTANGLE', row, { name: 'Label', width: 50, height: 10 });
+    e.act((doc) => patchNode(doc, track, { layoutSizingHorizontal: 'FILL' } as LayerPatch));
+    const main = e.component(row);
+    const use = e.instance(main, e.page, { x: 0, y: 200 });
+    e.act((doc) => patchNode(doc, mirrorId(use, label), { visible: false } as LayerPatch));
+    e.act((doc) => patchNode(doc, main, { width: 300 } as LayerPatch));
+    for (const of of [(id: NodeId) => id, (id: NodeId) => mirrorId(use, id)]) {
+      const [whole, part, inner] = [track, loaded, active].map((id) => (e.doc().nodes[of(id)] as LayerNode).width) as [number, number, number];
+      expect(part / whole).toBeCloseTo(0.5, 2);
+      expect(inner / whole).toBeCloseTo(0.25, 2);
+    }
+    await trip(e.doc());
+  });
+
+  it('has a text that an instance keeps at a fixed size say so in Auto Layout too', async () => {
+    const e = editor('Fixed text');
+    const row = e.add('FRAME', e.page, { name: 'Row', width: 200, height: 40, layoutMode: 'HORIZONTAL' });
+    const text = e.add('TEXT', row, { characters: 'Label' });
+    const use = e.instance(e.component(row), e.page, { x: 0, y: 200 });
+    e.act((doc) => patchNode(doc, use, { overrides: { [text]: { textAutoResize: 'NONE' } } } as LayerPatch));
+    const fixed = { textAutoResize: 'NONE', layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED' };
+    expect(e.doc().nodes[mirrorId(use, text)]).toMatchObject(fixed);
+    expect(repairDocument(e.doc()).repairs).toEqual([]);
+    await trip(e.doc());
+  });
+
+  it('keeps the direction a text is set to and its language, also where an instance changes them', async () => {
+    const e = editor('Languages');
+    const kept = 'The language of texts (Figma does not show it; kept for Evora): 2';
+    e.add('TEXT', e.page, { name: 'Plain', characters: 'Plain' });
+    e.add('TEXT', e.page, { name: 'Arabic', characters: 'مرحبا\nEvora 1.4', direction: 'RTL', language: 'ar' } as LayerPatch);
+    e.add('TEXT', e.page, { name: 'List', characters: 'a\nb', listType: 'BULLETED', direction: 'LTR' } as LayerPatch);
+    const frame = e.add('FRAME', e.page, { name: 'Button', width: 100, height: 40 });
+    const label = e.add('TEXT', frame, { name: 'Label', characters: 'Buy', language: 'en' } as LayerPatch);
+    const button = e.component(frame);
+    const arabic = e.instance(button, e.page, { x: 0, y: 200 });
+    const unsaid = e.instance(button, e.page, { x: 0, y: 300 });
+    e.act((doc) => patchNode(doc, mirrorId(arabic, label), { characters: 'شراء', direction: 'RTL', language: 'ar' } as LayerPatch));
+    e.act((doc) => patchNode(doc, mirrorId(unsaid, label), { language: '' } as LayerPatch));
+    const { changes, doc } = await trip(e.doc(), { notWritten: [kept] });
+    expect(documentDifferences(e.doc(), doc)).toEqual([]);
+    const lines = (name: string): unknown => (named(changes, name).textData as KiwiObject).lines;
+    expect(lines('Plain')).toBeUndefined();
+    expect(lines('Arabic')).toMatchObject([{ sourceDirectionality: 'RTL' }, { sourceDirectionality: 'RTL' }]);
+    expect(lines('List')).toMatchObject([{ lineType: 'UNORDERED_LIST', sourceDirectionality: 'LTR' }, { lineType: 'UNORDERED_LIST', sourceDirectionality: 'LTR' }]);
+    const texts = Object.values(doc.nodes).filter((node): node is TextNode => node.type === 'TEXT');
+    expect(texts.find((node) => node.characters === 'شراء')).toMatchObject({ direction: 'RTL', language: 'ar' });
+  });
+
+  it('takes the direction paragraphs agree on, and a language Figma names over its own', () => {
+    const line = (sourceDirectionality?: string): KiwiObject => (sourceDirectionality ? { sourceDirectionality } : {});
+    expect(figDirectionIn(undefined, 'a')).toEqual({ direction: 'AUTO', mixed: false });
+    expect(figDirectionIn([line('RTL'), line('RTL')], 'a\nb')).toEqual({ direction: 'RTL', mixed: false });
+    expect(figDirectionIn([line('RTL'), line('LTR')], 'a\nb')).toEqual({ direction: 'AUTO', mixed: true });
+    expect(figDirectionIn([line('RTL')], 'a\nb')).toEqual({ direction: 'AUTO', mixed: true });
+    expect(figLanguageIn({})).toBeUndefined();
+    expect(figLanguageIn({ pluginData: [figLanguageOut('ar')] })).toBe('ar');
+    expect(figLanguageIn({ pluginData: [figLanguageOut('ar')], textLanguage: 'he' })).toBe('he');
+    expect(figLanguageIn({ textLanguage: '?!' })).toBeUndefined();
   });
 });

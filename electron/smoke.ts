@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startHost, stopHost } from './hostServer.js';
+import { hostStatus, startHost, stopHost } from './hostServer.js';
 
 /**
  * `Evora --smoke-test`: what the release workflow runs on each system's
@@ -30,6 +30,8 @@ const PAGE_TIMEOUT_MS = 60_000;
  * start is much slower than on a real Intel Mac.
  */
 const SERVER_TIMEOUT_MS = 120_000;
+/** Once the server runs, how long it may take to answer a request. */
+const ANSWER_TIMEOUT_MS = 45_000;
 
 /** The page has drawn into #root and has the bridge from the preload script. */
 const PAGE_READY = `typeof window.evoraDesktop === 'object' && window.evoraDesktop !== null && (document.getElementById('root')?.childElementCount ?? 0) > 0`;
@@ -44,7 +46,29 @@ function say(line: string): void {
 }
 
 function reason(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (!(error instanceof Error)) return String(error);
+  // fetch only says "fetch failed"; why is in its cause.
+  return error.cause === undefined ? error.message : `${error.message} (${reason(error.cause)})`;
+}
+
+/**
+ * Asks the running server for a path. A dropped connection is reported and
+ * tried again for a while: through Rosetta the server can be busy for longer
+ * than it keeps a connection open. A server that has stopped fails at once.
+ */
+async function ask(port: number, path: string): Promise<Response> {
+  const deadline = Date.now() + ANSWER_TIMEOUT_MS;
+  for (;;) {
+    try {
+      return await fetch(`http://127.0.0.1:${port}${path}`, { headers: { connection: 'close' }, signal: AbortSignal.timeout(15_000) });
+    } catch (error) {
+      const status = hostStatus();
+      if (status.state !== 'running') throw new Error(`the server stopped before it answered ${path}: ${status.message ?? status.state}`);
+      if (Date.now() > deadline) throw new Error(`${path}: ${reason(error)}`);
+      say(`${path} was not answered (${reason(error)}); asking again`);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
 }
 
 export async function runSmokeTest(window: BrowserWindow): Promise<void> {
@@ -65,9 +89,9 @@ export async function runSmokeTest(window: BrowserWindow): Promise<void> {
     const status = await startHost(port, SERVER_TIMEOUT_MS);
     const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
     if (status.state !== 'running') throw new Error(status.message ?? `the server is ${status.state}`);
-    const health = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(5000) });
+    const health = await ask(port, '/api/health');
     if (!health.ok) throw new Error(`/api/health answered ${health.status}`);
-    const page = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(5000) });
+    const page = await ask(port, '/');
     if (!page.ok || !(await page.text()).includes('<div id="root">')) throw new Error(`/ answered ${page.status} without the app`);
     say(`ok: the team server started with the app's own Node in ${seconds} s on port ${port} and served the app`);
   } catch (error) {

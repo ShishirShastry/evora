@@ -21,14 +21,17 @@ export interface StyleUse {
 
 /** Every family, weight and slant a document's text is set in, with its characters. */
 export function stylesUsed(doc: Pick<Document, 'nodes'>): StyleUse[] {
-  const uses = new Map<string, StyleUse & { chars: Set<string> }>();
+  const uses = new Map<string, StyleUse & { chars: Set<string>; seen: Set<string> }>();
   const add = (family: string, weight: number, italic: boolean, text: string): void => {
     const id = `${family}|${weight}|${italic}`;
     let use = uses.get(id);
     if (!use) {
-      use = { family, weight, italic, text: '', chars: new Set() };
+      use = { family, weight, italic, text: '', chars: new Set(), seen: new Set() };
       uses.set(id, use);
     }
+    // The same words again add nothing: a kit says "Button" ten thousand times.
+    if (use.seen.has(text)) return;
+    use.seen.add(text);
     for (const char of text + text.toUpperCase() + text.toLowerCase()) if (char !== '\n') use.chars.add(char);
   };
   for (const id in doc.nodes) {
@@ -37,7 +40,7 @@ export function stylesUsed(doc: Pick<Document, 'nodes'>): StyleUse[] {
     add(node.fontFamily, node.fontWeight, node.italic, node.characters);
     for (const range of node.styleRanges) add(range.fontFamily ?? node.fontFamily, range.fontWeight ?? node.fontWeight, range.italic ?? node.italic, node.characters.slice(range.start, range.end));
   }
-  return [...uses.values()].map(({ chars, ...use }) => ({ ...use, text: [...chars].join('') }));
+  return [...uses.values()].map(({ chars, seen: _, ...use }) => ({ ...use, text: [...chars].join('') }));
 }
 
 type FontInfo = NonNullable<AssetInfo['font']>;

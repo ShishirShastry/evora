@@ -1,5 +1,7 @@
+import { Draft } from '../document/draft';
 import { lockedHeightFor, lockedWidthFor } from './aspectLock';
-import { patchNodes, setNodes } from '../document/mutate';
+import { changedIds, idsOf, settle, touchedSince } from '../document/changes';
+import { patchNodes } from '../document/mutate';
 import {
   isFrame,
   isLayer,
@@ -11,9 +13,10 @@ import {
   type LayoutSizing,
   type NodeId,
 } from '../document/schema';
-import { applyConstraints, clean, resizeFromTopLeft, setLayerBox } from '../ops/transform';
+import { applyConstraintsIn, clean, resizeFromTopLeft, setLayerBoxIn } from '../ops/transform';
+import { factsOf } from '../scene/facts';
 import { getAncestorIds, getChildIds } from '../scene/tree';
-import { layoutText, type TextMeasurer } from '../text/layout';
+import { layoutText, textLayoutEpoch, type TextMeasurer } from '../text/layout';
 import { scaleNetwork } from '../vector/network';
 import { withStrokeInsets } from './strokeInset';
 import { layoutGridFrame } from './grid';
@@ -139,12 +142,15 @@ export function canHug(frame: FrameNode, axis: Axis): boolean {
  * it says the same as the text's own sizing mode, which decides). "Fill" is
  * for a layer placed by an Auto Layout frame that has a size of its own along
  * that axis: a frame that hugs its children cannot also be filled by them.
+ * Across a single row or column it can, as in Figma: the frame is as big as
+ * the biggest of its children, and those that fill are as big as that.
  */
 function allowedSizing(doc: Document, node: LayerNode, axis: Axis): LayoutSizing {
   const stored = axis === 'x' ? node.layoutSizingHorizontal : node.layoutSizingVertical;
   const parent = doc.nodes[node.parentId];
   const parentHugs = isAutoLayout(parent) && (axis === 'x' ? parent.layoutSizingHorizontal : parent.layoutSizingVertical) === 'HUG';
-  const mayFill = belongsToFlow(doc, node) && !parentHugs && canStretch(node, axis);
+  const across = isAutoLayout(parent) && parent.layoutMode !== 'GRID' && parent.layoutWrap !== 'WRAP' && mainAxis(parent) !== axis;
+  const mayFill = belongsToFlow(doc, node) && (!parentHugs || across) && canStretch(node, axis);
   if (node.type === 'TEXT') {
     if (textHugs(node, axis)) return 'HUG';
     return stored === 'FILL' && mayFill ? 'FILL' : 'FIXED';
@@ -158,13 +164,19 @@ function allowedSizing(doc: Document, node: LayerNode, axis: Axis): LayoutSizing
  * Makes every layer's sizing and positioning say what actually happens to it:
  * "hug" and "fill" only where they can apply, and "taken out of the flow"
  * only inside a frame that has a flow. A setting that cannot apply becomes
- * "fixed", which is how such a layer behaves.
+ * "fixed", which is how such a layer behaves. With `changed`, only those
+ * layers and what is directly in them are looked at: a layer's settings depend
+ * on itself and on what it is in.
  */
-export function settleSizing(doc: Document): Document {
+export function settleSizing(doc: Document, changed?: Iterable<NodeId>): Document {
+  return patchNodes(doc, sizingPatches(doc, changed));
+}
+
+function sizingPatches(doc: Document, changed?: Iterable<NodeId>): Record<NodeId, LayerPatch> {
   const patches: Record<NodeId, LayerPatch> = {};
-  for (const id in doc.nodes) {
+  const look = (id: NodeId): void => {
     const node = doc.nodes[id];
-    if (!isLayer(node)) continue;
+    if (!isLayer(node)) return;
     const patch: LayerPatch = {};
     const horizontal = allowedSizing(doc, node, 'x');
     const vertical = allowedSizing(doc, node, 'y');
@@ -172,8 +184,14 @@ export function settleSizing(doc: Document): Document {
     if (vertical !== node.layoutSizingVertical) patch.layoutSizingVertical = vertical;
     if (node.layoutPositioning === 'ABSOLUTE' && !isAutoLayout(doc.nodes[node.parentId])) patch.layoutPositioning = 'AUTO';
     if (Object.keys(patch).length > 0) patches[id] = patch;
-  }
-  return patchNodes(doc, patches);
+  };
+  if (changed) {
+    for (const id of changed) {
+      look(id);
+      for (const childId of getChildIds(doc, id)) look(childId);
+    }
+  } else for (const id of idsOf(doc.nodes)) look(id);
+  return patches;
 }
 
 /** The room a layer takes up in a row or a column: its box, or the box round it when it is rotated. */
@@ -258,23 +276,32 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
 
     // ---------------------------------------------------------------- widths
 
-    /** The width of a frame that hugs its children: theirs, the spacing between them, and its padding. */
-    const hugWidth = (frame: FrameNode): number => {
+    const fillsWidth = (frame: FrameNode, child: LayerNode): boolean => child.layoutSizingHorizontal === 'FILL' || stretches(frame, child, 'x');
+    const fillsHeight = (frame: FrameNode, child: LayerNode): boolean => child.layoutSizingVertical === 'FILL' || stretches(frame, child, 'y');
+
+    /**
+     * The width what is in a frame asks for, with the spacing between and the padding round it. A child that fills asks
+     * for what is in it, as in Figma, and for nothing when that is nothing with a width of its own (a text that wraps,
+     * a rectangle). Null when nothing in the frame asks for anything.
+     */
+    const contentWidth = (frame: FrameNode): number | null => {
       const known = hugWidths.get(frame.id);
       if (known !== undefined) return known;
-      // With nothing to hug, the frame keeps the width it has rather than shrinking to nothing.
-      if (flowOf(frame).length === 0) return frame.width;
       let content: number;
       if (wrapsColumn(frame)) {
+        if (flowOf(frame).length === 0) return null;
         // Its columns side by side: each as wide as its widest child.
         const items = flowOf(frame).map((child) => widthItem(frame, child));
         content = extent(lineSizes(columnsOf(frame, null), items, null, frame.counterAxisSpacing, true), frame.counterAxisSpacing);
       } else {
         const sizes = flowOf(frame).map((child) => {
           const { min, max } = limits(child, 'x');
+          if (fillsWidth(frame, child)) return nested(child) ? contentWidth(child) : min > 0 ? min : null;
           return footprint(child, clampSize(ownWidth(child), min, max), child.height).width;
         });
-        content = frame.layoutMode === 'HORIZONTAL' ? extent(sizes, frame.itemSpacing) : Math.max(0, ...sizes);
+        if (sizes.every((size) => size === null)) return null;
+        const asked = sizes.map((size) => size ?? 0);
+        content = frame.layoutMode === 'HORIZONTAL' ? extent(asked, frame.itemSpacing) : Math.max(0, ...asked);
       }
       const { min, max } = limits(frame, 'x');
       const width = clampSize(content + frame.paddingLeft + frame.paddingRight, min, max);
@@ -282,11 +309,14 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
       return width;
     };
 
+    /** The width of a frame that hugs its children. With nothing to hug, it keeps the width it has rather than shrinking to nothing. */
+    const hugWidth = (frame: FrameNode): number => contentWidth(frame) ?? frame.width;
+
     /** The width a child has when it does not fill. */
     const ownWidth = (node: LayerNode): number => lockedWidths.get(node.id) ?? (nested(node) && node.layoutSizingHorizontal === 'HUG' ? hugWidth(node) : node.width);
 
     const widthItem = (frame: FrameNode, child: LayerNode): FlowItem => {
-      const fill = child.layoutSizingHorizontal === 'FILL' || stretches(frame, child, 'x');
+      const fill = fillsWidth(frame, child);
       const { min, max } = limits(child, 'x');
       // Something that fills never shrinks to nothing: a layer without a width cannot be seen or picked up.
       if (fill) return { size: 0, fill, min: Math.max(1, min), max: Math.max(1, max) };
@@ -425,7 +455,7 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
     };
 
     const heightItem = (frame: FrameNode, child: LayerNode): FlowItem => {
-      const fill = child.layoutSizingVertical === 'FILL' || stretches(frame, child, 'y');
+      const fill = fillsHeight(frame, child);
       const { min, max } = limits(child, 'y');
       if (fill) return { size: 0, fill, min: Math.max(1, min), max: Math.max(1, max) };
       const width = widths.get(child.id) ?? child.width;
@@ -466,11 +496,20 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
     };
 
     /** The height of a frame that hugs its children: the tallest column of a column, or a row's lines one under another. */
-    const hugHeight = (frame: FrameNode): number => {
+    const hugHeight = (frame: FrameNode): number => contentHeight(frame) ?? frame.height;
+
+    /** The height what is in a frame asks for (see `contentWidth`). */
+    const contentHeight = (frame: FrameNode): number | null => {
       const known = hugHeights.get(frame.id);
       if (known !== undefined) return known;
-      if (flowOf(frame).length === 0) return frame.height;
-      const items = flowOf(frame).map((child) => heightItem(frame, child));
+      let asking = false;
+      const items = flowOf(frame).map((child): FlowItem => {
+        const item = heightItem(frame, child);
+        const asked = !item.fill ? item.size : nested(child) ? contentHeight(child) : item.min > 1 ? item.min : null;
+        if (asked !== null) asking = true;
+        return item.fill ? { size: asked ?? 0, fill: false, min: 0, max: Infinity } : item;
+      });
+      if (!asking) return null;
       const rows = lines.get(frame.id)?.rows ?? [];
       const content =
         frame.layoutMode === 'VERTICAL'
@@ -631,18 +670,18 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
 
   // Write the result, from the outside in. Sizes go through the operations that
   // keep what is inside a layer in step with its box.
-  let next = doc;
+  const draft = new Draft(doc);
   // Plain changes of place and size are gathered and written together: writing them one by one copies the
   // document's map each time, which in a file of thousands of layers is most of the time a layout takes.
   // Only a box whose contents have to follow it is written at once, after what was gathered.
   let pending: Record<NodeId, LayerPatch> = {};
   const flush = (): void => {
     if (Object.keys(pending).length === 0) return;
-    next = patchNodes(next, pending);
+    draft.patch(pending);
     pending = {};
   };
   const current = (id: NodeId): DesignNode | undefined => {
-    const node = next.nodes[id];
+    const node = draft.doc.nodes[id];
     const patch = pending[id];
     return patch && node ? ({ ...node, ...patch } as DesignNode) : node;
   };
@@ -666,9 +705,9 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
       box.y = kept.y;
     }
     if (Object.keys(box).length === 0) return;
-    const holds = getChildIds(next, id).length > 0;
+    const holds = getChildIds(draft.doc, id).length > 0;
     // Its flow is placed by this pass; what it holds outside the flow follows its constraints.
-    const followers = isAutoLayout(node) ? getChildIds(next, id).some((childId) => { const child = next.nodes[childId]; return isLayer(child) && child.layoutPositioning === 'ABSOLUTE'; }) : holds;
+    const followers = isAutoLayout(node) ? getChildIds(draft.doc, id).some((childId) => { const child = draft.doc.nodes[childId]; return isLayer(child) && child.layoutPositioning === 'ABSOLUTE'; }) : holds;
     if (!sized || !followers) {
       // A vector's points are drawn where they are, so a vector given another size has them scaled to it, as setLayerBox does.
       if (sized && node.type === 'VECTOR') {
@@ -683,9 +722,9 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
     }
     flush();
     if (isAutoLayout(node)) {
-      next = patchNodes(next, { [id]: box });
-      next = applyConstraints(next, id, node.width, node.height, clean(width), clean(height));
-    } else next = setLayerBox(next, id, box);
+      draft.patch({ [id]: box });
+      applyConstraintsIn(draft, id, node.width, node.height, clean(width), clean(height));
+    } else setLayerBoxIn(draft, id, box);
   };
   const write = (frame: FrameNode): void => {
     for (const child of flowOf(frame)) {
@@ -696,7 +735,7 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
   resize(rootId, widths.get(rootId) as number, heights.get(rootId) as number, null);
   write(root);
   flush();
-  return next;
+  return draft.done();
 }
 
 /**
@@ -707,72 +746,148 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
  * others are done innermost first, so that a frame is the right size before
  * whatever contains it looks at it. Returns the same document when everything
  * is already in order.
+ *
+ * A document that was put in order before with the same measurer, and edited
+ * since, has only the frames looked at that hold something that changed or
+ * are in it: laying out any other frame would find it as it was left. With
+ * `everything` all are looked at whatever is known.
  */
-export function applyAutoLayout(doc: Document, measurer: TextMeasurer): Document {
-  let any = false;
-  for (const id in doc.nodes) {
-    const node = doc.nodes[id];
-    if (!isLayer(node)) continue;
-    if (isAutoLayout(node) || node.layoutSizingHorizontal !== 'FIXED' || node.layoutSizingVertical !== 'FIXED' || node.layoutPositioning !== 'AUTO') {
-      any = true;
-      break;
-    }
+export function applyAutoLayout(doc: Document, measurer: TextMeasurer, everything = false): Document {
+  const basis = [measurer, textLayoutEpoch()];
+  const touched = everything ? null : touchedSince(PASS, doc.nodes, basis);
+  let changed: Set<NodeId> | null = null;
+  if (touched) {
+    changed = new Set([...touched.ids, ...touched.left]);
+    if (changed.size === 0) return doc;
+    for (const id of besides(doc, changed, touched.resting)) changed.add(id);
+  } else if (!hasLayout(doc)) {
+    settle(PASS, doc.nodes, doc.nodes, basis);
+    return doc;
   }
-  if (!any) return doc;
 
-  return withStrokeInsets(doc, (padded) => {
-    let next = layoutAll(padded, measurer);
+  const result = withStrokeInsets(doc, (padded) => {
+    let next = layoutAll(padded, measurer, changed);
     // Grids and the layouts in and round them settle each other: a grid's cells size what is in it, and a row
     // or column round it may size the grid. A few more passes, while anything still changes.
-    if (!Object.values(next.nodes).some((node) => isFrame(node as LayerNode) && (node as FrameNode).layoutMode === 'GRID')) return next;
-    for (let run = 0; run < 4; run++) {
-      const again = layoutAll(next, measurer);
-      if (again === next) break;
+    if (factsOf(next.nodes).grids === 0) return next;
+    for (let run = 0, before = padded; run < 4 && before !== next; run++) {
+      const again = layoutAll(next, measurer, new Set(changedIds(before.nodes, next.nodes)));
+      before = next;
       next = again;
     }
     return next;
   });
+  settle(PASS, doc.nodes, result.nodes, basis, touched?.resting);
+  return result;
 }
 
-/** `applyAutoLayout` once strokes that take room have been made part of the padding. */
-function layoutAll(doc: Document, measurer: TextMeasurer): Document {
-  let next = settleSizing(doc);
-  // The frames to start a pass from: those that no other frame's pass reaches.
-  const roots: { id: NodeId; depth: number }[] = [];
-  for (const id in next.nodes) {
-    const node = next.nodes[id];
-    if (!isAutoLayout(node)) continue;
-    // Laid out with the row or column it is in; a grid, and anything a grid places, starts its own pass.
-    const parent = next.nodes[node.parentId];
-    if (node.layoutMode !== 'GRID' && isInFlow(next, node) && node.rotation === 0 && !(isFrame(parent as LayerNode) && (parent as FrameNode).layoutMode === 'GRID')) continue;
-    roots.push({ id, depth: getAncestorIds(next, id).length });
+/**
+ * Remembers that a document is at rest although a layout would change it: it
+ * would be changed back by what follows the layout (`restoreLayout`). `laid`
+ * is the document as the layout leaves it.
+ */
+export function restAt(doc: Document, laid: Document, measurer: TextMeasurer): void {
+  const basis = [measurer, textLayoutEpoch()];
+  const known = touchedSince(PASS, doc.nodes, basis)?.resting ?? [];
+  settle(PASS, doc.nodes, doc.nodes, basis, [...new Set([...known, ...changedIds(doc.nodes, laid.nodes)])]);
+}
+
+/** The nodes at rest that share the outermost layer they are in with something that changed: a layout reads nothing further away. */
+function besides(doc: Document, changed: ReadonlySet<NodeId>, resting: readonly NodeId[]): NodeId[] {
+  if (resting.length === 0) return [];
+  const outermost = (id: NodeId): NodeId => {
+    const above = getAncestorIds(doc, id);
+    return above.length < 2 ? id : (above[above.length - 2] as NodeId);
+  };
+  const near = new Set([...changed].map(outermost));
+  return resting.filter((id) => doc.nodes[id] && near.has(outermost(id)));
+}
+
+/** The name under which it is remembered that a document's layouts are in order. */
+const PASS = 'autoLayout';
+
+/** Whether anything in a document has a layout, or a setting that only means something in one. */
+function hasLayout(doc: Document): boolean {
+  for (const id of idsOf(doc.nodes)) {
+    const node = doc.nodes[id];
+    if (!isLayer(node)) continue;
+    if (isAutoLayout(node) || node.layoutSizingHorizontal !== 'FIXED' || node.layoutSizingVertical !== 'FIXED' || node.layoutPositioning !== 'AUTO') return true;
   }
-  roots.sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : 1));
+  return false;
+}
+
+/** The frames to start a pass from, by how deep they are: those that no other frame's pass reaches. */
+type Roots = Map<number, NodeId[]>;
+
+/** Whether a pass starts from a node. */
+function startsPass(doc: Document, node: DesignNode | undefined): node is FrameNode {
+  if (!isAutoLayout(node)) return false;
+  // Laid out with the row or column it is in; a grid, and anything a grid places, starts its own pass.
+  const parent = doc.nodes[node.parentId];
+  return !(node.layoutMode !== 'GRID' && isInFlow(doc, node) && node.rotation === 0 && !(isFrame(parent) && parent.layoutMode === 'GRID'));
+}
+
+/**
+ * `applyAutoLayout` once strokes that take room have been made part of the
+ * padding. With `changed`, everything but what those nodes bear on is known to
+ * be in order: a pass reads the frame it starts from and what is in it, and
+ * where one starts depends on a frame and the one it is in.
+ */
+function layoutAll(doc: Document, measurer: TextMeasurer, changed: ReadonlySet<NodeId> | null): Document {
+  // In a large document, and after a few passes in any (an edit changes one or two frames; opening a file, or fonts
+  // arriving, may change thousands), a pass is done on a small document of one frame's layers, and what it changed is
+  // written into the one copy of the document's map that is made for all of them.
+  const draft = new Draft(doc);
+  const sized = draft.patch(sizingPatches(doc, changed ?? undefined));
+  let next = draft.doc;
+  const roots: Roots = new Map();
+  const seen = new Set<NodeId>();
+  const consider = (id: NodeId, above = Infinity): void => {
+    if (seen.has(id) || !startsPass(next, next.nodes[id])) return;
+    const depth = getAncestorIds(next, id).length;
+    // A frame at this depth or deeper has had its turn.
+    if (depth >= above) return;
+    seen.add(id);
+    const list = roots.get(depth);
+    if (list) list.push(id);
+    else roots.set(depth, [id]);
+  };
+  // The frames a change bears on: the node itself, what is directly in it, and all it is in.
+  const reach = (id: NodeId, above?: number): void => {
+    consider(id, above);
+    if (above === undefined) for (const childId of getChildIds(next, id)) consider(childId);
+    for (const ancestorId of getAncestorIds(next, id)) consider(ancestorId, above);
+  };
+  if (changed) {
+    for (const id of changed) reach(id);
+    for (const id of sized) reach(id);
+  } else for (const id of idsOf(next.nodes)) consider(id);
+
   const pass = (from: Document, id: NodeId): Document => ((from.nodes[id] as FrameNode).layoutMode === 'GRID' ? layoutGridFrame(from, id, measurer) : layoutTree(from, id, measurer));
-  // A pass that changes something copies the document's map. After a few (an edit changes one or two frames; opening
-  // a file, or fonts arriving, may change thousands) the rest are done on small documents of one frame's layers each,
-  // and the whole document is changed once for all the frames of a depth: none of those is inside another.
-  let copies = 0;
-  for (let at = 0; at < roots.length; ) {
-    const { depth } = roots[at] as { depth: number };
+  let whole = factsOf(doc.nodes).size > LARGE ? 0 : MAX_WHOLE_PASSES;
+  while (roots.size > 0) {
+    const depth = Math.max(...roots.keys());
+    const ids = (roots.get(depth) as NodeId[]).sort((a, b) => (a < b ? -1 : 1));
+    roots.delete(depth);
+    // (None of the frames of a depth is inside another.)
     const changes: Record<NodeId, DesignNode> = {};
-    for (; at < roots.length && roots[at]?.depth === depth; at++) {
-      const { id } = roots[at] as { id: NodeId };
-      if (copies < MAX_WHOLE_PASSES) {
-        const after = pass(next, id);
-        if (after !== next) copies++;
-        next = after;
-        continue;
-      }
-      const part = partOf(next, id);
+    for (const id of ids) {
+      const part = whole > 0 ? next : partOf(next, id);
       const after = pass(part, id);
       if (after === part) continue;
-      for (const changed in after.nodes) if (after.nodes[changed] !== part.nodes[changed]) changes[changed] = after.nodes[changed] as DesignNode;
+      whole--;
+      for (const each of changedIds(part.nodes, after.nodes)) changes[each] = after.nodes[each] as DesignNode;
     }
-    next = setNodes(next, changes);
+    draft.set(changes);
+    next = draft.doc;
+    // What this depth changed bears on the frames round it, which are still to come.
+    if (changed) for (const id in changes) reach(id, depth);
   }
-  return next;
+  return draft.done();
 }
+
+/** From this many nodes, copying the document's map costs more than making a small document for each frame. */
+const LARGE = 2000;
 
 /** How many frames may be laid out on the whole document before the rest are done apart. */
 const MAX_WHOLE_PASSES = 4;

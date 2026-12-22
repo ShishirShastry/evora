@@ -92,6 +92,18 @@ describe('the plugin API: changes', () => {
     await expect(api.call('batch.end', [])).resolves.toBeNull();
   });
 
+  it('sets the direction and the language of a text', async () => {
+    const { api } = apiFor(ALL);
+    const { id } = (await api.call('createText', [{ characters: 'مرحبا' }])) as { id: string };
+    expect(await api.call('getNode', [id])).toMatchObject({ direction: 'AUTO', language: '' });
+    await api.call('setProperties', [id, { direction: 'RTL', language: 'AR-eg' }]);
+    expect(await api.call('getNode', [id])).toMatchObject({ direction: 'RTL', language: 'ar-EG' });
+    await api.call('setProperties', [id, { direction: 'AUTO', language: '' }]);
+    expect(await api.call('getNode', [id])).toMatchObject({ direction: 'AUTO', language: '' });
+    await expect(api.call('setProperties', [id, { direction: 'UP' }])).rejects.toThrow('is not a value "direction" can have');
+    await expect(api.call('setProperties', [id, { language: 'not a language' }])).rejects.toThrow('is not a language');
+  });
+
   it('keeps what someone else changed while a batch ran', async () => {
     const { store, api } = apiFor(ALL);
     const a = add(store, 'RECTANGLE');

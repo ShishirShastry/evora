@@ -18,6 +18,7 @@ import {
   layoutText,
   miterLimitOf,
   networkGeometry,
+  nodesThat,
   rectsIntersect,
   strokeCapOf,
   unionRects,
@@ -34,12 +35,14 @@ import {
   type LayerNode,
   type NodeId,
   type NodeMap,
+  type Paint,
   type ReachOf,
   type Rect,
   type ShadowEffect,
   type StrokeAlign,
   type StrokeCap,
   type StrokeJoin,
+  type TextLayout,
   type TextMeasurer,
   type TextNode,
   type TextRun,
@@ -81,6 +84,8 @@ import {
 } from './paint';
 
 export interface RenderStats {
+  /** The furthest, in device pixels, that text drawn may have painted outside its layer's render bounds. */
+  textReach?: number;
   /** Layers actually painted. */
   drawn: number;
   /** Layers (with their subtrees) skipped because they are outside the viewport. */
@@ -146,6 +151,8 @@ export interface RenderOptions {
    * other layers can be seen and picked out.
    */
   outline?: boolean;
+  /** Leaves out layers that don't reach into this part of the page (page units). The picture is whole within it alone. */
+  within?: Rect;
 }
 
 const CAPS: Record<StrokeCap, CanvasLineCap> = { NONE: 'butt', ROUND: 'round', SQUARE: 'square' };
@@ -221,14 +228,8 @@ const animatedCache = new WeakMap<NodeMap, boolean>();
 export function hasAnimatedFills(doc: Document): boolean {
   const known = animatedCache.get(doc.nodes);
   if (known !== undefined) return known;
-  let found = false;
-  for (const id in doc.nodes) {
-    const node = doc.nodes[id];
-    if (isLayer(node) && [...node.fills, ...node.strokes].some((paint) => paint.type === 'SHADER' && paint.animated && paint.visible)) {
-      found = true;
-      break;
-    }
-  }
+  const plays = (paint: Paint): boolean => paint.type === 'SHADER' && paint.animated && paint.visible;
+  const found = nodesThat(doc.nodes, 'animatedFills', (node) => isLayer(node) && (node.fills.some(plays) || node.strokes.some(plays))).size > 0;
   animatedCache.set(doc.nodes, found);
   return found;
 }
@@ -350,6 +351,10 @@ function patternTile(doc: Document, paint: PatternPaint, ppu: number, options: R
   trimPatternTiles(cache);
   return out;
 }
+
+/** How far a text layer's lines may paint outside its box, with room for tall glyphs. */
+const textOverrun = (node: TextNode, layout: TextLayout): number =>
+  Math.max(0, layout.width - node.width) + Math.max(0, layout.height - node.height) + Math.max(node.fontSize, layout.lineHeight) * 2;
 
 /**
  * Page-space bounds of everything a layer paints: its box, its stroke, its
@@ -473,7 +478,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
   const scale = viewport.zoom * dpr;
   const offsetX = -viewport.x * scale;
   const offsetY = -viewport.y * scale;
-  const visible = visibleRect(viewport, size);
+  const visible = options.within ?? visibleRect(viewport, size);
   const scratch: (HTMLCanvasElement | OffscreenCanvas)[] = [];
   const measurer = options.measurer ?? approximateMeasurer;
   /**
@@ -567,6 +572,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
    */
   const textRuns = (target: Ctx, node: TextNode, wanted: (run: TextRun) => boolean, draw: (run: TextRun, baseline: number) => void): void => {
     const layout = layoutText(node, measurer);
+    stats.textReach = Math.max(stats.textReach ?? 0, textOverrun(node, layout) * pixelsPerUnit(node.id));
     target.textBaseline = 'alphabetic';
     target.textAlign = 'left';
     // Text on a path: each glyph is drawn on its own, turned to follow the path.
@@ -574,13 +580,14 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     if (onPath) draw = glyphsOnPath(target, onPath, measurer, draw);
     let style: TextRun['style'] | null = null;
     for (const line of layout.lines) {
-      if ('direction' in target) (target as Ctx & { direction: CanvasDirection }).direction = line.direction ?? 'ltr';
       for (const run of line.marker ? [line.marker, ...line.runs] : line.runs) {
         if (run.text === '' || !wanted(run)) continue;
         if (run.style !== style) {
           applyTextStyle(target, run.style);
           style = run.style;
         }
+        // Each run is all one way, which also turns its brackets the right way round.
+        if ('direction' in target) (target as Ctx & { direction: CanvasDirection }).direction = run.direction ?? 'ltr';
         draw(run, line.baseline);
       }
     }
@@ -1288,7 +1295,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     let reach = extra;
     if (node.type === 'TEXT') {
       const layout = layoutText(node, measurer);
-      reach += Math.max(0, layout.width - node.width) + Math.max(0, layout.height - node.height) + Math.max(node.fontSize, layout.lineHeight) * 2;
+      reach += textOverrun(node, layout);
     }
     return pixelRegion(expandRect(getRenderBounds(doc, id), reach));
   };

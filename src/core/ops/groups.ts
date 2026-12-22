@@ -1,3 +1,5 @@
+import { nodesThat } from '../scene/facts';
+import { copyNodes, idsOf, settle, touchedSince } from '../document/changes';
 import { createLayer, nextLayerName } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import {
@@ -135,14 +137,37 @@ function fitPatches(doc: Document, id: NodeId): Record<NodeId, LayerPatch> | nul
  * with no children is removed, every group's box is its children's bounding
  * box, and every boolean group shows the combination of its children as they
  * now are. Runs innermost first. Returns the same document when nothing
- * needs doing.
+ * needs doing. A group follows from what is in it, so once a document's
+ * groups were put right only those are looked at that changed since or hold
+ * something that did.
  */
 export function normalizeGroups(doc: Document): Document {
-  let groups: NodeId[] = [];
-  for (const id in doc.nodes) {
+  const next = normalized(doc, groupsToCheck(doc));
+  settle(PASS, doc.nodes, next.nodes);
+  return next;
+}
+
+/** The name under which it is remembered that a document's groups are right. */
+const PASS = 'groups';
+
+function groupsToCheck(doc: Document): NodeId[] {
+  const isGroupOfAnyKind = (id: NodeId): boolean => {
     const type = doc.nodes[id]?.type;
-    if (type === 'GROUP' || type === 'BOOLEAN_OPERATION') groups.push(id);
+    return type === 'GROUP' || type === 'BOOLEAN_OPERATION';
+  };
+  const touched = touchedSince(PASS, doc.nodes);
+  if (!touched) return idsOf(doc.nodes).filter(isGroupOfAnyKind);
+  const within = new Set<NodeId>();
+  // Letters in a boolean group come and go with their font, which no edit tells of.
+  const lettered = nodesThat(doc.nodes, 'letteredBooleans', (node) => node.type === 'BOOLEAN_OPERATION' && node.includeText === true);
+  for (const id of [...touched.ids, ...touched.left, ...lettered]) {
+    for (let current: NodeId | null | undefined = id; current != null && !within.has(current); current = doc.nodes[current]?.parentId) within.add(current);
   }
+  return [...within].filter(isGroupOfAnyKind);
+}
+
+function normalized(doc: Document, all: NodeId[]): Document {
+  let groups = all;
   if (groups.length === 0) return doc;
 
   let next = doc;
@@ -161,19 +186,25 @@ export function normalizeGroups(doc: Document): Document {
   // Each group reads what the ones inside it were given, so the changes are written as they come into a copy of the
   // nodes that nothing else sees yet, and into the document together: copying a large document once for each of
   // thousands of icons would take minutes. The tree itself no longer changes here, so its index can be shared.
-  const nodes: Record<NodeId, DesignNode> = { ...next.nodes };
-  getChildIds(next, null);
-  shareStructure(next.nodes, nodes);
-  const working: Document = { ...next, nodes };
+  // (Most edits change no group: the copy is made for the first change.)
+  let working = next;
+  let nodes: Record<NodeId, DesignNode> | null = null;
   const changes: Record<NodeId, DesignNode> = {};
   for (const id of groups) {
-    const boolean = nodes[id]?.type === 'BOOLEAN_OPERATION';
+    const boolean = working.nodes[id]?.type === 'BOOLEAN_OPERATION';
     const patches = boolean ? booleanPatches(working, id) : fitPatches(working, id);
     if (!patches) continue;
     for (const key in patches) {
-      const node = nodes[key] as LayerNode;
+      const node = working.nodes[key] as LayerNode;
       const patch = patches[key] as LayerPatch;
       if ((Object.keys(patch) as (keyof LayerPatch)[]).every((name) => Object.is((node as LayerPatch)[name], patch[name]))) continue;
+      if (!nodes) {
+        const copy = copyNodes(next.nodes);
+        getChildIds(next, null);
+        shareStructure(next.nodes, copy);
+        nodes = copy;
+        working = { ...next, nodes: copy };
+      }
       changes[key] = nodes[key] = { ...node, ...patch } as DesignNode;
     }
     if (boolean) rememberBoolean(working, id);

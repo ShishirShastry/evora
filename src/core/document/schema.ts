@@ -14,7 +14,10 @@
 import type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 export type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 
-import type { Motion, PrototypeSettings } from './motionTypes';
+import type { BoardItem, Connector } from './boardTypes';
+export type * from './boardTypes';
+
+import type { MotionStyleValues, Motion, PrototypeSettings } from './motionTypes';
 export type * from './motionTypes';
 
 import type { SiteSettings } from '../site/settings';
@@ -247,8 +250,11 @@ export interface AssetInfo {
     weightMax?: number;
     /** The characters the file covers, as a CSS unicode-range (optional; absent = all): Google Fonts come in one file per script. */
     unicodeRange?: string;
-    /** Where it came from (optional): 'google' for a Google Fonts file, absent for an uploaded one. */
-    source?: 'google';
+    /**
+     * Where it came from (optional): 'google' for a Google Fonts file, 'figma' for the icons of a `.fig` file (it is used
+     * only where the real font is not installed), absent for an uploaded one.
+     */
+    source?: 'google' | 'figma';
   };
   /** For a video asset (optional): how long it plays, in seconds. */
   duration?: number;
@@ -530,9 +536,15 @@ export interface Guide {
   color?: string;
 }
 
+/** Pages that are not for designs (see document/pageKind.ts). */
+export type PageKind = 'WHITEBOARD' | 'SLIDES';
+export const PAGE_KINDS: readonly PageKind[] = ['WHITEBOARD', 'SLIDES'];
+
 export interface PageNode extends NodeBase {
   type: 'PAGE';
   parentId: null;
+  /** Optional: what the page is for. Absent: a design. */
+  pageKind?: PageKind;
   backgroundColor: RGB;
   /** Ruler guides. Like layout grids they help while designing and are never exported. */
   guides: Guide[];
@@ -1126,8 +1138,8 @@ export const OVERLAY_POSITIONS: readonly OverlayPosition[] = ['CENTER', 'TOP_LEF
 export type PrototypeDevice = 'NONE' | 'PHONE' | 'TABLET' | 'DESKTOP';
 export const PROTOTYPE_DEVICES: readonly PrototypeDevice[] = ['NONE', 'PHONE', 'TABLET', 'DESKTOP'];
 
-export type StyleType = 'PAINT' | 'TEXT' | 'EFFECT' | 'GRID';
-export const STYLE_TYPES: readonly StyleType[] = ['PAINT', 'TEXT', 'EFFECT', 'GRID'];
+export type StyleType = 'PAINT' | 'TEXT' | 'EFFECT' | 'GRID' | 'MOTION';
+export const STYLE_TYPES: readonly StyleType[] = ['PAINT', 'TEXT', 'EFFECT', 'GRID', 'MOTION'];
 
 /** What a text style sets on a text layer. */
 export interface TextStyleValues {
@@ -1157,6 +1169,8 @@ export interface Style {
   text: TextStyleValues;
   effects: Effect[];
   grids: LayoutGrid[];
+  /** MOTION: the animation. Layers use it on a frame's timeline (`Motion.styles`), not by `styleRefs`. */
+  motion?: MotionStyleValues;
   /** The library (a document ID) this style was imported from; null for a style of this document. */
   remote: string | null;
   /**
@@ -1178,11 +1192,19 @@ export interface StyleRefs {
   grids?: string;
 }
 
-export type VariableType = 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN';
-export const VARIABLE_TYPES: readonly VariableType[] = ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN'];
+/** EASING and TIMING are for motion: an easing, and a length of time in milliseconds. */
+export type VariableType = 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN' | 'EASING' | 'TIMING';
+export const VARIABLE_TYPES: readonly VariableType[] = ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN', 'EASING', 'TIMING'];
 
-/** A value of a variable in one mode: a colour, number, string or switch, or another variable that it stands for. */
-export type VariableValue = VariableColor | number | string | boolean | { alias: string };
+/** An easing as a variable holds it: a named one, or CUSTOM with its curve, or CUSTOM_SPRING with its spring. */
+export interface EasingValue {
+  easing: EasingType;
+  bezier?: [number, number, number, number];
+  spring?: Spring;
+}
+
+/** A value of a variable in one mode: a colour, number, string, switch or easing, or another variable that it stands for. */
+export type VariableValue = VariableColor | EasingValue | number | string | boolean | { alias: string };
 
 /** A colour variable's value: a colour with an optional alpha (0..1), which sets the opacity of what it is bound to. */
 export interface VariableColor extends RGB {
@@ -1343,6 +1365,12 @@ export interface FrameNode extends LayerBase {
   type: 'FRAME';
   /** Keyframe animation of this frame and its layers (1.1). Optional: none. */
   motion?: Motion;
+  /** On a slide (core/slides/slides.ts), all optional: the speaker notes, */
+  slideNotes?: string;
+  /** how it gives way to the next slide in the slide show (absent: at once), */
+  slideTransition?: Transition;
+  /** and whether the slide show passes over it. */
+  slideSkipped?: boolean;
   /** Whether this frame is a component, an instance of one, or neither. */
   kind: FrameKind;
   /** A component's description, shown where it is chosen. */
@@ -1416,6 +1444,8 @@ export interface FrameNode extends LayerBase {
    * from it. Null for every frame that is not a widget.
    */
   widget: WidgetData | null;
+  /** Optional: a sticky note or a shape with text, of a whiteboard (see board/items.ts). */
+  board?: BoardItem;
 }
 
 /** A JSON value: what a widget's state may hold. */
@@ -1676,6 +1706,8 @@ export interface TextNode extends LayerBase, TextDetailStyle {
   leadingTrim?: LeadingTrim;
   /** Direction of the text (optional, AUTO). */
   direction?: TextDirection;
+  /** The language of the text, a BCP 47 tag such as "ar" or "pt-BR" (optional; absent or empty when not said). */
+  language?: string;
 }
 
 export type TextTruncation = 'DISABLED' | 'ENDING' | 'MIDDLE';
@@ -1741,6 +1773,8 @@ export interface VectorNode extends LayerBase {
   strokeWidthProfile?: WidthPoint[] | null;
   /** Optional: a stretch or scatter brush painted along the path (Draw tools; absent is a plain stroke). */
   strokeBrush?: StrokeBrush | null;
+  /** Optional: a line of a whiteboard that joins layers and follows them (see board/connectors.ts). */
+  connector?: Connector;
   /** Optional: regions of the network with fills of their own, in place of `fills` (the Paint bucket). */
   regionFills?: RegionFill[];
 }
@@ -1879,6 +1913,9 @@ export function hasCornerRadius(node: DesignNode | undefined): node is FrameNode
 
 /** A partial update for a layer. Type-specific keys only make sense on the matching node types. */
 export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
+  slideNotes?: string;
+  slideTransition?: Transition;
+  slideSkipped?: boolean;
   code?: LayerCode;
   clipsContent?: boolean;
   overflow?: Overflow;
@@ -1916,6 +1953,8 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   gridColumnSizes?: GridTrackSize[];
   gridRowSizes?: GridTrackSize[];
   widget?: WidgetData | null;
+  board?: BoardItem;
+  connector?: Connector;
   pointCount?: number;
   innerRadius?: number;
   network?: VectorNetwork;

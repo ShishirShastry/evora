@@ -39,6 +39,7 @@ import { setLayerBox } from '../ops/transform';
 import { freshKeys } from '../order';
 import type { TextMeasurer } from '../text/layout';
 import { mirrorNetwork } from '../vector/shapes';
+import { evoraTextIn } from './sketchEvora';
 import {
   blendOf,
   colour,
@@ -492,6 +493,7 @@ async function convert(root: SketchObject, pages: SketchObject[], files: Map<str
       verticalAlign: verticalAlignOf(obj(style.textStyle).verticalAlignment),
       textAutoResize: behaviour === 0 ? 'WIDTH_AND_HEIGHT' : behaviour === 1 ? 'HEIGHT' : 'NONE',
       styleRanges: ranges,
+      ...evoraTextIn(layer),
       ...(shared ? { styleRefs: shared.refs } : {}),
     } as LayerPatch);
   };

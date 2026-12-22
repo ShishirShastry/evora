@@ -1,4 +1,4 @@
-import { createDocument, createLayer, getPages, setNodes, type DesignNode, type Document, type LayerPatch, type LayerType, type NodeId } from '../src/core';
+import { createDocument, createLayer, getPages, setNodes, type DesignNode, type Document, type FrameNode, type LayerPatch, type LayerType, type NodeId } from '../src/core';
 import { freshKeys } from '../src/core/order';
 
 /**
@@ -84,4 +84,36 @@ export function screensDocument(layers: number): BenchDocument {
     }
   }
   return b.finish('screens', columns * 1000);
+}
+
+/** A kit of components, sixteen variants to a set, each a row with an icon and a label, and one instance of each. */
+export function flatKit(count: number): BenchDocument & { components: NodeId[]; instances: NodeId[] } {
+  const b = new Builder();
+  const sets = Math.ceil(count / 16);
+  const keys = freshKeys(sets + count);
+  const inner = freshKeys(16);
+  const components: NodeId[] = [];
+  const instances: NodeId[] = [];
+  for (let i = 0; i < count; i++) {
+    const s = Math.floor(i / 16);
+    const v = i % 16;
+    if (v === 0) b.add('FRAME', b.pageId, keys[s] as string, { x: (s % 40) * 700, y: Math.floor(s / 40) * 300, width: 640, height: 240 });
+    const set = `n${b.count - 1 - v * 3}`;
+    if (v === 0) b.nodes[set] = { ...(b.nodes[set] as FrameNode), kind: 'COMPONENT_SET', name: `Set ${s}` };
+    const id = b.add('FRAME', set, inner[v] as string, {
+      name: `Kind=${v}`, x: (v % 4) * 160, y: Math.floor(v / 4) * 60, width: 100, height: 32,
+      layoutMode: 'HORIZONTAL', itemSpacing: 4 + (v % 3), paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG',
+    } as LayerPatch);
+    b.nodes[id] = { ...(b.nodes[id] as FrameNode), kind: 'COMPONENT' };
+    components.push(id);
+    b.add('ELLIPSE', id, inner[0] as string, { width: 16, height: 16 });
+    b.add('TEXT', id, inner[1] as string, { name: 'Label', characters: `Button ${i}` });
+  }
+  const top = Math.ceil(sets / 40) * 300;
+  components.forEach((componentId, i) => {
+    const id = b.add('FRAME', b.pageId, keys[sets + i] as string, { name: 'Use', x: (i % 200) * 150, y: top + Math.floor(i / 200) * 60, width: 100, height: 32 });
+    b.nodes[id] = { ...(b.nodes[id] as FrameNode), kind: 'INSTANCE', componentId };
+    instances.push(id);
+  });
+  return { ...b.finish('kit', 30_000), components, instances };
 }

@@ -1,4 +1,4 @@
-import type { EvoraFile } from '../core';
+import { fileKind, type EvoraFile, type PageKind } from '../core';
 
 /** What the file browser shows for one file, without loading its contents. */
 export interface FileSummary {
@@ -8,6 +8,8 @@ export interface FileSummary {
   updatedAt: string;
   /** Number of layers, shown as a hint in the file browser. */
   layerCount: number;
+  /** What kind of file it is, when it is not a design. */
+  kind?: PageKind;
 }
 
 /** The bytes of an image asset, as they were imported. */
@@ -41,18 +43,27 @@ export function summarize(file: EvoraFile): FileSummary {
   let layerCount = 0;
   // What a file holds of the libraries it uses is not counted: those are not its layers.
   const nodes = file.document.nodes;
+  const known = new Map<string, boolean>();
   const imported = (id: string): boolean => {
     let node = nodes[id];
+    // Everything in one parent is where that is.
+    const parentId = node?.parentId ?? null;
+    let answer = parentId === null ? undefined : known.get(parentId);
+    if (answer !== undefined) return answer;
     for (let step = 0; node && node.parentId !== null && step < 1000; step++) node = nodes[node.parentId];
-    return node?.type === 'PAGE' && Boolean(node.library);
+    answer = node?.type === 'PAGE' && Boolean(node.library);
+    if (parentId !== null) known.set(parentId, answer);
+    return answer;
   };
   for (const id in nodes) if (nodes[id]?.type !== 'PAGE' && !imported(id)) layerCount++;
+  const kind = fileKind(file.document);
   return {
     id: file.document.id,
     name: file.document.name,
     createdAt: file.meta.createdAt,
     updatedAt: file.meta.updatedAt,
     layerCount,
+    ...(kind === 'DESIGN' ? {} : { kind }),
   };
 }
 

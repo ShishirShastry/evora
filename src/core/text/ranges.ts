@@ -1,3 +1,4 @@
+import { changedIds } from '../document/changes';
 import { patchNodes } from '../document/mutate';
 import { mergeTagMaps } from './opentype';
 import type {
@@ -90,7 +91,7 @@ export interface CharacterStyle extends TextStyle {
 export type RangeStylePatch = { [K in keyof TextRangeStyle]?: TextRangeStyle[K] | null };
 
 type BaseStyle = Pick<TextNode, 'fontFamily' | 'fontSize' | 'fontWeight' | 'italic' | 'letterSpacing' | 'textDecoration'> &
-  Partial<Pick<TextNode, 'lineHeight' | 'listType' | 'lineHeightPercent' | 'letterSpacingPercent' | 'textDecorationStyle' | 'textDecorationThickness' | 'textDecorationOffset' | 'textDecorationColor' | 'textDecorationSkipInk' | 'fontFeatures' | 'fontVariations'>>;
+  Partial<Pick<TextNode, 'lineHeight' | 'listType' | 'lineHeightPercent' | 'letterSpacingPercent' | 'textDecorationStyle' | 'textDecorationThickness' | 'textDecorationOffset' | 'textDecorationColor' | 'textDecorationSkipInk' | 'fontFeatures' | 'fontVariations' | 'language'>>;
 
 /** The layer's own style, which every character has unless a range says otherwise. */
 export function baseCharacterStyle(node: BaseStyle): CharacterStyle {
@@ -141,6 +142,7 @@ export function rangeCharacterStyle(node: BaseStyle, range: TextRangeStyle): Cha
     fontFeatures: mergeTagMaps(node.fontFeatures, range.fontFeatures),
     fontVariations: mergeTagMaps(node.fontVariations, range.fontVariations),
     paragraphSpacing: range.paragraphSpacing ?? null,
+    ...(node.language ? { language: node.language } : {}),
   };
 }
 
@@ -444,9 +446,9 @@ export function setTextStyle(doc: Document, ids: readonly NodeId[], patch: Layer
 export function fitTextRanges(previous: Document, doc: Document): Document {
   if (previous.nodes === doc.nodes) return doc;
   const patches: Record<NodeId, LayerPatch> = {};
-  for (const id in doc.nodes) {
+  for (const id of changedIds(previous.nodes, doc.nodes)) {
     const node = doc.nodes[id];
-    if (!node || node.type !== 'TEXT' || node === previous.nodes[id] || node.styleRanges.length === 0) continue;
+    if (!node || node.type !== 'TEXT' || node.styleRanges.length === 0) continue;
     if (!rangesAreNormal(node.styleRanges, node.characters.length)) patches[id] = { styleRanges: normalizeRanges(node.styleRanges, node.characters.length) };
   }
   return patchNodes(doc, patches);

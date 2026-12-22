@@ -216,12 +216,17 @@ function chainTo(doc: Document, id: NodeId): NodeId[] {
   return [...ancestors.reverse(), id];
 }
 
+/** A frame that is picked as one thing, whose layers are its own business: a widget, or a sticky note or shape of a whiteboard. */
+function isWhole(node: DesignNode | undefined): boolean {
+  return isFrame(node) && (node.widget != null || node.board !== undefined);
+}
+
 function defaultTargetIndex(doc: Document, chain: readonly NodeId[], selection: readonly NodeId[]): number {
   const first = chain[0] as NodeId;
   let index = 0;
   const top = doc.nodes[first];
   // A frame on the page is passed through to what is in it; an instance is one thing, picked as a whole, and so is a widget.
-  if (isFrame(top) && top.kind !== 'INSTANCE' && !top.widget) {
+  if (isFrame(top) && top.kind !== 'INSTANCE' && !isWhole(top)) {
     if (chain.length > 1) index = 1;
     else if (getChildIds(doc, first).length > 0) index = -1;
   }
@@ -241,7 +246,7 @@ function defaultTargetIndex(doc: Document, chain: readonly NodeId[], selection: 
     }
   }
   // A widget is one thing: what is inside it is drawn by its plugin, and a click there is for the widget.
-  const widget = chain.findIndex((id) => isFrame(doc.nodes[id]) && (doc.nodes[id] as { widget: unknown }).widget != null);
+  const widget = chain.findIndex((id) => isWhole(doc.nodes[id]));
   return widget >= 0 && index > widget ? widget : index;
 }
 
@@ -298,7 +303,7 @@ export function deeperTargetAt(
   const chain = chainTo(doc, hit);
   const index = defaultTargetIndex(doc, chain, selection);
   // A double-click does not go into a widget either.
-  const widget = chain.findIndex((id) => isFrame(doc.nodes[id]) && (doc.nodes[id] as { widget: unknown }).widget != null);
+  const widget = chain.findIndex((id) => isWhole(doc.nodes[id]));
   return chain[widget >= 0 ? widget : Math.min(index + 1, chain.length - 1)] ?? null;
 }
 
@@ -324,7 +329,7 @@ export function nodesInRect(doc: Document, pageId: NodeId, rect: Rect): NodeId[]
     if (!selectable(id)) continue;
     const children = getChildIds(doc, id);
     const frame = doc.nodes[id];
-    if (isFrame(frame) && !frame.widget && children.length > 0) {
+    if (isFrame(frame) && !isWhole(frame) && children.length > 0) {
       if (rectContainsRect(rect, getWorldBounds(doc, id))) out.push(id);
       else for (const childId of near(id)) if (selectable(childId) && boxIntersectsRect(doc, childId, rect)) out.push(childId);
     } else if (boxIntersectsRect(doc, id, rect)) out.push(id);
@@ -371,7 +376,7 @@ export function containerAt(
         if (inner !== null && acceptsSlotContent(doc, inner)) return inner;
         continue;
       }
-      if (!isFrame(node) || node.kind === 'INSTANCE' || node.widget || !node.visible || node.locked || exclude.has(id)) continue;
+      if (!isFrame(node) || node.kind === 'INSTANCE' || isWhole(node) || !node.visible || node.locked || exclude.has(id)) continue;
       const local = applyToPoint(invert(getWorldMatrix(doc, id)), point);
       if (!inBox(local, node.width, node.height, 0)) continue;
       return search(id) ?? id;

@@ -8,8 +8,10 @@ import { cleanProfile } from '../vector/widthProfile';
 import { fitVectorNode } from '../vector/fit';
 import { freshKeys } from '../order';
 import { createLayer, createPage, DEFAULT_PAGE_BACKGROUND, textLayoutSizing } from './factory';
+import { boardItemOf, connectorOf } from './boardTypes';
 import { normalizeLayoutExtras } from './layoutExtras';
 import {
+  PAGE_KINDS,
   ARROW_TYPES,
   BLEND_MODES,
   BOOLEAN_OPERATIONS,
@@ -99,6 +101,7 @@ import {
   type LayerType,
   type LayoutGrid,
   type NodeId,
+  type PageKind,
   type PageNode,
   type Paint,
   type RGB,
@@ -116,7 +119,7 @@ type Raw = Record<string, unknown>;
 import { normalizeRanges } from '../text/ranges';
 import { applyLayerExtras, cleanRegionFills, vertexExtras } from './validateExtras';
 import { applyDrawExtras } from './validateDraw';
-import { motionOf, prototypeSettingsOf } from './motionTypes';
+import { motionOf, prototypeSettingsOf, easingValueOf, MOTION_MAX_DURATION, motionStyleOf } from './motionTypes';
 import { siteSettingsOf } from '../site/settings';
 
 export interface RepairResult {
@@ -478,6 +481,8 @@ function exportSettings(value: unknown): ExportSetting[] {
   return out;
 }
 
+/** The most characters the speaker notes of one slide may have. */
+export const SLIDE_NOTES_LIMIT = 20_000;
 /** The most text plugin data on one layer may hold, all of it together. */
 export const PLUGIN_DATA_LIMIT = 100_000;
 /** The most a frame keeps of its deleted main component, for "Restore component". */
@@ -784,6 +789,7 @@ function styles(value: unknown): Record<string, Style> {
       },
       effects: effects(item.effects),
       grids: layoutGrids(item.grids),
+      ...(item.type === 'MOTION' ? { motion: motionStyleOf(item.motion) } : {}),
       remote: remoteOf(item.remote),
       ...tokenExtras(item),
     };
@@ -847,6 +853,8 @@ function variables(value: unknown, collections: Record<string, VariableCollectio
       }
       else if (type === 'FLOAT') valuesByMode[mode.id] = finite(entry, 0, -1e6, 1e6);
       else if (type === 'STRING') valuesByMode[mode.id] = typeof entry === 'string' ? entry : '';
+      else if (type === 'TIMING') valuesByMode[mode.id] = finite(entry, 300, 0, MOTION_MAX_DURATION);
+      else if (type === 'EASING') valuesByMode[mode.id] = easingValueOf(entry);
       else valuesByMode[mode.id] = entry === true;
     }
     out[id] = {
@@ -1005,6 +1013,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
       prototypeDevice: oneOf(raw.prototypeDevice, PROTOTYPE_DEVICES, 'NONE'),
       exportSettings: exportSettings(raw.exportSettings),
     };
+    if ((PAGE_KINDS as readonly unknown[]).includes(raw.pageKind)) page.pageKind = raw.pageKind as PageKind;
     const settings = prototypeSettingsOf(raw.prototypeSettings);
     if (settings) page.prototypeSettings = settings;
     const website = siteSettingsOf(raw.website);
@@ -1084,6 +1093,12 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.overlayCloseOutside = raw.overlayCloseOutside !== false;
     const motion = motionOf(raw.motion);
     if (motion) layer.motion = motion;
+    if (typeof raw.slideNotes === 'string' && raw.slideNotes) layer.slideNotes = raw.slideNotes.slice(0, SLIDE_NOTES_LIMIT);
+    if (isObject(raw.slideTransition)) {
+      const next = transition(raw.slideTransition);
+      if (next.type !== 'INSTANT') layer.slideTransition = next;
+    }
+    if (raw.slideSkipped === true) layer.slideSkipped = true;
     layer.overlayBackground = isObject(raw.overlayBackground) ? { color: rgb(raw.overlayBackground.color, BLACK_RGB), opacity: finite(raw.overlayBackground.opacity, 0.5, 0, 1), ...(typeof raw.overlayBackground.blur === 'number' && finite(raw.overlayBackground.blur, 0, 0, 200) > 0 ? { blur: finite(raw.overlayBackground.blur, 0, 0, 200) } : {}) } : null;
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);
@@ -1116,6 +1131,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.paddingBottom = finite(raw.paddingBottom, 0, 0, 100000);
     layer.itemsReversed = raw.itemsReversed === true;
     layer.widget = widgetData(raw.widget);
+    const board = boardItemOf(raw.board);
+    if (board) layer.board = board;
   } else if (layer.type === 'RECTANGLE') {
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);
@@ -1161,6 +1178,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.endArrow = oneOf(raw.endArrow, ARROW_TYPES, 'NONE');
     const profile = cleanProfile(raw.strokeWidthProfile);
     if (profile) layer.strokeWidthProfile = profile;
+    const connector = connectorOf(raw.connector);
+    if (connector) layer.connector = connector;
     const regionFills = cleanRegionFills(raw.regionFills, raw.network, layer.network, paints);
     if (regionFills) layer.regionFills = regionFills;
     // The box of a vector is the bounding box of its curves.
@@ -1179,6 +1198,14 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
   }
   normalizeLayoutExtras(layer, raw);
   return layer;
+}
+
+/** Whether two values are written the same as JSON, but for the order of the keys in objects, which says nothing. */
+function alike(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((value, i) => alike(value, b[i]));
+  if (!isObject(a) || !isObject(b)) return false;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => alike(a[key], b[key]));
 }
 
 /**
@@ -1231,7 +1258,7 @@ export function repairDocument(input: unknown): RepairResult {
     const node = nodes[key] as unknown as Raw;
     for (const prop in node) {
       if (prop === 'id' || prop === 'parentId' || prop === 'order') continue;
-      if (JSON.stringify(node[prop]) !== JSON.stringify(raw[prop])) {
+      if (node[prop] !== raw[prop] && !alike(node[prop], raw[prop])) {
         adjusted++;
         break;
       }

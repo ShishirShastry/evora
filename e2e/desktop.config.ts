@@ -10,7 +10,7 @@ process.env.EVORA_DESKTOP_E2E = '1';
 
 export default defineConfig({
   testDir: '.',
-  testMatch: 'desktop.spec.ts',
+  testMatch: ['desktop.spec.ts', 'desktop-features.spec.ts'],
   timeout: 400_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

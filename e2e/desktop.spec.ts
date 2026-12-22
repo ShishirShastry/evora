@@ -94,6 +94,10 @@ async function launch(userData: string, files: string[] = []): Promise<Launched>
   return { app, page, errors };
 }
 
+/** Where macOS has the settings and About: in the app's own menu, the first one. */
+const MAC = process.platform === 'darwin';
+const settingsMenu = MAC ? 'Evora' : 'File';
+
 /** Chooses a native menu item, as a click on it does. */
 async function menuClick(app: ElectronApplication, menu: string, label: string): Promise<void> {
   await app.evaluate(({ Menu }, [menuLabel, itemLabel]) => {
@@ -282,9 +286,14 @@ test('Save writes a .evora file that opens again identically, from the command l
   await expect.poll(() => windowTitle(one.app)).toBe('• Untitled — Evora');
   await expect(canvas(one.page)).toBeVisible();
   await answerCloseWith(1);
-  const closed = one.app.waitForEvent('close');
+  const closed = MAC ? null : one.app.waitForEvent('close');
   await closeWindow();
-  await closed;
+  if (closed) await closed;
+  else {
+    // On a Mac the app stays when its last window closes.
+    await expect.poll(() => one.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0);
+    await one.app.close();
+  }
   expect(one.errors).toEqual([]);
 
   // The saved file, given on the command line of a new launch (a fresh data folder: nothing of it in the library), opens.
@@ -415,13 +424,13 @@ test('"Host a team server" starts the collaboration server, which answers /api/h
   const { app, page } = await launch(tempFolder());
   await expect(page.getByRole('button', { name: 'New design file' })).toBeVisible();
   try {
-    await menuClick(app, 'File', 'Collaboration…');
+    await menuClick(app, settingsMenu, 'Collaboration…');
     const dialog = page.getByRole('dialog', { name: 'Collaboration' });
     await dialog.getByRole('textbox', { name: 'Port' }).fill(String(HOST_PORT));
     // "Use it in this app" is on: once the server runs, the window saves and reloads (its security policy names the server).
     const reloaded = page.waitForEvent('load', { timeout: 60_000 });
     await dialog.getByRole('button', { name: 'Start the server' }).click();
-    await expect(page.getByRole('status', { name: 'Team server' })).toContainText(`Running on port ${HOST_PORT}`, { timeout: 30_000 });
+    await reloaded;
 
     // Others reach it on the network; here, at this computer's own address.
     const health = (await (await fetch(`http://127.0.0.1:${HOST_PORT}/api/health`)).json()) as { ok: boolean };
@@ -429,9 +438,7 @@ test('"Host a team server" starts the collaboration server, which answers /api/h
     // It serves the app too, for people with only a browser.
     expect(await (await fetch(`http://127.0.0.1:${HOST_PORT}/`)).text()).toContain('<div id="root">');
 
-    // The reloaded window's /api reaches that server. (The page before the reload could already reach
-    // it, and a dialog opened on it would go with the reload: so the reload is waited for.)
-    await reloaded;
+    // The reloaded window's /api reaches that server.
     await expect(page.getByRole('button', { name: 'New design file' })).toBeVisible();
     await expect
       .poll(async () => {
@@ -443,7 +450,9 @@ test('"Host a team server" starts the collaboration server, which answers /api/h
       }, { timeout: 20_000 })
       .toBe(200);
 
-    await menuClick(app, 'File', 'Collaboration…');
+    await menuClick(app, settingsMenu, 'Collaboration…');
+    // The dialog that started it went with the reload, sometimes before it could say so.
+    await expect(page.getByRole('status', { name: 'Team server' })).toContainText(`Running on port ${HOST_PORT}`);
     await page.getByRole('dialog', { name: 'Collaboration' }).getByRole('button', { name: 'Stop the server' }).click();
     await expect(page.getByRole('status', { name: 'Team server' })).toContainText('Not running');
     await expect.poll(async () => fetch(`http://127.0.0.1:${HOST_PORT}/api/health`).then(() => 'up', () => 'down')).toBe('down');
@@ -452,6 +461,32 @@ test('"Host a team server" starts the collaboration server, which answers /api/h
   }
   // Quitting stops it in any case.
   await expect.poll(async () => fetch(`http://127.0.0.1:${HOST_PORT}/api/health`).then(() => 'up', () => 'down')).toBe('down');
+});
+
+test('the presenter view of a slide show opens in a window of its own, without the bridge, and closes with the show’s window', async () => {
+  const { app, page, errors } = await launch(tempFolder());
+  await page.getByRole('button', { name: 'New file of another kind' }).click();
+  await page.getByRole('menuitem', { name: 'Slides', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Speaker notes' }).fill('Thank the hosts');
+  await page.getByRole('button', { name: 'New slide', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Slides' }).getByRole('option')).toHaveCount(2);
+  await page.getByRole('listbox', { name: 'Slides' }).getByRole('option').first().click();
+  await page.getByRole('button', { name: 'Present prototype', exact: true }).click();
+  await expect(page.getByRole('application', { name: 'Slide show' })).toBeVisible();
+  const opening = app.waitForEvent('window');
+  await page.getByRole('button', { name: 'Presenter view' }).click();
+  const presenter = await opening;
+  await expect(presenter.getByRole('region', { name: 'Speaker notes' })).toContainText('Thank the hosts');
+  await presenter.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status', { name: 'Current slide' })).toHaveText('Slide 2 of 2: Slide 2');
+  expect(await presenter.evaluate(() => 'evoraDesktop' in window)).toBe(false);
+  expect(await page.evaluate(() => 'evoraDesktop' in window)).toBe(true);
+  // Any other window is still refused.
+  expect(await page.evaluate(() => window.open(`${location.origin}/#/`) === null)).toBe(true);
+  const gone = presenter.waitForEvent('close');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => !window.webContents.getURL().includes('presenter='))?.close());
+  await gone;
+  expect(errors).toEqual([]);
 });
 
 test('another language: the native menus and dialogs follow the one chosen in the window, also at the next start', async () => {
@@ -472,8 +507,14 @@ test('another language: the native menus and dialogs follow the one chosen in th
       return { response: 0, checkboxChecked: false };
     }) as typeof dialog.showMessageBox;
   });
-  await menuClick(first.app, 'Hilfe', 'Über Evora');
-  expect(await first.app.evaluate(() => (globalThis as unknown as { asked: { detail: string } }).asked.detail)).toContain('MIT-Lizenz');
+  if (MAC) {
+    // About is the system's own window there; its menu item is translated all the same.
+    const items = await first.app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items[0]?.submenu?.items.map((item) => item.label) ?? []);
+    expect(items).toContain('Über Evora');
+  } else {
+    await menuClick(first.app, 'Hilfe', 'Über Evora');
+    expect(await first.app.evaluate(() => (globalThis as unknown as { asked: { detail: string } }).asked.detail)).toContain('MIT-Lizenz');
+  }
   expect(first.errors).toEqual([]);
   await first.app.close();
 

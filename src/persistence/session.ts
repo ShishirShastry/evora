@@ -21,7 +21,7 @@ export function loadSession(docId: string, storage: Storage | undefined = safeLo
         viewports[pageId] = { x: v.x, y: v.y, zoom: v.zoom };
       }
     }
-    return { pageId: typeof parsed.pageId === 'string' ? parsed.pageId : undefined, viewports };
+    return { pageId: typeof parsed.pageId === 'string' ? parsed.pageId : undefined, viewports, ...(parsed.layoutGridsHidden === true ? { layoutGridsHidden: true } : {}) };
   } catch {
     return {};
   }
@@ -33,6 +33,15 @@ export function saveSession(docId: string, session: SessionState, storage: Stora
     storage.setItem(PREFIX + docId, JSON.stringify(session));
   } catch {
     // Storage full or unavailable: losing the remembered viewport is harmless.
+  }
+}
+
+/** Has a file just imported open with its layout guides hidden, until they are switched on in it. */
+export function hideLayoutGridsAtFirst(docId: string, storage: Storage | undefined = safeLocalStorage()): void {
+  try {
+    storage?.setItem(PREFIX + docId, JSON.stringify({ layoutGridsHidden: true }));
+  } catch {
+    // Storage full or unavailable: the guides show, and can be hidden from the menu.
   }
 }
 

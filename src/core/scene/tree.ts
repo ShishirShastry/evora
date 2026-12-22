@@ -1,3 +1,4 @@
+import { idsOf } from '../document/changes';
 import {
   isLayer,
   isPage,
@@ -33,7 +34,7 @@ export function compareSiblings(a: DesignNode, b: DesignNode): number {
 
 function buildChildren(nodes: NodeMap): Map<string, readonly NodeId[]> {
   const groups = new Map<string, DesignNode[]>();
-  for (const id in nodes) {
+  for (const id of idsOf(nodes)) {
     const node = nodes[id] as DesignNode;
     const key = node.parentId ?? ROOT_KEY;
     const group = groups.get(key);
@@ -68,6 +69,67 @@ function getIndex(nodes: NodeMap): SceneIndex {
 export function shareStructure(prev: NodeMap, next: NodeMap): void {
   const index = cache.get(prev);
   if (index && !cache.has(next)) cache.set(next, { children: index.children, world: new Map() });
+}
+
+/** Up to this many changed nodes are always carried over; more only while they are a small part of the document. */
+const CARRY_ALWAYS = 64;
+
+/**
+ * Carries the children lists over a change that did add, remove or move
+ * nodes: only the lists of the parents concerned are made again. `changed`
+ * are the nodes added, replaced or removed. Called by the mutation primitives.
+ */
+export function updateStructure(prev: NodeMap, next: NodeMap, changed: readonly NodeId[]): void {
+  const index = cache.get(prev);
+  if (!index || cache.has(next) || (changed.length > CARRY_ALWAYS && changed.length * 4 > index.children.size)) return;
+  const children = new Map(index.children);
+  relist(children, next, changed, prev);
+  cache.set(next, { children, world: new Map() });
+}
+
+/**
+ * The same for nodes that were changed in place (document/draft.ts), where
+ * `before` has what they were. `start` is the map the changed one is a copy
+ * of: its lists are its own and are not touched.
+ */
+export function amendStructure(start: NodeMap, nodes: NodeMap, before: ReadonlyMap<NodeId, DesignNode | undefined>): void {
+  const index = cache.get(nodes);
+  if (!index) return;
+  if (before.size > CARRY_ALWAYS && before.size * 4 > index.children.size) {
+    cache.delete(nodes);
+    return;
+  }
+  const children = cache.get(start)?.children === index.children ? new Map(index.children) : (index.children as Map<string, readonly NodeId[]>);
+  relist(children, nodes, [...before.keys()], Object.fromEntries([...before].filter(([, node]) => node !== undefined)) as NodeMap);
+  cache.set(nodes, { children, world: new Map() });
+}
+
+/** Makes the lists of the parents concerned again, in `children`. */
+function relist(children: Map<string, readonly NodeId[]>, next: NodeMap, changed: readonly NodeId[], prev: NodeMap): void {
+  const coming = new Map<string, DesignNode[]>();
+  const parents = new Set<string>();
+  for (const id of changed) {
+    const before = prev[id];
+    const after = next[id];
+    if (before && after && before.parentId === after.parentId && before.order === after.order) continue;
+    if (before) parents.add(before.parentId ?? ROOT_KEY);
+    if (!after) continue;
+    const key = after.parentId ?? ROOT_KEY;
+    parents.add(key);
+    const list = coming.get(key);
+    if (list) list.push(after);
+    else coming.set(key, [after]);
+  }
+  for (const key of parents) {
+    const group = coming.get(key) ?? [];
+    const arrived = new Set(group.map((node) => node.id));
+    for (const id of children.get(key) ?? EMPTY) {
+      const node = next[id];
+      if (node && !arrived.has(id) && (node.parentId ?? ROOT_KEY) === key) group.push(node);
+    }
+    if (group.length === 0) children.delete(key);
+    else children.set(key, group.sort(compareSiblings).map((node) => node.id));
+  }
 }
 
 export function getNode(doc: Document, id: NodeId | null | undefined): DesignNode | undefined {

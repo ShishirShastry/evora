@@ -17,6 +17,11 @@ export interface AutosaveOptions {
   delay?: number;
 }
 
+/** A write that took longer than this, in milliseconds, is waited for longer the next time, so that a large file is not written after every step. */
+const SLOW_WRITE = 250;
+/** But never longer than this. */
+const LONGEST_DELAY = 4000;
+
 /**
  * Saves the document to storage shortly after every change and reports the
  * true state through the store's `saveStatus`: "unsaved" while a write is
@@ -35,6 +40,8 @@ export function createAutosaver(
   options: AutosaveOptions = {},
 ): Autosaver {
   const delay = options.delay ?? 400;
+  /** How long the last write took: a very large file takes seconds, during which the editor cannot answer. */
+  let took = 0;
   let meta = initialMeta;
   let savedDoc: Document = store.getState().doc;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -62,6 +69,7 @@ export function createAutosaver(
     }
     store.getState().setSaveStatus('saving');
     writing = (async () => {
+      const started = Date.now();
       try {
         meta = await saveDocument(storage, doc, meta.createdAt);
         savedDoc = doc;
@@ -69,6 +77,7 @@ export function createAutosaver(
       } catch (error) {
         store.getState().setSaveStatus('error', error instanceof Error ? error.message : String(error));
       } finally {
+        took = Date.now() - started;
         writing = null;
       }
     })();
@@ -81,7 +90,7 @@ export function createAutosaver(
     timer = setTimeout(() => {
       timer = null;
       void write();
-    }, delay);
+    }, took > SLOW_WRITE ? Math.max(delay, Math.min(LONGEST_DELAY, took * 4)) : delay);
   };
 
   const unsubscribe = store.subscribe((state, previous) => {

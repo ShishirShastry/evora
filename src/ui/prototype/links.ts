@@ -1,5 +1,5 @@
 import type { LinkAccess } from '../../collab/protocol';
-import { prototypeFrames, startFrame, type Document, type NodeId } from '../../core';
+import { isSlidesPage, prototypeFrames, shownSlides, slideOf, startFrame, type Document, type NodeId } from '../../core';
 
 /**
  * Prototype links: addresses that open a file straight into presentation
@@ -72,6 +72,8 @@ export function parsePresentHash(hash: string): { docId: string; startId?: strin
  * Share dialog).
  */
 export function presentFrom(state: { doc: Document; pageId: NodeId; selection: readonly NodeId[] }): NodeId | null {
+  // A deck: from the slide the selection is in, or its first slide.
+  if (isSlidesPage(state.doc, state.pageId)) return slideOf(state.doc, state.selection[0])?.id ?? shownSlides(state.doc, state.pageId)[0]?.id ?? null;
   const selected = state.selection.length === 1 ? state.selection[0] : undefined;
   const frames = prototypeFrames(state.doc, state.pageId);
   return selected !== undefined && frames.some((frame) => frame.id === selected) ? selected : startFrame(state.doc, state.pageId);
@@ -216,3 +218,6 @@ export function refusalNotice(status: number, who: { signedIn: boolean; name?: s
   }
   return { title: 'The prototype could not be opened', detail: message || 'The server could not open it. Try again.', offerSignIn: false };
 }
+
+/** Where the file being presented is, which decides what its prototype link is. */
+export type LinkTarget = { kind: 'shared'; docId: string; linkAccess: LinkAccess | null } | { kind: 'local'; onShare?: () => void };

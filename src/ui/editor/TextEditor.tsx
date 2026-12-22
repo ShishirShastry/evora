@@ -6,6 +6,7 @@ import {
   fontString,
   getWorldMatrix,
   isLinkText,
+  isBoardItem,
   isText,
   markdownList,
   nestParagraphs,
@@ -19,6 +20,7 @@ import {
   resolveLineHeight,
   styleTextRange,
   setTextCharacters,
+  boardItemLabel,
   stylesBetween,
   textLayerName,
   type CharacterStyle,
@@ -287,6 +289,19 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
       }
       // The layer is new if the gesture that is still open began before it existed.
       const isNew = state.gesture !== null && !state.gesture.doc.nodes[id];
+      // What is written in a sticky note or shape is part of it: it may be empty, and the note is what gets the name.
+      const item = store.getState().doc.nodes[edited.parentId];
+      if (isBoardItem(item)) {
+        const was = session.original?.characters ?? '';
+        const usual = boardItemLabel(item.board);
+        if (edited.characters !== was && (item.name === usual || item.name === textLayerName(was))) {
+          ensureGesture();
+          const now = store.getState().doc;
+          store.getState().updateGesture(() => patchNode(now, item.id, { name: edited.characters.trim() ? textLayerName(edited.characters) : usual }));
+        }
+        store.getState().commitGesture(isNew ? `Create ${usual.toLowerCase()}` : 'Edit text');
+        return;
+      }
       if (edited.characters.trim() === '') {
         // Empty text is not kept: a new layer vanishes without a trace, an existing one is deleted.
         if (isNew) state.cancelGesture();
@@ -625,13 +640,16 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
         suppressContentEditableWarning
         spellCheck
         dir={node.direction === 'RTL' ? 'rtl' : node.direction === 'LTR' ? 'ltr' : 'auto'}
+        lang={node.language || undefined}
         // The selected text is marked as strongly here as it is while the properties panel has the keyboard.
         className="selection:bg-accent/40"
         style={{
           boxSizing: 'border-box',
           width: '100%',
           minHeight: Math.max(node.height, lineHeight),
-          paddingLeft: layout.indent,
+          // Each paragraph goes its own way, as it does on the canvas.
+          unicodeBidi: (node.direction ?? 'AUTO') === 'AUTO' ? 'plaintext' : undefined,
+          [layout.lines[0]?.direction === 'rtl' ? 'paddingRight' : 'paddingLeft']: layout.indent,
           font: fontString(node),
           lineHeight: `${lineHeight}px`,
           letterSpacing: `${baseCharacterStyle(node).letterSpacing}px`,

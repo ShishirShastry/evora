@@ -3,7 +3,9 @@ import { isFrame, isLayer, type DesignNode, type LayerNode, type NodeId, type St
 import { refsBeside, STYLE_TARGETS } from '../tokens/tokens';
 import { figBindingsIn } from './figBindings';
 import type { FigAssignments } from './figComponentProps';
+import { FIG_SIZING, figArcIn, figSizingIn } from './figInside';
 import { miterAngleOfLimit } from '../vector/strokeStyle';
+import { figLanguageIn } from './figText';
 import { guidKey, isNoGuid, list, num, obj, str } from './figFields';
 import type { KiwiObject, KiwiValue } from './kiwi';
 
@@ -143,7 +145,10 @@ const TEXT_FIELDS: Record<string, readonly string[]> = {
   textAlignHorizontal: ['textAlign'],
   textAlignVertical: ['verticalAlign'],
   textAutoResize: ['textAutoResize'],
+  hyperlink: ['styleRanges'],
 };
+/** What a change often repeats as it was, which is then no change: kept out, so that the component goes on deciding it. */
+const REPEATED = ['layoutSizingHorizontal', 'layoutSizingVertical', 'locked', 'cornerSmoothing', 'arcStart', 'arcSweep', 'arcRatio'] as const;
 /** Properties that one change of Figma's gives together. */
 const TOGETHER = [['characters', 'listType', 'styleRanges'], ['fontFamily', 'fontWeight', 'italic'], ['cornerRadius', 'cornerRadii']] as const;
 const CORNERS = ['rectangleTopLeftCornerRadius', 'rectangleTopRightCornerRadius', 'rectangleBottomRightCornerRadius', 'rectangleBottomLeftCornerRadius'] as const;
@@ -159,8 +164,18 @@ interface Converted {
   cleared: string[];
 }
 
-/** Reads one change. `before` is the layer's node with the changes further in laid over it. */
-async function convert(override: KiwiObject, before: KiwiObject, target: LayerNode, ctx: FigOverrideContext): Promise<Converted> {
+/** The direction of a layer's own layout, and of the frame it is in. */
+interface FigLayoutRound {
+  mode: string;
+  parentMode: string;
+}
+
+/**
+ * Reads one change. `before` is the layer's node with the changes further in
+ * laid over it. `layout` is null for the instance itself, whose sizing,
+ * lock and smoothing are on its own node as well.
+ */
+async function convert(override: KiwiObject, before: KiwiObject, target: LayerNode, layout: FigLayoutRound | null, ctx: FigOverrideContext): Promise<Converted> {
   const merged: KiwiObject = { ...before, ...override };
   const props: Props = {};
   const styles: Converted['styles'] = {};
@@ -176,6 +191,13 @@ async function convert(override: KiwiObject, before: KiwiObject, target: LayerNo
   if (has('visible')) props.visible = override.visible !== false;
   if (has('opacity')) props.opacity = num(override.opacity, 1);
   if (has('blendMode')) props.blendMode = ctx.blendMode(override);
+  if (has('locked') && layout) props.locked = override.locked === true;
+  if (has('cornerSmoothing') && layout) props.cornerSmoothing = Math.min(1, Math.max(0, num(override.cornerSmoothing)));
+  if (FIG_SIZING.map(has).some(Boolean) && layout) Object.assign(props, figSizingIn(override, merged, layout.mode, layout.parentMode));
+  if (target.type === 'ELLIPSE' && has('arcData')) {
+    const at = obj(before.transform);
+    Object.assign(props, figArcIn(override, num(at.m00, 1) * num(at.m11, 1) - num(at.m01) * num(at.m10) < 0));
+  }
   if (has('strokeWeight')) props.strokeWeight = num(override.strokeWeight, 1);
   if (has('strokeAlign')) props.strokeAlign = ['INSIDE', 'OUTSIDE', 'CENTER'].includes(str(override.strokeAlign)) ? str(override.strokeAlign) : 'INSIDE';
   if (has('strokeCap')) props.strokeCap = ['ROUND', 'SQUARE'].includes(str(override.strokeCap)) ? str(override.strokeCap) : 'NONE';
@@ -192,8 +214,8 @@ async function convert(override: KiwiObject, before: KiwiObject, target: LayerNo
   const sides = BORDERS.map((key) => has(key)).some(Boolean);
   if (has('borderStrokeWeightsIndependent') && override.borderStrokeWeightsIndependent === false) props.strokeSides = null;
   else if (override.borderStrokeWeightsIndependent === true || (target.strokeSides !== null && sides)) {
-    const weight = num(override.strokeWeight, target.strokeWeight);
-    const base = target.strokeSides ?? { top: weight, right: weight, bottom: weight, left: weight };
+    // A side that neither names has no stroke, as in the component itself.
+    const base = target.strokeSides ?? { top: num(before.borderTopWeight), right: num(before.borderRightWeight), bottom: num(before.borderBottomWeight), left: num(before.borderLeftWeight) };
     props.strokeSides = { top: num(override.borderTopWeight, base.top), right: num(override.borderRightWeight, base.right), bottom: num(override.borderBottomWeight, base.bottom), left: num(override.borderLeftWeight, base.left) };
   }
   const corners = CORNERS.map((key) => has(key)).some(Boolean);
@@ -223,9 +245,18 @@ async function convert(override: KiwiObject, before: KiwiObject, target: LayerNo
   if (Object.keys(TEXT_FIELDS).map(has).some(Boolean) && target.type === 'TEXT') {
     const text = await ctx.text(merged);
     for (const [field, keys] of Object.entries(TEXT_FIELDS)) if (override[field] !== undefined) for (const key of keys) props[key] = text[key];
+    if (override.textData !== undefined && text.direction !== (target.direction ?? 'AUTO')) props.direction = text.direction;
     // Spacing and leading kept as a share of the font's size follow it.
     if (override.fontSize !== undefined) {
       for (const field of ['lineHeight', 'letterSpacing']) if (['PERCENT', 'RAW'].includes(str(obj(merged[field]).units)) && text[field] !== null) props[field] = text[field];
+    }
+  }
+
+  if (target.type === 'TEXT') {
+    const language = figLanguageIn(override);
+    if (language !== undefined) {
+      props.language = language;
+      read.add('textLanguage').add('pluginData');
     }
   }
 
@@ -234,14 +265,14 @@ async function convert(override: KiwiObject, before: KiwiObject, target: LayerNo
     if (has('stackCounterSpacing')) props.counterAxisSpacing = num(override.stackCounterSpacing);
     if (has('gridColumnGap')) props.itemSpacing = num(override.gridColumnGap);
     if (has('gridRowGap')) props.counterAxisSpacing = num(override.gridRowGap);
-    // The right and bottom padding are the left and top one where the node does not say otherwise.
+    // A right or bottom padding that the file does not give is 0, whatever the left and top ones are.
     if (has('stackHorizontalPadding')) {
       props.paddingLeft = num(override.stackHorizontalPadding);
-      if (merged.stackPaddingRight === undefined) props.paddingRight = props.paddingLeft;
+      if (merged.stackPaddingRight === undefined) props.paddingRight = 0;
     }
     if (has('stackVerticalPadding')) {
       props.paddingTop = num(override.stackVerticalPadding);
-      if (merged.stackPaddingBottom === undefined) props.paddingBottom = props.paddingTop;
+      if (merged.stackPaddingBottom === undefined) props.paddingBottom = 0;
     }
     if (has('stackPaddingRight')) props.paddingRight = num(override.stackPaddingRight);
     if (has('stackPaddingBottom')) props.paddingBottom = num(override.stackPaddingBottom);
@@ -377,8 +408,8 @@ export class FigOverrideReader {
     return out;
   }
 
-  private async converted(entry: Entry, before: KiwiObject, target: LayerNode): Promise<Converted> {
-    entry.converted ??= await convert(entry.raw, before, target, this.ctx);
+  private async converted(entry: Entry, before: KiwiObject, target: LayerNode, layout: FigLayoutRound | null): Promise<Converted> {
+    entry.converted ??= await convert(entry.raw, before, target, layout, this.ctx);
     return entry.converted;
   }
 
@@ -434,12 +465,14 @@ export class FigOverrideReader {
       const outer = itself ? ctx.nodes[instance.id] : source;
       // What such an instance's node does not say is as its component has it.
       if (shown) before = { ...ctx.tree.node(shown), ...before };
+      const own = shown ? ctx.tree.node(shown) : before;
+      const layout = itself ? null : { mode: str(own?.stackMode, 'NONE'), parentMode: str(ctx.tree.node(guidKey(obj(before.parentIndex).guid))?.stackMode, 'NONE') };
       let links: Links = itself || shown ? withLook(isLayer(outer) ? outer : source, itself ? source : ctx.nodes[ctx.idOf(shown as string)], !itself) : { refs: source.styleRefs, bound: { ...source.boundVariables } };
       for (const level of levels) {
-        links = this.apply(links, await this.converted(level, before, source)).links;
+        links = this.apply(links, await this.converted(level, before, source, layout)).links;
         before = { ...before, ...level.raw };
       }
-      const change = await this.converted(entry, before, source);
+      const change = await this.converted(entry, before, source, layout);
       const after = this.apply(links, change);
       const props: Props = {};
       for (const key in change.props) if (!after.stale.has(key)) props[key] = change.props[key];
@@ -449,7 +482,9 @@ export class FigOverrideReader {
       if (!same(implied.boundVariables, after.links.bound)) props.boundVariables = after.links.bound;
 
       if (entry.assignments && !itself) {
-        if (Object.keys(entry.assignments.values).length > 0) props.propValues = entry.assignments.values;
+        // An override holds every value the instance has there: those the component or a change further in gave stay.
+        const further = levels.map((level) => level.assignments?.values ?? {});
+        if (Object.keys(entry.assignments.values).length > 0) props.propValues = Object.assign({}, this.assignments(targetKey).values, ...further, entry.assignments.values) as Props;
         if (entry.assignments.slots.length > 0) ctx.miss('Slots filled in instances inside other instances (shown as their component has them)');
       }
 
@@ -465,6 +500,13 @@ export class FigOverrideReader {
           if (JSON.stringify(props[key]) === JSON.stringify(value)) alike.push(key);
         }
         if (alike.length < bundle.filter((key) => key in props).length) for (const key of alike) delete props[key];
+      }
+
+      for (const key of raw.hyperlink !== undefined && raw.textData === undefined ? [...REPEATED, 'styleRanges'] : REPEATED) {
+        if (!(key in props)) continue;
+        let value = (source as unknown as Props)[key];
+        for (const level of levels) if (level.converted && key in level.converted.props) value = level.converted.props[key];
+        if (JSON.stringify(props[key]) === JSON.stringify(value) || (key === 'cornerSmoothing' && !props[key] && !value)) delete props[key];
       }
 
       const look: Props = {};

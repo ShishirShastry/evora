@@ -14,7 +14,11 @@ import {
   flowsOf,
   getWorldBounds,
   frameGuides,
+  getAncestorIds,
   getChildIds,
+  nodesThat,
+  shownInPaintOrder,
+  textLayoutEpoch,
   getTangent,
   handleVertex,
   isVector,
@@ -23,6 +27,7 @@ import {
   getWorldCorners,
   getWorldMatrix,
   getWorldRotation,
+  isConnector,
   isFrame,
   isLayer,
   isPage,
@@ -49,6 +54,8 @@ import { drawCropOverlay, drawSliceOutlines } from './cropOverlay';
 import type { ImageSource } from '../images/imageCache';
 import { getSelectionFrame } from '../input/selectionFrame';
 import type { VectorOverlay } from '../input/vectorTool';
+import type { BoardOverlay } from '../input/boardTool';
+import { drawBoardOverlay } from './boardOverlay';
 import type { PaintEdit } from '../../state/editorStore';
 import { worldToScreen, type Size, type Viewport } from '../viewport';
 import { drawDrawOverlay } from './drawOverlay';
@@ -120,6 +127,8 @@ export interface OverlayInput {
   contrast?: boolean;
   /** The points, handles and pen preview of a vector that is being edited or drawn. */
   vector?: VectorOverlay | null;
+  /** The dots connectors are pulled from, and where one can be fastened (whiteboards). */
+  board?: BoardOverlay | null;
   /** The paint whose handles are shown on the canvas, if one is being edited there. */
   paintEdit?: PaintEdit | null;
   /** The decoded pictures, for crop mode's view of the whole image (optional). */
@@ -437,16 +446,9 @@ function framesWithGrids(doc: Document, pageId: NodeId): NodeId[] {
   }
   const cached = perPage.get(pageId);
   if (cached) return cached;
-  const out: NodeId[] = [];
-  const walk = (parentId: NodeId): void => {
-    for (const id of getChildIds(doc, parentId)) {
-      const node = doc.nodes[id];
-      if (!isLayer(node) || !node.visible) continue;
-      if (node.type === 'FRAME' && node.layoutGrids.some((grid) => grid.visible)) out.push(id);
-      if (node.type === 'FRAME' || node.type === 'GROUP') walk(id);
-    }
-  };
-  walk(pageId);
+  const framed = nodesThat(doc.nodes, 'framesWithGrids', (node) => node.type === 'FRAME' && node.layoutGrids.some((grid) => grid.visible));
+  // (Frames are in frames and groups alone; what is in a boolean group is drawn as one shape.)
+  const out = shownInPaintOrder(doc, pageId, framed).filter((id) => getAncestorIds(doc, id).every((above) => doc.nodes[above]?.type !== 'BOOLEAN_OPERATION'));
   perPage.set(pageId, out);
   return out;
 }
@@ -462,11 +464,28 @@ function polygon(ctx: Ctx, points: readonly Point[]): void {
   ctx.closePath();
 }
 
+/** Names cut to a width, by font, width and name: a page can show thousands of them, each measured many times to cut it. */
+const fitted = new Map<string, string>();
+let fittedEpoch = -1;
+const FITTED_MAX = 20_000;
+
 function fitText(ctx: Ctx, text: string, maxWidth: number): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let cut = text;
-  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1);
-  return `${cut}…`;
+  // Fonts that arrived measure differently.
+  if (fittedEpoch !== textLayoutEpoch() || fitted.size > FITTED_MAX) {
+    fitted.clear();
+    fittedEpoch = textLayoutEpoch();
+  }
+  const key = `${ctx.font}|${maxWidth}|${text}`;
+  const known = fitted.get(key);
+  if (known !== undefined) return known;
+  let out = text;
+  if (ctx.measureText(text).width > maxWidth) {
+    let cut = text;
+    while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1);
+    out = `${cut}…`;
+  }
+  fitted.set(key, out);
+  return out;
 }
 
 /**
@@ -537,7 +556,8 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
   ctx.textBaseline = 'alphabetic';
   for (const id of getChildIds(doc, pageId)) {
     const node = doc.nodes[id];
-    if (!isFrame(node) || !node.visible) continue;
+    // Sticky notes and shapes with text are not places to look for by name.
+    if (!isFrame(node) || !node.visible || node.board) continue;
     const corners = getWorldCorners(doc, id);
     const origin = toScreen(corners[0]);
     const maxWidth = Math.max(24, node.width * viewport.zoom);
@@ -599,25 +619,27 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
         ctx.restore();
       }
 
-      // Size badge under the bottom edge.
       const node = frame.single ? doc.nodes[frame.single] : undefined;
-      const w = isLayer(node) ? node.width : frame.bounds.width;
-      const h = isLayer(node) ? node.height : frame.bounds.height;
-      const text = `${formatSize(w)} × ${formatSize(h)}`;
-      const mid = { x: (s[2].x + s[3].x) / 2, y: (s[2].y + s[3].y) / 2 };
-      ctx.font = LABEL_FONT;
-      const textWidth = ctx.measureText(text).width;
-      ctx.save();
-      ctx.translate(mid.x, mid.y);
-      ctx.rotate((frame.rotation * Math.PI) / 180);
-      ctx.fillStyle = accent;
-      ctx.beginPath();
-      ctx.rect(-textWidth / 2 - 5, 7, textWidth + 10, 17);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, -textWidth / 2, 16);
-      ctx.restore();
+      // Size badge under the bottom edge. A connector has no size of its own, and the dots of a whiteboard take its place.
+      if (!isConnector(node) && !input.board?.dots) {
+        const w = isLayer(node) ? node.width : frame.bounds.width;
+        const h = isLayer(node) ? node.height : frame.bounds.height;
+        const text = `${formatSize(w)} × ${formatSize(h)}`;
+        const mid = { x: (s[2].x + s[3].x) / 2, y: (s[2].y + s[3].y) / 2 };
+        ctx.font = LABEL_FONT;
+        const textWidth = ctx.measureText(text).width;
+        ctx.save();
+        ctx.translate(mid.x, mid.y);
+        ctx.rotate((frame.rotation * Math.PI) / 180);
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.rect(-textWidth / 2 - 5, 7, textWidth + 10, 17);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, -textWidth / 2, 16);
+        ctx.restore();
+      }
     }
   }
 
@@ -681,6 +703,8 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
       ctx.stroke();
     }
   }
+
+  if (input.board) drawBoardOverlay(ctx, input.board, accent);
 
   if (crop) drawCropOverlay(ctx, crop, viewport, accent, input.images);
 

@@ -1,8 +1,10 @@
-import type { NodeId, TextListType, TextNode, TextRangeStyle, TextStyleRange } from '../document/schema';
+import type { NodeId, TextDirection, TextListType, TextNode, TextRangeStyle, TextStyleRange } from '../document/schema';
 import { safeHyperlink } from '../text/details';
+import { readLanguage } from '../text/language';
 import { AXIS_LABELS } from '../text/opentype';
 import { normalizeRanges } from '../text/ranges';
 import { paragraphStyleAt } from '../text/paragraphs';
+import { evoraData, evoraEntry } from './figEvoraData';
 import { FIG_SCHEMA } from './figSchema';
 import type { KiwiObject, KiwiValue } from './kiwi';
 
@@ -40,7 +42,8 @@ const WEIGHT_NAMES: Record<number, string> = { 100: 'Thin', 200: 'Extra Light', 
 
 /** Figma's font name for a family, weight and slant. */
 export function figFontName(family: string, weight: number, italic: boolean): KiwiObject {
-  const name = WEIGHT_NAMES[weight] ?? 'Regular';
+  // (Font Awesome calls its heaviest face "Solid".)
+  const name = weight === 900 && /awesome/i.test(family) ? 'Solid' : (WEIGHT_NAMES[weight] ?? 'Regular');
   return { family, style: italic ? (name === 'Regular' ? 'Italic' : `${name} Italic`) : name, postscript: '' };
 }
 
@@ -266,7 +269,8 @@ export function figTextDetailsOut(node: TextNode, ctx: TextOutContext): Fields {
     textData.characterStyleIDs = perCodePoint;
     textData.styleOverrideTable = table;
   }
-  // Lists: a line for each paragraph, when any paragraph is a list item.
+  // Lists and a direction the text is set to: a line for each paragraph, when any has something to say.
+  const direction = node.direction === 'LTR' || node.direction === 'RTL' ? node.direction : null;
   const paragraphs = node.characters.split('\n');
   let head = 0;
   const lines: KiwiObject[] = [];
@@ -278,12 +282,12 @@ export function figTextDetailsOut(node: TextNode, ctx: TextOutContext): Fields {
     const level = lineType === 'PLAIN' ? 0 : indentLevel + 1;
     // As Figma marks them: the first item of a list, and the first of a list nested deeper (not a return to a shallower one).
     const first = lineType !== 'PLAIN' && (previous !== lineType || level > previousLevel);
-    lines.push({ lineType, indentationLevel: level, ...(first ? { isFirstLineOfList: true } : {}) });
+    lines.push({ lineType, indentationLevel: level, ...(first ? { isFirstLineOfList: true } : {}), ...(direction ? { sourceDirectionality: direction } : {}) });
     previous = lineType;
     previousLevel = level;
     head += paragraph.length + 1;
   }
-  if (lines.some((line) => line.lineType !== 'PLAIN')) textData.lines = lines;
+  if (direction || lines.some((line) => line.lineType !== 'PLAIN')) textData.lines = lines;
   out.textData = textData;
   return out;
 }
@@ -336,4 +340,42 @@ export function figListsIn(lines: KiwiValue | undefined, characters: string): { 
     head += paragraph.length + 1;
   });
   return { ranges, other };
+}
+
+/**
+ * The direction Figma's lines (one per paragraph) are set to. A text has one
+ * direction here: `mixed` says that its paragraphs did not agree on one, and
+ * it is then worked out from the letters.
+ */
+export function figDirectionIn(lines: KiwiValue | undefined, characters: string): { direction: TextDirection; mixed: boolean } {
+  const list = Array.isArray(lines) ? lines : [];
+  const set = new Set(
+    characters.split('\n').map((_, index) => {
+      const line = list[index];
+      const value = line && typeof line === 'object' && !Array.isArray(line) && !(line instanceof Uint8Array) ? line.sourceDirectionality : undefined;
+      return value === 'LTR' || value === 'RTL' ? value : 'AUTO';
+    }),
+  );
+  const [direction = 'AUTO'] = set;
+  return set.size > 1 ? { direction: 'AUTO', mixed: true } : { direction, mixed: false };
+}
+
+/** Evora's name for a text's language among the data it keeps in a file. */
+const LANGUAGE = 'language';
+
+/**
+ * A text's language. Figma's files have a field for one (`textLanguage`), but
+ * none of the files looked at has a value in it, so how Figma writes a
+ * language is not known: the field is read, and Evora keeps its own beside.
+ */
+export function figLanguageOut(language: string | undefined): KiwiObject {
+  return evoraEntry(LANGUAGE, language ?? '');
+}
+
+/** The language a text's node says, '' for none, or undefined when it says nothing of it. */
+export function figLanguageIn(change: KiwiObject): string | undefined {
+  const figma = readLanguage(change.textLanguage);
+  if (figma) return figma;
+  const own = evoraData(change)[LANGUAGE];
+  return typeof own === 'string' ? (readLanguage(own) ?? '') : undefined;
 }

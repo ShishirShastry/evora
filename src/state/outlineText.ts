@@ -1,9 +1,10 @@
 import { createLayer, fitVectorNode, getDescendantIds, layoutText, networkFromSubpaths, setNodes, type DesignNode, type Document, type NodeId, type PathCurve, type Subpath, type TextMeasurer, type TextNode, type VectorNode } from '../core';
+import type { Direction } from '../core/text/bidi';
 import type { CharacterStyle } from '../core/text/ranges';
 import { exportShaper, prepareExportFonts } from '../engine/export/fontExport';
 import { fontFor } from '../engine/text/fontData';
 import { runOutline, type ShapedRun } from '../engine/text/shaping';
-import type { OutlineCommand } from '../engine/text/sfnt';
+import type { OutlineCommand } from '../core/text/sfnt';
 import type { EditorStore } from './editorStore';
 
 /**
@@ -76,8 +77,10 @@ export function subpathsOf(commands: readonly OutlineCommand[]): Subpath[] {
   return out.filter((path) => path.curves.length > 0);
 }
 
+type Shape = (text: string, style: CharacterStyle, direction?: Direction) => ShapedRun | null;
+
 /** The outlines of a text layer's glyphs in its own space, or null when a run's font is not here. */
-export function textOutline(node: TextNode, measurer: TextMeasurer, shape: (text: string, style: CharacterStyle) => ShapedRun | null = exportShaper): OutlineCommand[] | null {
+export function textOutline(node: TextNode, measurer: TextMeasurer, shape: Shape = exportShaper): OutlineCommand[] | null {
   const out = textOutlineOrFailure(node, measurer, shape);
   return 'commands' in out ? out.commands : null;
 }
@@ -86,14 +89,14 @@ export function textOutline(node: TextNode, measurer: TextMeasurer, shape: (text
 export function textOutlineOrFailure(
   node: TextNode,
   measurer: TextMeasurer,
-  shape: (text: string, style: CharacterStyle) => ShapedRun | null = exportShaper,
+  shape: Shape = exportShaper,
 ): { commands: OutlineCommand[] } | { failed: { text: string; style: CharacterStyle } } {
   const layout = layoutText(node, measurer);
   const commands: OutlineCommand[] = [];
   for (const line of layout.lines) {
     for (const run of line.marker ? [line.marker, ...line.runs] : line.runs) {
       if (run.text.trim() === '') continue;
-      const shaped = shape(run.text, run.style);
+      const shaped = shape(run.text, run.style, run.direction);
       if (!shaped) return { failed: { text: run.text, style: run.style } };
       commands.push(...runOutline(shaped, run.x, line.baseline));
     }
@@ -107,7 +110,7 @@ function flipped(node: TextNode, commands: OutlineCommand[]): OutlineCommand[] {
 }
 
 /** Replaces text layers among `ids` with vector layers of their outlines, keeping their ids. */
-export function outlineTextNodes(doc: Document, ids: readonly NodeId[], measurer: TextMeasurer, shape?: (text: string, style: CharacterStyle) => ShapedRun | null): { doc: Document; ids: NodeId[]; skipped: number; skippedLayers: SkippedText[] } | null {
+export function outlineTextNodes(doc: Document, ids: readonly NodeId[], measurer: TextMeasurer, shape?: Shape): { doc: Document; ids: NodeId[]; skipped: number; skippedLayers: SkippedText[] } | null {
   let next = doc;
   const made: NodeId[] = [];
   const skippedLayers: SkippedText[] = [];

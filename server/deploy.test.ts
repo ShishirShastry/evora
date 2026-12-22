@@ -56,6 +56,15 @@ describe('deploy/Dockerfile', () => {
   });
 });
 
+describe('the desktop app’s package', () => {
+  it('has every file of src/ that its team server imports', () => {
+    const { build } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { build: { files: string[] } };
+    const needed = importGraph(['server/main.ts']).filter((file) => file.startsWith('src/'));
+    expect(needed.length).toBeGreaterThan(0);
+    for (const file of needed) expect(build.files, `${file} is not in "files" of package.json, so "Host a team server" would not start`).toContain(file);
+  });
+});
+
 describe('docs/self-hosting.md', () => {
   it('lists every setting the server reads', () => {
     const config = readFileSync(resolve(root, 'server/config.ts'), 'utf8');

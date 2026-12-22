@@ -5,6 +5,7 @@ import { commandRestricted } from './shareRestrictions';
 import { openDesignExport, openDesignImport } from './designFormats';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
+import { currentSlideId, firstShownSlide, newSlide, onSlidesPage, targetSlides, toggleSkipSlides } from './slides';
 import { prepareExportFonts } from '../engine/export/fontExport';
 import {
   croppedPaint,
@@ -23,6 +24,7 @@ import {
   detachInstances,
   detachNested,
   getPageIdOf,
+  slideOf,
   instanceOf,
   libraryOf,
   isComponent,
@@ -69,6 +71,7 @@ import {
   isAutoLayout,
   isContainer,
   isFrame,
+  isConnector,
   isLayer,
   moveNodesBy,
   pasteNodes,
@@ -108,6 +111,8 @@ import { getSelectionFrame } from '../engine/input/selectionFrame';
 import { copyLinkToSelection } from './fileLinks';
 import { canWrapInSection, wrapSelectionInSection } from './sections';
 import { fitRect, nextZoomStep, visibleRect, zoomAt } from '../engine/viewport';
+import { editBoardText } from '../engine/input/boardTool';
+import { BOARD_COMMANDS } from './boardCommands';
 import { editParts, selectedPointCount, type EditorState, type EditorStore, type ToolId } from './editorStore';
 import { canPushSelection, canRestoreSelection, canSelectInstances, canWrapSelectionInSlot, pushSelectionToMain, restoreSelectionComponent, selectAllInstances, wrapSelectionInSlot } from './componentActions';
 import { selectAllFrames, selectInverse, selectMatching } from './selectCommands';
@@ -426,7 +431,7 @@ function editableVectors(state: EditorState): NodeId[] | null {
   if (state.selection.length === 0) return null;
   for (const id of state.selection) {
     const node = state.doc.nodes[id];
-    if (!isLayer(node) || node.locked || !(isVector(node) || POINT_EDITABLE_SHAPES.has(node.type))) return null;
+    if (!isLayer(node) || node.locked || isConnector(node) || !(isVector(node) || POINT_EDITABLE_SHAPES.has(node.type))) return null;
   }
   return [...state.selection];
 }
@@ -988,6 +993,8 @@ export interface AppActions {
   openLibraryTool?(tool: 'tokens' | 'extended' | 'updateInstance'): void;
   /** Opens the dialog that exports everything in the file that has export settings. */
   openExport?(): void;
+  /** Saves the slides page as a PDF, a page for each slide. */
+  exportSlides?(): void;
   /** Copies the selection to the system clipboard as a picture, as SVG text or as CSS. */
   copyAs?(kind: 'PNG' | 'SVG' | 'CSS'): void;
   /** Copies a link that opens this file with the selected layers selected. */
@@ -1045,7 +1052,7 @@ export interface KeyBinding {
   alt?: boolean;
 }
 
-export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Object' | 'Arrange' | 'Help';
+export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Object' | 'Arrange' | 'Slides' | 'Help';
 
 export interface Command {
   id: string;
@@ -1456,6 +1463,21 @@ export const COMMANDS: readonly Command[] = [
     checked: (state) => state.showMaskOutlines === true,
     run: ({ store }) => store.getState().setShowMaskOutlines(!store.getState().showMaskOutlines),
   },
+  // Slides (core/slides/slides.ts): in the menus while a slides page is open.
+  { id: 'slides.new', label: 'New slide', group: 'Slides', enabled: (s) => onSlidesPage(s) && !s.readOnly, run: ({ store }) => newSlide(store) },
+  {
+    id: 'slides.skip',
+    label: 'Skip in slide show',
+    group: 'Slides',
+    enabled: (s) => currentSlideId(s) !== null && !s.readOnly,
+    checked: (s) => {
+      const ids = targetSlides(s);
+      return ids.length > 0 && ids.every((id) => slideOf(s.doc, id)?.slideSkipped === true);
+    },
+    run: ({ store }) => toggleSkipSlides(store),
+  },
+  { id: 'slides.present', label: 'Present from the beginning', group: 'Slides', enabled: (s) => firstShownSlide(s) !== null, run: ({ store, app }) => app.present?.(firstShownSlide(store.getState()) ?? undefined) },
+  { id: 'slides.exportPdf', label: 'Export slides as PDF', group: 'Slides', enabled: (s) => firstShownSlide(s) !== null, run: ({ app }) => app.exportSlides?.() },
   {
     id: 'view.present',
     label: 'Present prototype',
@@ -1911,6 +1933,7 @@ export const COMMANDS: readonly Command[] = [
       if (croppedPaint(state.doc, state.paintEdit) !== null) return state.setPaintEdit(null);
       const only = state.selection.length === 1 ? state.doc.nodes[state.selection[0] as NodeId] : undefined;
       if (only?.type === 'TEXT') state.setEditingText(only.id);
+      else if (only && editBoardText(store, only.id)) return;
       else if (state.vectorEdit === null && editableVectors(state) === null) state.setSelection(selectChildren(state.doc, state.selection));
       else toggleVectorEdit(store);
     },
@@ -2108,6 +2131,7 @@ export const COMMANDS: readonly Command[] = [
     run: ({ app }) => app.openShortcuts(),
   },
   ...DRAW_COMMANDS,
+  ...BOARD_COMMANDS,
   ...VECTOR_COMMANDS,
 ];
 

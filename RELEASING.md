@@ -4,10 +4,6 @@ How a version of Evora is built, published and found by the copies people have
 installed. Everything here runs on GitHub Actions from the files in
 `.github/workflows/`; nothing is built or uploaded from a personal machine.
 
-> Status: these workflows were written and checked locally (the YAML parses,
-> every npm script and path they name exists or is agreed), but **they have not
-> run on GitHub yet**. The first tagged release is also their first real test.
-
 ## Versions
 
 - The version in `package.json` (`"version"`) is the app's version. The
@@ -22,25 +18,52 @@ installed. Everything here runs on GitHub Actions from the files in
 - [CHANGELOG.md](CHANGELOG.md) collects changes under `## [Unreleased]` as
   they are made.
 
-## Cutting a release, step by step
+## Cutting a release
 
-1. **Make sure `main` is green.** The CI workflow (Actions -> CI) must have
-   passed on the commit you are releasing.
-2. **Set the version.** Change `"version"` in `package.json` (and run
-   `npm install --package-lock-only` so `package-lock.json` has it too).
-3. **Write the release notes.** In `CHANGELOG.md`, rename `## [Unreleased]` to
-   `## [X.Y.Z] - YYYY-MM-DD` and add a new, empty `## [Unreleased]` above it.
-   The text under `## [X.Y.Z]`, up to the next `## ` heading, becomes the
-   release's description; the workflow stops if that section is missing.
-4. **Commit and tag** (from your own terminal):
+A merge to `main` never makes a release. One deliberate step does:
 
-   ```sh
-   git commit -am "Release X.Y.Z"
-   git tag vX.Y.Z
-   git push origin main vX.Y.Z
-   ```
+**Actions -> Cut a release -> Run workflow**, on `main`:
 
-5. **Watch Actions -> Release.** It runs four jobs:
+- **What to release:** `minor` for new features (1.3.0 -> 1.4.0), `patch` for
+  fixes only (1.3.0 -> 1.3.1), `major` (1.3.0 -> 2.0.0), or `again` (below).
+- **Publish it when every check has passed:** on, people and installed copies get
+  the version without another step. Off, it stops at a draft to look at first.
+- **Only show the version and the notes:** a trial that changes nothing. The
+  notes are on the run's summary page.
+
+It then does the rest by itself, usually in 10 to 15 minutes:
+
+1. Stops unless CI has passed on the newest commit of `main`.
+2. Sets the version in `package.json` and `package-lock.json`, turns
+   `## [Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - date` (the release's
+   description) and commits that to `main` with the tag `vX.Y.Z`. It stops if
+   nothing is under "Unreleased".
+3. Starts the Release workflow on the tag (next section). If any job fails,
+   nothing is published.
+4. With publishing on, checks that the draft holds every file and publishes it.
+5. Points the download links in `README.md` and `website/index.html` at the new
+   version (`release-links.yml`), and publishes the website. This also runs when
+   a draft is published by hand. The website's "Evora X.Y" news line is not
+   changed: write that by hand.
+
+The steps that change files are `scripts/release.ts`.
+
+**When a build fails,** no release was published, but `main` already has the new
+version, and the container image may already be out (the *self-host* job pushes it
+as soon as its own checks pass). If it was a passing problem, re-run the failed jobs. If it needs a fix,
+merge the fix (with its note under the version's own section of `CHANGELOG.md`),
+then run **Cut a release** with `again`: it deletes the unpublished draft and
+its tag, tags the newest `main` with the same version and builds it. A version
+that has been published is never built again: release a higher one.
+
+### By hand
+
+Setting the version and the changelog yourself, committing and pushing the tag
+`vX.Y.Z` still works. The Release workflow then stops at a draft.
+
+## What the Release workflow does
+
+1. **Watch Actions -> Release.** It runs these jobs:
    - *prepare*: checks the tag against `package.json`, takes the notes from
      the changelog and opens a **draft** release for the tag.
    - *desktop* (Windows, macOS, Linux): `npm run dist:desktop -- --publish always`
@@ -60,8 +83,11 @@ installed. Everything here runs on GitHub Actions from the files in
      exists, builds the container image, starts it, checks that it answers
      `/api/health` and serves the app, and pushes it as
      `ghcr.io/<owner>/<repo>:X.Y.Z` and `:latest`.
-6. **Check the draft** (Releases -> the draft for vX.Y.Z). It should hold:
-   - Windows: `Evora Setup X.Y.Z.exe` (or the name the desktop config gives),
+   - *publish* (only when "Cut a release" asked for it): after all of the above
+     have passed, checks that no file is missing and publishes the draft.
+2. **Check the draft** (Releases -> the draft for vX.Y.Z), when it was not
+   published for you. It should hold:
+   - Windows: `Evora-Setup-X.Y.Z.exe`,
      its `.blockmap`, and `latest.yml`;
    - macOS: a `.dmg` and a `.zip` for each of arm64 and x64, their
      `.blockmap`s, and `latest-mac.yml`;
@@ -69,16 +95,11 @@ installed. Everything here runs on GitHub Actions from the files in
    - `evora-server-X.Y.Z.tar.gz` and its `.sha256`.
 
    Download at least one installer and try it.
-7. **Publish the draft** (Edit -> Publish release), **only if every job of the
+3. **Publish the draft** (Edit -> Publish release), **only if every job of the
    Release run is green.** The desktop jobs upload into the draft before their
    smoke tests run, so a draft can hold installers that failed them. Only now can people and
    installed copies see it. To withdraw a bad release, delete it (or mark it
    as a pre-release) and release a higher version; never re-use a tag.
-
-If a job fails, fix the cause on `main`, delete the draft release and the tag
-(`git push origin :refs/tags/vX.Y.Z` and `git tag -d vX.Y.Z`), and tag again.
-Re-running a failed job on the same tag also works: electron-builder replaces
-files that are already in the draft.
 
 To try the builds **without releasing**, run Actions -> Release -> "Run
 workflow" on a branch. Nothing is published then; the installers and the
@@ -209,7 +230,9 @@ The next tagged release is then signed (and notarized); the log of the
   `ghcr.io/<owner>/<repo>` as private; make it public under the package's
   settings if anyone should pull it without signing in. Set the repository
   variable `PUBLISH_CONTAINER_IMAGE` to `false` to stop pushing images.
-- **Branch protection (recommended):** require the CI checks on `main`.
+- **Branch protection (optional):** none is set today. If `main` gets a rule
+  that requires pull requests or checks, let GitHub Actions bypass it, or
+  "Cut a release" and "Release links" cannot commit to `main`.
 - **Private vulnerability reporting (recommended):** Settings -> Code security,
   so the issue template's security link works.
 
@@ -218,7 +241,11 @@ The next tagged release is then signed (and notarized); the log of the
 | File | What it does |
 |---|---|
 | `.github/workflows/ci.yml` | Checks on every push and pull request to `main` |
-| `.github/workflows/release.yml` | The release, on a `vX.Y.Z` tag or by hand |
+| `.github/workflows/desktop.yml` | The desktop app's tests on Windows, macOS and Linux |
+| `.github/workflows/cut-release.yml` | The one step that makes a release: version, notes, tag, and the start of the builds |
+| `.github/workflows/release.yml` | Builds, tests and publishes the release, on a `vX.Y.Z` tag or by hand |
+| `.github/workflows/release-links.yml` | Moves the download links to a release once it is published |
+| `scripts/release.ts` | The release steps that change files |
 | `.github/dependabot.yml` | Weekly pull requests for npm packages and actions |
 | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md` | Forms for issues and pull requests |
 | `CHANGELOG.md` | What changed in each version |

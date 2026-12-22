@@ -138,7 +138,7 @@ const SETTABLE = new Set([
   'characters', 'fontFamily', 'fontSize', 'fontWeight', 'italic', 'lineHeight', 'letterSpacing', 'textAlign', 'verticalAlign', 'textAutoResize',
   'textDecoration', 'textCase', 'listType', 'paragraphSpacing', 'styleRanges', 'textTruncation', 'maxLines', 'paragraphIndent', 'listSpacing',
   'hangingPunctuation', 'lineHeightPercent', 'letterSpacingPercent', 'textDecorationStyle', 'textDecorationThickness', 'textDecorationOffset',
-  'textDecorationColor', 'textDecorationSkipInk', 'fontFeatures', 'fontVariations',
+  'textDecorationColor', 'textDecorationSkipInk', 'fontFeatures', 'fontVariations', 'textWrap', 'leadingTrim',
 ]);
 
 const PAGE_SETTABLE = new Set(['name', 'backgroundColor', 'guides']);
@@ -766,7 +766,7 @@ export class FigmaHost {
         }
         let out = setTable(doc, 'styles', { [style.id]: next });
         // Layers that use the style follow it.
-        const ref = ({ PAINT: null, TEXT: 'text', EFFECT: 'effects', GRID: 'grids' } as const)[style.type];
+        const ref = ({ PAINT: null, MOTION: null, TEXT: 'text', EFFECT: 'effects', GRID: 'grids' } as const)[style.type];
         const users = (key: keyof StyleRefs) => Object.keys(out.nodes).filter((id) => (out.nodes[id] as LayerNode).styleRefs?.[key] === style.id);
         if (ref) out = applyStyle(out, users(ref), ref, style.id);
         else {

@@ -73,6 +73,37 @@ describe('prototype-only links', () => {
   }, 30_000);
 });
 
+describe('speaker notes', () => {
+  const notes = (v: string, at: number) => ({ k: 'n:slide1:slideNotes', v, c: clock(at, 'editor') });
+  const keys = (registers: readonly { k: string }[]): string[] => registers.map((register) => register.k);
+
+  it('stay with those who can open the file: a prototype-only link does not get them', async () => {
+    const { owner, doc } = await sharedFile('Deck');
+    const editor = await TestSocket.join(server, doc.id, { token: owner.token }, 'editor');
+    editor.socket.send({ t: 'ops', id: 1, ops: [{ k: 'n:slide1:@', v: true, c: clock(2000, 'editor') }, notes('First secret', 2001)] });
+    await editor.socket.next('ack');
+
+    // Someone who can view the file reads them.
+    const g = await guest();
+    expect(keys((await call(server, 'GET', `/api/documents/${doc.id}/registers`, { guest: g })).body.registers)).toContain('n:slide1:slideNotes');
+
+    await call(server, 'PATCH', `/api/documents/${doc.id}/sharing`, { token: owner.token, body: { linkScope: 'prototype' } });
+    const read = await call(server, 'GET', `/api/documents/${doc.id}/registers`, { guest: g });
+    expect(keys(read.body.registers)).toContain('n:slide1:@');
+    expect(JSON.stringify(read.body)).not.toContain('First secret');
+    expect(JSON.stringify((await call(server, 'GET', `/api/documents/${doc.id}/registers`, { token: owner.token })).body)).toContain('First secret');
+
+    // Nor over a live connection: neither what is there, nor what is written while connected.
+    const audience = await TestSocket.join(server, doc.id, { guestToken: g }, 'audience');
+    expect(keys(audience.welcome.registers)).not.toContain('n:slide1:slideNotes');
+    editor.socket.send({ t: 'ops', id: 2, ops: [notes('Second secret', 3000), { k: 'n:slide1:name', v: 'Welcome', c: clock(3001, 'editor') }] });
+    const heard = await audience.socket.next('ops');
+    expect(keys(heard.ops)).toEqual(['n:slide1:name']);
+    audience.socket.ws.close();
+    editor.socket.ws.close();
+  }, 30_000);
+});
+
 describe('link passwords', () => {
   it('keeps a hash, lets in whoever gives the password, limits wrong attempts, and locks out again with a new password', async () => {
     const { owner, doc } = await sharedFile('Locked');

@@ -1,7 +1,9 @@
 # Release: pushing a tag vX.Y.Z builds the desktop installers on Windows, macOS
 # and Linux and the self-hosting bundle, and puts them on a DRAFT GitHub Release
-# for that tag. Nothing is published to users until the draft is published by
-# hand (see RELEASING.md). electron-updater in installed copies reads
+# for that tag. "Cut a release" (cut-release.yml) makes the tag and starts this
+# workflow on it, and can ask for the draft to be published once every job has
+# passed; otherwise nothing is published to users until the draft is published
+# by hand (see RELEASING.md). electron-updater in installed copies reads
 # latest.yml (Windows), latest-mac.yml and latest-linux.yml from the newest
 # published release.
 #
@@ -34,6 +36,11 @@ on:
         default: all
         type: choice
         options: [all, windows, macos, linux]
+      publish:
+        description: 'Only when run on a new tag: publish the release once every job has passed'
+        required: false
+        default: false
+        type: boolean
 
 # Nothing by default; each job asks for exactly what it needs.
 permissions: {}
@@ -494,3 +501,46 @@ jobs:
           docker push "$image:$VERSION"
           docker push "$image:latest"
           docker logout ghcr.io
+
+  # Only when asked for ("Cut a release" with publish ticked), and only after
+  # every installer and the self-hosting bundle were built and passed their
+  # smoke tests. From here installed copies are offered the update.
+  publish:
+    name: Publish the release
+    needs: [prepare, desktop, self-host]
+    if: inputs.publish && inputs.platforms == 'all' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.existing != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # publish the draft
+      actions: write # start the workflow that updates the download links
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v${{ needs.prepare.outputs.version }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Is every file there?
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort > "$RUNNER_TEMP/have"
+          node scripts/release.ts assets "$VERSION" | sort > "$RUNNER_TEMP/want"
+          missing=$(comm -13 "$RUNNER_TEMP/have" "$RUNNER_TEMP/want")
+          if [ -n "$missing" ]; then
+            echo "::error::The draft lacks: ${missing//$'\n'/, }. It was not published."
+            exit 1
+          fi
+
+      - name: Publish it and update the download links
+        run: |
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh workflow run release-links.yml --repo "$GITHUB_REPOSITORY" --ref main

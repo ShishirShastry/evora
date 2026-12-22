@@ -16,6 +16,8 @@ import { applyToPoint, invert, multiply, type Matrix } from '../math/matrix';
 import { getWorldMatrix } from '../scene/tree';
 import { flattenRuns } from '../vector/widthProfile';
 import { displayNetworkOf } from '../vector/pathEffects';
+import type { Direction } from './bidi';
+import { JOINS_NEXT, lettersAlone } from './cursive';
 
 export interface GlyphPlace {
   /** Where the glyph's baseline starts (its left edge), in the text layer's space. */
@@ -101,9 +103,26 @@ export function pathLayout(points: readonly Point[], closed: boolean, settings: 
   return { points: pts, closed, length, start, place };
 }
 
-/** Each character of a string with its left edge, given a function that measures a prefix. */
-export function glyphEdges(text: string, startX: number, measure: (prefix: string) => number): { char: string; x: number; advance: number }[] {
+/**
+ * Each character of a string with its left edge, given a function that
+ * measures a prefix. In a right-to-left run the first is furthest right, and
+ * letters that join are written so that they still look joined.
+ */
+export function glyphEdges(text: string, startX: number, measure: (prefix: string) => number, direction: Direction = 'ltr'): { char: string; x: number; advance: number }[] {
   const out: { char: string; x: number; advance: number }[] = [];
+  if (direction === 'rtl') {
+    let prefix = '';
+    let edge = startX + measure(text);
+    const end = edge;
+    for (const { letter, shown, joined } of lettersAlone(text)) {
+      prefix += letter;
+      // Measured in the form the last letter has here, which can be wider or narrower than the one it ends a word in.
+      const x = end - measure(joined ? prefix + JOINS_NEXT : prefix);
+      out.push({ char: shown, x, advance: Math.max(0, edge - x) });
+      edge = x;
+    }
+    return out;
+  }
   let before = '';
   let left = startX;
   for (const char of text) {

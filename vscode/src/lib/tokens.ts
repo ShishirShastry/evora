@@ -5,7 +5,7 @@
  * `color.primary`, `color/primary` (Evora's own), `colorPrimary`,
  * `ColorPrimary` and `color_primary`.
  */
-import { colorHex, cssVariableName, type Document, type Variable, type VariableValue } from '../../../src/core';
+import { colorHex, cssTiming, cssVariableName, type Document, type Variable, type VariableValue } from '../../../src/core';
 
 export interface DesignToken {
   /** The name in Evora ("color/primary"). */
@@ -39,6 +39,7 @@ function valueText(doc: Document, value: VariableValue | undefined, depth = 0): 
     const first = doc.variableCollections[target.collectionId]?.modes[0]?.id ?? Object.keys(target.valuesByMode)[0];
     return `→ ${target.name} (${valueText(doc, first ? target.valuesByMode[first] : undefined, depth + 1)})`;
   }
+  if (typeof value === 'object' && 'easing' in value) return cssTiming(value);
   if (typeof value === 'object') return colorHex(value);
   return String(value);
 }

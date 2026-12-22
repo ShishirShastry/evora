@@ -2,6 +2,7 @@ import { isComponent, isInstance, setOf } from '../components/instances';
 import { patchNodes, setTable } from '../document/mutate';
 import { isPage, type Document, type LayerNode, type NodeId, type Variable, type VariableValue } from '../document/schema';
 import { getDescendantIds, getPageIdOf } from '../scene/tree';
+import { mapMotion, mapMotionStyle, motionStyleVariables } from '../prototype/motionTokens';
 import { swapInstances } from './components';
 import { importLibrary, removeLibrary } from './libraries';
 import { isPinnedVersion, libraryPageIdOf, type LibrarySource } from './libraryWorkflows';
@@ -191,6 +192,10 @@ export function applyLibrarySwap(doc: Document, fromLibraryId: string, to: Libra
       const bound = swapRecord(node.boundVariables);
       if (bound) patch.boundVariables = bound;
     }
+    if ('motion' in node && node.motion) {
+      const motion = mapMotion(node.motion, (from) => map.get(from) ?? from);
+      if (JSON.stringify(motion) !== JSON.stringify(node.motion)) patch.motion = motion;
+    }
     const modes = node.variableModes;
     if (modes && Object.keys(modes).some((key) => map.has(key))) {
       const out: Record<string, string> = {};
@@ -208,7 +213,9 @@ export function applyLibrarySwap(doc: Document, fromLibraryId: string, to: Libra
   // The file's own styles bound to the old variables, and its own variables standing for them.
   const styles: Record<string, Document['styles'][string]> = {};
   for (const style of Object.values(next.styles)) {
-    if (style.remote !== null || !style.boundVariables) continue;
+    if (style.remote !== null) continue;
+    if (style.motion && motionStyleVariables(style.motion).some((id) => map.has(id))) styles[style.id] = { ...style, motion: mapMotionStyle(style.motion, (from) => map.get(from) ?? from) };
+    if (!style.boundVariables) continue;
     const bound = swapRecord(style.boundVariables);
     if (bound) styles[style.id] = { ...style, boundVariables: bound };
   }
