@@ -65,7 +65,8 @@ function placed(doc: Document, id: NodeId, contents: BooleanContents): BooleanOp
   if (!isLayer(node) || !node.visible) return null;
   const matrix = getLocalMatrix(node);
   const place = (network: VectorNetwork): VectorNetwork => mapNetwork(network, (p) => applyToPoint(matrix, p));
-  if (node.type === 'GROUP') {
+  // A frame or an instance (an icon, say) is what is in it, as in Figma: its own box, fill and clipping count for nothing.
+  if (node.type === 'GROUP' || node.type === 'FRAME') {
     const parts: BooleanOperand[] = [];
     for (const childId of getChildIds(doc, id)) {
       const part = placed(doc, childId, contents);
@@ -82,8 +83,8 @@ function placed(doc: Document, id: NodeId, contents: BooleanContents): BooleanOp
 
 /**
  * The outline of a layer in its parent's coordinates, as something a boolean
- * operation can combine. A group counts as the union of what is in it.
- * Hidden layers, and layers that have no outline (frames, and text unless
+ * operation can combine. A group or a frame counts as the union of what is
+ * in it. Hidden layers, and layers that have no outline (text unless
  * `contents` includes it), count for nothing. Returns `undefined` when the
  * letters of some text are not to be had.
  */
