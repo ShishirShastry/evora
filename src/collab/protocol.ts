@@ -388,17 +388,158 @@ export type ServerMessage =
   | { t: 'presence'; peer: Peer }
   | { t: 'leave'; clientId: string }
   | { t: 'comment'; event: CommentEvent }
+  /**
+   * The whiteboard's timer, voting and results (server/board.ts): all three right after `welcome`, later only those that
+   * changed. `now` is the server's clock, which the timer counts by. Votes in an open voting are the receiver's own only.
+   */
+  | { t: 'board'; now: number; timer?: BoardTimer | null; voting?: BoardVoting | null; results?: VotingResult[] }
   /** What you may do changed; null means you may no longer open the document, and the connection closes. */
   | { t: 'access'; role: Role | null; linkAccess: LinkAccess }
   | { t: 'error'; code: 'unauthorized' | 'forbidden' | 'not-found' | 'bad-request'; message: string }
   | { t: 'pong' };
+
+// ------------------------------------------------------------------ the whiteboard's timer and voting
+
+/**
+ * A countdown everyone in the file sees. Times are milliseconds on the
+ * server's clock (on the device's own, for a file that is not shared).
+ */
+export interface BoardTimer {
+  /** When it runs out, while it runs; null while it is paused. */
+  endsAt: number | null;
+  /** What was left when it was paused; 0 while it runs. */
+  left: number;
+  /** How long it was set for, with the minutes added since. */
+  total: number;
+}
+
+export type TimerCommand = { action: 'start'; ms: number } | { action: 'pause' } | { action: 'resume' } | { action: 'add' } | { action: 'stop' };
+
+export const TIMER_MIN_MS = 1000;
+export const TIMER_MAX_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60_000;
+/** How long a timer that ran out is still shown (and can still be given another minute). */
+export const TIMER_DONE_MS = 60_000;
+
+/** The timer as there is one at `now`: none once it ran out a while ago. */
+export function timerAt(timer: BoardTimer | null, now: number): BoardTimer | null {
+  return timer && timer.endsAt !== null && now - timer.endsAt >= TIMER_DONE_MS ? null : timer;
+}
+
+/** The time left, never less than 0. */
+export function timerLeft(timer: BoardTimer, now: number): number {
+  return Math.max(0, timer.endsAt === null ? timer.left : timer.endsAt - now);
+}
+
+/** The timer after a command. Commands sent twice, or that no longer fit (pausing one that ran out), leave it as it is. */
+export function timerAfter(current: BoardTimer | null, command: TimerCommand, now: number): BoardTimer | null {
+  const timer = timerAt(current, now);
+  if (command.action === 'start') {
+    const ms = Math.min(TIMER_MAX_MS, Math.max(TIMER_MIN_MS, Math.round(command.ms)));
+    return { endsAt: now + ms, left: 0, total: ms };
+  }
+  if (!timer || command.action === 'stop') return null;
+  const left = timerLeft(timer, now);
+  if (command.action === 'pause') return timer.endsAt === null || left === 0 ? timer : { ...timer, endsAt: null, left };
+  if (command.action === 'resume') return timer.endsAt !== null ? timer : { ...timer, endsAt: now + left, left: 0 };
+  const added = Math.min(MINUTE_MS, TIMER_MAX_MS - left);
+  const total = left === 0 ? added : timer.total + added;
+  return timer.endsAt === null ? { ...timer, left: left + added, total } : { endsAt: now + left + added, left: 0, total };
+}
+
+/** Votes by layer ID. */
+export type VoteCounts = Record<string, number>;
+
+/** A voting that is open. What others voted for is not in it: it is known once the voting ends. */
+export interface BoardVoting {
+  id: string;
+  title: string;
+  /** How many votes each person has. They may put several on one layer. */
+  perPerson: number;
+  /** The name of who started it. */
+  startedBy: string;
+  startedAt: string;
+  /** The votes of the person this is sent to. */
+  mine: VoteCounts;
+}
+
+/** A voting that has ended: totals only, most votes first. Who voted for what is not kept. */
+export interface VotingResult {
+  id: string;
+  title: string;
+  perPerson: number;
+  startedBy: string;
+  startedAt: string;
+  endedAt: string;
+  /** How many people voted. */
+  voters: number;
+  /** `name` is what the layer was called when the voting ended, for one that is deleted later. */
+  layers: { id: string; name: string; votes: number }[];
+}
+
+/** The answer to votes: what is kept, and what could not be. */
+export interface VoteAnswer {
+  mine: VoteCounts;
+  /** Layers the server does not have (deleted, or not received yet). */
+  missing: string[];
+  /** Layers that got fewer votes than asked for, because no more were left. */
+  over: string[];
+}
+
+export const VOTES_MAX = 50;
+export const VOTING_TITLE_MAX = 120;
+/** How many ended votings a file keeps. */
+export const RESULTS_MAX = 50;
+
+export function votesUsed(votes: VoteCounts): number {
+  return Object.values(votes).reduce((sum, count) => sum + count, 0);
+}
+
+/**
+ * One person's votes after they set the counts in `wanted`: votes taken back
+ * first, then those added, up to `perPerson` altogether. Votes are added only
+ * to layers that exist; from one that is gone they can still be taken back.
+ */
+export function castVotes(mine: VoteCounts, wanted: VoteCounts, perPerson: number, exists: (id: string) => boolean): VoteAnswer {
+  const next: VoteCounts = Object.assign(Object.create(null) as VoteCounts, mine);
+  const missing: string[] = [];
+  const over: string[] = [];
+  const entries = Object.entries(wanted);
+  for (const [id, count] of entries) {
+    if (count >= (next[id] ?? 0)) continue;
+    if (count > 0) next[id] = count;
+    else delete next[id];
+  }
+  let left = perPerson - votesUsed(next);
+  for (const [id, count] of entries) {
+    const more = count - (next[id] ?? 0);
+    if (more <= 0) continue;
+    if (!exists(id)) {
+      missing.push(id);
+      continue;
+    }
+    const given = Math.min(more, Math.max(0, left));
+    if (given < more) over.push(id);
+    if (given > 0) next[id] = (next[id] ?? 0) + given;
+    left -= given;
+  }
+  return { mine: { ...next }, missing, over };
+}
+
+/** Totals over everyone's votes, most first; layers with as many votes in the order of their names. */
+export function tallyVotes(votes: Iterable<VoteCounts>, nameOf: (id: string) => string): VotingResult['layers'] {
+  const totals = new Map<string, number>();
+  for (const person of votes) for (const [id, count] of Object.entries(person)) totals.set(id, (totals.get(id) ?? 0) + count);
+  return [...totals].map(([id, count]) => ({ id, name: nameOf(id), votes: count })).sort((a, b) => b.votes - a.votes || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
 
 // ------------------------------------------------------------------ the HTTP API (JSON under /api)
 
 /**
  * Requests carry `Authorization: Bearer <token>` (a session from signing up or
  * in) or, for someone without an account, `X-Evora-Guest: <guestToken>`.
- * Errors answer with a status and `{ error: string }`.
+ * Errors answer with a status and `{ error: string }`. The routes of the
+ * whiteboard's timer and voting are described in server/board.ts.
  *
  * - POST   /api/auth/signup            {email, name, password}       -> AuthResult (201); a pending invite for that email is taken up
  * - POST   /api/auth/login             {email, password}             -> AuthResult

@@ -31,6 +31,12 @@ export type IconName =
   | 'redo'
   | 'menu'
   | 'trash'
+  | 'pause'
+  | 'stop'
+  | 'timer'
+  | 'vote'
+  | 'sound'
+  | 'soundOff'
   | 'close'
   | 'file'
   | 'more'
@@ -161,6 +167,22 @@ const PATHS: Record<IconName, ReactNode> = {
   redo: <path {...s} d="M13 6.5H6.5a3.5 3.5 0 0 0 0 7H10M13 6.5l-3-3M13 6.5l-3 3" />,
   menu: <path {...s} d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />,
   trash: <path {...s} d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />,
+  pause: <path {...s} d="M5.5 3.5v9M10.5 3.5v9" />,
+  stop: <rect {...s} x="4" y="4" width="8" height="8" rx="1" />,
+  timer: (
+    <>
+      <circle {...s} cx="8" cy="9" r="5" />
+      <path {...s} d="M8 9V6M6.5 1.8h3" />
+    </>
+  ),
+  vote: (
+    <>
+      <circle {...s} cx="8" cy="8" r="5.5" />
+      <path {...s} d="M5.6 8.2l1.7 1.7 3.1-3.6" />
+    </>
+  ),
+  sound: <path {...s} d="M2.5 6.2v3.6h2.3L8 12.6V3.4L4.8 6.2zM10.3 6a2.8 2.8 0 0 1 0 4M12 4.2a5.4 5.4 0 0 1 0 7.6" />,
+  soundOff: <path {...s} d="M2.5 6.2v3.6h2.3L8 12.6V3.4L4.8 6.2zM10.5 6.2l3.5 3.6M14 6.2l-3.5 3.6" />,
   close: <path {...s} d="M4 4l8 8M12 4l-8 8" />,
   file: <path {...s} d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />,
   more: (

@@ -37,6 +37,7 @@ pictures of layers drawn on the server and webhooks: see
   - [Documents, sharing and links](#documents-sharing-and-links)
   - [Images](#images)
   - [Comments and notifications](#comments-and-notifications)
+  - [The whiteboard's timer and voting](#the-whiteboards-timer-and-voting)
   - [Versions and branches](#versions-and-branches)
   - [Projects, files, favourites, recents, search and trash](#projects-files-favourites-recents-search-and-trash)
   - [Community](#community)
@@ -901,6 +902,31 @@ written as 64 lowercase hex characters.
 - **Notifications** are yours only, newest first, up to 200. Marking IDs that
   are not yours as read does nothing.
 
+### The whiteboard's timer and voting
+
+| Route | Access | Body | Answer |
+|---|---|---|---|
+| `POST /api/documents/:id/board/timer` | Editor | `{action: "start", ms}` or `{action}` with `pause`, `resume`, `add` or `stop` | `{}` |
+| `POST /api/documents/:id/board/votings` | Editor | `{title, perPerson}` | `201 {id}` |
+| `PUT /api/documents/:id/board/votings/:votingId/votes` | Account or guest who can open it | `{votes: {[layerId]: number}}` | `{mine, missing, over}` |
+| `POST /api/documents/:id/board/votings/:votingId/end` | Editor | — | `{}` |
+| `DELETE /api/documents/:id/board/votings/:votingId` | Editor | — | `{}` |
+
+- What they are now arrives over the live connection, in
+  [`board` messages](#messages-the-server-sends).
+- **Timer**: `ms` is 1,000 to 86,400,000. `add` adds a minute.
+- **Voting**: a `title` of up to 120 characters and 1 to 50 votes per person.
+  One is open at a time, and a file keeps 50 (`409`).
+- **Votes** are the number wanted on each layer named, so a request sent twice
+  changes nothing; layers not named keep theirs. They are the votes of whoever
+  asks: a body cannot name someone else. `mine` is what is kept, `missing` the
+  layers the file does not have, and `over` those that got fewer than asked
+  because no votes were left. `410` once the voting has ended; `429` above
+  3,000 requests in 15 minutes.
+- **Secrecy**: until the end, no answer or message tells anyone of another
+  person's votes. The votes are in the server's database until then. At the end
+  the totals are stored and the votes themselves are deleted.
+
 ### Versions and branches
 
 Versions are saved copies of a shared document. The server also makes
@@ -1444,6 +1470,7 @@ socket.onmessage = (event) => console.log(JSON.parse(event.data));
 | `presence` | `peer: Peer` | Someone joined, moved, changed selection, or their role or name changed. |
 | `leave` | `clientId` | Someone left. |
 | `comment` | `event` | A thread was made, changed or deleted: `{kind: "thread", thread: Thread}` or `{kind: "deleted", threadId}`. |
+| `board` | `now`, `timer?`, `voting?`, `results?` | The whiteboard's timer and voting: all of it right after `welcome`, later what changed. Not sent to someone who may open only the prototype. |
 | `access` | `role`, `linkAccess` | What you may do changed. `role: null` means you may no longer open it, and the connection closes. |
 | `error` | `code`, `message` | Something was wrong. `code` is `unauthorized`, `forbidden`, `not-found` or `bad-request`. |
 | `pong` | — | The answer to `ping`. |
@@ -1472,6 +1499,11 @@ interface Peer {
   whole message is refused when any one change in it is not valid. Reasons
   include `"You can view and comment on this document, not change it"`, the
   merged-branch message, and the validation reasons below.
+- **`board`**: `now` is the server's clock in milliseconds. `timer` is
+  `{endsAt, left, total}` or `null`: it runs out at `endsAt` on that clock, or
+  is paused with `left` milliseconds when `endsAt` is `null`. `voting` is the
+  open voting or `null`, with your own votes only in `mine`. `results` are the
+  votings that ended, newest first, with the votes of each layer.
 - An `error` without a close (a binary message, JSON that is not valid, an
   unknown type, presence that is not valid, a second `hello`) leaves the
   connection open.

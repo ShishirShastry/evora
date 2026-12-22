@@ -119,6 +119,11 @@ export class Hub {
   /** The rooms: document ID → client ID → client. */
   private rooms = new Map<string, Map<string, Client>>();
   private heartbeat: ReturnType<typeof setInterval>;
+  /**
+   * What else to tell someone right after `welcome` (server/board.ts), given their person ID. Not asked for those who
+   * may open only the file's prototype.
+   */
+  readonly welcomes: ((docId: string, person: string) => ServerMessage)[] = [];
 
   constructor(store: Store, options: HubOptions) {
     this.store = store;
@@ -331,6 +336,7 @@ export class Hub {
       doc: this.store.docDto(doc, role),
       ...(sent ? { arrived: this.store.arrivedTexts(doc.id, sent) } : {}),
     });
+    if (!this.audienceOnly(client)) for (const more of this.welcomes) this.send(client, more(doc.id, personId(identity) as string));
     this.broadcast(doc.id, { t: 'presence', peer: this.peer(client) }, client);
   }
 
@@ -404,6 +410,17 @@ export class Hub {
   /** Passes a change to a document's comments to everyone in its room. */
   comment(docId: string, event: CommentEvent): void {
     this.broadcast(docId, { t: 'comment', event });
+  }
+
+  /**
+   * Tells each person in a document's room something of their own (server/board.ts), or only the one with the ID
+   * `only`, in every window they have it open. Not those who may open only the file's prototype.
+   */
+  tellEach(docId: string, message: (person: string) => ServerMessage, only?: string): void {
+    for (const client of this.rooms.get(docId)?.values() ?? []) {
+      const person = personId(client.identity) as string;
+      if ((only === undefined || only === person) && !this.audienceOnly(client)) this.send(client, message(person));
+    }
   }
 
   /**

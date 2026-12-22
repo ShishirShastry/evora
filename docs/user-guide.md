@@ -546,7 +546,30 @@ Move, Hand, Pencil, Text and Comment are there too, with their usual keys. The c
 - **Change the look** in the **Whiteboard** section of the properties panel: colour, shape, and an elbowed, straight or curved path. Line weight, colour, dashes and arrowheads are under **Stroke**.
 - When a layer is deleted, its connectors stay with that end loose. Copies of layers made together with their connectors are joined to each other.
 
-A whiteboard saved as `.fig` keeps how it looks, as ordinary layers; its connectors no longer follow. Not there yet: text on connectors, stamps, voting, a timer, templates, and opening FigJam (`.jam`) files.
+### Timer
+
+**Timer**, at the end of the tools, counts down for everyone in the file. Choose 1, 3, 5, 10 or 15 minutes or type a time (`2.5`, or `1:30` for a minute and a half), then **Start timer**. The time left shows at the top left of the canvas, where it can be paused, given another minute and stopped.
+
+- Everyone sees the same time left, whatever their computer's clock says, and so does someone who joins late. The server keeps the time, so the timer runs on when whoever started it leaves.
+- It ends with **Time's up** and a soft sound. The loudspeaker button turns the sound off for you, on this device, not for the others.
+- People who can edit the file run the timer. Viewers and guests see it.
+
+### Voting
+
+**Voting** lets people choose between ideas. Give it a title and a number of votes per person (up to 50) and choose **Start voting**. It opens for everyone in the file.
+
+- **Vote** with **Click to vote** and a click on a layer: a whole note counts, not its text. Hold **Alt** and click to take a vote back. Or select a layer and choose **Vote for …** in the panel, where **+** and **−** change the votes you have given. Several votes may go to one layer.
+- **Who can vote:** everyone who can comment, so viewers and guests too. People who can edit the file start and end a voting. One runs at a time.
+- **While it is open** you see your own votes and how many you have left. Nobody is shown what others vote for. When someone chooses **End voting**, the totals show on the layers and in a list, most votes first. Click a row to go to its layer.
+- **Results are kept** with the file, under **Voting**: how many people voted and the totals, but not who voted for what. A file keeps up to 50; people who can edit it can delete them.
+- **Offline**, your votes wait on your device and are sent when you are back. They count if the voting is still open by then; if not, you are told.
+- **A deleted layer** keeps its votes. You can take yours back while the voting is open; afterwards the list shows it as deleted.
+
+How secret votes are: the server sends no one another person's votes, but whoever runs the server could read them in its database until the voting ends, and others may see your pointer where you click. Someone who joins as a guest twice can vote twice.
+
+The timer and votes are not undo steps, do not change the design and are not in `.fig` files. A branch or a copy of a shared file starts without them. In a file on this device they work the same for you alone: votings are saved in the file, and the timer in this browser. When such a file is shared, its earlier results stay readable, and a voting still open in it is left behind.
+
+A whiteboard saved as `.fig` keeps how it looks, as ordinary layers; its connectors no longer follow. Not there yet: text on connectors, stamps, templates, and opening FigJam (`.jam`) files.
 
 ---
 
