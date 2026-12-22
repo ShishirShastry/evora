@@ -25,6 +25,12 @@ import {
   STYLE_TARGETS,
   styleFits,
   updateStyle,
+  blankValue,
+  MOTION_PROPERTY_LABELS,
+  setMotionStyleEasing,
+  setMotionStyleTiming,
+  type EasingValue,
+  type MotionStyleValues,
   updateVariable,
   VARIABLE_SCOPES,
   variablesFor,
@@ -53,6 +59,7 @@ import {
   variableCodeName,
   extensionsOf,
 } from '../../core';
+import { EasingEditor, VariableSelect } from '../motion/EasingEditor';
 import { ColorField } from '../components/ColorField';
 import { Dialog } from '../components/Dialog';
 import { NumberField } from '../components/Fields';
@@ -71,7 +78,7 @@ import { SelectionVariableTools, TokenImportExport, VariableFilterBar } from './
  */
 
 const REF_LABELS: Record<keyof StyleRefs, string> = { fills: 'Fill', strokes: 'Stroke', text: 'Text', effects: 'Effect', grids: 'Grid' };
-const TYPE_LABELS: Record<VariableType, string> = { COLOR: 'Colour', FLOAT: 'Number', STRING: 'String', BOOLEAN: 'Boolean' };
+const TYPE_LABELS: Record<VariableType, string> = { COLOR: 'Colour', FLOAT: 'Number', STRING: 'String', BOOLEAN: 'Boolean', EASING: 'Easing', TIMING: 'Timing' };
 const SCOPE_LABELS: Record<string, string> = {
   FILL: 'Fills',
   STROKE: 'Strokes',
@@ -121,6 +128,8 @@ function StyleThumb({ style, mixed = false, size = 16 }: { style: Style | undefi
         <Icon name="text" size={Math.round(size * 0.75)} />
       ) : style?.type === 'GRID' ? (
         <Icon name="frame" size={Math.round(size * 0.75)} />
+      ) : style?.type === 'MOTION' ? (
+        <Icon name="play" size={Math.round(size * 0.6)} />
       ) : style?.type === 'EFFECT' ? (
         <span className="rounded-[2px] bg-dim shadow-[0_1px_3px_rgba(0,0,0,0.55)]" style={{ width: size * 0.45, height: size * 0.45 }} />
       ) : null}
@@ -376,6 +385,42 @@ export function VariablesSection({ layers }: { layers: LayerNode[] }) {
   );
 }
 
+/** An animation style's duration and easing, or the variables they follow. */
+function MotionStyleFields({ style, motion }: { style: Style; motion: MotionStyleValues }) {
+  const { store } = useEditorContext();
+  const doc = useEditor((s) => s.doc);
+  // The last keyframe of a track has nowhere to go, so its easing says nothing.
+  const segments = motion.tracks.flatMap((track) => track.keyframes.slice(0, -1));
+  const [first] = segments;
+  const easing = ({ easing, bezier, spring }: EasingValue): string => JSON.stringify([easing, bezier, spring]);
+  const variables = new Set(segments.map((frame) => frame.easingVariable));
+  const variableId = variables.size === 1 ? first?.easingVariable : undefined;
+  const bound = variableId ? doc.variables[variableId] : undefined;
+  return (
+    <>
+      <p className="m-0 px-0.5 text-[11px] leading-[1.45] text-faint">{motion.tracks.map((track) => MOTION_PROPERTY_LABELS[track.property]).join(', ') || 'Nothing animated'}. To change the keyframes, change a layer’s and choose “Update style from layer” in the Timeline’s presets.</p>
+      <Row>
+        <div className="w-28 flex-none">
+          <NumberField label={`Duration of style ${style.name}`} suffix="ms" value={motion.duration} min={1} max={600000} disabled={motion.durationVariable !== undefined} onCommit={(duration) => store.getState().apply('Change animation style', (d) => setMotionStyleTiming(d, style.id, { duration }))} />
+        </div>
+        <VariableSelect doc={doc} type="TIMING" label={`Duration variable of style ${style.name}`} value={motion.durationVariable} onChange={(id) => store.getState().apply('Change animation style', (d) => setMotionStyleTiming(d, style.id, { variableId: id }))} />
+      </Row>
+      {first && (
+        <div className="flex flex-none flex-wrap items-center gap-2">
+          {!bound && <EasingEditor label={`Easing of style ${style.name}`} value={segments.every((frame) => easing(frame) === easing(first)) ? first : null} onChange={(value) => store.getState().apply('Change animation style', (d) => setMotionStyleEasing(d, style.id, value))} />}
+          <VariableSelect
+            doc={doc}
+            type="EASING"
+            label={`Easing variable of style ${style.name}`}
+            value={variableId}
+            onChange={(id) => store.getState().apply('Change animation style', (d) => setMotionStyleEasing(d, style.id, id ? { variableId: id } : { easing: first.easing, ...(first.bezier ? { bezier: first.bezier } : {}), ...(first.spring ? { spring: first.spring } : {}) }))}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 function StyleRow({ style }: { style: Style }) {
   const { store } = useEditorContext();
   const paint = style.paints[0];
@@ -426,7 +471,8 @@ function StyleRow({ style }: { style: Style }) {
           {style.type === 'EFFECT' ? `${style.effects.length} effects` : `${style.grids.length} grids`}. To change them, edit a layer and choose “Update” in its style menu.
         </p>
       )}
-      <CommitInput label={`Description of style ${style.name}`} value={style.description} placeholder="Description" onCommit={(description) => apply('Describe style', { description })} />
+      {style.type === 'MOTION' && style.motion && <MotionStyleFields style={style} motion={style.motion} />}
+      <CommitInput label={`Description of style ${style.name}`} value={style.description} placeholder="Description" className="w-full" onCommit={(description) => apply('Describe style', { description })} />
     </li>
   );
 }
@@ -447,12 +493,12 @@ export function LocalTokens() {
       <Section title="Local styles">
         {styles.length === 0 && <p className="m-0 text-[11px] leading-[1.45] text-faint">No styles yet. Select a layer and choose “New style from this layer” under Styles.</p>}
         {remoteStyles > 0 && <p className="m-0 text-[11px] leading-[1.45] text-dim">{remoteStyles} more from libraries, which are edited in the library’s file.</p>}
-        {(['PAINT', 'TEXT', 'EFFECT', 'GRID'] as const).map((type) => {
+        {(['PAINT', 'TEXT', 'EFFECT', 'GRID', 'MOTION'] as const).map((type) => {
           const group = styles.filter((style) => style.type === type);
           if (group.length === 0) return null;
           return (
             <div key={type} className="flex flex-col gap-1.5">
-              <span className="text-[11px] font-medium text-dim">{{ PAINT: 'Colour', TEXT: 'Text', EFFECT: 'Effect', GRID: 'Grid' }[type]} styles</span>
+              <span className="text-[11px] font-medium text-dim">{{ PAINT: 'Colour', TEXT: 'Text', EFFECT: 'Effect', GRID: 'Grid', MOTION: 'Animation' }[type]} styles</span>
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {group.map((style) => (
                   <StyleRow key={style.id} style={style} />
@@ -487,7 +533,7 @@ function ValueCell({ variable, modeId, modeName }: { variable: Variable; modeId:
   const name = `${variable.name} in ${modeName}`;
   // The variables it could stand for: of its type, and not ones that already stand for it.
   const others = listVariables(doc).filter((other) => other.id !== variable.id && other.type === variable.type && setVariableValue(doc, variable.id, modeId, { alias: other.id }) !== doc);
-  const blank: VariableValue = variable.type === 'COLOR' ? { r: 0, g: 0, b: 0 } : variable.type === 'FLOAT' ? 0 : variable.type === 'STRING' ? '' : false;
+  const blank = blankValue(variable.type);
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       {alias === '' && variable.type === 'COLOR' && <ColorField label={name} value={value as RGB} onChange={(color, phase) => set((value as VariableColor).a === undefined ? color : { ...color, a: (value as VariableColor).a }, phase)} />}
@@ -509,6 +555,12 @@ function ValueCell({ variable, modeId, modeName }: { variable: Variable; modeId:
           <NumberField label={name} value={value as number} onCommit={(number) => set(number)} />
         </div>
       )}
+      {alias === '' && variable.type === 'TIMING' && (
+        <div className="w-24 flex-none">
+          <NumberField label={name} suffix="ms" min={0} max={600000} value={value as number} onCommit={(number) => set(number)} />
+        </div>
+      )}
+      {alias === '' && variable.type === 'EASING' && <EasingEditor label={name} value={value as EasingValue} onChange={(easing) => set(easing)} />}
       {alias === '' && variable.type === 'STRING' && <CommitInput label={name} value={value as string} onCommit={(text) => set(text)} />}
       {alias === '' && variable.type === 'BOOLEAN' && (
         <label className={`${CHECK_ROW} h-7`}>
@@ -759,7 +811,7 @@ export function VariablesDialog({ onClose }: { onClose: () => void }) {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="flex-none text-[11px] text-dim">Add a variable:</span>
-              {(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN'] as const).map((type) => (
+              {(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN', 'EASING', 'TIMING'] as const).map((type) => (
                 <button
                   key={type}
                   type="button"

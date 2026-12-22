@@ -11,12 +11,13 @@ import {
   setDuration,
   setKeyframe,
   setSegmentEasing,
+  bindMotionTiming,
+  bindSegmentEasing,
+  keyframeTime,
   STAGE_ID,
   valueAt,
-  EASING_TYPES,
   MOTION_PROPERTIES,
   type Document,
-  type EasingType,
   type FrameNode,
   type LayerNode,
   type Motion,
@@ -34,7 +35,9 @@ import { NumberField } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { activeTimelineFrame } from '../../state/motionPose';
+import { EasingEditor, VariableSelect } from './EasingEditor';
 import { PresetBar } from './PresetBar';
+import { StyleUses } from './StyleUses';
 import { getTimeline, setTimeline, subscribeTimeline, type TimelineState } from '../../state/timeline';
 
 /** The Timeline panel's state, kept up to date. */
@@ -55,19 +58,8 @@ function useTimeline(): TimelineState {
  * panel at the playhead (see `state/motionPose.ts`).
  */
 
-const EASING_LABELS: Partial<Record<EasingType, string>> = {
-  LINEAR: 'Linear',
-  EASE_IN: 'Ease in',
-  EASE_OUT: 'Ease out',
-  EASE_IN_OUT: 'Ease in and out',
-  EASE_IN_BACK: 'Ease in back',
-  EASE_OUT_BACK: 'Ease out back',
-  EASE_IN_OUT_BACK: 'Ease in and out back',
-  GENTLE: 'Spring: gentle',
-  QUICK: 'Spring: quick',
-  BOUNCY: 'Spring: bouncy',
-  SLOW: 'Spring: slow',
-};
+/** A moment, which can fall between milliseconds when the duration follows a variable. */
+const shownTime = (ms: number): number => Math.round(ms * 10) / 10;
 const TRIGGER_LABELS: Record<MotionTrigger, string> = { NONE: 'On "Play animation"', ON_LOAD: 'On load', AFTER_DELAY: 'After delay' };
 
 type Selected = { nodeId: NodeId; property: MotionProperty; time: number } | null;
@@ -145,7 +137,7 @@ export function TimelinePanel() {
     const value = autoKey ? valueAt(doc, frame.id, layerId, property, time) : currentValue(layer, property);
     if (value === undefined) return;
     write('Add keyframe', autoKey ? keyframeWithStart(frame.motion, layerId, property, time, value, currentValue(layer, property)) : setKeyframe(frame.motion, layerId, property, time, value));
-    setSelected({ nodeId: layerId, property, time: Math.round(time) });
+    setSelected({ nodeId: layerId, property, time: keyframeTime(frame.motion, layerId, property, time) });
   };
   const chosen = selected ? motion.tracks.find((track) => track.nodeId === selected.nodeId && track.property === selected.property)?.keyframes.find((frameAt) => frameAt.time === selected.time) : undefined;
 
@@ -172,6 +164,7 @@ export function TimelinePanel() {
         <div className="w-28">
           <NumberField label="Animation duration" prefix="Length" suffix="ms" value={motion.duration} min={1} max={600000} onCommit={(duration) => write('Change animation duration', setDuration(motion, duration))} />
         </div>
+        <VariableSelect doc={doc} type="TIMING" label="Duration variable" value={motion.durationVariable} disabled={readOnly} onChange={(id) => write(id ? 'Bind animation duration' : 'Unbind animation duration', bindMotionTiming(motion, 'duration', id))} />
         <label className="flex items-center gap-1">
           <input type="checkbox" aria-label="Loop animation" checked={motion.loop} onChange={(event) => write('Change animation loop', { ...motion, loop: event.currentTarget.checked })} />
           Loop
@@ -184,9 +177,12 @@ export function TimelinePanel() {
           ))}
         </select>
         {motion.trigger === 'AFTER_DELAY' && (
-          <div className="w-24">
-            <NumberField label="Animation delay" prefix="Wait" suffix="ms" value={motion.delay} min={0} max={600000} onCommit={(delay) => write('Change animation delay', { ...motion, delay })} />
-          </div>
+          <>
+            <div className="w-24">
+              <NumberField label="Animation delay" prefix="Wait" suffix="ms" value={motion.delay} min={0} max={600000} onCommit={(delay) => write('Change animation delay', { ...bindMotionTiming(motion, 'delay', null), delay })} />
+            </div>
+            <VariableSelect doc={doc} type="TIMING" label="Delay variable" value={motion.delayVariable} disabled={readOnly} onChange={(id) => write(id ? 'Bind animation delay' : 'Unbind animation delay', bindMotionTiming(motion, 'delay', id))} />
+          </>
         )}
         <span className="flex-1" />
         <button type="button" className="ev-button !h-7 !px-2.5" aria-expanded={presets} onClick={() => setPresets(!presets)}>
@@ -211,7 +207,7 @@ export function TimelinePanel() {
           <Icon name="close" />
         </button>
       </header>
-      {presets && <PresetBar doc={doc} frame={frame} selection={selection} time={time} disabled={readOnly} onApply={(next, title) => write(title, next)} />}
+      {presets && <PresetBar doc={doc} frame={frame} selection={selection} time={time} disabled={readOnly} onApply={(next, title) => write(title, next)} onEdit={(title, fn) => store.getState().apply(title, fn)} />}
       <div className="flex min-h-0 flex-1">
         <MotionPreview doc={doc} frame={frame} time={time} />
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
@@ -247,7 +243,8 @@ export function TimelinePanel() {
                       <button
                         key={key.time}
                         type="button"
-                        aria-label={`Keyframe at ${key.time} ms`}
+                        aria-label={`Keyframe at ${shownTime(key.time)} ms`}
+                        title={key.style ? `From the style ${doc.styles[motion.styles?.find((use) => use.id === key.style)?.styleId ?? '']?.name ?? ''}` : undefined}
                         aria-pressed={isSelected}
                         className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border ${isSelected ? 'border-white bg-accent' : 'border-accent bg-panel'}`}
                         style={{ left: pct(key.time) }}
@@ -277,10 +274,11 @@ export function TimelinePanel() {
               </li>
             ))}
           </ul>
+          <StyleUses doc={doc} motion={motion} nodeIds={selection.length > 0 ? selection : [frame.id]} disabled={readOnly} onChange={write} />
           {selected && chosen && (
             <div className="flex flex-none flex-wrap items-center gap-2 border-t border-line px-3 py-1.5" aria-label="Selected keyframe">
               <span className="text-dim">
-                {doc.nodes[selected.nodeId]?.name} · {MOTION_PROPERTY_LABELS[selected.property]} at {selected.time} ms
+                {doc.nodes[selected.nodeId]?.name} · {MOTION_PROPERTY_LABELS[selected.property]} at {shownTime(selected.time)} ms
               </span>
               <div className="w-32">
                 {typeof chosen.value === 'number' ? (
@@ -289,13 +287,8 @@ export function TimelinePanel() {
                   <ColorField label="Keyframe colour" value={chosen.value} onChange={(value: RGB, phase) => phase === 'commit' && write('Change keyframe', setKeyframe(motion, selected.nodeId, selected.property, selected.time, value))} />
                 )}
               </div>
-              <select aria-label="Segment easing" className="ev-field !w-40" value={chosen.easing} onChange={(event) => write('Change easing', setSegmentEasing(motion, selected.nodeId, selected.property, selected.time, event.currentTarget.value as EasingType))}>
-                {EASING_TYPES.filter((entry) => EASING_LABELS[entry]).map((entry) => (
-                  <option key={entry} value={entry}>
-                    {EASING_LABELS[entry]}
-                  </option>
-                ))}
-              </select>
+              <EasingEditor label="Segment easing" value={chosen} disabled={readOnly} onChange={({ easing, ...extra }) => write('Change easing', setSegmentEasing(motion, selected.nodeId, selected.property, selected.time, easing, extra))} />
+              <VariableSelect doc={doc} type="EASING" label="Easing variable" value={chosen.easingVariable} disabled={readOnly} onChange={(id) => write(id ? 'Bind easing' : 'Unbind easing', bindSegmentEasing(motion, selected.nodeId, selected.property, selected.time, id))} />
               <button
                 type="button"
                 className="ev-button !h-7 !px-2.5"
@@ -306,6 +299,7 @@ export function TimelinePanel() {
               >
                 Delete keyframe
               </button>
+              {chosen.style && <span className="text-[11px] text-faint">Written by an animation style. Changing it here takes the layer off the style.</span>}
             </div>
           )}
         </div>

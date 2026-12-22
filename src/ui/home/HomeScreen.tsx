@@ -27,7 +27,7 @@ import { TextEdit } from '../components/Fields';
 import { Icon, Logo, Wordmark } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { ThumbnailImage } from './Thumbnail';
-import { dateLocale } from '../../i18n/translate';
+import { dateLocale, translateMessage } from '../../i18n/translate';
 import { LanguageButton } from '../LanguageDialog';
 
 interface HomeScreenProps {
@@ -432,7 +432,8 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
                           )}
                         </span>
                         <span className="max-w-full truncate text-[11px] text-dim">
-                          {file.kind ? `${FILE_KINDS[file.kind].label} · ` : ''}Edited {formatWhen(file.updatedAt, now)} · {file.layerCount} {file.layerCount === 1 ? 'layer' : 'layers'}
+                          {file.kind && <span>{`${translateMessage(FILE_KINDS[file.kind].label)} · `}</span>}
+                          Edited {formatWhen(file.updatedAt, now)} · {file.layerCount} {file.layerCount === 1 ? 'layer' : 'layers'}
                         </span>
                       </button>
                     )}

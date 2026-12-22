@@ -517,7 +517,7 @@ export function WorkspacePage({ api, workspace, meId, onOpenDoc, onChanged, onGo
             New shared file
           </button>
         )}
-        {canAdd && <NewFileMenu disabled={creating} onCreate={create} />}
+        {canAdd && <NewFileMenu label="Shared file of another kind" disabled={creating} onCreate={create} />}
       </div>
       {error && (
         <p role="alert" className="m-0 mb-4 rounded-[8px] bg-danger/10 px-3 py-2.5 leading-relaxed text-danger ring-1 ring-danger/30 ring-inset">

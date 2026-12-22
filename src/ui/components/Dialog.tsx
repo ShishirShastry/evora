@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 
 interface DialogProps {
@@ -21,7 +22,7 @@ export function Dialog({ title, onClose, children, footer, width = 420 }: Dialog
     return () => previous?.focus?.();
   }, []);
 
-  return (
+  const dialog = (
     <div
       className="ev-backdrop fixed inset-0 z-50 flex items-center justify-center p-6"
       onPointerDown={(event) => {
@@ -54,4 +55,6 @@ export function Dialog({ title, onClose, children, footer, width = 420 }: Dialog
       </div>
     </div>
   );
+  // In the body, so that a panel it was opened from does not hold it under the tools over the canvas.
+  return typeof document === 'undefined' ? dialog : createPortal(dialog, document.body);
 }

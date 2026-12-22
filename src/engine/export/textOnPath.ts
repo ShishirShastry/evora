@@ -42,9 +42,11 @@ export function textOnPathSvg(item: VectorText, layout: PathLayout, tools: SvgTo
         return `<tspan font-family="${escape(`${style.fontFamily}, Arial, Helvetica, sans-serif`)}" font-size="${num(style.fontSize)}" font-weight="${style.fontWeight}"${style.italic ? ' font-style="italic"' : ''}${style.letterSpacing ? ` letter-spacing="${num(style.letterSpacing)}"` : ''}${own}>${escape(run.text)}</tspan>`;
       })
       .join('');
-    const offset = layout.start + (runs[0]?.x ?? 0);
+    // A line that runs right to left starts at its right end; the reader puts what is in it in order.
+    const rtl = line.direction === 'rtl';
+    const offset = layout.start + (rtl ? Math.max(...runs.map((run) => run.x + run.width)) : Math.min(...runs.map((run) => run.x)));
     const dy = line.baseline - first - (node.textPath?.baselineShift ?? 0);
-    out += `<text xml:space="preserve"${paintAttrs}${dy !== 0 ? ` dy="${num(dy)}"` : ''}><textPath href="#${id}" startOffset="${num(offset)}">${spans}</textPath></text>`;
+    out += `<text xml:space="preserve"${node.language ? ` xml:lang="${escape(node.language)}"` : ''}${rtl ? ' direction="rtl"' : ''}${paintAttrs}${dy !== 0 ? ` dy="${num(dy)}"` : ''}><textPath href="#${id}" startOffset="${num(offset)}">${spans}</textPath></text>`;
   }
   return out;
 }

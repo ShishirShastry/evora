@@ -8,6 +8,7 @@ import { cleanProfile } from '../vector/widthProfile';
 import { fitVectorNode } from '../vector/fit';
 import { freshKeys } from '../order';
 import { createLayer, createPage, DEFAULT_PAGE_BACKGROUND, textLayoutSizing } from './factory';
+import { boardItemOf, connectorOf } from './boardTypes';
 import { normalizeLayoutExtras } from './layoutExtras';
 import {
   PAGE_KINDS,
@@ -118,7 +119,7 @@ type Raw = Record<string, unknown>;
 import { normalizeRanges } from '../text/ranges';
 import { applyLayerExtras, cleanRegionFills, vertexExtras } from './validateExtras';
 import { applyDrawExtras } from './validateDraw';
-import { motionOf, prototypeSettingsOf } from './motionTypes';
+import { motionOf, prototypeSettingsOf, easingValueOf, MOTION_MAX_DURATION, motionStyleOf } from './motionTypes';
 import { siteSettingsOf } from '../site/settings';
 
 export interface RepairResult {
@@ -788,6 +789,7 @@ function styles(value: unknown): Record<string, Style> {
       },
       effects: effects(item.effects),
       grids: layoutGrids(item.grids),
+      ...(item.type === 'MOTION' ? { motion: motionStyleOf(item.motion) } : {}),
       remote: remoteOf(item.remote),
       ...tokenExtras(item),
     };
@@ -851,6 +853,8 @@ function variables(value: unknown, collections: Record<string, VariableCollectio
       }
       else if (type === 'FLOAT') valuesByMode[mode.id] = finite(entry, 0, -1e6, 1e6);
       else if (type === 'STRING') valuesByMode[mode.id] = typeof entry === 'string' ? entry : '';
+      else if (type === 'TIMING') valuesByMode[mode.id] = finite(entry, 300, 0, MOTION_MAX_DURATION);
+      else if (type === 'EASING') valuesByMode[mode.id] = easingValueOf(entry);
       else valuesByMode[mode.id] = entry === true;
     }
     out[id] = {
@@ -1127,6 +1131,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.paddingBottom = finite(raw.paddingBottom, 0, 0, 100000);
     layer.itemsReversed = raw.itemsReversed === true;
     layer.widget = widgetData(raw.widget);
+    const board = boardItemOf(raw.board);
+    if (board) layer.board = board;
   } else if (layer.type === 'RECTANGLE') {
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);
@@ -1172,6 +1178,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.endArrow = oneOf(raw.endArrow, ARROW_TYPES, 'NONE');
     const profile = cleanProfile(raw.strokeWidthProfile);
     if (profile) layer.strokeWidthProfile = profile;
+    const connector = connectorOf(raw.connector);
+    if (connector) layer.connector = connector;
     const regionFills = cleanRegionFills(raw.regionFills, raw.network, layer.network, paints);
     if (regionFills) layer.regionFills = regionFills;
     // The box of a vector is the bounding box of its curves.

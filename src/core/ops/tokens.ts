@@ -20,7 +20,8 @@ import {
   type VariableCodeSyntax,
 } from '../document/schema';
 import { createId } from '../ids';
-import { typesFor } from '../tokens/paths';
+import { easingValueOf } from '../document/motionTypes';
+import { isEasing, typesFor } from '../tokens/paths';
 import { bindableKeys, scopeAllows, STYLE_TARGETS, styleFits, TEXT_STYLE_KEYS } from '../tokens/tokens';
 
 /**
@@ -77,7 +78,7 @@ export function createStyle(doc: Document, layerId: NodeId, ref: keyof StyleRefs
   const content = styleContent(node, ref);
   if (!content) return null;
   const type = STYLE_TARGETS[ref].type;
-  const labels: Record<StyleType, string> = { PAINT: 'Colour', TEXT: 'Text', EFFECT: 'Effect', GRID: 'Grid' };
+  const labels: Record<StyleType, string> = { PAINT: 'Colour', TEXT: 'Text', EFFECT: 'Effect', GRID: 'Grid', MOTION: 'Animation' };
   const style: Style = {
     id: createId(),
     name: uniqueName(Object.values(doc.styles).map((entry) => entry.name), name ?? `${labels[type]} style`),
@@ -183,8 +184,8 @@ export function deleteCollection(doc: Document, collectionId: string): Document 
 }
 
 /** What a variable of a type is until it is given a value. */
-function blank(type: VariableType): VariableValue {
-  return type === 'COLOR' ? { r: 0, g: 0, b: 0 } : type === 'FLOAT' ? 0 : type === 'STRING' ? '' : false;
+export function blankValue(type: VariableType): VariableValue {
+  return type === 'COLOR' ? { r: 0, g: 0, b: 0 } : type === 'FLOAT' ? 0 : type === 'STRING' ? '' : type === 'TIMING' ? 300 : type === 'EASING' ? { easing: 'EASE_IN_OUT' } : false;
 }
 
 /**
@@ -199,7 +200,7 @@ export function addMode(doc: Document, collectionId: string, name?: string, copy
   const first = copyFrom && collection.modes.some((entry) => entry.id === copyFrom) ? copyFrom : (collection.modes[0] as { id: string }).id;
   const changed: Record<string, Variable> = {};
   for (const variable of listVariables(doc, collectionId)) {
-    changed[variable.id] = { ...variable, valuesByMode: { ...variable.valuesByMode, [mode.id]: variable.valuesByMode[first] ?? blank(variable.type) } };
+    changed[variable.id] = { ...variable, valuesByMode: { ...variable.valuesByMode, [mode.id]: variable.valuesByMode[first] ?? blankValue(variable.type) } };
   }
   const next = setTable(doc, 'variableCollections', { [collectionId]: { ...collection, modes: [...collection.modes, mode] } });
   return { doc: setTable(next, 'variables', changed), id: mode.id };
@@ -240,9 +241,9 @@ export function removeMode(doc: Document, collectionId: string, modeId: string):
 export function createVariable(doc: Document, collectionId: string, type: VariableType, name?: string, value?: VariableValue): { doc: Document; id: string } | null {
   const collection = doc.variableCollections[collectionId];
   if (!collection || collection.remote) return null;
-  const labels: Record<VariableType, string> = { COLOR: 'Colour', FLOAT: 'Number', STRING: 'String', BOOLEAN: 'Boolean' };
+  const labels: Record<VariableType, string> = { COLOR: 'Colour', FLOAT: 'Number', STRING: 'String', BOOLEAN: 'Boolean', EASING: 'Easing', TIMING: 'Timing' };
   const valuesByMode: Record<string, VariableValue> = {};
-  for (const mode of collection.modes) valuesByMode[mode.id] = value ?? blank(type);
+  for (const mode of collection.modes) valuesByMode[mode.id] = value ?? blankValue(type);
   const variable: Variable = {
     id: createId(),
     name: uniqueName(listVariables(doc, collectionId).map((entry) => entry.name), name ?? labels[type]),
@@ -308,15 +309,19 @@ export function setVariableValue(doc: Document, variableId: string, modeId: stri
   } else {
     const fits =
       variable.type === 'COLOR'
-        ? typeof value === 'object' && value !== null
-        : variable.type === 'FLOAT'
+        ? typeof value === 'object' && value !== null && !isEasing(value)
+        : variable.type === 'EASING'
+          ? isEasing(value)
+          : variable.type === 'TIMING'
+            ? typeof value === 'number' && Number.isFinite(value) && value >= 0
+            : variable.type === 'FLOAT'
           ? typeof value === 'number' && Number.isFinite(value)
           : variable.type === 'STRING'
             ? typeof value === 'string'
             : typeof value === 'boolean';
     if (!fits) return doc;
   }
-  const stored = typeof value === 'object' && value !== null && !('alias' in value) ? { ...(value as RGB) } : value;
+  const stored = typeof value === 'object' && value !== null && !('alias' in value) ? (isEasing(value) ? easingValueOf(value) : { ...(value as RGB) }) : value;
   return setTable(doc, 'variables', { [variableId]: { ...variable, valuesByMode: { ...variable.valuesByMode, [modeId]: stored } } });
 }
 

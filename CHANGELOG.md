@@ -14,17 +14,23 @@ them together with Phase 10.
 ### Added
 
 - **Slides**: a new kind of file (the arrow beside **New design file** ▸ **Slides**) for making and giving presentations. The left panel lists the slides, to add with eight layouts, reorder, rename, duplicate, skip and delete; each has speaker notes and a transition to the next one. **Present** shows them as a slide show that fills the window, and its **Presenter view** opens your notes, the next slide and a timer in a second window. **Slides ▸ Export slides as PDF** writes a page for each slide. Speaker notes are not sent to people whose link opens the prototype only.
+- **Whiteboards**: a kind of file for ideas and diagrams, alone or with others at the same time. Start one from the arrow beside **New design file** or **New shared file**. It has its own tools: sticky notes (**S**), shapes with text (**R**, **O**; also rounded rectangles and diamonds) and connectors (**X**) that are elbowed, straight or curved and follow the layers they join. The dots round a selected note pull out a connector, or make the next note with a click.
 - **Code layers** (**File ▸ Add code layer…**): layers made of your own HTML, CSS and JavaScript. They show a picture of what the code draws and run on the canvas, in prototypes when you press **Run**, and on websites. The code runs apart from Evora: it cannot reach your files, account or the internet.
 - **File ▸ Publish as website…** makes a website from the frames of a page: real text, links and images, pages that fit phones and computers when frames of different widths are put together, and prototype links between pages. **Download ZIP** gives files for any web host; a shared file can also be published on your own Evora server at `/site/<name>/`, updated and taken down. Published pages run apart from the app and cannot reach accounts or files. `EVORA_SITES=off` turns publishing off on a server.
 - The Timeline's animation plays on the canvas, and shows there while the playhead is dragged.
 - **Auto-keyframe** in the Timeline: while it is on, what you change on the selected layers (on the canvas, in the Design panel or with a shortcut) becomes keyframes at the playhead, and the design itself stays as it was.
 - **Presets** in the Timeline: fade, move, scale, pop, spin, pulse, shake and bounce, added to the selected layers as ordinary keyframes, with a length, direction, distance and a stagger between layers.
+- Your own **animation styles**: save a layer's animation as a style and use it on others, which follow it when it changes. They are kept, copied and published with the file's other styles.
+- **Easing** and **Timing** variables, with a value for each mode, for the length, delay and easing of animations and animation styles. They are written to CSS, SCSS, Tailwind, Swift, Kotlin and design token files.
+- The easing between two keyframes can be a curve or a spring of your own.
 - Inspect gives a frame's animation as React or JavaScript code for the Motion library (motion.dev) and as JSON, beside CSS.
 - **Export animation…** writes a frame's timeline as an animated SVG that plays by itself.
 - **Frame selection** (Ctrl+Alt+G): puts the selected layers in a new frame of exactly their bounds, without moving them.
 - **Resize to fit** (Ctrl+Alt+Shift+R): fits the selected frames to their visible children; Auto Layout frames are set to hug, and sections keep their padding.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
+- Right-to-left text: lines that mix Arabic, Hebrew or another right-to-left script with left-to-right text or numbers are shown in the order they are read, on the canvas, on paths, in outlined text and in SVG and PDF.
+- **Language** for a text layer (Type details): picks a font's letterforms for that language, decides capitals, and goes into SVG and HTML code.
 - **Interface languages**: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese beside English. Choose one with View ▸ **Language…** or the button in the file browser; the desktop app's menus and dialogs follow. The translations have not been checked by native speakers yet; corrections are welcome (`i18n/README.md`).
 - **Arrow** tool (Shift+L), and an end of its own for each end of a line: an arrowhead (a reversed triangle is new), or a flat, round or square end.
 - **Line style** for strokes: dashed, dotted, or a dash pattern of your own, with a choice of dash ends; and a **Miter angle** for pointed corners.
@@ -37,17 +43,24 @@ them together with Phase 10.
 
 ### Changed
 
+- A `duration` in an imported design token file becomes a Timing variable (it was a number), and a `cubicBezier` an Easing variable (it was skipped).
 - Large files are much quicker to work in: pointing at, clicking and dragging a selection box over pages with thousands of layers, and panning them, no longer slow down with every layer on the page.
 - Large files open much faster: laying out many Auto Layout frames at once no longer slows down with the size of the whole file.
 - `.fig` files with thousands of icons made of combined shapes (union, subtract and so on) open. Before, opening a kit like that did not finish.
 
 ### Fixed
 
+- Exported SVGs show right-to-left text where the design has it; before, it was moved left by its own width.
+- PDFs no longer lose Arabic, Hebrew or other text that was cut short with "…" when its font has no "…".
+- Text on a path follows its path in PDFs that embed its font; before, it was written in a straight line.
+- Justified right-to-left text stays inside its box.
+- CSS for right-to-left text says its direction and keeps its alignment.
 - **Outline stroke** could give a nearly straight stretch of outline handles thousands of pixels long, which spoiled the shape or anything combined with it.
 - A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
 - Granting a request for access lists the person under **People with access** at once.
 - The file's header no longer grows for a moment while a file is being saved, which moved the panel under it and could lose a click there.
+- The tools over the canvas no longer cover the lower part of a dialog, such as **Edit variables** with the Timeline open.
 - An animation's CSS colours text with `color` (not `background-color`), and gives layers of the same name a class each.
 - Variable links in files saved by current versions of Figma were lost on opening.
 - A hidden layer in an Auto Layout frame keeps its size when the frame is resized.
