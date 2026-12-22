@@ -1,3 +1,4 @@
+import { Draft } from '../document/draft';
 import { patchNodes } from '../document/mutate';
 import { isLayer, type ConstraintType, type Document, type LayerNode, type LayerPatch, type NodeId } from '../document/schema';
 import { normalizeAngle, rotatePoint, type Point, type Rect } from '../math/geometry';
@@ -213,8 +214,9 @@ export function resizeFromTopLeft(box: Box, width: number, height: number): Box 
  * Scales everything inside a group by `sx, sy` along the group's own axes,
  * about the group's origin. Nested groups are scaled recursively.
  */
-function scaleChildren(doc: Document, groupId: NodeId, sx: number, sy: number): Document {
-  if (sx === 1 && sy === 1) return doc;
+function scaleChildren(draft: Draft, groupId: NodeId, sx: number, sy: number): void {
+  if (sx === 1 && sy === 1) return;
+  const doc = draft.doc;
   const patches: Record<NodeId, LayerPatch> = {};
   const nested: [NodeId, number, number][] = [];
   for (const childId of getChildIds(doc, groupId)) {
@@ -234,9 +236,8 @@ function scaleChildren(doc: Document, groupId: NodeId, sx: number, sy: number): 
       nested.push([childId, child.width > 0 ? width / child.width : 1, child.height > 0 ? height / child.height : 1]);
     }
   }
-  let next = patchNodes(doc, patches);
-  for (const [childId, cx, cy] of nested) next = scaleChildren(next, childId, cx, cy);
-  return next;
+  draft.patch(patches);
+  for (const [childId, cx, cy] of nested) scaleChildren(draft, childId, cx, cy);
 }
 
 /**
@@ -246,8 +247,15 @@ function scaleChildren(doc: Document, groupId: NodeId, sx: number, sy: number): 
  * constraints; for every other layer it is a plain property change.
  */
 export function setLayerBox(doc: Document, id: NodeId, box: Partial<Box>, options: { ignoreConstraints?: boolean } = {}): Document {
-  const node = doc.nodes[id];
-  if (!isLayer(node)) return doc;
+  const draft = new Draft(doc);
+  setLayerBoxIn(draft, id, box, options);
+  return draft.done();
+}
+
+/** `setLayerBox` on a document being changed: a frame's box can move thousands of layers in it, one after another. */
+export function setLayerBoxIn(draft: Draft, id: NodeId, box: Partial<Box>, options: { ignoreConstraints?: boolean } = {}): void {
+  const node = draft.doc.nodes[id];
+  if (!isLayer(node)) return;
   if (node.type === 'VECTOR') {
     // A vector that is flat in one direction (a straight line) cannot be stretched in it.
     const patch: LayerPatch = { ...box };
@@ -256,18 +264,18 @@ export function setLayerBox(doc: Document, id: NodeId, box: Partial<Box>, option
     const sx = patch.width !== undefined ? patch.width / node.width : 1;
     const sy = patch.height !== undefined ? patch.height / node.height : 1;
     if (sx !== 1 || sy !== 1) patch.network = scaleNetwork(node.network, sx, sy);
-    return patchNodes(doc, { [id]: patch });
+    draft.patch({ [id]: patch });
+    return;
   }
-  let next = patchNodes(doc, { [id]: box });
+  draft.patch({ [id]: box });
   if (node.type === 'GROUP' || node.type === 'BOOLEAN_OPERATION') {
     const sx = box.width !== undefined && node.width > 0 ? box.width / node.width : 1;
     const sy = box.height !== undefined && node.height > 0 ? box.height / node.height : 1;
-    next = scaleChildren(next, id, sx, sy);
+    scaleChildren(draft, id, sx, sy);
   } else if (node.type === 'FRAME') {
-    if (options.ignoreConstraints) next = keepChildrenInPlace(next, node, next.nodes[id] as LayerNode);
-    else next = applyConstraints(next, id, node.width, node.height, box.width ?? node.width, box.height ?? node.height);
+    if (options.ignoreConstraints) keepChildrenInPlace(draft, node, draft.doc.nodes[id] as LayerNode);
+    else applyConstraintsIn(draft, id, node.width, node.height, box.width ?? node.width, box.height ?? node.height);
   }
-  return next;
 }
 
 /**
@@ -275,7 +283,8 @@ export function setLayerBox(doc: Document, id: NodeId, box: Partial<Box>, option
  * are on the canvas, whatever their constraints, so only a move of the
  * frame's origin (resizing from the left or top) is undone for them.
  */
-function keepChildrenInPlace(doc: Document, before: LayerNode, after: LayerNode): Document {
+function keepChildrenInPlace(draft: Draft, before: LayerNode, after: LayerNode): void {
+  const doc = draft.doc;
   const toNew = multiply(invert(getLocalMatrix(after)), getLocalMatrix(before));
   const patches: Record<NodeId, LayerPatch> = {};
   for (const childId of getChildIds(doc, after.id)) {
@@ -284,7 +293,7 @@ function keepChildrenInPlace(doc: Document, before: LayerNode, after: LayerNode)
     const at = applyToPoint(toNew, { x: child.x, y: child.y });
     if (Math.abs(at.x - child.x) > 1e-9 || Math.abs(at.y - child.y) > 1e-9) patches[childId] = { x: clean(at.x), y: clean(at.y) };
   }
-  return Object.keys(patches).length ? patchNodes(doc, patches) : doc;
+  draft.patch(patches);
 }
 
 /** New position and size along one axis for a child, given how its frame's length changed. */
@@ -330,8 +339,15 @@ export function applyConstraints(
   afterWidth: number,
   afterHeight: number,
 ): Document {
-  if (beforeWidth === afterWidth && beforeHeight === afterHeight) return doc;
-  let next = doc;
+  const draft = new Draft(doc);
+  applyConstraintsIn(draft, frameId, beforeWidth, beforeHeight, afterWidth, afterHeight);
+  return draft.done();
+}
+
+/** `applyConstraints` on a document being changed. */
+export function applyConstraintsIn(draft: Draft, frameId: NodeId, beforeWidth: number, beforeHeight: number, afterWidth: number, afterHeight: number): void {
+  if (beforeWidth === afterWidth && beforeHeight === afterHeight) return;
+  const doc = draft.doc;
   const frame = doc.nodes[frameId];
   // An Auto Layout frame places the children in its flow itself; only what it holds outside the flow follows constraints.
   const flows = frame?.type === 'FRAME' && frame.layoutMode !== 'NONE';
@@ -347,9 +363,8 @@ export function applyConstraints(
     if (v.start !== child.y) box.y = clean(v.start);
     if (h.size !== child.width) box.width = clean(h.size);
     if (v.size !== child.height) box.height = clean(v.size);
-    if (Object.keys(box).length > 0) next = setLayerBox(next, childId, box);
+    if (Object.keys(box).length > 0) setLayerBoxIn(draft, childId, box);
   }
-  return next;
 }
 
 /**

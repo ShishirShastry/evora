@@ -13,7 +13,7 @@ import {
   type LayoutSizing,
   type NodeId,
 } from '../document/schema';
-import { applyConstraints, clean, resizeFromTopLeft, setLayerBox } from '../ops/transform';
+import { applyConstraintsIn, clean, resizeFromTopLeft, setLayerBoxIn } from '../ops/transform';
 import { factsOf } from '../scene/facts';
 import { getAncestorIds, getChildIds } from '../scene/tree';
 import { layoutText, textLayoutEpoch, type TextMeasurer } from '../text/layout';
@@ -646,18 +646,18 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
 
   // Write the result, from the outside in. Sizes go through the operations that
   // keep what is inside a layer in step with its box.
-  let next = doc;
+  const draft = new Draft(doc);
   // Plain changes of place and size are gathered and written together: writing them one by one copies the
   // document's map each time, which in a file of thousands of layers is most of the time a layout takes.
   // Only a box whose contents have to follow it is written at once, after what was gathered.
   let pending: Record<NodeId, LayerPatch> = {};
   const flush = (): void => {
     if (Object.keys(pending).length === 0) return;
-    next = patchNodes(next, pending);
+    draft.patch(pending);
     pending = {};
   };
   const current = (id: NodeId): DesignNode | undefined => {
-    const node = next.nodes[id];
+    const node = draft.doc.nodes[id];
     const patch = pending[id];
     return patch && node ? ({ ...node, ...patch } as DesignNode) : node;
   };
@@ -681,9 +681,9 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
       box.y = kept.y;
     }
     if (Object.keys(box).length === 0) return;
-    const holds = getChildIds(next, id).length > 0;
+    const holds = getChildIds(draft.doc, id).length > 0;
     // Its flow is placed by this pass; what it holds outside the flow follows its constraints.
-    const followers = isAutoLayout(node) ? getChildIds(next, id).some((childId) => { const child = next.nodes[childId]; return isLayer(child) && child.layoutPositioning === 'ABSOLUTE'; }) : holds;
+    const followers = isAutoLayout(node) ? getChildIds(draft.doc, id).some((childId) => { const child = draft.doc.nodes[childId]; return isLayer(child) && child.layoutPositioning === 'ABSOLUTE'; }) : holds;
     if (!sized || !followers) {
       // A vector's points are drawn where they are, so a vector given another size has them scaled to it, as setLayerBox does.
       if (sized && node.type === 'VECTOR') {
@@ -698,9 +698,9 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
     }
     flush();
     if (isAutoLayout(node)) {
-      next = patchNodes(next, { [id]: box });
-      next = applyConstraints(next, id, node.width, node.height, clean(width), clean(height));
-    } else next = setLayerBox(next, id, box);
+      draft.patch({ [id]: box });
+      applyConstraintsIn(draft, id, node.width, node.height, clean(width), clean(height));
+    } else setLayerBoxIn(draft, id, box);
   };
   const write = (frame: FrameNode): void => {
     for (const child of flowOf(frame)) {
@@ -711,7 +711,7 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
   resize(rootId, widths.get(rootId) as number, heights.get(rootId) as number, null);
   write(root);
   flush();
-  return next;
+  return draft.done();
 }
 
 /**
