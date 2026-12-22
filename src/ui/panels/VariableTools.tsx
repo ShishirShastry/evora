@@ -109,6 +109,8 @@ const TYPES: { id: VariableType | ''; label: string }[] = [
   { id: 'FLOAT', label: 'Number' },
   { id: 'STRING', label: 'String' },
   { id: 'BOOLEAN', label: 'Boolean' },
+  { id: 'EASING', label: 'Easing' },
+  { id: 'TIMING', label: 'Timing' },
 ];
 
 export function VariableFilterBar({ filter, onChange }: { filter: VariableFilter; onChange: (filter: VariableFilter) => void }) {

@@ -20,6 +20,17 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
+## Motion variables and animation styles (unreleased, no schema change)
+
+- **Model.** Variable types `EASING` (`EasingValue`) and `TIMING` (milliseconds; Figma's API has seconds, which the plugin shim converts). `Motion.durationVariable` / `delayVariable`, `Keyframe.easingVariable`. Style type `MOTION` with `Style.motion` (`MotionStyleValues`: keyframes at fractions of the duration, values relative to the layer's own where `relative`). A layer's use of one is in `Motion.styles` (`AppliedMotionStyle`), not in `styleRefs`; the keyframes it writes carry its ID in `Keyframe.style`. An older Evora drops all of this when it opens the file.
+- **How it is applied.** `applyMotionTokens` (`src/core/prototype/motionTokens.ts`), last in `restoreLayout`, writes the values into the ordinary timeline, so players, exports and code know nothing of it. A duration from a variable scales the timeline's own keyframes without rounding, so changing mode and back is exact; keyframe times can therefore be fractions (`keyframeTime` finds the one shown at a moment). A style that no longer fits is cut at the end; when the style (or its variable) gets longer the timeline grows, unless its duration follows a variable.
+- **Letting go.** Editing, moving or deleting a keyframe with `style`, or putting a preset or style over it, detaches that use (`detachMotionStyle`); typing a duration or easing drops the variable.
+- **References** outside `boundVariables` / `styleRefs`: publishing, library swap, copying tokens and usage go through `motionVariables`, `motionStyleVariables`, `mapMotion` and `mapMotionStyle`.
+- **CSS**: browsers ignore `var()` in a stop's `animation-timing-function` (checked in Chrome), so the easing variable is written only when all segments of a layer follow the same one.
+- `Dialog` is now a portal into the body: opened from a side panel it was under the canvas tools.
+- Tests: `src/motion-tokens.test.ts`, `e2e/motion-styles.spec.ts`.
+- **Limits**: nothing of it is written to `.fig` yet (listed as left out); instances of a component use the component's own modes; Figma's "hold" easing does not exist here; the Figma plugin API does not list animation styles; a custom spring goes to and from Figma's `bounce` by its damping ratio, which is a guess.
+
 ## Motion: canvas playback, auto-keyframing, presets, code, animated SVG (unreleased, no schema change)
 
 - **Pose** (`src/state/motionPose.ts`, core `src/core/prototype/autoKeyframe.ts`): the document always holds the design; a *pose* is the document with a frame's layers at a moment (`poseDocument`, without the frame's own x/y, as in prototypes). `CanvasView` paints `paintedDocument(…)`: the pose while the Timeline plays, is scrubbed (pointer held on the slider) or records; otherwise the design.
@@ -29,7 +40,7 @@ How to run and check the project: [README.md](README.md).
 - **Code**: `src/core/prototype/motionCode.ts` (`motionReact`, `motionJavaScript`, `motionJson`); springs are written as an easing function, as Motion allows no springs between more than two keyframes.
 - **Animated SVG**: `src/engine/export/animatedSvg.ts`. The vector scene is built at each moment (`sampleTimes`: evenly, at each keyframe, both sides of a wrap; at most 900) and merged: matrices and opacities become CSS keyframes with collinear stops dropped; an item that changes otherwise is written once per look, shown in turn with `visibility`. `exportSvg` takes `css`, and groups a `className`.
 - Tests: `src/motion-depth.test.ts`, `src/ui/motion/motionPanels.test.tsx`, `e2e/motion-depth.spec.ts`.
-- **Not done**: motion variables (easing and time variables with modes), one's own saved and shared animation styles, motion in `.fig`, keyframed shader properties, comments at a time.
+- **Not done**: motion in `.fig`, keyframed shader properties, comments at a time.
 - Limits: moving the playhead with the keyboard shows on the canvas only while recording; layers in Auto Layout are not laid out again as they animate; saved keyframes of a duplicated frame still belong to the first frame's layers.
 
 ## Layout shortcuts and nudge amount (unreleased, no schema change)

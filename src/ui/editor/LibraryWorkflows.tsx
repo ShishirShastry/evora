@@ -30,9 +30,11 @@ import {
   type SwapKind,
   type Variable,
   type VariableValue,
+  type EasingValue,
 } from '../../core';
 import type { LibraryUpdates } from '../../collab/libraries';
 import { Dialog } from '../components/Dialog';
+import { EasingEditor } from '../motion/EasingEditor';
 import { ComponentThumbnail } from '../components/ComponentPicker';
 import { useEditor, useEditorContext } from './EditorContext';
 
@@ -486,6 +488,8 @@ function OverrideCell({ extensionId, variable, modeId }: { extensionId: string; 
   if (typeof value === 'object' && value !== null && 'alias' in value) input = <span className="text-faint">alias</span>;
   else if (variable.type === 'COLOR') input = <input type="color" aria-label={label} value={hex(value as { r: number; g: number; b: number })} onChange={(event) => set(fromHex(event.currentTarget.value))} />;
   else if (variable.type === 'FLOAT') input = <input type="number" aria-label={label} className="ev-field w-20" value={Number(value ?? 0)} onChange={(event) => set(Number(event.currentTarget.value))} />;
+  else if (variable.type === 'TIMING') input = <input type="number" min={0} aria-label={label} className="ev-field w-20" value={Number(value ?? 0)} onChange={(event) => set(Math.max(0, Number(event.currentTarget.value)))} />;
+  else if (variable.type === 'EASING') input = <EasingEditor label={label} value={value as EasingValue} onChange={set} />;
   else if (variable.type === 'STRING') input = <input type="text" aria-label={label} className="ev-field w-28" value={String(value ?? '')} onChange={(event) => set(event.currentTarget.value)} />;
   else input = <input type="checkbox" aria-label={label} checked={value === true} onChange={(event) => set(event.currentTarget.checked)} />;
   return (

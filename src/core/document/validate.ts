@@ -115,7 +115,7 @@ type Raw = Record<string, unknown>;
 import { normalizeRanges } from '../text/ranges';
 import { applyLayerExtras, vertexExtras } from './validateExtras';
 import { applyDrawExtras } from './validateDraw';
-import { motionOf, prototypeSettingsOf } from './motionTypes';
+import { motionOf, prototypeSettingsOf, easingValueOf, MOTION_MAX_DURATION, motionStyleOf } from './motionTypes';
 
 export interface RepairResult {
   doc: Document;
@@ -782,6 +782,7 @@ function styles(value: unknown): Record<string, Style> {
       },
       effects: effects(item.effects),
       grids: layoutGrids(item.grids),
+      ...(item.type === 'MOTION' ? { motion: motionStyleOf(item.motion) } : {}),
       remote: remoteOf(item.remote),
       ...tokenExtras(item),
     };
@@ -845,6 +846,8 @@ function variables(value: unknown, collections: Record<string, VariableCollectio
       }
       else if (type === 'FLOAT') valuesByMode[mode.id] = finite(entry, 0, -1e6, 1e6);
       else if (type === 'STRING') valuesByMode[mode.id] = typeof entry === 'string' ? entry : '';
+      else if (type === 'TIMING') valuesByMode[mode.id] = finite(entry, 300, 0, MOTION_MAX_DURATION);
+      else if (type === 'EASING') valuesByMode[mode.id] = easingValueOf(entry);
       else valuesByMode[mode.id] = entry === true;
     }
     out[id] = {

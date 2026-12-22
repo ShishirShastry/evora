@@ -1,6 +1,7 @@
 import { createId } from '../ids';
 import { setTable } from '../document/mutate';
 import type { Document, Style, Variable, VariableCollection, VariableValue } from '../document/schema';
+import { mapMotionStyle } from '../prototype/motionTokens';
 import { repairDocument } from '../document/validate';
 
 /**
@@ -177,7 +178,7 @@ export function pasteTokens(doc: Document, clip: TokenClip, options: { skipExist
       if (target && variables[target]) (boundVariables ??= {})[path] = target;
     }
     const { boundVariables: _bound, ...rest } = style;
-    styles[id] = { ...rest, id, name, remote: null, ...(boundVariables ? { boundVariables } : {}) };
+    styles[id] = { ...rest, id, name, remote: null, ...(boundVariables ? { boundVariables } : {}), ...(style.motion ? { motion: mapMotionStyle(style.motion, (from) => (variables[ids.get(from) ?? ''] ? ids.get(from) : undefined)) } : {}) };
   }
   let next = setTable(doc, 'variableCollections', collections);
   next = setTable(next, 'variables', variables);

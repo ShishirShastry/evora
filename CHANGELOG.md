@@ -16,6 +16,9 @@ them together with Phase 10.
 - The Timeline's animation plays on the canvas, and shows there while the playhead is dragged.
 - **Auto-keyframe** in the Timeline: while it is on, what you change on the selected layers (on the canvas, in the Design panel or with a shortcut) becomes keyframes at the playhead, and the design itself stays as it was.
 - **Presets** in the Timeline: fade, move, scale, pop, spin, pulse, shake and bounce, added to the selected layers as ordinary keyframes, with a length, direction, distance and a stagger between layers.
+- Your own **animation styles**: save a layer's animation as a style and use it on others, which follow it when it changes. They are kept, copied and published with the file's other styles.
+- **Easing** and **Timing** variables, with a value for each mode, for the length, delay and easing of animations and animation styles. They are written to CSS, SCSS, Tailwind, Swift, Kotlin and design token files.
+- The easing between two keyframes can be a curve or a spring of your own.
 - Inspect gives a frame's animation as React or JavaScript code for the Motion library (motion.dev) and as JSON, beside CSS.
 - **Export animation…** writes a frame's timeline as an animated SVG that plays by itself.
 - **Frame selection** (Ctrl+Alt+G): puts the selected layers in a new frame of exactly their bounds, without moving them.
@@ -25,6 +28,7 @@ them together with Phase 10.
 
 ### Fixed
 
+- The tools over the canvas no longer cover the lower part of a dialog, such as **Edit variables** with the Timeline open.
 - An animation's CSS colours text with `color` (not `background-color`), and gives layers of the same name a class each.
 
 ## [1.3.0] - 2026-12-21
@@ -64,6 +68,7 @@ them together with Phase 10.
 
 ### Changed
 
+- A `duration` in an imported design token file becomes a Timing variable (it was a number), and a `cubicBezier` an Easing variable (it was skipped).
 - The Content-Security-Policy (web server and desktop app) now allows exactly `https://fonts.googleapis.com` and `https://fonts.gstatic.com` in `style-src`, `font-src` and `connect-src`.
 - **File ▸ Place image…** is now **Place image or video…**.
 - A GIF with one frame is a still image: no play button, no playback, no "first frame" export note. GIFs record their frame count when placed (optional `AssetInfo.frames`, no schema change).

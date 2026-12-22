@@ -14,7 +14,7 @@
 import type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 export type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 
-import type { Motion, PrototypeSettings } from './motionTypes';
+import type { MotionStyleValues, Motion, PrototypeSettings } from './motionTypes';
 export type * from './motionTypes';
 
 export const CURRENT_SCHEMA_VERSION = 28;
@@ -1117,8 +1117,8 @@ export const OVERLAY_POSITIONS: readonly OverlayPosition[] = ['CENTER', 'TOP_LEF
 export type PrototypeDevice = 'NONE' | 'PHONE' | 'TABLET' | 'DESKTOP';
 export const PROTOTYPE_DEVICES: readonly PrototypeDevice[] = ['NONE', 'PHONE', 'TABLET', 'DESKTOP'];
 
-export type StyleType = 'PAINT' | 'TEXT' | 'EFFECT' | 'GRID';
-export const STYLE_TYPES: readonly StyleType[] = ['PAINT', 'TEXT', 'EFFECT', 'GRID'];
+export type StyleType = 'PAINT' | 'TEXT' | 'EFFECT' | 'GRID' | 'MOTION';
+export const STYLE_TYPES: readonly StyleType[] = ['PAINT', 'TEXT', 'EFFECT', 'GRID', 'MOTION'];
 
 /** What a text style sets on a text layer. */
 export interface TextStyleValues {
@@ -1148,6 +1148,8 @@ export interface Style {
   text: TextStyleValues;
   effects: Effect[];
   grids: LayoutGrid[];
+  /** MOTION: the animation. Layers use it on a frame's timeline (`Motion.styles`), not by `styleRefs`. */
+  motion?: MotionStyleValues;
   /** The library (a document ID) this style was imported from; null for a style of this document. */
   remote: string | null;
   /**
@@ -1169,11 +1171,19 @@ export interface StyleRefs {
   grids?: string;
 }
 
-export type VariableType = 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN';
-export const VARIABLE_TYPES: readonly VariableType[] = ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN'];
+/** EASING and TIMING are for motion: an easing, and a length of time in milliseconds. */
+export type VariableType = 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN' | 'EASING' | 'TIMING';
+export const VARIABLE_TYPES: readonly VariableType[] = ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN', 'EASING', 'TIMING'];
 
-/** A value of a variable in one mode: a colour, number, string or switch, or another variable that it stands for. */
-export type VariableValue = VariableColor | number | string | boolean | { alias: string };
+/** An easing as a variable holds it: a named one, or CUSTOM with its curve, or CUSTOM_SPRING with its spring. */
+export interface EasingValue {
+  easing: EasingType;
+  bezier?: [number, number, number, number];
+  spring?: Spring;
+}
+
+/** A value of a variable in one mode: a colour, number, string, switch or easing, or another variable that it stands for. */
+export type VariableValue = VariableColor | EasingValue | number | string | boolean | { alias: string };
 
 /** A colour variable's value: a colour with an optional alpha (0..1), which sets the opacity of what it is bound to. */
 export interface VariableColor extends RGB {
