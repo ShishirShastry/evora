@@ -62,6 +62,14 @@ them together with Phase 10.
 - Arcs that run backwards in a `.fig` file (gauges swept to the left) show their whole arc, and not a thin sliver.
 - What is in a layer that fills its frame inside an instance is no longer scaled twice when the component's layer starts to fill its frame.
 - A bar in a layer that fills its frame (a player's progress, say) keeps its share of it in instances where that layer is wider than in the component.
+- Icons of an icon font that is not installed (Font Awesome, Material Icons and the like) show in files opened from Figma, by the shapes Figma keeps in the file. Before, their names were written instead.
+- Corners rounded all the way are round whatever their smoothing: avatars and tags are circles and pills again, and not squarish.
+- A column that hugs its width and whose children all fill it is as wide as what is in them, and so is a row's height, as in Figma. Before, the children became fixed and the column kept whatever width it had: table columns in files from Figma came out far too wide.
+- Skewed shapes in a `.fig` file, such as the tops of 3D bars, keep their look.
+- Files opened from Figma keep Auto Layout padding that is on the left or top side only. Before, the other side was given the same.
+- Texts in files opened from Figma have the line height of their text style, also where the file still holds an older percentage.
+- Groups and boolean shapes in `.fig` files follow the constraints of the layers in them, as in Figma, where a group has none of its own; saving writes them there.
+- A file opened from Figma starts with its layout guides hidden, as in Figma. **View > Layout guides** shows them.
 - A border on only some sides in a `.fig` file (the line under an active tab, between table rows) no longer shows on all four.
 - Opening a file no longer says layers were repaired when only the order of their links to styles differed.
 - Moving a frame into a component that the frame itself uses, by way of another component, no longer makes Evora hang.

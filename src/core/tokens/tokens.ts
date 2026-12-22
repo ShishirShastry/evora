@@ -325,6 +325,18 @@ export function splitModeReference(reference: string): { name: string; mode: str
   return { name: reference.slice(0, at).trim(), mode: reference.slice(at + 1).trim() };
 }
 
+/** The percentages a text keeps for its line height and letter spacing that a style's new values no longer agree with: the style decides. */
+function percentagesGoing(now: Props, patch: Props): Props {
+  const out: Props = {};
+  const size = (patch.fontSize ?? now.fontSize) as number;
+  for (const [key, percent] of [['lineHeight', 'lineHeightPercent'], ['letterSpacing', 'letterSpacingPercent']] as const) {
+    if (now[percent] === undefined || !(key in patch)) continue;
+    const value = patch[key];
+    if (typeof value !== 'number' || Math.abs((size * (now[percent] as number)) / 100 - value) > 0.02) out[percent] = undefined;
+  }
+  return out;
+}
+
 /**
  * Writes the value of every style and variable into the layers that use it.
  * With `capture`, a layer whose styled or bound property was changed by the
@@ -372,6 +384,7 @@ export function applyTokens(previous: Document, doc: Document, capture: boolean)
         styled.add(key);
         if (!same(now[key], values[key])) patch[key] = values[key];
       }
+      if (ref === 'text') Object.assign(patch, percentagesGoing(now, patch));
     }
 
     for (const key of bound) {

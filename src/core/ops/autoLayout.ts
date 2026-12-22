@@ -330,6 +330,8 @@ export function setLayoutSizing(doc: Document, ids: readonly NodeId[], axis: Axi
       } else patch.textAutoResize = 'NONE';
     }
     patches[id] = { ...patches[id], ...patch };
+    // What filled the frame keeps its size, so that the frame does too.
+    if (sizing === 'HUG' && isAutoLayout(node)) for (const child of flowChildren(doc, node)) if (child[key] === 'FILL') patches[child.id] = { ...patches[child.id], [key]: 'FIXED' };
     if (sizing === 'FILL') {
       const parent = doc.nodes[node.parentId];
       if (isAutoLayout(parent) && parent[key] === 'HUG') patches[parent.id] = { ...patches[parent.id], [key]: 'FIXED' };

@@ -14,7 +14,7 @@ export function fontAssetExtras(font: Record<string, unknown>): FontExtras {
   const out: FontExtras = {};
   if (typeof font.weightMax === 'number' && Number.isFinite(font.weightMax)) out.weightMax = Math.round(Math.min(1000, Math.max(1, font.weightMax)));
   if (typeof font.unicodeRange === 'string' && font.unicodeRange.length <= 20000 && UNICODE_RANGE.test(font.unicodeRange)) out.unicodeRange = font.unicodeRange.trim();
-  if (font.source === 'google') out.source = 'google';
+  if (font.source === 'google' || font.source === 'figma') out.source = font.source;
   return out;
 }
 

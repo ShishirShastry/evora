@@ -15,6 +15,7 @@ import {
   parseSchemaText,
   readFig,
   readZip,
+  resolveLineHeight,
   setSlotSettings,
   sha256Hex,
   writeFig,
@@ -23,6 +24,8 @@ import {
   type FrameNode,
   type KiwiObject,
   type LayerNode,
+  type TextNode,
+  type VectorNode,
   type LayerPatch,
   type NodeId,
   type PageNode,
@@ -263,5 +266,61 @@ describe('slot limits in .fig files', () => {
     const card = byName(read.doc, 'Card') as FrameNode;
     expect(card.componentProps.find((p) => p.name === 'Content')).toMatchObject({ type: 'SLOT', minChildren: 2, maxChildren: 2, allowPreferredValuesOnly: true });
     expect(card.componentProps.find((p) => p.name === 'Label')?.maxChildren).toBeUndefined();
+  });
+});
+
+describe('skewed shapes in .fig files', () => {
+  it('are read as vectors of what they look like, in the same place', async () => {
+    const top = { ...box('Top', 2, 0), size: { x: 20, y: 20 }, transform: { m00: 0.8944, m01: -0.8944, m02: 16, m10: 0.4472, m11: 0.4472, m12: 5 } };
+    const turned = { ...box('Turned', 3, 0), transform: { m00: 0, m01: -1, m02: 90, m10: 1, m11: 0, m12: 0 } };
+    const read = await readFig(figmaFile([{ guid: g(0, 0), type: 'DOCUMENT', name: 'Document' }, { guid: g(0, 1), type: 'CANVAS', name: 'Page 1', parentIndex: { guid: g(0, 0), position: 'a' } }, top, turned]), 'Skewed', env);
+    const shape = byName(read.doc, 'Top') as VectorNode;
+    // A flat diamond: 35.8 wide, 17.9 tall.
+    expect(shape).toMatchObject({ type: 'VECTOR', rotation: 0, y: 5 });
+    expect(shape.x).toBeCloseTo(16 - 17.888, 2);
+    expect(shape.width).toBeCloseTo(35.776, 2);
+    expect(shape.height).toBeCloseTo(17.888, 2);
+    expect(shape.network.vertices.map((v) => [Math.round(v.x), Math.round(v.y)])).toEqual([[18, 0], [36, 9], [18, 18], [0, 9]]);
+    expect(byName(read.doc, 'Turned')).toMatchObject({ type: 'RECTANGLE', rotation: 90 });
+  });
+});
+
+describe('what a .fig file leaves out', () => {
+  const fileOf = (...layers: KiwiObject[]) => figmaFile([{ guid: g(0, 0), type: 'DOCUMENT', name: 'Document' }, { guid: g(0, 1), type: 'CANVAS', name: 'Page 1', parentIndex: { guid: g(0, 0), position: 'a' } }, ...layers]);
+
+  it('reads a right or bottom padding that is not there as none', async () => {
+    const stack = { type: 'FRAME', stackMode: 'HORIZONTAL', stackPrimarySizing: 'FIXED', stackCounterSizing: 'FIXED', stackHorizontalPadding: 12, stackVerticalPadding: 8 };
+    const read = await readFig(fileOf({ ...box('One side', 2, 0), ...stack }, { ...box('Both sides', 3, 0), ...stack, stackPaddingRight: 12, stackPaddingBottom: 8 }), 'Paddings', env);
+    expect(byName(read.doc, 'One side')).toMatchObject({ paddingLeft: 12, paddingTop: 8, paddingRight: 0, paddingBottom: 0 });
+    expect(byName(read.doc, 'Both sides')).toMatchObject({ paddingLeft: 12, paddingTop: 8, paddingRight: 12, paddingBottom: 8 });
+  });
+
+  it('gives a text the line height of its style, not a percentage it had before', async () => {
+    const text = (name: string, id: number, more: KiwiObject): KiwiObject => ({ ...box(name, id, 0), type: 'TEXT', textData: { characters: 'Title' }, fontName: { family: 'Inter', style: 'Regular', postscript: '' }, fontSize: 20, ...more });
+    const style = text('Heading', 9, { styleType: 'TEXT', lineHeight: { value: 1.2, units: 'RAW' } });
+    const read = await readFig(
+      fileOf(style, text('Old', 2, { styleIdForText: { guid: g(1, 9) }, lineHeight: { value: 160, units: 'PERCENT' } }), text('Same', 3, { styleIdForText: { guid: g(1, 9) }, lineHeight: { value: 1.2, units: 'RAW' } })),
+      'Line heights',
+      env,
+    );
+    const old = byName(read.doc, 'Old') as TextNode;
+    expect(resolveLineHeight(old)).toBeCloseTo(24, 4);
+    expect(old.styleRefs.text).toBeDefined();
+    expect((byName(read.doc, 'Same') as TextNode).lineHeightPercent).toBe(120);
+  });
+
+  it('has a group follow the constraints of what is in it, which is where Figma keeps them', async () => {
+    const inside = (name: string, id: number, group: number, vertical: string): KiwiObject => ({ ...box(name, id, 0), parentIndex: { guid: g(1, group), position: String(id) }, horizontalConstraint: 'SCALE', verticalConstraint: vertical });
+    const group = (name: string, id: number): KiwiObject => ({ ...box(name, id, 0), type: 'BOOLEAN_OPERATION', booleanOperation: 'INTERSECT', parentIndex: { guid: g(1, 2), position: String(id) }, horizontalConstraint: 'SCALE', verticalConstraint: 'SCALE' });
+    const read = await readFig(
+      fileOf({ ...box('Frame', 2, 0), type: 'FRAME', size: { x: 40, y: 200 } }, group('Agree', 3), inside('A', 4, 3, 'MAX'), inside('B', 5, 3, 'MAX'), group('Differ', 6), inside('C', 7, 6, 'MAX'), inside('D', 8, 6, 'MIN')),
+      'Groups',
+      env,
+    );
+    expect(byName(read.doc, 'Agree').constraints).toEqual({ horizontal: 'SCALE', vertical: 'MAX' });
+    expect(byName(read.doc, 'Differ').constraints).toEqual({ horizontal: 'SCALE', vertical: 'SCALE' });
+    const changes = await written((await writeFig(read.doc, {}, env)).bytes);
+    expect(named(changes, 'A')).toMatchObject({ horizontalConstraint: 'SCALE', verticalConstraint: 'MAX' });
+    expect(named(changes, 'D')).toMatchObject({ verticalConstraint: 'SCALE' });
   });
 });

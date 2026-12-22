@@ -265,14 +265,14 @@ async function convert(override: KiwiObject, before: KiwiObject, target: LayerNo
     if (has('stackCounterSpacing')) props.counterAxisSpacing = num(override.stackCounterSpacing);
     if (has('gridColumnGap')) props.itemSpacing = num(override.gridColumnGap);
     if (has('gridRowGap')) props.counterAxisSpacing = num(override.gridRowGap);
-    // The right and bottom padding are the left and top one where the node does not say otherwise.
+    // A right or bottom padding that the file does not give is 0, whatever the left and top ones are.
     if (has('stackHorizontalPadding')) {
       props.paddingLeft = num(override.stackHorizontalPadding);
-      if (merged.stackPaddingRight === undefined) props.paddingRight = props.paddingLeft;
+      if (merged.stackPaddingRight === undefined) props.paddingRight = 0;
     }
     if (has('stackVerticalPadding')) {
       props.paddingTop = num(override.stackVerticalPadding);
-      if (merged.stackPaddingBottom === undefined) props.paddingBottom = props.paddingTop;
+      if (merged.stackPaddingBottom === undefined) props.paddingBottom = 0;
     }
     if (has('stackPaddingRight')) props.paddingRight = num(override.stackPaddingRight);
     if (has('stackPaddingBottom')) props.paddingBottom = num(override.stackPaddingBottom);

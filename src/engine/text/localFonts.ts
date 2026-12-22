@@ -1,5 +1,6 @@
 import { fontFileFace, sha256Hex, type AssetInfo, type Document } from '../../core';
 import { registerFontBytes } from './fontData';
+import { isFontAvailable } from './measure';
 
 /** Where asset bytes are kept: the application's document storage satisfies this. */
 interface AssetStore {
@@ -56,6 +57,7 @@ export async function loadInstalledFonts(): Promise<string[]> {
 }
 
 const registered = new Set<string>();
+const iconFaces = new Map<string, FontFace>();
 const embeddedFamilies = new Set<string>();
 
 /** Families provided by font files embedded in open documents. */
@@ -78,7 +80,17 @@ export function documentFonts(doc: Pick<Document, 'assets'>): { hash: string; in
 export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, storage: Pick<AssetStore, 'loadAsset'>): Promise<void> {
   if (typeof document === 'undefined' || typeof FontFace === 'undefined' || !document.fonts) return;
   for (const { hash, info } of documentFonts(doc)) {
-    if (registered.has(hash) || !info.font) continue;
+    if (!info.font) continue;
+    const icons = iconFaces.get(hash);
+    if (icons) {
+      // Two files can each have some icons of the same font: those of the file that is open are looked in first.
+      document.fonts.delete(icons);
+      document.fonts.add(icons);
+      continue;
+    }
+    if (registered.has(hash)) continue;
+    // The icons of a `.fig` file stand in for a font that is not installed, and never for one that is.
+    if (info.font.source === 'figma' && !embeddedFamilies.has(info.font.family) && isFontAvailable(info.font.family)) continue;
     registered.add(hash);
     const asset = await storage.loadAsset(hash);
     if (!asset) continue;
@@ -86,6 +98,7 @@ export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, stora
     registerFontBytes(info.font.family, info.font.weight, info.font.italic, new Uint8Array(asset.bytes.slice(0)));
     const face = new FontFace(info.font.family, asset.bytes, fontFaceDescriptors(info.font));
     document.fonts.add(face);
+    if (info.font.source === 'figma') iconFaces.set(hash, face);
     embeddedFamilies.add(info.font.family);
     try {
       await face.load();

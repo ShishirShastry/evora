@@ -92,6 +92,8 @@ export interface HistoryMark {
 export interface SessionState {
   pageId: NodeId;
   viewports: Record<NodeId, Viewport>;
+  /** Set for a file imported from Figma until layout guides are switched: they are hidden in it at first, as Figma opens files. */
+  layoutGridsHidden?: boolean;
 }
 
 export interface EditorState {
@@ -128,6 +130,8 @@ export interface EditorState {
   pixelSnap: boolean;
   /** Whether frames' layout grids are drawn (and snapped to). A user preference. */
   showLayoutGrids: boolean;
+  /** Whether this file hides its layout guides whatever the preference says (see `SessionState`). */
+  layoutGridsHidden: boolean;
   /** Whether the rulers, and with them the page's guides, are shown. A user preference. */
   showRulers: boolean;
   /** Developer Mode: draw the pins of notes on the canvas. */
@@ -423,7 +427,8 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       paintEdit: null,
       snapping: options.snapping ?? true,
       pixelSnap: options.pixelSnap ?? true,
-      showLayoutGrids: options.showLayoutGrids ?? true,
+      showLayoutGrids: session?.layoutGridsHidden === true ? false : (options.showLayoutGrids ?? true),
+      layoutGridsHidden: session?.layoutGridsHidden === true,
       showRulers: options.showRulers ?? false,
       showAnnotations: true,
       annotationCategories: null,
@@ -635,7 +640,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       },
 
       setShowLayoutGrids(show) {
-        if (get().showLayoutGrids !== show) set({ showLayoutGrids: show });
+        if (get().showLayoutGrids !== show) set({ showLayoutGrids: show, layoutGridsHidden: false });
       },
 
       setShowRulers(show) {
@@ -836,5 +841,5 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
 }
 
 export function getSession(state: EditorState): SessionState {
-  return { pageId: state.pageId, viewports: { ...state.viewports, [state.pageId]: state.viewport } };
+  return { pageId: state.pageId, viewports: { ...state.viewports, [state.pageId]: state.viewport }, ...(state.layoutGridsHidden ? { layoutGridsHidden: true } : {}) };
 }

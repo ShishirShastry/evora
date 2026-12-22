@@ -142,12 +142,15 @@ export function canHug(frame: FrameNode, axis: Axis): boolean {
  * it says the same as the text's own sizing mode, which decides). "Fill" is
  * for a layer placed by an Auto Layout frame that has a size of its own along
  * that axis: a frame that hugs its children cannot also be filled by them.
+ * Across a single row or column it can, as in Figma: the frame is as big as
+ * the biggest of its children, and those that fill are as big as that.
  */
 function allowedSizing(doc: Document, node: LayerNode, axis: Axis): LayoutSizing {
   const stored = axis === 'x' ? node.layoutSizingHorizontal : node.layoutSizingVertical;
   const parent = doc.nodes[node.parentId];
   const parentHugs = isAutoLayout(parent) && (axis === 'x' ? parent.layoutSizingHorizontal : parent.layoutSizingVertical) === 'HUG';
-  const mayFill = belongsToFlow(doc, node) && !parentHugs && canStretch(node, axis);
+  const across = isAutoLayout(parent) && parent.layoutMode !== 'GRID' && parent.layoutWrap !== 'WRAP' && mainAxis(parent) !== axis;
+  const mayFill = belongsToFlow(doc, node) && (!parentHugs || across) && canStretch(node, axis);
   if (node.type === 'TEXT') {
     if (textHugs(node, axis)) return 'HUG';
     return stored === 'FILL' && mayFill ? 'FILL' : 'FIXED';
@@ -273,23 +276,32 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
 
     // ---------------------------------------------------------------- widths
 
-    /** The width of a frame that hugs its children: theirs, the spacing between them, and its padding. */
-    const hugWidth = (frame: FrameNode): number => {
+    const fillsWidth = (frame: FrameNode, child: LayerNode): boolean => child.layoutSizingHorizontal === 'FILL' || stretches(frame, child, 'x');
+    const fillsHeight = (frame: FrameNode, child: LayerNode): boolean => child.layoutSizingVertical === 'FILL' || stretches(frame, child, 'y');
+
+    /**
+     * The width what is in a frame asks for, with the spacing between and the padding round it. A child that fills asks
+     * for what is in it, as in Figma, and for nothing when that is nothing with a width of its own (a text that wraps,
+     * a rectangle). Null when nothing in the frame asks for anything.
+     */
+    const contentWidth = (frame: FrameNode): number | null => {
       const known = hugWidths.get(frame.id);
       if (known !== undefined) return known;
-      // With nothing to hug, the frame keeps the width it has rather than shrinking to nothing.
-      if (flowOf(frame).length === 0) return frame.width;
       let content: number;
       if (wrapsColumn(frame)) {
+        if (flowOf(frame).length === 0) return null;
         // Its columns side by side: each as wide as its widest child.
         const items = flowOf(frame).map((child) => widthItem(frame, child));
         content = extent(lineSizes(columnsOf(frame, null), items, null, frame.counterAxisSpacing, true), frame.counterAxisSpacing);
       } else {
         const sizes = flowOf(frame).map((child) => {
           const { min, max } = limits(child, 'x');
+          if (fillsWidth(frame, child)) return nested(child) ? contentWidth(child) : min > 0 ? min : null;
           return footprint(child, clampSize(ownWidth(child), min, max), child.height).width;
         });
-        content = frame.layoutMode === 'HORIZONTAL' ? extent(sizes, frame.itemSpacing) : Math.max(0, ...sizes);
+        if (sizes.every((size) => size === null)) return null;
+        const asked = sizes.map((size) => size ?? 0);
+        content = frame.layoutMode === 'HORIZONTAL' ? extent(asked, frame.itemSpacing) : Math.max(0, ...asked);
       }
       const { min, max } = limits(frame, 'x');
       const width = clampSize(content + frame.paddingLeft + frame.paddingRight, min, max);
@@ -297,11 +309,14 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
       return width;
     };
 
+    /** The width of a frame that hugs its children. With nothing to hug, it keeps the width it has rather than shrinking to nothing. */
+    const hugWidth = (frame: FrameNode): number => contentWidth(frame) ?? frame.width;
+
     /** The width a child has when it does not fill. */
     const ownWidth = (node: LayerNode): number => lockedWidths.get(node.id) ?? (nested(node) && node.layoutSizingHorizontal === 'HUG' ? hugWidth(node) : node.width);
 
     const widthItem = (frame: FrameNode, child: LayerNode): FlowItem => {
-      const fill = child.layoutSizingHorizontal === 'FILL' || stretches(frame, child, 'x');
+      const fill = fillsWidth(frame, child);
       const { min, max } = limits(child, 'x');
       // Something that fills never shrinks to nothing: a layer without a width cannot be seen or picked up.
       if (fill) return { size: 0, fill, min: Math.max(1, min), max: Math.max(1, max) };
@@ -440,7 +455,7 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
     };
 
     const heightItem = (frame: FrameNode, child: LayerNode): FlowItem => {
-      const fill = child.layoutSizingVertical === 'FILL' || stretches(frame, child, 'y');
+      const fill = fillsHeight(frame, child);
       const { min, max } = limits(child, 'y');
       if (fill) return { size: 0, fill, min: Math.max(1, min), max: Math.max(1, max) };
       const width = widths.get(child.id) ?? child.width;
@@ -481,11 +496,20 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
     };
 
     /** The height of a frame that hugs its children: the tallest column of a column, or a row's lines one under another. */
-    const hugHeight = (frame: FrameNode): number => {
+    const hugHeight = (frame: FrameNode): number => contentHeight(frame) ?? frame.height;
+
+    /** The height what is in a frame asks for (see `contentWidth`). */
+    const contentHeight = (frame: FrameNode): number | null => {
       const known = hugHeights.get(frame.id);
       if (known !== undefined) return known;
-      if (flowOf(frame).length === 0) return frame.height;
-      const items = flowOf(frame).map((child) => heightItem(frame, child));
+      let asking = false;
+      const items = flowOf(frame).map((child): FlowItem => {
+        const item = heightItem(frame, child);
+        const asked = !item.fill ? item.size : nested(child) ? contentHeight(child) : item.min > 1 ? item.min : null;
+        if (asked !== null) asking = true;
+        return item.fill ? { size: asked ?? 0, fill: false, min: 0, max: Infinity } : item;
+      });
+      if (!asking) return null;
       const rows = lines.get(frame.id)?.rows ?? [];
       const content =
         frame.layoutMode === 'VERTICAL'

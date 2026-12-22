@@ -37,6 +37,8 @@ export interface SubsetFontInput {
   glyphs: readonly SubsetGlyph[];
   /** Unicode code point → glyph index in `glyphs`. */
   cmap: ReadonlyMap<number, number>;
+  /** Rows of glyphs drawn as one other glyph: the names of an icon font. */
+  ligatures?: readonly { from: readonly number[]; to: number }[];
 }
 
 /** The contours of a path as TrueType points; cubic curves become quadratic ones. */
@@ -246,6 +248,55 @@ function cmapTable(cmap: ReadonlyMap<number, number>): Uint8Array {
   return w.done();
 }
 
+/**
+ * The table that turns rows of glyphs into one glyph. It is under `ccmp`, the
+ * composition of characters, which is applied whatever the letter spacing or
+ * the features of a text are. Longer rows come before the shorter ones they
+ * begin with.
+ */
+function gsubTable(ligatures: NonNullable<SubsetFontInput['ligatures']>): Uint8Array {
+  const sets = new Map<number, { from: readonly number[]; to: number }[]>();
+  for (const ligature of ligatures) {
+    if (ligature.from.length < 2) continue;
+    const first = ligature.from[0] as number;
+    sets.set(first, [...(sets.get(first) ?? []), ligature]);
+  }
+  const firsts = [...sets.keys()].sort((a, b) => a - b);
+  const written = firsts.map((first) => {
+    const entries = (sets.get(first) as { from: readonly number[]; to: number }[]).sort((a, b) => b.from.length - a.from.length);
+    const w = new Writer().u16(entries.length);
+    let offset = 2 + entries.length * 2;
+    for (const entry of entries) {
+      w.u16(offset);
+      offset += 2 + entry.from.length * 2;
+    }
+    for (const entry of entries) {
+      w.u16(entry.to).u16(entry.from.length);
+      for (const glyph of entry.from.slice(1)) w.u16(glyph);
+    }
+    return w.done();
+  });
+  const lookup = new Writer().u16(1); // the subtable's format
+  let offset = 6 + firsts.length * 2;
+  lookup.u16(offset + written.reduce((sum, set) => sum + set.length, 0)).u16(firsts.length);
+  for (const set of written) {
+    lookup.u16(offset);
+    offset += set.length;
+  }
+  for (const set of written) for (const byte of set) lookup.u8(byte);
+  lookup.u16(1).u16(firsts.length);
+  for (const first of firsts) lookup.u16(first);
+  const script = (w: Writer): Writer => w.u16(4).u16(0).u16(0).u16(0xffff).u16(1).u16(0);
+  const w = new Writer().u32(0x00010000).u16(10).u16(48).u16(62);
+  // Scripts: the default one and Latin, each with the one feature.
+  w.u16(2).tag('DFLT').u16(14).tag('latn').u16(26);
+  script(script(w));
+  w.u16(1).tag('ccmp').u16(8).u16(0).u16(1).u16(0);
+  w.u16(1).u16(4).u16(4).u16(0).u16(1).u16(8);
+  for (const byte of lookup.done()) w.u8(byte);
+  return w.done();
+}
+
 /** Writes the font. The result is a complete .ttf file. */
 export function buildTrueType(input: SubsetFontInput): Uint8Array {
   const glyphs = input.glyphs.length > 0 ? input.glyphs : [{ commands: [], advanceWidth: input.unitsPerEm / 2 }];
@@ -360,6 +411,7 @@ export function buildTrueType(input: SubsetFontInput): Uint8Array {
     ['name', nameTable(input.familyName, style)],
     ['post', post.done()],
   ];
+  if (input.ligatures && input.ligatures.length > 0) tables.push(['GSUB', gsubTable(input.ligatures)]);
   tables.sort((a, b) => (a[0] < b[0] ? -1 : 1));
   const count = tables.length;
   const searchRange = 16 * 2 ** Math.floor(Math.log2(count));

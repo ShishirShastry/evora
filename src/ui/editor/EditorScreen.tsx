@@ -766,7 +766,8 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         state.showLayoutGrids !== previous.showLayoutGrids ||
         state.showRulers !== previous.showRulers
       ) {
-        savePreferences({ snapping: state.snapping, pixelSnap: state.pixelSnap, showLayoutGrids: state.showLayoutGrids, showRulers: state.showRulers });
+        // (Guides hidden in one imported file are not hidden in the others.)
+        savePreferences({ snapping: state.snapping, pixelSnap: state.pixelSnap, ...(state.layoutGridsHidden ? {} : { showLayoutGrids: state.showLayoutGrids }), showRulers: state.showRulers });
       }
       if (state.theme !== previous.theme) {
         applyTheme(state.theme);
