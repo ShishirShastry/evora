@@ -13,10 +13,19 @@ them together with Phase 10.
 
 ### Added
 
+- The Timeline's animation plays on the canvas, and shows there while the playhead is dragged.
+- **Auto-keyframe** in the Timeline: while it is on, what you change on the selected layers (on the canvas, in the Design panel or with a shortcut) becomes keyframes at the playhead, and the design itself stays as it was.
+- **Presets** in the Timeline: fade, move, scale, pop, spin, pulse, shake and bounce, added to the selected layers as ordinary keyframes, with a length, direction, distance and a stagger between layers.
+- Inspect gives a frame's animation as React or JavaScript code for the Motion library (motion.dev) and as JSON, beside CSS.
+- **Export animation…** writes a frame's timeline as an animated SVG that plays by itself.
 - **Frame selection** (Ctrl+Alt+G): puts the selected layers in a new frame of exactly their bounds, without moving them.
 - **Resize to fit** (Ctrl+Alt+Shift+R): fits the selected frames to their visible children; Auto Layout frames are set to hug, and sections keep their padding.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
+
+### Fixed
+
+- An animation's CSS colours text with `color` (not `background-color`), and gives layers of the same name a class each.
 
 ## [1.3.0] - 2026-12-21
 

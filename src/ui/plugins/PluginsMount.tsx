@@ -4,6 +4,7 @@ import { useStore } from 'zustand';
 import { newExportSetting } from '../../core';
 import { exportOne } from '../../engine/export/export';
 import { canvasClickListeners } from '../../engine/input/controller';
+import { sourceStore } from '../../state/motionPose';
 import { screenToWorld } from '../../engine/viewport';
 import { PluginApi, type UiOptions } from '../../plugins/api';
 import type { PluginBundle } from '../../plugins/manifest';
@@ -214,7 +215,7 @@ export function PluginsMount() {
 
     // A click on a widget runs its handler.
     const onCanvasClick = (clicked: typeof store, world: { x: number; y: number }): void => {
-      if (clicked !== store) return;
+      if (sourceStore(clicked) !== sourceStore(store)) return;
       const state = store.getState();
       if (state.tool !== 'move') return;
       const click = widgetClickAt(state.doc, state.pageId, world, 0);
