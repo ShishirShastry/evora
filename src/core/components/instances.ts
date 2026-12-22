@@ -1,6 +1,7 @@
 import { applyConstraints } from '../ops/transform';
+import { textLayoutSizing } from '../document/factory';
 import { setNodes } from '../document/mutate';
-import { isFrame, isLayer, type ComponentProp, type DesignNode, type Document, type FrameNode, type InstanceOverrides, type LayerNode, type NodeId } from '../document/schema';
+import { isFrame, isLayer, type ComponentProp, type DesignNode, type Document, type FrameNode, type InstanceOverrides, type LayerNode, type NodeId, type TextNode } from '../document/schema';
 import { getAncestorIds, getChildIds } from '../scene/tree';
 import { refsBeside, tokenControlled } from '../tokens/tokens';
 import { scaleNetwork } from '../vector/network';
@@ -89,6 +90,14 @@ export const OVERRIDABLE: readonly string[] = [
   'paddingBottom',
   'primaryAxisAlignItems',
   'counterAxisAlignItems',
+  // How it is sized in Auto Layout (fixed, hugging, filling), whether it is locked, how its corners are smoothed, and an ellipse's arc.
+  'layoutSizingHorizontal',
+  'layoutSizingVertical',
+  'locked',
+  'cornerSmoothing',
+  'arcStart',
+  'arcSweep',
+  'arcRatio',
 ];
 
 /** What a component property can decide about a layer, and the type of property that decides it. */
@@ -479,7 +488,9 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
         // Compared with nothing (a document laid out again from scratch), an existing layer keeps the instance's layout.
         // (The size of what it was swapped for is not the component's to change.)
         if (swappedHere && (key === 'width' || key === 'height')) continue;
-        if (made || (isLayer(sourceBefore) && (sourceBefore as unknown as Props)[key] !== from[key])) next[key] = from[key];
+        // (Nor is the size of one that fills its frame here: the layout gives it that, and scales what is in it only once.)
+        if (!made && (key === 'width' || key === 'height') && fills(doc, instance, source, key)) continue;
+        if (made || (isLayer(sourceBefore) && (sourceBefore as unknown as Props)[key] !== from[key] && !movedByFilling(doc, since, instance, source, key))) next[key] = from[key];
         continue;
       }
       if (key === 'overrides') next[key] = mergeOverrides(from[key] as InstanceOverrides, override[key] as InstanceOverrides | undefined);
@@ -500,6 +511,8 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
       if (type === 'INSTANCE_SWAP' && !isComponent(doc.nodes[value as string])) continue;
       if (key in next) next[key] = value;
     }
+    // A text that the instance fits to its box otherwise hugs in the directions that says.
+    if (source.type === 'TEXT') Object.assign(next, textLayoutSizing(next as unknown as TextNode));
     // An instance in it swapped for another component (by an override or a property) is the new one's size, as when an
     // instance is swapped by hand, where it was the size of the one it replaced.
     const had = isInstance(source) ? (made ? source.componentId : ((existing as unknown as Props).componentId as NodeId | null)) : null;
@@ -552,6 +565,30 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
   // Layers just made are where the component has them: in an instance of another size they move by their constraints.
   const resized = fresh && (root.width !== component.width || root.height !== component.height);
   return { changes, inner, ...(resized ? { resized: { width: component.width, height: component.height } } : {}) };
+}
+
+/** Whether a layer of the component fills its Auto Layout frame in the instance, with its own settings there: the layout gives it that size. */
+function fills(doc: Document, instance: FrameNode, source: LayerNode, side: 'width' | 'height'): boolean {
+  const around = doc.nodes[source.parentId];
+  if (!isFrame(around) || around.layoutMode === 'NONE') return false;
+  const own = (instance.overrides[source.id] ?? {}) as Props;
+  const setting = (key: string): unknown => own[key] ?? (source as unknown as Props)[key];
+  return setting('layoutPositioning') !== 'ABSOLUTE' && setting(side === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical') === 'FILL';
+}
+
+/**
+ * Whether a layer of the component moved or changed size only as the constraints
+ * had it, in a layer that fills its frame and was given another size. In the
+ * instance that layer has the size its own frame gives it, and what is in it
+ * has already followed that: the component's place and size would undo it.
+ */
+function movedByFilling(doc: Document, since: Document, instance: FrameNode, source: LayerNode, key: string): boolean {
+  const side = key === 'width' || key === 'x' ? 'width' : key === 'height' || key === 'y' ? 'height' : null;
+  if (side === null || source.constraints[side === 'width' ? 'horizontal' : 'vertical'] === 'MIN') return false;
+  const around = doc.nodes[source.parentId];
+  const aroundBefore = since.nodes[source.parentId];
+  if (!isFrame(around) || around.id === instance.componentId || around.layoutMode !== 'NONE' || !isLayer(aroundBefore) || around[side] === aroundBefore[side]) return false;
+  return fills(doc, instance, around, side) || movedByFilling(doc, since, instance, around, side);
 }
 
 /**
