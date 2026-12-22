@@ -1,0 +1,21 @@
+{
+  "id": "org.evora.chart-maker",
+  "name": "Chart maker",
+  "version": "1.0.0",
+  "description": "Draws column, line and donut charts from numbers you type or paste from a spreadsheet, as ordinary layers you can restyle.",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": [
+    "write",
+    "ui"
+  ],
+  "commands": [
+    {
+      "id": "chart",
+      "name": "Make a chart…"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

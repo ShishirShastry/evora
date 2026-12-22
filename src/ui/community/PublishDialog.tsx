@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { Document } from '../../core';
 import { api as defaultApi, errorMessage, type EvoraApi } from '../../collab/api';
 import {
   communityApi as defaultCommunity,
@@ -14,12 +13,18 @@ import {
   type ResourceSummary,
 } from '../../collab/community';
 import { documentFromRegisters } from '../../collab/registers';
-import { openFile } from '../../persistence/files';
+import { isNoServer } from './included';
+import { desktopBridge } from '../../persistence/desktop';
+import { saveTextToDisk } from '../../persistence/diskIO';
+import { exportFileName, exportFileText, openFile } from '../../persistence/files';
 import type { DocumentStorage } from '../../persistence/storage';
 import { AccountDialog } from '../collab/AccountDialog';
 import { useAccount } from '../collab/hooks';
 import { Dialog } from '../components/Dialog';
+import { openCollaborationSettings } from '../desktop/DesktopMount';
 import { renderCover } from './cover';
+import { publicListAllowed } from './publicList';
+import { PublishToListDialog, type LoadedFile } from './PublishToListDialog';
 
 /** What is published: a file on this device, or a shared file. */
 export type PublishSource = { kind: 'local'; fileId: string; name: string } | { kind: 'shared'; docId: string; name: string };
@@ -36,7 +41,7 @@ interface PublishDialogProps {
   cover?: typeof renderCover;
 }
 
-type Loaded = { doc: Document; loadAsset: (hash: string) => Promise<{ mimeType: string; bytes: ArrayBuffer } | null> };
+type Loaded = LoadedFile;
 
 async function loadSource(source: PublishSource, storage: DocumentStorage | null, api: EvoraApi): Promise<Loaded> {
   if (source.kind === 'local') {
@@ -56,6 +61,8 @@ async function loadSource(source: PublishSource, storage: DocumentStorage | null
  * Publishing a file to the Community, free: what kind of resource it is, a
  * title, a description, tags, and (when it was published before) notes for
  * the new version. The cover is the file's first page, drawn by the app.
+ * It goes to the server; or, without one or when chosen, to everyone, on the
+ * public list (PublishToListDialog.tsx).
  */
 export function PublishDialog({ source, storage, onClose, onNavigate, api = defaultApi, community = defaultCommunity, cover = renderCover }: PublishDialogProps) {
   const account = useAccount();
@@ -72,7 +79,33 @@ export function PublishDialog({ source, storage, onClose, onNavigate, api = defa
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ id: string; version: number } | null>(null);
+  /** Whether there is a server to publish on; null until it has answered. */
+  const [server, setServer] = useState<boolean | null>(null);
+  const [saved, setSaved] = useState(false);
+  /** Offered to everyone, on the public list, rather than on the server. */
+  const [toEveryone, setToEveryone] = useState(false);
+  /** Whether the server's owner allows that. */
+  const [mayOffer, setMayOffer] = useState(false);
   const sourceKey = source.kind === 'local' ? localSourceKey(source.fileId) : docSourceKey(source.docId);
+
+  useEffect(() => {
+    let current = true;
+    community
+      .tags()
+      .then(() => current && setServer(true))
+      .catch((cause: unknown) => current && setServer(!isNoServer(cause)));
+    return () => {
+      current = false;
+    };
+  }, [community]);
+
+  useEffect(() => {
+    let current = true;
+    void publicListAllowed(() => api.health()).then((yes) => current && setMayOffer(yes));
+    return () => {
+      current = false;
+    };
+  }, [api]);
 
   // Whether this file was published before: then this is a new version of it.
   useEffect(() => {
@@ -123,6 +156,71 @@ export function PublishDialog({ source, storage, onClose, onNavigate, api = defa
 
   useEffect(() => () => void (coverUrl && URL.revokeObjectURL(coverUrl)), [coverUrl]);
 
+  const offer = { type: 'file' as const, name: source.name, load: () => loadSource(source, storage, api) };
+  if (server === false && source.kind === 'local') {
+    const save = async (): Promise<void> => {
+      setError(null);
+      try {
+        const opened = storage && (await openFile(storage, source.fileId));
+        if (!storage || !opened) throw new Error('That file is no longer on this device.');
+        if (await saveTextToDisk(exportFileName(opened.doc.name), await exportFileText(storage, opened.doc, opened.meta))) setSaved(true);
+      } catch (cause) {
+        setError(errorMessage(cause));
+      }
+    };
+    return (
+      <PublishToListDialog
+        what={offer}
+        onClose={onClose}
+        cover={cover}
+        others={
+          <>
+            {saved && (
+              <span role="status" className="mr-auto text-ink">
+                The file is saved.
+              </span>
+            )}
+            {error && (
+              <span role="alert" className="mr-auto text-danger">
+                {error}
+              </span>
+            )}
+            {desktopBridge() && (
+              <button
+                type="button"
+                className="ev-button"
+                title="Publish only to your own team, on a server"
+                onClick={() => {
+                  onClose();
+                  openCollaborationSettings();
+                }}
+              >
+                Choose a server…
+              </button>
+            )}
+            <button type="button" className="ev-button" title="Keep it private: save the file, and send it to whom you like" onClick={() => void save()}>
+              Save file to share…
+            </button>
+          </>
+        }
+      />
+    );
+  }
+
+  if (toEveryone)
+    return (
+      <PublishToListDialog
+        what={offer}
+        onClose={onClose}
+        cover={cover}
+        others={
+          <button type="button" className="ev-button" onClick={() => setToEveryone(false)}>
+            Back
+          </button>
+        }
+      />
+    );
+
   if (!account) {
     return signIn ? (
       <AccountDialog mode="signup" reason="Publishing needs a free account. Browsing the Community needs none." onClose={onClose} api={api} />
@@ -135,6 +233,11 @@ export function PublishDialog({ source, storage, onClose, onNavigate, api = defa
             <button type="button" className="ev-button" onClick={onClose}>
               Cancel
             </button>
+            {mayOffer && (
+              <button type="button" className="ev-button" onClick={() => setToEveryone(true)}>
+                Everyone, on the public list…
+              </button>
+            )}
             <button type="button" className="ev-button ev-button-primary" onClick={() => setSignIn(true)}>
               Sign in or create an account
             </button>
@@ -197,6 +300,14 @@ export function PublishDialog({ source, storage, onClose, onNavigate, api = defa
   return (
     <Dialog title={existing ? 'Publish a new version' : 'Publish to Community'} onClose={onClose} width={560}>
       <form className="flex flex-col gap-3" onSubmit={submit}>
+        {mayOffer && (
+          <div className="flex flex-wrap items-center gap-2 text-dim">
+            <span className="flex-1">Published on this server, for the people who use it.</span>
+            <button type="button" className="ev-button" onClick={() => setToEveryone(true)}>
+              Everyone, on the public list…
+            </button>
+          </div>
+        )}
         <div className="flex gap-3 max-sm:flex-col">
           <div
             aria-label="Cover"

@@ -1,0 +1,18 @@
+{
+  "slug": "evora-basalt-components",
+  "order": 11,
+  "kind": "components",
+  "title": "Basalt components",
+  "description": "Buttons, inputs, cards and menus with thick outlines and one bright colour. Every component has properties for its words, icons and parts, so an instance is changed from the panel, not by digging into layers.",
+  "tags": [
+    "components",
+    "buttons",
+    "inputs",
+    "cards",
+    "menus",
+    "library"
+  ],
+  "license": "MIT",
+  "createdAt": "2026-12-22",
+  "updatedAt": "2026-12-22"
+}

@@ -367,7 +367,7 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
               session.openThread(selected ? null : thread.id);
             }}
           >
-            <Avatar name={first.author.name} color={first.author.color} size={22} />
+            <Avatar name={first.author.name} color={first.author.color} picture={first.author.picture} size={22} />
             {thread.comments.length > 1 && (
               <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9.5px] font-bold text-white">
                 {thread.comments.length}
@@ -446,7 +446,7 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
             className="absolute flex h-7 w-7 items-center justify-center p-0.5 shadow-[var(--ev-shadow-pop)]"
             style={{ left: pinScreen(draft).x, top: pinScreen(draft).y - 28, borderRadius: '14px 14px 14px 2px', background: 'var(--ev-accent)' }}
           >
-            {me && <Avatar name={me.name} color={me.color} size={22} />}
+            {me && <Avatar name={me.name} color={me.color} picture={me.picture} size={22} />}
           </span>
           <div className="ev-popover pointer-events-auto absolute p-2.5" style={{ width: POPOVER_WIDTH, ...popoverAt(pinScreen(draft)) }} role="dialog" aria-label="New comment">
             <CommentComposer
@@ -467,7 +467,7 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
       {/* Someone is spotlighting: follow them in a moment, unless "Not now". */}
       {offerPeer && !followed && (
         <div role="status" className="ev-popover pointer-events-auto absolute left-1/2 top-2 flex -translate-x-1/2 items-center gap-2 py-1.5 pl-3 pr-1.5 text-[11.5px]">
-          <Avatar name={offerPeer.user.name} color={offerPeer.user.color} size={18} />
+          <Avatar name={offerPeer.user.name} color={offerPeer.user.color} picture={offerPeer.user.picture} size={18} />
           {offerPeer.user.name} is spotlighting: following them…
           <button type="button" className="ev-button !h-6 !px-2 text-[11px]" onClick={() => session.declineSpotlight()}>
             Not now

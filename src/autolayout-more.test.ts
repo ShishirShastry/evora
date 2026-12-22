@@ -370,3 +370,39 @@ describe('CSS for the new settings', () => {
     expect(css).toContain('align-content: space-around');
   });
 });
+
+describe('A hugging frame inside an instance', () => {
+  // A label in a component without a layout: a row of one text, 8 px of padding on each side.
+  const labelled = (props: LayerPatch) => {
+    let doc = createDocument('Labels');
+    const pageId = getPages(doc)[0]!.id;
+    const field = addLayer(doc, 'FRAME', pageId, { width: 300, height: 40 });
+    const label = addLayer(field.doc, 'FRAME', field.id, { x: 100, y: 5, layoutMode: 'HORIZONTAL', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG', paddingLeft: 8, paddingRight: 8, ...props });
+    const text = addLayer(label.doc, 'TEXT', label.id, { characters: 'Goal' } as LayerPatch);
+    const made = createComponent(lay(text.doc), [field.id])!;
+    const used = createInstance(made.doc, made.id, { parentId: pageId, at: { x: 0, y: 100 } })!;
+    doc = lay(used.doc);
+    const say = (from: Document, characters: string) => restoreLayout(from, patchNode(from, used.id, { overrides: { [text.id]: { characters } } } as LayerPatch), approximateMeasurer);
+    const shown = (from: Document) => node(from, getChildIds(from, used.id)[0] as NodeId);
+    return { doc, say, shown };
+  };
+  const sides = (layer: LayerNode) => ({ left: layer.x, right: layer.x + layer.width, centre: layer.x + layer.width / 2 });
+
+  it.each([
+    ['left', 'MIN', 0],
+    ['right', 'MAX', 0],
+    ['centre', 'CENTER', 0],
+    // Upside down, as a label is made to grow to the left: the side it keeps is that of its box as it lies.
+    ['left', 'MIN', 180],
+    ['right', 'MAX', 180],
+  ] as const)('keeps its %s where its constraint is %s and it is turned %d degrees', (side, horizontal, rotation) => {
+    const { doc, say, shown } = labelled({ rotation, constraints: { horizontal, vertical: 'MIN' } });
+    const before = shown(doc);
+    const longer = say(doc, 'Goal description');
+    expect(shown(longer).width).toBeGreaterThan(before.width + 20);
+    expect(sides(shown(longer))[side]).toBeCloseTo(sides(before)[side], 1);
+    // It stays there however often the document is laid out, and comes back when the text does.
+    expect(shown(lay(longer))).toMatchObject({ x: shown(longer).x, width: shown(longer).width });
+    expect(shown(say(longer, 'Goal'))).toMatchObject({ x: before.x, width: before.width });
+  });
+});

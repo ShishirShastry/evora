@@ -107,6 +107,27 @@ export interface Register {
   /** Any JSON value; null for "removed". */
   v: unknown;
   c: Clock;
+  /**
+   * For a text's characters and the styles of its parts, sent by a client that merges texts: the clocks of
+   * both registers as the change was made from them (see `textBase`). The server keeps the change only if it
+   * still holds those; otherwise it answers with what it holds, and the client merges the two and sends again.
+   * Left out, the later clock wins as for every other register.
+   */
+  b?: string;
+}
+
+/** The properties that make up a text: changed together, and merged rather than replaced. */
+export const TEXT_PROPS = ['characters', 'styleRanges'] as const;
+
+/** The layer whose text a register is part of, or null for any other register. */
+export function textNodeOf(key: string): string | null {
+  const parsed = parseKey(key);
+  return parsed.kind === 'node' && (TEXT_PROPS as readonly string[]).includes(parsed.prop) ? parsed.nodeId : null;
+}
+
+/** Which version of a text a change was made from: the clocks of its registers. */
+export function textBase(clockOf: (key: string) => Clock | undefined, nodeId: string): string {
+  return TEXT_PROPS.map((prop) => clockOf(nodeKey(nodeId, prop)) ?? '').join('|');
 }
 
 /** A register as the server keeps it: with the server's sequence number of the change that set it. */
@@ -176,6 +197,8 @@ export interface User {
   /** A colour of their own for cursors, selections and avatars, as #rrggbb. */
   color: string;
   createdAt: string;
+  /** The key of their profile picture, when they have one (see UserRef). */
+  picture?: string;
 }
 
 /** Someone without an account who opened a document by its link. */
@@ -189,6 +212,8 @@ export interface UserRef {
   id: string;
   name: string;
   color: string;
+  /** The key of their profile picture (GET /api/pictures/<key>); absent without one, and from older servers. */
+  picture?: string;
   /** True for a guest without an account. */
   guest?: boolean;
 }
@@ -335,8 +360,11 @@ export interface Notification {
 // ------------------------------------------------------------------ the live connection (WebSocket at /ws)
 
 export type ClientMessage =
-  /** The first message: which document, and the last server sequence number already held (0 for none). */
-  | { t: 'hello'; docId: string; since: number; clientId: string; token?: string; guestToken?: string }
+  /**
+   * The first message: which document, and the last server sequence number already held (0 for none). `sent`: the
+   * clocks of changes to texts sent before the connection was lost, whose answers never came.
+   */
+  | { t: 'hello'; docId: string; since: number; clientId: string; token?: string; guestToken?: string; sent?: string[] }
   /** Changes made here, with an ID the server acknowledges. */
   | { t: 'ops'; id: string; ops: Register[] }
   | { t: 'presence'; presence: Presence }
@@ -347,27 +375,171 @@ export type ServerMessage =
    * The answer to hello: the registers changed since `since` (all of them when `full`), the server's
    * latest sequence number, who you are and may do, and who else is here.
    */
-  | { t: 'welcome'; seq: number; full: boolean; registers: StoredRegister[]; you: Peer; peers: Peer[]; doc: DocInfo }
+  | { t: 'welcome'; seq: number; full: boolean; registers: StoredRegister[]; you: Peer; peers: Peer[]; doc: DocInfo; arrived?: string[] }
   /** Changes from someone else, already applied on the server. */
   | { t: 'ops'; seq: number; ops: StoredRegister[]; from: string }
-  /** Your changes with this ID were kept, up to this sequence number. */
-  | { t: 'ack'; id: string; seq: number }
+  /**
+   * Your changes with this ID were kept, up to this sequence number. `stale`: except those to these texts, which someone
+   * else had changed since the version yours were made from (`Register.b`); this is what the server holds of them.
+   */
+  | { t: 'ack'; id: string; seq: number; stale?: StoredRegister[] }
   /** Your changes with this ID were not kept (you may not edit, or they were not valid). */
   | { t: 'rejected'; id: string; reason: string }
   | { t: 'presence'; peer: Peer }
   | { t: 'leave'; clientId: string }
   | { t: 'comment'; event: CommentEvent }
+  /**
+   * The whiteboard's timer, voting and results (server/board.ts): all three right after `welcome`, later only those that
+   * changed. `now` is the server's clock, which the timer counts by. Votes in an open voting are the receiver's own only.
+   */
+  | { t: 'board'; now: number; timer?: BoardTimer | null; voting?: BoardVoting | null; results?: VotingResult[] }
   /** What you may do changed; null means you may no longer open the document, and the connection closes. */
   | { t: 'access'; role: Role | null; linkAccess: LinkAccess }
   | { t: 'error'; code: 'unauthorized' | 'forbidden' | 'not-found' | 'bad-request'; message: string }
   | { t: 'pong' };
+
+// ------------------------------------------------------------------ the whiteboard's timer and voting
+
+/**
+ * A countdown everyone in the file sees. Times are milliseconds on the
+ * server's clock (on the device's own, for a file that is not shared).
+ */
+export interface BoardTimer {
+  /** When it runs out, while it runs; null while it is paused. */
+  endsAt: number | null;
+  /** What was left when it was paused; 0 while it runs. */
+  left: number;
+  /** How long it was set for, with the minutes added since. */
+  total: number;
+}
+
+export type TimerCommand = { action: 'start'; ms: number } | { action: 'pause' } | { action: 'resume' } | { action: 'add' } | { action: 'stop' };
+
+export const TIMER_MIN_MS = 1000;
+export const TIMER_MAX_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60_000;
+/** How long a timer that ran out is still shown (and can still be given another minute). */
+export const TIMER_DONE_MS = 60_000;
+
+/** The timer as there is one at `now`: none once it ran out a while ago. */
+export function timerAt(timer: BoardTimer | null, now: number): BoardTimer | null {
+  return timer && timer.endsAt !== null && now - timer.endsAt >= TIMER_DONE_MS ? null : timer;
+}
+
+/** The time left, never less than 0. */
+export function timerLeft(timer: BoardTimer, now: number): number {
+  return Math.max(0, timer.endsAt === null ? timer.left : timer.endsAt - now);
+}
+
+/** The timer after a command. Commands sent twice, or that no longer fit (pausing one that ran out), leave it as it is. */
+export function timerAfter(current: BoardTimer | null, command: TimerCommand, now: number): BoardTimer | null {
+  const timer = timerAt(current, now);
+  if (command.action === 'start') {
+    const ms = Math.min(TIMER_MAX_MS, Math.max(TIMER_MIN_MS, Math.round(command.ms)));
+    return { endsAt: now + ms, left: 0, total: ms };
+  }
+  if (!timer || command.action === 'stop') return null;
+  const left = timerLeft(timer, now);
+  if (command.action === 'pause') return timer.endsAt === null || left === 0 ? timer : { ...timer, endsAt: null, left };
+  if (command.action === 'resume') return timer.endsAt !== null ? timer : { ...timer, endsAt: now + left, left: 0 };
+  const added = Math.min(MINUTE_MS, TIMER_MAX_MS - left);
+  const total = left === 0 ? added : timer.total + added;
+  return timer.endsAt === null ? { ...timer, left: left + added, total } : { endsAt: now + left + added, left: 0, total };
+}
+
+/** Votes by layer ID. */
+export type VoteCounts = Record<string, number>;
+
+/** A voting that is open. What others voted for is not in it: it is known once the voting ends. */
+export interface BoardVoting {
+  id: string;
+  title: string;
+  /** How many votes each person has. They may put several on one layer. */
+  perPerson: number;
+  /** The name of who started it. */
+  startedBy: string;
+  startedAt: string;
+  /** The votes of the person this is sent to. */
+  mine: VoteCounts;
+}
+
+/** A voting that has ended: totals only, most votes first. Who voted for what is not kept. */
+export interface VotingResult {
+  id: string;
+  title: string;
+  perPerson: number;
+  startedBy: string;
+  startedAt: string;
+  endedAt: string;
+  /** How many people voted. */
+  voters: number;
+  /** `name` is what the layer was called when the voting ended, for one that is deleted later. */
+  layers: { id: string; name: string; votes: number }[];
+}
+
+/** The answer to votes: what is kept, and what could not be. */
+export interface VoteAnswer {
+  mine: VoteCounts;
+  /** Layers the server does not have (deleted, or not received yet). */
+  missing: string[];
+  /** Layers that got fewer votes than asked for, because no more were left. */
+  over: string[];
+}
+
+export const VOTES_MAX = 50;
+export const VOTING_TITLE_MAX = 120;
+/** How many ended votings a file keeps. */
+export const RESULTS_MAX = 50;
+
+export function votesUsed(votes: VoteCounts): number {
+  return Object.values(votes).reduce((sum, count) => sum + count, 0);
+}
+
+/**
+ * One person's votes after they set the counts in `wanted`: votes taken back
+ * first, then those added, up to `perPerson` altogether. Votes are added only
+ * to layers that exist; from one that is gone they can still be taken back.
+ */
+export function castVotes(mine: VoteCounts, wanted: VoteCounts, perPerson: number, exists: (id: string) => boolean): VoteAnswer {
+  const next: VoteCounts = Object.assign(Object.create(null) as VoteCounts, mine);
+  const missing: string[] = [];
+  const over: string[] = [];
+  const entries = Object.entries(wanted);
+  for (const [id, count] of entries) {
+    if (count >= (next[id] ?? 0)) continue;
+    if (count > 0) next[id] = count;
+    else delete next[id];
+  }
+  let left = perPerson - votesUsed(next);
+  for (const [id, count] of entries) {
+    const more = count - (next[id] ?? 0);
+    if (more <= 0) continue;
+    if (!exists(id)) {
+      missing.push(id);
+      continue;
+    }
+    const given = Math.min(more, Math.max(0, left));
+    if (given < more) over.push(id);
+    if (given > 0) next[id] = (next[id] ?? 0) + given;
+    left -= given;
+  }
+  return { mine: { ...next }, missing, over };
+}
+
+/** Totals over everyone's votes, most first; layers with as many votes in the order of their names. */
+export function tallyVotes(votes: Iterable<VoteCounts>, nameOf: (id: string) => string): VotingResult['layers'] {
+  const totals = new Map<string, number>();
+  for (const person of votes) for (const [id, count] of Object.entries(person)) totals.set(id, (totals.get(id) ?? 0) + count);
+  return [...totals].map(([id, count]) => ({ id, name: nameOf(id), votes: count })).sort((a, b) => b.votes - a.votes || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
 
 // ------------------------------------------------------------------ the HTTP API (JSON under /api)
 
 /**
  * Requests carry `Authorization: Bearer <token>` (a session from signing up or
  * in) or, for someone without an account, `X-Evora-Guest: <guestToken>`.
- * Errors answer with a status and `{ error: string }`.
+ * Errors answer with a status and `{ error: string }`. The routes of the
+ * whiteboard's timer and voting are described in server/board.ts.
  *
  * - POST   /api/auth/signup            {email, name, password}       -> AuthResult (201); a pending invite for that email is taken up
  * - POST   /api/auth/login             {email, password}             -> AuthResult
@@ -375,6 +547,9 @@ export type ServerMessage =
  * - POST   /api/guests                 {name}                        -> GuestResult
  * - GET    /api/me                                                   -> {user, workspaces}
  * - PATCH  /api/me                     {name?, password?, color?}    -> User
+ * - PUT    /api/me/picture             PNG, JPEG or WebP bytes       -> User
+ * - DELETE /api/me/picture                                           -> User
+ * - GET    /api/pictures/:key                                        -> the picture
  * - GET    /api/workspaces                                           -> Workspace[]
  * - POST   /api/workspaces             {name}                        -> Workspace (201)
  * - PATCH  /api/workspaces/:id         {name}                        -> Workspace          (owner)
@@ -426,6 +601,8 @@ export interface AuthResult {
 /** The other ways of signing in that the server offers. */
 export interface AuthProviders {
   google: boolean;
+  /** Whether a forgotten password can be set anew with a link by email (absent from older servers). */
+  resetByEmail?: boolean;
 }
 
 /** Where the app's Google sign-in comes back to, with `?ticket=` or `?error=`. */

@@ -14,6 +14,8 @@ This page describes the format, the API and how to develop one. The examples in 
 
 Each `examples/<name>.evora-plugin` is the installable file made from the folder of the same name.
 
+The plugins and widgets of the Community page are in [`community/`](community/), made and bundled the same way; `node plugins/build-community.mjs` puts them, and the examples, in `public/community/plugins/`.
+
 Plugins written for **Figma's Plugin API** also run, unchanged: see [§8](#8-plugins-written-for-figma) and the samples in [`figma-examples/`](figma-examples/).
 
 ## 1. What a plugin is

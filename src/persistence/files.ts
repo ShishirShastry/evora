@@ -15,6 +15,7 @@ import {
   type FileKind,
   type FileMeta,
 } from '../core';
+import { readDeviceFolders } from './deviceFolders';
 import { summarize, type DocumentStorage, type FileSummary } from './storage';
 
 /** File-level operations of the file browser. Each returns what the caller needs to refresh its list. */
@@ -26,8 +27,10 @@ export interface OpenedFile {
   repairs: string[];
 }
 
-export async function listFiles(storage: DocumentStorage): Promise<FileSummary[]> {
-  const files = await storage.list();
+/** The files on this device, the last edited first. Those in the trash are left out, or with `trashed` they alone are listed. */
+export async function listFiles(storage: DocumentStorage, options: { trashed?: boolean } = {}): Promise<FileSummary[]> {
+  const { trash } = readDeviceFolders();
+  const files = (await storage.list()).filter((file) => file.id in trash === (options.trashed ?? false));
   return files.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
 }
 
@@ -127,7 +130,7 @@ export async function exportFileText(storage: DocumentStorage, doc: Document, me
 export const MAX_FILE_DEPTH = 200;
 
 /** Whether a parsed JSON value nests more than `limit` deep, walked without recursion. */
-function nestedDeeperThan(value: unknown, limit: number): boolean {
+export function nestedDeeperThan(value: unknown, limit = MAX_FILE_DEPTH): boolean {
   if (!value || typeof value !== 'object') return false;
   const stack: [object, number][] = [[value, 1]];
   while (stack.length > 0) {

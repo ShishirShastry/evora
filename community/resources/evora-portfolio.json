@@ -1,0 +1,17 @@
+{
+  "slug": "evora-portfolio",
+  "order": 10,
+  "kind": "template",
+  "title": "Portfolio: Studio Oblong",
+  "description": "A portfolio site for a small design studio that does not exist: a home page and one project page. A strict twelve-column grid, very large type, one colour, and four pieces of geometric artwork drawn as vectors.",
+  "tags": [
+    "portfolio",
+    "website",
+    "studio",
+    "typography",
+    "template"
+  ],
+  "license": "MIT",
+  "createdAt": "2026-12-22",
+  "updatedAt": "2026-12-22"
+}

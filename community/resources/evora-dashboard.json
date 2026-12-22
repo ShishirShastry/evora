@@ -1,0 +1,17 @@
+{
+  "slug": "evora-dashboard",
+  "order": 3,
+  "kind": "template",
+  "title": "Dashboard: Northline freight",
+  "description": "An operations dashboard for a made-up freight company, in light and dark. The dark screen is the same design with its variables switched to Dark. Sidebar items, tiles, badges and table rows are components.",
+  "tags": [
+    "dashboard",
+    "data",
+    "dark mode",
+    "web app",
+    "template"
+  ],
+  "license": "MIT",
+  "createdAt": "2026-12-22",
+  "updatedAt": "2026-12-22"
+}

@@ -1,0 +1,25 @@
+name: Community entry
+description: Offer a file or a plugin to everyone who uses Evora. Start it in Evora, with Publish to Community….
+title: "Community: "
+labels: [community-entry]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start in Evora: choose **Publish to Community…** in a file's menu, or beside a plugin in **Manage plugins…**. It saves a .zip and brings you here.
+
+        This page is public, and so is what you drop on it. Someone looks at it before it is listed.
+  - type: textarea
+    id: file
+    attributes:
+      label: The .zip that Evora saved
+      description: Drop it here, as it is, and wait until it is uploaded. One .zip for each issue.
+    validations:
+      required: true
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: Sharing
+      options:
+        - label: I made this, or I am allowed to share it, and anyone may use it under the licence I chose in Evora.
+          required: true

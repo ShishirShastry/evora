@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { emptyPublicList } from './list-helpers';
 
 /**
  * A guard for the Phase 9 screens in the light theme on a phone (375 px wide):
@@ -112,6 +113,7 @@ test.describe.serial('Phase 9 screens in the light theme on a phone', () => {
 
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext({ viewport: DESKTOP });
+    await emptyPublicList(context);
     await context.addInitScript(() => {
       const key = 'evora:preferences';
       const saved = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>;

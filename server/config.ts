@@ -18,6 +18,7 @@
  * | --shutdown-seconds      | EVORA_SHUTDOWN_SECONDS      | 10               |
  * | --webhooks-allow-private| EVORA_WEBHOOKS_ALLOW_PRIVATE| off              |
  * | (variable only)         | EVORA_SITES                 | on               |
+ * | (variable only)         | EVORA_PUBLIC_LIST           | on               |
  * | (variable only)         | EVORA_SMTP_URL              | (email off)      |
  * | (variable only)         | EVORA_MAIL_FROM             | (email off)      |
  * | (variable only)         | EVORA_MAIL_DAILY_LIMIT      | 100              |
@@ -54,6 +55,8 @@ export interface ServerConfig {
   webhooksAllowPrivate: boolean;
   /** Whether shared files may be published as websites here (server/sites.ts). */
   sites: boolean;
+  /** Whether the app may show the Community's public list, which is read from GitHub. */
+  publicList: boolean;
 }
 
 /** Where mail goes and whom it is from. */
@@ -206,5 +209,9 @@ export function readConfig(args: string[], env: Record<string, string | undefine
   if (sitesText && !['1', '0', 'true', 'false', 'yes', 'no', 'on', 'off'].includes(sitesText)) throw new ConfigError(`websites: EVORA_SITES "${env.EVORA_SITES}" is not on or off (1 or 0)`);
   const sites = !['0', 'false', 'no', 'off'].includes(sitesText);
 
-  return { port, host: listenHost, dataDir, serveDir, publicUrl, google, maxUploadBytes, maxJsonBytes, trustProxy, shutdownMs, fresh, mail, webhooksAllowPrivate, sites };
+  const listText = (env.EVORA_PUBLIC_LIST ?? '').trim().toLowerCase();
+  if (listText && !['1', '0', 'true', 'false', 'yes', 'no', 'on', 'off'].includes(listText)) throw new ConfigError(`public list: EVORA_PUBLIC_LIST "${env.EVORA_PUBLIC_LIST}" is not on or off (1 or 0)`);
+  const publicList = !['0', 'false', 'no', 'off'].includes(listText);
+
+  return { port, host: listenHost, dataDir, serveDir, publicUrl, google, maxUploadBytes, maxJsonBytes, trustProxy, shutdownMs, fresh, mail, webhooksAllowPrivate, sites, publicList };
 }

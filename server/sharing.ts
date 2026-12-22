@@ -38,10 +38,10 @@
  * - POST   /documents/:id/transfer {userId}      -> DocInfo               (owner)
  * - GET    /embed/:id                            -> {embed: boolean}      (anyone)
  */
-import type { DocInfo, Role } from '../src/collab/protocol.ts';
+import type { DocInfo, Role, UserRef } from '../src/collab/protocol.ts';
 import { RateLimiter, hashPassword, verifyPassword } from './auth.ts';
 import type { ApiExtension, Ctx } from './api.ts';
-import { newId, now, personId, TRASH_WORKSPACE, type DocRow, type Identity, type Store } from './store.ts';
+import { newId, now, personId, TRASH_WORKSPACE, userRef, type DocRow, type Identity, type Store } from './store.ts';
 
 export type LinkScope = 'file' | 'prototype';
 export type EmbedSetting = 'off' | 'any' | 'listed';
@@ -82,7 +82,7 @@ export interface LinkStatus {
 export interface AccessRequestInfo {
   id: string;
   docId: string;
-  user: { id: string; name: string; color: string; email?: string };
+  user: UserRef & { email?: string };
   role: Role;
   message: string;
   status: 'pending' | 'granted' | 'denied';
@@ -341,7 +341,7 @@ export const extension: ApiExtension = (kit) => {
     return {
       id: row.id,
       docId: row.doc_id,
-      user: { id: row.user_id, name: user?.name ?? 'Someone', color: user?.color ?? '#888888', ...(withEmail && user ? { email: user.email } : {}) },
+      user: { ...(user ? userRef(user) : { id: row.user_id, name: 'Someone', color: '#888888' }), ...(withEmail && user ? { email: user.email } : {}) },
       role: row.role,
       message: row.message,
       status: row.status,

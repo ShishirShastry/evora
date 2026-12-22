@@ -32,6 +32,8 @@ export interface LiveConnection {
   onComment(callback: (event: CommentEvent) => void): () => void;
   pendingCount(): number;
   onPending(callback: (count: number) => void): () => void;
+  /** Changes made here were taken back unsent, because this person may only view now. */
+  onDropped?(callback: (count: number) => void): () => void;
   close(): void;
   /** The document's details as the server last gave them, when the connection knows them. */
   info?(): DocInfo | null;
@@ -53,6 +55,8 @@ export interface CollabState {
   status: string;
   /** Changes made here that the server has not yet acknowledged. */
   pending: number;
+  /** How many changes made here were lost when this person's rights to edit were taken away, until they have read it. */
+  dropped: number;
   peers: Peer[];
   you: Peer | null;
   role: Role | null;
@@ -147,6 +151,7 @@ export function initialCollabState(docId: string | null): CollabState {
     info: null,
     status: docId ? 'connecting' : 'local',
     pending: 0,
+    dropped: 0,
     peers: [],
     you: null,
     role: null,
@@ -245,6 +250,7 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
           applyAccess(store.getState().role);
         }),
         connection.onPending((pending) => set({ pending })),
+        connection.onDropped?.((dropped) => set({ dropped })) ?? (() => undefined),
         connection.onPeers((peers) => {
           const state = store.getState();
           const following = state.following;

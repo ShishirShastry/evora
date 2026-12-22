@@ -1,0 +1,25 @@
+{
+  "format": "evora-plugin",
+  "formatVersion": 1,
+  "manifest": {
+    "id": "org.evora.status-label",
+    "name": "Status label",
+    "version": "1.0.0",
+    "description": "A label that says how a design is doing: draft, in progress, in review, approved or blocked. Click it for the next status.",
+    "author": "Evora",
+    "kind": "widget",
+    "api": 1,
+    "permissions": [],
+    "commands": [],
+    "widgets": [
+      {
+        "id": "status",
+        "name": "Status label"
+      }
+    ],
+    "main": "main.js",
+    "ui": null
+  },
+  "code": "// Status label: a click shows the next status.\n\nconst STATUSES = [\n  { name: 'Draft', fill: '#ededf1', ink: '#44444c', dot: '#8a8a94' },\n  { name: 'In progress', fill: '#e3efff', ink: '#0b4f9e', dot: '#0a7cff' },\n  { name: 'In review', fill: '#fff0d6', ink: '#7a4600', dot: '#e07b00' },\n  { name: 'Approved', fill: '#ddf5e7', ink: '#0d5c35', dot: '#1a9e5c' },\n  { name: 'Blocked', fill: '#ffe5e6', ink: '#a01f24', dot: '#e5484d' },\n];\n\nevora.widget.register('status', {\n  initialState: { status: 0 },\n  render({ status }) {\n    const { name, fill, ink, dot } = STATUSES[status] ?? STATUSES[0];\n    return {\n      type: 'frame', name: 'Status label', direction: 'horizontal', padding: { vertical: 8, horizontal: 14 }, spacing: 8, align: 'center', cornerRadius: 20, fill, onClick: 'next',\n      children: [{ type: 'ellipse', name: 'Dot', width: 8, height: 8, fill: dot }, { type: 'text', name: 'Status', text: name, fontSize: 14, fontWeight: 600, fill: ink }],\n    };\n  },\n  handlers: { next: ({ status }) => ({ status: (status + 1) % STATUSES.length }) },\n});\n",
+  "ui": null
+}

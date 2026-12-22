@@ -9,6 +9,8 @@ import {
   isBoardItem,
   isText,
   markdownList,
+  mergeTextContent,
+  moveOffset,
   nestParagraphs,
   paragraphStyleAt,
   toggleParagraphList,
@@ -18,13 +20,16 @@ import {
   rangeCharacterStyle,
   replaceText,
   resolveLineHeight,
+  sameValue,
   styleTextRange,
   setTextCharacters,
   boardItemLabel,
   stylesBetween,
+  textHunks,
   textLayerName,
   type CharacterStyle,
   type NodeId,
+  type TextHunk,
   type RangeStylePatch,
   type TextNode,
   type TextStyleRange,
@@ -62,6 +67,9 @@ interface Snapshot {
   anchor: number;
   focus: number;
 }
+
+/** Where a selection's ends are once the text has been changed. */
+const moveBoth = (hunks: readonly TextHunk[], at: { anchor: number; focus: number }): { anchor: number; focus: number } => ({ anchor: moveOffset(hunks, at.anchor), focus: moveOffset(hunks, at.focus) });
 
 /** How many characters come before a point of the DOM inside the editor, or null for a point outside it. */
 function offsetOf(root: HTMLElement, container: Node, offset: number): number | null {
@@ -208,15 +216,32 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
       const text = current();
       if (!text || composing) return;
       if (rendered !== text) {
+        let shifted = false;
         // A change that did not come from typing here (the properties panel, say) starts the typing history afresh.
         if (rendered !== null && text !== own) {
-          history.past = [];
-          history.future = [];
+          if (rendered.characters !== text.characters) {
+            // Someone else typed in this text: the caret stays with the characters it was at, and undoing takes back only what was typed here.
+            const hunks = textHunks(rendered.characters, text.characters);
+            const was = rendered;
+            const carry = (step: Snapshot): Snapshot => {
+              const merged = mergeTextContent(was, step, text);
+              return { ...merged, ...moveBoth(textHunks(step.characters, merged.characters), step) };
+            };
+            history.past = history.past.map(carry);
+            history.future = history.future.map(carry);
+            const moved = moveBoth(hunks, selection);
+            selection.anchor = moved.anchor;
+            selection.focus = moved.focus;
+            shifted = true;
+          } else if (!sameValue(rendered.styleRanges, text.styleRanges)) {
+            history.past = [];
+            history.future = [];
+          }
         }
         renderRuns(el, text);
         rendered = text;
         const length = text.characters.length;
-        if (selection.anchor > length || selection.focus > length) setSelection(Math.min(selection.anchor, length), Math.min(selection.focus, length));
+        if (shifted || selection.anchor > length || selection.focus > length) setSelection(Math.min(selection.anchor, length), Math.min(selection.focus, length));
       }
       showSelection();
     };
@@ -438,9 +463,16 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
       const text = current();
       if (!text || session.finished) return;
       // What the input method wrote into the element is now taken into the document.
-      const typed = (el.textContent ?? '').replace(/\r\n?/g, '\n');
+      let typed = (el.textContent ?? '').replace(/\r\n?/g, '\n');
       const live = window.getSelection();
-      const at = Math.min(live?.focusNode ? (offsetOf(el, live.focusNode, live.focusOffset) ?? typed.length) : typed.length, typed.length);
+      let at = Math.min(live?.focusNode ? (offsetOf(el, live.focusNode, live.focusOffset) ?? typed.length) : typed.length, typed.length);
+      if (rendered && rendered.characters !== text.characters) {
+        // Someone else typed in this text meanwhile: both are kept.
+        const plain = (characters: string): { characters: string; styleRanges: TextStyleRange[] } => ({ characters, styleRanges: [] });
+        const merged = mergeTextContent(plain(rendered.characters), plain(typed), plain(text.characters)).characters;
+        at = moveOffset(textHunks(typed, merged), at);
+        typed = merged;
+      }
       if (typed !== text.characters) {
         remember(text, false);
         ensureGesture();
@@ -556,6 +588,8 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
     // Something else can end the edit (Escape pressed elsewhere, undo): then it is completed here.
     const unsubscribe = store.subscribe((state) => {
       if (state.editingTextId !== id) complete();
+      // Someone else's change is drawn at once, before the next key is typed into the text as it was.
+      else if (state.doc === state.remoteDoc && state.doc.nodes[id] !== rendered) sync();
     });
 
     el.addEventListener('beforeinput', onBeforeInput);

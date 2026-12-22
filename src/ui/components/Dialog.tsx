@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 
@@ -10,9 +10,13 @@ interface DialogProps {
   width?: number;
 }
 
+/** True inside something that covers the whole window (AccessCover): dialogs opened from there go over it. */
+export const DialogOverCover = createContext(false);
+
 /** A modal dialog: closes on Escape or a click outside, and returns focus to where it was. */
 export function Dialog({ title, onClose, children, footer, width = 420 }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const overCover = useContext(DialogOverCover);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -24,7 +28,7 @@ export function Dialog({ title, onClose, children, footer, width = 420 }: Dialog
 
   const dialog = (
     <div
-      className="ev-backdrop fixed inset-0 z-50 flex items-center justify-center p-6"
+      className={`ev-backdrop fixed inset-0 flex items-center justify-center p-6 ${overCover ? 'z-[90]' : 'z-50'}`}
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

@@ -157,7 +157,7 @@ function SharedComments() {
                 className={`ev-row flex w-full items-start gap-2 rounded-[8px] border-0 px-2 py-2 text-left ${openId === thread.id ? 'bg-selected' : 'bg-transparent hover:bg-hover'}`}
                 onClick={() => goToThread(store, session, thread)}
               >
-                <Avatar name={first.author.name} color={first.author.color} size={22} />
+                <Avatar name={first.author.name} color={first.author.color} picture={first.author.picture} size={22} />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-center gap-1.5">
                     {isNew && <span aria-label="Unread" className="h-2 w-2 flex-none rounded-full bg-accent" />}

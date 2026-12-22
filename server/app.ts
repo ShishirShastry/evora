@@ -6,7 +6,8 @@
  * Two routes are answered here, before the API, so that they work whatever
  * state the rest is in and need no account:
  * - GET /api/health   -> {ok, version, uptime, db: "ok"} (200), or {ok: false, ..., db: "error"} (503)
- *                        when the database cannot be read, or while the server is stopping
+ *                        when the database cannot be read, or while the server is stopping;
+ *                        with publicList: false where the owner turned the public list off
  * - GET /api/version  -> {version, node, database}
  */
 import * as community from './community.ts';
@@ -15,6 +16,7 @@ import * as libraries from './libraries.ts';
 import * as webhooks from './webhooks.ts';
 import * as plugins from './plugins.ts';
 import * as versions from './versions.ts';
+import * as board from './board.ts';
 import * as reviews from './reviews.ts';
 import * as sharing from './sharing.ts';
 import * as sites from './sites.ts';
@@ -67,6 +69,8 @@ export interface ServerOptions {
   webhooks?: webhooks.WebhookOptions;
   /** Websites published from shared files (server/sites.ts): on unless turned off. */
   sites?: sites.SiteOptions;
+  /** Whether the app may show the Community's public list, which is on GitHub: yes unless turned off (EVORA_PUBLIC_LIST). */
+  publicList?: boolean;
 }
 
 export interface RunningServer {
@@ -107,11 +111,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const store = new Store(options.dataDir);
   const hub = new Hub(store, { heartbeatMs: options.heartbeatMs ?? 15_000 });
   // The parts built on the API: their tables, then their routes.
-  for (const part of [versions, reviews, plugins, community, developer, webhooks, sharing, sites]) part.setup(store);
+  for (const part of [versions, reviews, plugins, community, developer, webhooks, sharing, sites, board]) part.setup(store);
   // Sends webhooks: hears the store's events and delivers them, trying again when an endpoint fails.
   const dispatcher = new webhooks.WebhookDispatcher(store, options.webhooks);
   const api = createApi(store, hub, {
-    extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension, sharing.extension, sites.extensionFor(options.sites)],
+    extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension, sharing.extension, sites.extensionFor(options.sites), board.extension],
     version,
     maxJsonBytes: options.maxJsonBytes ?? 2 * MB,
     maxUploadBytes: maxMessageBytes,
@@ -140,7 +144,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     const uptime = Math.floor((Date.now() - startedAt) / 1000);
     const db = databaseOk();
     if (stopping) sendJson(res, 503, { ok: false, version, uptime, db: db.ok ? 'ok' : 'error', stopping: true });
-    else if (db.ok) sendJson(res, 200, { ok: true, version, uptime, db: 'ok' });
+    else if (db.ok) sendJson(res, 200, { ok: true, version, uptime, db: 'ok', ...(options.publicList === false ? { publicList: false } : {}) });
     else sendJson(res, 503, { ok: false, version, uptime, db: 'error', error: db.error });
   }
 
@@ -172,7 +176,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       sites.serveSite(store, options.sites ?? {}, req, res);
     } else if (options.serveDir) {
       // An embed of a file: other sites may frame it as far as the file's embed setting says (server/sharing.ts).
-      serveStatic(options.serveDir, req, res, path.startsWith('/embed/') ? sharing.frameAncestors(store, path) : undefined);
+      serveStatic(options.serveDir, req, res, path.startsWith('/embed/') ? sharing.frameAncestors(store, path) : undefined, options.publicList !== false);
     } else {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('This is the Evora collaboration server: the app talks to it under /api and /ws.');

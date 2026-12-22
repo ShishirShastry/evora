@@ -32,6 +32,7 @@
     "e2e:desktop": "playwright test -c e2e/desktop.config.ts",
     "desktop:icons": "electron electron/make-icons.mjs",
     "backup": "node server/backup.ts",
+    "reset-link": "node server/reset-link.ts",
     "i18n": "node i18n/main.ts",
     "mcp:build": "vite build -c mcp/vite.config.ts"
   },
@@ -154,7 +155,8 @@
       "shortcutName": "Evora",
       "deleteAppDataOnUninstall": false,
       "artifactName": "Evora-Setup-${version}.${ext}",
-      "license": "LICENSE"
+      "license": "LICENSE",
+      "include": "build/installer.nsh"
     },
     "portable": {
       "artifactName": "Evora-${version}-portable.${ext}"

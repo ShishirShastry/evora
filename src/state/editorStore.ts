@@ -10,7 +10,9 @@ import {
   isGradient,
   isLayer,
   markChanged,
+  mergeTextContent,
   pageKindOf,
+  patchNode,
   refitDocument,
   restoreLayout,
   settleSlides,
@@ -25,6 +27,7 @@ import {
 import { DEFAULT_VIEWPORT, type Size, type Viewport } from '../engine/viewport';
 import type { Theme } from '../persistence/prefs';
 import { editPosed } from './motionPose';
+import { rebaseHistory, textContentOf } from './remoteHistory';
 
 export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder' | 'sticky' | 'boardShape' | 'connector' | 'arrow' | 'bucket' | 'eraser' | 'cut';
 
@@ -78,6 +81,8 @@ export interface HistoryEntry {
   patch: DocumentPatch;
   before: EditorSnapshot;
   after: EditorSnapshot;
+  /** Set when someone else's changes were taken out of the step (see remoteHistory.ts): its layers are then laid out again when it is taken. */
+  rebased?: true;
 }
 
 export const HISTORY_LIMIT = 500;
@@ -259,20 +264,21 @@ export interface EditorActions {
    * differently than it did (a font has finished loading). Not an undo step:
    * nothing was edited, the layers are only given the sizes they should have had.
    */
-  refitText(): void;
+  refitText(ids?: readonly NodeId[]): void;
   setSaveStatus(status: SaveStatus, error?: string | null): void;
   /** Allows or refuses changes to the document (see `readOnly`). Refusing them ends a gesture in progress, putting back what it changed. */
   setReadOnly(readOnly: boolean): void;
   /**
    * Shows a document changed by someone else. It replaces the document as it
    * is, without restoring layout (the change was laid out where it was made),
-   * leaves the undo and redo history alone (each person undoes only their own
-   * steps), keeps the selection and the page to what still exists, and marks
+   * takes what they changed out of the undo and redo steps (each person undoes
+   * only their own changes; `ours` says that nobody else changed anything, so
+   * the steps stay as they are), keeps the selection and the page to what still exists, and marks
    * the change as remote (see `remoteDoc`). A gesture in progress carries on
    * from the changed document; if the change removed what is selected, the
    * gesture is ended and recorded first.
    */
-  applyRemote(next: Document): void;
+  applyRemote(next: Document, ours?: boolean): void;
 }
 
 export type EditorStore = StoreApi<EditorState & EditorActions>;
@@ -483,7 +489,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         if (!state.gesture) return;
         // Tools often work a step out from the document as the gesture found it: what others changed since is carried into it.
         const worked = editPosed(state.gesture.doc, state.selection, fn);
-        const next = normalize(state.gesture.doc, state.gesture.remote ? carryPatches(worked, state.gesture.remote) : worked);
+        const next = normalize(state.gesture.doc, state.gesture.remote ? carryPatches(worked, state.gesture.remote, state.editingTextId) : worked);
         const selection = select ? sanitizeSelection(next, state.pageId, select) : sanitizeSelection(next, state.pageId, state.selection);
         if (next === state.doc && sameIds(selection, state.selection)) return;
         set({ doc: next, selection, ...keepEdits(next, selection, state) });
@@ -545,7 +551,8 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         const state = get();
         const entry = state.undoStack[state.undoStack.length - 1];
         if (!entry) return;
-        const next = applyPatch(state.doc, entry.patch, 'backward');
+        const undone = applyPatch(state.doc, entry.patch, 'backward');
+        const next = entry.rebased ? normalize(state.doc, undone) : undone;
         // Redo returns to the points selected now.
         const kept: HistoryEntry = { ...entry, after: { ...entry.after, vectorEdit: state.vectorEdit } };
         set({
@@ -563,7 +570,8 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         const state = get();
         const entry = state.redoStack[state.redoStack.length - 1];
         if (!entry) return;
-        const next = applyPatch(state.doc, entry.patch, 'forward');
+        const redone = applyPatch(state.doc, entry.patch, 'forward');
+        const next = entry.rebased ? normalize(state.doc, redone) : redone;
         // A later undo returns to the points selected now.
         const kept: HistoryEntry = { ...entry, before: { ...entry.before, vectorEdit: state.vectorEdit } };
         set({
@@ -789,9 +797,9 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         set({ doc: withAssets(state.doc), gesture: state.gesture ? { ...state.gesture, doc: withAssets(state.gesture.doc) } : null });
       },
 
-      refitText() {
+      refitText(ids) {
         const state = get();
-        const refit = (doc: Document): Document => markChanged(doc, refitDocument(doc, measurer));
+        const refit = (doc: Document): Document => markChanged(doc, refitDocument(doc, measurer, ids));
         const next = refit(state.doc);
         if (next === state.doc) return;
         // Keep an open gesture's snapshot in step, so that the refit is not undone with the gesture, nor recorded as part of it.
@@ -809,18 +817,18 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         set({ readOnly, ...(readOnly ? { renamingId: null, editingTextId: null, textSelection: null, vectorEdit: null, paintEdit: null } : {}) });
       },
 
-      applyRemote(next) {
+      applyRemote(next, ours = false) {
         if (next === get().doc) return;
         // A gesture whose layers someone else has just removed cannot carry on: what it did so far is kept as one step.
         const before = get();
         if (before.gesture && before.selection.some((id) => !next.nodes[id])) get().commitGesture('Edit');
         const state = get();
         let gesture = state.gesture;
+        const remote = diffDocuments(state.doc, next);
         if (gesture) {
           // The gesture is worked out from its snapshot each time, so the snapshot takes the change as well.
-          const remote = diffDocuments(state.doc, next);
           // Steps worked out from the old snapshot (most tools keep their own) carry the change too, so it is not undone by the next one.
-          if (remote) gesture = { ...gesture, doc: { ...applyPatch(gesture.doc, remote, 'forward'), name: next.name, assets: next.assets }, remote: [...(gesture.remote ?? []), remote] };
+          if (remote) gesture = { ...gesture, doc: { ...snapshotWith(gesture.doc, state.doc, next, remote), name: next.name, assets: next.assets }, remote: [...(gesture.remote ?? []), remote] };
         }
         const view = withPage(state, next, state.pageId, state.selection);
         const keeps = (id: NodeId | null, type?: string): NodeId | null => (id !== null && next.nodes[id] && (!type || next.nodes[id]?.type === type) ? id : null);
@@ -829,6 +837,9 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
           doc: next,
           remoteDoc: next,
           gesture,
+          ...(remote && !ours
+            ? { undoStack: rebaseHistory(state.undoStack, remote, state.doc, next, 'after') as HistoryEntry[], redoStack: rebaseHistory(state.redoStack, remote, state.doc, next, 'before') as HistoryEntry[] }
+            : {}),
           hoveredId: keeps(state.hoveredId),
           renamingId: keeps(state.renamingId),
           editingTextId,
@@ -838,6 +849,18 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       },
     };
   });
+}
+
+/** A gesture's snapshot with someone else's change in it. What the gesture itself has done to a text is not part of that change. */
+function snapshotWith(snapshot: Document, before: Document, after: Document, remote: DocumentPatch): Document {
+  let doc = applyPatch(snapshot, remote, 'forward');
+  for (const id in remote.nodes) {
+    const props = remote.nodes[id]?.after;
+    if (!props || !('characters' in props || 'styleRanges' in props)) continue;
+    const [held, was, is] = [textContentOf(snapshot, id), textContentOf(before, id), textContentOf(after, id)];
+    if (held && was && is) doc = patchNode(doc, id, mergeTextContent(was, held, is));
+  }
+  return doc;
 }
 
 export function getSession(state: EditorState): SessionState {

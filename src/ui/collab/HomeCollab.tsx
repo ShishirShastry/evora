@@ -1,6 +1,7 @@
 import { openInNewTab } from '../../state/tabs';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { clearAccount } from '../../collab/account';
+import { serverGone } from '../../collab/serverStatus';
 import { ApiError, documentLink, errorMessage, inviteLink, type EvoraApi, type MembersResult } from '../../collab/api';
 import { filesApi as defaultFiles, filterFiles, sortFiles, type FileInfo, type FilesApi, type Project } from '../../collab/files';
 import type { DocInfo, Role, Workspace } from '../../collab/protocol';
@@ -14,9 +15,11 @@ import { NewFileMenu } from '../files/NewFileMenu';
 import { FileTable, FileToolbar, Glyph, useFilesStore, useListPrefs } from '../files/parts';
 import { useFocusSoon } from './AccountDialog';
 import { DocGrid } from './DocCard';
+import { copyThumbnail } from '../home/Thumbnail';
 import { copyText, FREE_NOTE, ROLE_LABELS } from './hooks';
 import { InviteForm, MembersList, RoleSelect } from './Members';
 import { newSharedDocument } from './upload';
+import type { DeviceFolders } from '../../persistence/deviceFolders';
 
 /**
  * What the file browser shows: the files on this device, a workspace's shared
@@ -24,7 +27,8 @@ import { newSharedDocument } from './upload';
  * favourite files, or a workspace's trash.
  */
 export type HomeView =
-  | { kind: 'local' }
+  | { kind: 'local'; folderId?: string }
+  | { kind: 'device-trash' }
   | { kind: 'workspace'; id: string; projectId?: string }
   | { kind: 'shared' }
   | { kind: 'recents' }
@@ -43,15 +47,19 @@ export function homeViewHash(view: HomeView): string {
       return '#/recents';
     case 'favorites':
       return '#/favorites';
+    case 'device-trash':
+      return '#/trash';
     default:
-      return '#/';
+      return view.kind === 'local' && view.folderId ? `#/folder/${view.folderId}` : '#/';
   }
 }
 
 /** The workspaces of the signed-in person, read from the server, with a way to read them again. */
-export function useWorkspaces(api: EvoraApi, signedIn: boolean): { workspaces: Workspace[] | null; error: string | null; reload: () => void } {
+export function useWorkspaces(api: EvoraApi, signedIn: boolean): { workspaces: Workspace[] | null; error: string | null; gone: boolean; reload: () => void } {
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** No server answers: everything shared is out of reach, not just this list. */
+  const [gone, setGone] = useState(false);
   const reload = useCallback(() => {
     if (!signedIn) {
       setWorkspaces(null);
@@ -62,15 +70,17 @@ export function useWorkspaces(api: EvoraApi, signedIn: boolean): { workspaces: W
       .then((list) => {
         setWorkspaces(list);
         setError(null);
+        setGone(false);
       })
       .catch((cause: unknown) => {
+        setGone(serverGone(cause));
         // A session the server no longer knows (it ended, or the server's data was reset): signed out here too.
         if (cause instanceof ApiError && cause.status === 401) clearAccount();
         else setError(errorMessage(cause));
       });
   }, [api, signedIn]);
   useEffect(reload, [reload]);
-  return { workspaces, error, reload };
+  return { workspaces, error, gone, reload };
 }
 
 interface HomeRailProps {
@@ -82,7 +92,21 @@ interface HomeRailProps {
   /** Goes to the Community. */
   onCommunity?: () => void;
   files?: FilesApi;
+  /** Signed out, the rail has this device's files only, and a way to begin working with others. */
+  signedIn?: boolean;
+  onTeam?: () => void;
+  /** No server answers: what to do about it is said in place of the workspaces. */
+  serverGone?: boolean;
+  onRetry?: () => void;
+  /** The folders of the files on this device, listed under them. */
+  device?: DeviceFolders;
+  onNewFolder?: () => void;
+  /** Files on this device were dropped on a folder (null: on “Files on this device”), or on the trash. */
+  onDropFiles?: (fileIds: string[], to: { folderId: string | null } | 'trash') => void;
 }
+
+/** What the files being dragged from the file browser are carried as: their IDs, as JSON. */
+export const DRAGGED_FILES = 'application/x-evora-files';
 
 /** The projects of a workspace, read again whenever something in the file browser changes. */
 export function useProjects(files: FilesApi, workspaceId: string | null): Project[] {
@@ -106,18 +130,38 @@ export function useProjects(files: FilesApi, workspaceId: string | null): Projec
 }
 
 /**
- * The file browser's left rail while signed in, as Figma's: Recents and
- * Favorites, this device, files shared with you, the Community, then each
- * workspace; the open workspace shows its projects and its trash.
+ * The file browser's left rail, as Figma's: Recents and Favorites, this
+ * device with its folders and trash, and the Community; signed in, also the
+ * files shared with you and each workspace; the open workspace shows its
+ * projects and its trash.
  */
-export function HomeRail({ view, onView, workspaces, error, onNewWorkspace, onCommunity, files = defaultFiles }: HomeRailProps) {
+export function HomeRail({ view, onView, workspaces, error, onNewWorkspace, onCommunity, files = defaultFiles, signedIn = true, onTeam, serverGone: gone = false, onRetry, device, onNewFolder, onDropFiles }: HomeRailProps) {
+  const [over, setOver] = useState<string | null>(null);
   const openId = view.kind === 'workspace' || view.kind === 'trash' ? view.id : null;
   const projects = useProjects(files, openId);
   const row = 'ev-row flex h-8 w-full items-center gap-2 rounded-[8px] border-0 px-2 text-left';
-  const item = (selected: boolean, label: string, icon: ReactNode, onClick: () => void, detail?: string, key?: string, indent = false) => (
+  const dropOn = (key: string, to: { folderId: string | null } | 'trash') =>
+    onDropFiles && {
+      onDragOver: (event: DragEvent) => {
+        if (!event.dataTransfer.types.includes(DRAGGED_FILES)) return;
+        event.preventDefault();
+        setOver(key);
+      },
+      onDragLeave: () => setOver(null),
+      onDrop: (event: DragEvent) => {
+        const carried = event.dataTransfer.getData(DRAGGED_FILES);
+        setOver(null);
+        if (!carried) return;
+        event.preventDefault();
+        onDropFiles(JSON.parse(carried) as string[], to);
+      },
+    };
+  const item = (selected: boolean, label: string, icon: ReactNode, onClick: () => void, detail?: string, key?: string, indent = false, drop?: ReturnType<typeof dropOn>) => (
     <button
       key={key}
       type="button"
+      {...drop}
+      style={drop && over !== null && over === (key ?? 'device') ? { boxShadow: 'inset 0 0 0 1.5px var(--ev-ring)' } : undefined}
       aria-current={selected ? 'page' : undefined}
       className={`${row} ${indent ? '!h-7 pl-7 text-[12px]' : ''} ${selected ? 'bg-selected text-ink' : 'bg-transparent text-dim hover:bg-hover hover:text-ink'}`}
       onClick={onClick}
@@ -128,14 +172,62 @@ export function HomeRail({ view, onView, workspaces, error, onNewWorkspace, onCo
     </button>
   );
   return (
-    <nav aria-label="Workspaces" className="ev-panel flex w-[232px] flex-none flex-col gap-0.5 overflow-y-auto p-2 max-md:max-h-[36%] max-md:w-auto max-md:*:flex-none">
+    <nav aria-label={signedIn ? 'Workspaces' : 'Files'} className="ev-panel flex w-[232px] flex-none flex-col gap-0.5 overflow-y-auto p-2 max-md:max-h-[36%] max-md:w-auto max-md:*:flex-none">
       {item(view.kind === 'recents', 'Recents', <Glyph name="clock" size={15} />, () => onView({ kind: 'recents' }))}
       {item(view.kind === 'favorites', 'Favorites', <Icon name="star" size={15} />, () => onView({ kind: 'favorites' }))}
-      {item(view.kind === 'local', 'Files on this device', <Icon name="device" size={15} />, () => onView({ kind: 'local' }))}
-      {item(view.kind === 'shared', 'Shared with me', <Icon name="users" size={15} />, () => onView({ kind: 'shared' }))}
+      {item(view.kind === 'local' && !view.folderId, 'Files on this device', <Icon name="device" size={15} />, () => onView({ kind: 'local' }), undefined, undefined, false, dropOn('device', { folderId: null }))}
+      {device && (view.kind === 'local' || view.kind === 'device-trash') && (
+        <>
+          {device.folders.map((folder) =>
+            item(
+              view.kind === 'local' && view.folderId === folder.id,
+              folder.name,
+              <Glyph name="folder" size={14} />,
+              () => onView({ kind: 'local', folderId: folder.id }),
+              undefined,
+              folder.id,
+              true,
+              dropOn(folder.id, { folderId: folder.id }),
+            ),
+          )}
+          {onNewFolder && item(false, 'New folder…', <Icon name="plus" size={14} />, onNewFolder, undefined, 'new-folder', true)}
+          {item(view.kind === 'device-trash', 'Trash', <Icon name="trash" size={14} />, () => onView({ kind: 'device-trash' }), undefined, 'device-trash', true, dropOn('device-trash', 'trash'))}
+        </>
+      )}
+      {signedIn && item(view.kind === 'shared', 'Shared with me', <Icon name="users" size={15} />, () => onView({ kind: 'shared' }))}
       {onCommunity && item(false, 'Community', <Glyph name="globe" size={15} />, onCommunity)}
+      {!signedIn && (
+        <>
+          <div className="min-h-3 flex-1" />
+          <div className="flex flex-col gap-2 rounded-[10px] bg-field p-3 shadow-[var(--ev-sunk)] max-md:mt-2">
+            <span className="flex items-center gap-2 text-[12px] font-semibold text-ink">
+              <Icon name="users" size={15} />
+              Work with your team
+            </span>
+            <p className="m-0 text-[11.5px] leading-relaxed text-dim">Edit files together, comment and share links. Free, with no limits.</p>
+            <button type="button" className="ev-button !h-7" onClick={onTeam}>
+              Get started
+            </button>
+          </div>
+        </>
+      )}
+      {signedIn && (
+      <>
       <h2 className="m-0 mt-3 px-2 pb-1 text-[11px] font-semibold text-dim">Workspaces</h2>
-      {error && (
+      {error && gone && (
+        <div role="alert" className="mx-1 mb-1 flex flex-col gap-2 rounded-[8px] bg-field p-2.5 text-[11.5px] leading-relaxed text-dim shadow-[var(--ev-sunk)]">
+          Your team server does not answer. Files on this device work without it.
+          <span className="flex gap-1.5">
+            <button type="button" className="ev-button !h-7" onClick={onRetry}>
+              Try again
+            </button>
+            <button type="button" className="ev-button !h-7" onClick={onTeam}>
+              Details…
+            </button>
+          </span>
+        </div>
+      )}
+      {error && !gone && (
         <p role="alert" className="m-0 px-2 text-[11px] text-danger">
           {error}
         </p>
@@ -175,6 +267,8 @@ export function HomeRail({ view, onView, workspaces, error, onNewWorkspace, onCo
       </button>
       <div className="flex-1" />
       <p className="m-0 px-2 pt-3 text-[11px] leading-relaxed text-faint">{FREE_NOTE}. Unlimited workspaces and files.</p>
+      </>
+      )}
     </nav>
   );
 }
@@ -248,12 +342,12 @@ function useDocActions({ api, files, canAddHere, onOpen, onChanged, onError, onN
 
   const duplicate = async (doc: DocInfo): Promise<void> => {
     if (canAddHere) {
-      await files.duplicateFile(doc.id);
+      await copyThumbnail(doc.id, (await files.duplicateFile(doc.id)).id);
       return;
     }
     const target = (await api.listWorkspaces()).find((workspace) => workspace.role !== 'viewer');
     if (!target) throw new Error('You cannot add files to any workspace. Make a workspace of your own first.');
-    await files.duplicateFile(doc.id, { workspaceId: target.id });
+    await copyThumbnail(doc.id, (await files.duplicateFile(doc.id, { workspaceId: target.id })).id);
   };
 
   const menuFor = (doc: DocInfo, rename: (() => void) | null): MenuItem[] => {
@@ -740,11 +834,21 @@ interface WorkspaceMembersDialogProps {
   onLeft: () => void;
 }
 
+/** That there is an invite link, and until when it works. */
+function linkState(links: readonly { expiresAt: string | null }[]): string {
+  if (links.length > 1) return `${links.length} invite links work now.`;
+  const until = links[0]?.expiresAt;
+  return until ? `An invite link works until ${new Date(until).toLocaleDateString()}.` : 'An invite link works, with no end.';
+}
+
 /** A workspace's members: invite by email with a role, change roles, remove people, and copy an invite link. */
 export function WorkspaceMembersDialog({ api, workspace, meId, onClose, onChanged, onLeft }: WorkspaceMembersDialogProps) {
   const [members, setMembers] = useState<MembersResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [linkRole, setLinkRole] = useState<Role>('editor');
+  /** Days the next link works; 0 for no end. */
+  const [linkDays, setLinkDays] = useState(30);
+  const [links, setLinks] = useState<{ expiresAt: string | null }[]>([]);
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const owner = workspace.role === 'owner';
@@ -756,7 +860,9 @@ export function WorkspaceMembersDialog({ api, workspace, meId, onClose, onChange
       .workspaceMembers(workspace.id)
       .then(setMembers)
       .catch((cause: unknown) => setError(errorMessage(cause)));
-  }, [api, workspace.id]);
+    // A server from before links could end does not say; nothing is shown then.
+    if (canInvite) Promise.resolve(api.inviteLinks?.(workspace.id)).then((found) => setLinks(found ?? []), () => undefined);
+  }, [api, workspace.id, canInvite]);
 
   const act = (action: () => Promise<void>): void => {
     setError(null);
@@ -791,6 +897,15 @@ export function WorkspaceMembersDialog({ api, workspace, meId, onClose, onChange
             canManage={owner}
             roles={roles}
             leaveLabel={owner ? undefined : 'Leave'}
+            onCancelInvite={
+              canInvite
+                ? (email) =>
+                    act(async () => {
+                      await api.removeWorkspaceMember(workspace.id, email);
+                      setMembers(await api.workspaceMembers(workspace.id));
+                    })
+                : undefined
+            }
             onRole={(member, role) => act(async () => setMembers(await api.setWorkspaceMemberRole(workspace.id, member.user.id, role)))}
             onRemove={(member) =>
               act(async () => {
@@ -811,27 +926,53 @@ export function WorkspaceMembersDialog({ api, workspace, meId, onClose, onChange
             <p className="m-0 text-dim">Anyone who opens it and signs in joins the workspace with this role.</p>
             <div className="flex items-center gap-1.5">
               <RoleSelect label="Role given by the invite link" value={linkRole} roles={roles} onChange={setLinkRole} />
+              <select aria-label="How long the invite link works" className="ev-field !h-7 !w-auto flex-none" value={linkDays} onChange={(event) => setLinkDays(Number(event.target.value))}>
+                <option value={1}>1 day</option>
+                <option value={7}>7 days</option>
+                <option value={30}>30 days</option>
+                <option value={0}>No end</option>
+              </select>
               <button
                 type="button"
                 className="ev-button !h-7"
                 onClick={() =>
                   act(async () => {
-                    const { token } = await api.createInviteLink(workspace.id, linkRole);
+                    const { token } = await api.createInviteLink(workspace.id, linkRole, { expiresInDays: linkDays || null, replace: true });
                     const url = inviteLink(token);
                     setLink(url);
                     setCopied(await copyText(url));
+                    setLinks(await api.inviteLinks(workspace.id));
                   })
                 }
               >
                 <Icon name="link" size={14} />
-                Copy invite link
+                New invite link
               </button>
             </div>
             {link && <input className="ev-field !h-7 text-dim" readOnly aria-label="Invite link" value={link} onFocus={(event) => event.currentTarget.select()} />}
             {copied && (
               <p role="status" className="m-0 text-success">
-                Invite link copied.
+                Invite link copied. Earlier links no longer work.
               </p>
+            )}
+            {links.length > 0 && (
+              <div className="flex items-center gap-2 text-dim">
+                <span className="min-w-0 flex-1">{linkState(links)}</span>
+                <button
+                  type="button"
+                  className="ev-button !h-7 flex-none"
+                  onClick={() =>
+                    act(async () => {
+                      await api.endInviteLinks(workspace.id);
+                      setLinks([]);
+                      setLink(null);
+                      setCopied(false);
+                    })
+                  }
+                >
+                  End it now
+                </button>
+              </div>
             )}
           </section>
         )}

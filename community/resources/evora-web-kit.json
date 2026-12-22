@@ -1,0 +1,18 @@
+{
+  "slug": "evora-web-kit",
+  "order": 1,
+  "kind": "ui-kit",
+  "title": "Plainsight web kit",
+  "description": "A calm, compact kit for web apps and settings pages: buttons, fields, tables, tabs, messages and a dialog, with variants, colour variables in light and dark, text styles and an example page in both modes.",
+  "tags": [
+    "ui kit",
+    "web",
+    "components",
+    "dark mode",
+    "design system",
+    "table"
+  ],
+  "license": "MIT",
+  "createdAt": "2026-12-22",
+  "updatedAt": "2026-12-22"
+}

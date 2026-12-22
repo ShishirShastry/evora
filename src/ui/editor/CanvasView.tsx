@@ -24,6 +24,7 @@ import { PosedEditor } from '../motion/PosedEditor';
 import { paintedDocument } from '../../state/motionPose';
 import { getTimeline, setTimeline, subscribeTimeline } from '../../state/timeline';
 import { CollabCanvasLayer } from '../collab/CanvasLayer';
+import { VotesLayer } from '../board/VotesLayer';
 import { canvasMenu, layerMenu } from './menus';
 import { TextEditor } from './TextEditor';
 import { SpacingValueEditor } from './SpacingValueEditor';
@@ -516,6 +517,8 @@ function CanvasHost() {
       )}
       {/* Others' cursors and selections, comment pins and threads: DOM laid over the canvases. */}
       <CollabCanvasLayer host={hostRef} />
+      {/* A whiteboard's votes, on the layers they are for. */}
+      <VotesLayer host={hostRef} />
       {memory !== 'normal' && (
         <div
           role="status"

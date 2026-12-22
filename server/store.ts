@@ -35,6 +35,10 @@ import {
   type User,
   type UserRef,
   type Workspace,
+  TEXT_PROPS,
+  nodeKey,
+  textBase,
+  textNodeOf,
 } from '../src/collab/protocol.ts';
 
 // ------------------------------------------------------------------ rows
@@ -53,6 +57,8 @@ export interface UserRow {
   email_verified?: number;
   /** 0 when the account does not want an email when someone mentions it (schema 3; 1 by default). */
   mention_emails?: number;
+  /** The key of their profile picture (server/pictures.ts), or null. */
+  picture?: string | null;
 }
 
 export interface GuestRow {
@@ -201,6 +207,16 @@ export function personId(who: Identity): string | null {
 }
 
 // ------------------------------------------------------------------ helpers
+
+/** The picture of a person as it is sent: left out when there is none. */
+function pictureField(row: Pick<UserRow, 'picture'>): { picture?: string } {
+  return row.picture ? { picture: row.picture } : {};
+}
+
+/** Someone with an account, as others are shown them. */
+export function userRef(row: Pick<UserRow, 'id' | 'name' | 'color' | 'picture'>): UserRef {
+  return { id: row.id, name: row.name, color: row.color, ...pictureField(row) };
+}
 
 /** A random ID of 16 URL-safe characters: never a ":" (register keys split on it). */
 export function newId(): string {
@@ -567,6 +583,7 @@ export class Store {
       if (!columns.includes('email_verified')) this.db.exec(`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0`);
       if (version < 3) this.db.exec(`UPDATE users SET email_verified = 1 WHERE google_sub IS NOT NULL`);
     });
+    if (!columns.includes('picture')) this.db.exec(`ALTER TABLE users ADD COLUMN picture TEXT`);
     if (!columns.includes('mention_emails')) this.db.exec(`ALTER TABLE users ADD COLUMN mention_emails INTEGER NOT NULL DEFAULT 1`);
     // Links that confirm an address: only their hash is kept, with the address they were sent to.
     this.db.exec(`CREATE TABLE IF NOT EXISTS email_tokens (
@@ -576,7 +593,26 @@ export class Store {
       created_at INTEGER NOT NULL,
       expires_at INTEGER NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens(user_id);`);
+    CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens(user_id);
+    -- The changes to texts that were kept lately, by clock: someone whose connection was lost before the answer asks which
+    -- arrived, since a text changed again by others does not show it.
+    CREATE TABLE IF NOT EXISTS text_changes (
+      doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+      clock TEXT NOT NULL,
+      PRIMARY KEY (doc_id, clock)
+    ) WITHOUT ROWID;
+    -- Links that set a new password (server/accounts.ts); mailed: sent to the address, not made on the command line.
+    CREATE TABLE IF NOT EXISTS password_resets (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      mailed INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id);`);
+    // When an invite link stops working (milliseconds); links from before this last until they are replaced.
+    const links = (this.db.prepare(`PRAGMA table_info(invite_links)`).all() as { name: string }[]).map((column) => column.name);
+    if (!links.includes('expires_at')) this.db.exec(`ALTER TABLE invite_links ADD COLUMN expires_at INTEGER`);
   }
 
   close(): void {
@@ -667,7 +703,7 @@ export class Store {
   /** The user a session token (by its hash) belongs to; a session not used for SESSION_IDLE_MS has ended. */
   sessionUser(tokenHash: string): UserRow | undefined {
     const row = this.one<UserRow & { last_used: number; started: string }>(
-      `SELECT u.id, u.email, u.name, u.color, u.password, u.created_at, u.email_verified, u.mention_emails, s.last_used, s.created_at AS started FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
+      `SELECT u.id, u.email, u.name, u.color, u.password, u.created_at, u.email_verified, u.mention_emails, u.picture, s.last_used, s.created_at AS started FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
       tokenHash,
     );
     if (!row) return undefined;
@@ -689,6 +725,7 @@ export class Store {
       created_at: row.created_at,
       email_verified: row.email_verified,
       mention_emails: row.mention_emails,
+      picture: row.picture,
     };
   }
 
@@ -703,7 +740,7 @@ export class Store {
   }
 
   userDto(row: UserRow): User {
-    return { id: row.id, email: row.email, name: row.name, color: row.color, createdAt: row.created_at };
+    return { id: row.id, email: row.email, name: row.name, color: row.color, createdAt: row.created_at, ...pictureField(row) };
   }
 
   guestDto(row: GuestRow): Guest {
@@ -717,16 +754,21 @@ export class Store {
       return row ? { id, name: row.name, color: row.color, guest: true } : { id, name: 'Guest', color: '#8a8a8a', guest: true };
     }
     const row = this.userById(id);
-    return row ? { id, name: row.name, color: row.color } : { id, name: 'Someone', color: '#8a8a8a' };
+    return row ? userRef(row) : { id, name: 'Someone', color: '#8a8a8a' };
   }
 
   identityRef(who: Identity): UserRef | null {
-    if (who.kind === 'user') return { id: who.user.id, name: who.user.name, color: who.user.color };
+    if (who.kind === 'user') return userRef(who.user);
     if (who.kind === 'guest') return { id: who.guest.id, name: who.guest.name, color: who.guest.color, guest: true };
     return null;
   }
 
   // -------------------------------------------------------------- workspaces
+
+  /** The workspace and role an invite link gives, by its token's hash; undefined for one that is wrong, ended or expired. */
+  inviteLink(tokenHash: string): { workspace_id: string; role: Role; created_by: string } | undefined {
+    return this.one(`SELECT workspace_id, role, created_by FROM invite_links WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)`, tokenHash, Date.now());
+  }
 
   workspaceById(id: string): WorkspaceRow | undefined {
     return this.one<WorkspaceRow>(`SELECT * FROM workspaces WHERE id = ?`, id);
@@ -768,7 +810,7 @@ export class Store {
     const members = this.all<UserRow & { role: Role }>(
       `SELECT u.*, m.role FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? ORDER BY m.created_at, m.rowid`,
       workspaceId,
-    ).map((row) => ({ user: { id: row.id, name: row.name, color: row.color, email: row.email }, role: row.role }));
+    ).map((row) => ({ user: { ...userRef(row), email: row.email }, role: row.role }));
     const pending = this.all<{ email: string; role: Role; created_at: string }>(
       `SELECT email, role, created_at FROM workspace_invites WHERE workspace_id = ? ORDER BY created_at, rowid`,
       workspaceId,
@@ -842,7 +884,7 @@ export class Store {
     const members = this.all<UserRow & { role: Role }>(
       `SELECT u.*, m.role FROM document_members m JOIN users u ON u.id = m.user_id WHERE m.doc_id = ? ORDER BY m.created_at, m.rowid`,
       docId,
-    ).map((row) => ({ user: { id: row.id, name: row.name, color: row.color, email: row.email }, role: row.role }));
+    ).map((row) => ({ user: { ...userRef(row), email: row.email }, role: row.role }));
     const pending = this.all<{ email: string; role: Role; created_at: string }>(
       `SELECT email, role, created_at FROM document_invites WHERE doc_id = ? ORDER BY created_at, rowid`,
       docId,
@@ -986,6 +1028,12 @@ export class Store {
     ).map((row) => ({ k: row.key, v: JSON.parse(row.value) as unknown, c: row.clock, s: Number(row.seq) }));
   }
 
+  /** Which of these changes to texts, by clock, were kept. Those older than a week are forgotten here. */
+  arrivedTexts(docId: string, clocks: readonly string[]): string[] {
+    this.run(`DELETE FROM text_changes WHERE doc_id = ? AND clock < ?`, docId, makeClock(Date.now() - 7 * 24 * 60 * 60 * 1000, 0, '0'));
+    return clocks.filter((clock) => this.one(`SELECT 1 FROM text_changes WHERE doc_id = ? AND clock = ?`, docId, clock) !== undefined);
+  }
+
   /**
    * Merges changes into a document by their clocks: each one that is later
    * than what is held is kept with the next sequence number. All in one
@@ -994,7 +1042,7 @@ export class Store {
    * changes that were kept (the last for each key) and the document's
    * sequence number afterwards.
    */
-  applyRegisters(docId: string, ops: Register[]): { seq: number; kept: StoredRegister[] } {
+  applyRegisters(docId: string, ops: Register[]): { seq: number; kept: StoredRegister[]; stale: StoredRegister[] } {
     return this.tx(() => {
       const found = this.one<{ seq: number }>(`SELECT seq FROM documents WHERE id = ?`, docId);
       if (!found) throw new Error(`No document ${docId}`);
@@ -1005,11 +1053,20 @@ export class Store {
       const doc = this.one<{ seq: number }>(`SELECT seq FROM documents WHERE id = ?`, docId) as { seq: number };
       let seq = Number(doc.seq);
       const kept = new Map<string, StoredRegister>();
+      // Texts changed by someone else since the version these changes were made from: left as they are, for the client to merge.
+      const outdated = new Set<string>();
+      for (const op of ops) {
+        const node = typeof op.b === 'string' ? textNodeOf(op.k) : null;
+        if (node && !outdated.has(node) && textBase((key) => this.register(docId, key)?.c, node) !== op.b) outdated.add(node);
+      }
+      const stale = [...outdated].flatMap((node) => TEXT_PROPS.map((prop) => this.register(docId, nodeKey(node, prop))).filter((held) => held !== undefined));
       for (const op of ops) {
         observe(this.clock, op.c);
+        if (outdated.size > 0 && op.b !== undefined && outdated.has(textNodeOf(op.k) ?? '')) continue;
         const held = kept.get(op.k) ?? this.register(docId, op.k);
         if (!wins(op, held)) continue;
         seq++;
+        if (textNodeOf(op.k)) this.run(`INSERT OR IGNORE INTO text_changes (doc_id, clock) VALUES (?, ?)`, docId, op.c);
         const stored: StoredRegister = { k: op.k, v: op.v === undefined ? null : op.v, c: op.c, s: seq };
         this.run(
           `INSERT INTO registers (doc_id, key, value, clock, seq) VALUES (?, ?, ?, ?, ?)
@@ -1030,7 +1087,7 @@ export class Store {
         for (const hook of this.hooks) hook.afterApply?.(docId, [...kept.values()]);
         this.emit({ type: 'change', docId, keys: [...kept.keys()], seq });
       }
-      return { seq, kept: [...kept.values()].sort((a, b) => a.s - b.s) };
+      return { seq, kept: [...kept.values()].sort((a, b) => a.s - b.s), stale };
     });
   }
 

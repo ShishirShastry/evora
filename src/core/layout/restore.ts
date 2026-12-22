@@ -74,15 +74,16 @@ function restore(previous: Document, next: Document, measurer: TextMeasurer, all
  * Restores a document whose text may measure differently than it did (a font
  * has arrived): the text layers that come out at another size count as
  * changed, and every Auto Layout frame is laid out again, since text wraps
- * where its frame makes it.
+ * where its frame makes it. With `ids`, only those texts are fitted, and only
+ * the frames that this changes something for are laid out.
  */
-export function refitDocument(doc: Document, measurer: TextMeasurer): Document {
+export function refitDocument(doc: Document, measurer: TextMeasurer, ids?: readonly NodeId[]): Document {
   const texts: Record<NodeId, null> = {};
-  for (const id of idsOf(doc.nodes)) if (doc.nodes[id]?.type === 'TEXT') texts[id] = null;
+  for (const id of ids ?? idsOf(doc.nodes)) if (doc.nodes[id]?.type === 'TEXT') texts[id] = null;
   const without = setNodes(doc, texts);
   const refitted: Record<NodeId, null> = {};
   for (const id of changedIds(doc.nodes, fitTextLayers(without, doc, measurer).nodes)) refitted[id] = null;
-  return restoreLayout(setNodes(doc, refitted), doc, measurer, true);
+  return restoreLayout(setNodes(doc, refitted), doc, measurer, ids === undefined);
 }
 
 /** Whether two versions of a document say the same of every node. */

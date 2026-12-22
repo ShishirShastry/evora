@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { documentLink, errorMessage, type EvoraApi, type MembersResult } from '../../collab/api';
 import { linkOrigin } from '../../collab/endpoint';
-import type { DocInfo, LinkAccess, Member, Role, Workspace } from '../../collab/protocol';
+import type { DocInfo, LinkAccess, Member, Peer, Role, Workspace } from '../../collab/protocol';
 import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { copyPrototypeLink, planPrototypeLink } from '../prototype/links';
 import { InviteForm, MembersList } from './Members';
-import { copyText } from './hooks';
+import { Avatar } from './Avatar';
+import { ROLE_LABELS, copyText } from './hooks';
 import { SharingControls } from './SharingControls';
 
 export const LINK_ACCESS_OPTIONS: { value: LinkAccess; label: string; hint: string }[] = [
@@ -58,6 +59,37 @@ export function LinkAccessControl({ value, disabled, onChange }: LinkAccessContr
   );
 }
 
+interface Listed {
+  id: string;
+  name: string;
+  color: string;
+  picture?: string;
+  note: string;
+  role: Role;
+  me: boolean;
+}
+
+/** People with access that is not given here: names and roles to read. */
+function PeopleList({ label, people }: { label: string; people: readonly Listed[] }) {
+  return (
+    <ul aria-label={label} className="m-0 flex max-h-48 list-none flex-col gap-0.5 overflow-y-auto p-0">
+      {people.map((person) => (
+        <li key={person.id} className="flex min-h-9 items-center gap-2.5 rounded-[8px] px-1">
+          <Avatar name={person.name} color={person.color} picture={person.picture} size={26} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate font-medium">
+              {person.name}
+              {person.me && <span className="font-normal text-dim"> (you)</span>}
+            </span>
+            <span className="truncate text-[11px] text-dim">{person.note}</span>
+          </div>
+          <span className="flex-none text-dim">{ROLE_LABELS[person.role]}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 interface DocumentShareDialogProps {
   api: EvoraApi;
   info: DocInfo;
@@ -72,6 +104,8 @@ interface DocumentShareDialogProps {
   signedIn?: boolean;
   /** The frame its prototype link starts from; null (the default) starts where the file's first flow or frame does. */
   prototypeStartId?: string | null;
+  /** Who has the file open now. */
+  here?: readonly Peer[];
 }
 
 /**
@@ -79,7 +113,7 @@ interface DocumentShareDialogProps {
  * role, see and change who has access, choose who can open it by its link,
  * and copy the link. Free, with no limit on the number of people.
  */
-export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, origin, signedIn = true, prototypeStartId = null }: DocumentShareDialogProps) {
+export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, origin, signedIn = true, prototypeStartId = null, here = [] }: DocumentShareDialogProps) {
   const [members, setMembers] = useState<MembersResult | null>(null);
   const [workspaceMembers, setWorkspaceMembers] = useState<Member[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +175,8 @@ export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, or
     });
   };
   const direct = new Set(members?.members.map((member) => member.user.id) ?? []);
+  // Several tabs of one guest are one person.
+  const guests = [...new Map(here.filter((peer) => peer.user.guest).map((peer) => [peer.user.id, peer])).values()];
   const throughWorkspace = workspaceMembers.filter((member) => !direct.has(member.user.id));
 
   return (
@@ -165,6 +201,15 @@ export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, or
               canManage={manage}
               roles={role === 'owner' ? ['owner', 'editor', 'viewer'] : ['editor', 'viewer']}
               onRole={(member, newRole) => act(async () => setMembers(await api.setDocumentMemberRole(info.id, member.user.id, newRole)))}
+              onCancelInvite={
+                manage
+                  ? (email) =>
+                      act(async () => {
+                        await api.removeDocumentMember(info.id, email);
+                        setMembers(await api.documentMembers(info.id));
+                      })
+                  : undefined
+              }
               onRemove={(member) =>
                 act(async () => {
                   await api.removeDocumentMember(info.id, member.user.id);
@@ -174,10 +219,22 @@ export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, or
             />
           )}
           {throughWorkspace.length > 0 && (
-            <p className="m-0 flex items-center gap-2 text-dim">
-              <Icon name="users" size={14} />
-              {throughWorkspace.length === 1 ? '1 more person has' : `${throughWorkspace.length} more people have`} access through the workspace.
-            </p>
+            <>
+              <p className="m-0 mt-1 flex items-center gap-2 text-dim">
+                <Icon name="users" size={14} />
+                {throughWorkspace.length === 1 ? '1 more person has' : `${throughWorkspace.length} more people have`} access through the workspace.
+              </p>
+              <PeopleList
+                label="Access through the workspace"
+                people={throughWorkspace.map(({ user, role: held }) => ({ id: user.id, name: user.name, color: user.color, picture: user.picture, note: user.email, role: held, me: user.id === meId }))}
+              />
+            </>
+          )}
+          {guests.length > 0 && (
+            <>
+              <p className="m-0 mt-1 text-dim">Guests in the file now, by its link:</p>
+              <PeopleList label="Guests in the file now" people={guests.map((peer) => ({ id: peer.user.id, name: peer.user.name, color: peer.user.color, picture: peer.user.picture, note: 'Guest, without an account', role: peer.role, me: peer.user.id === meId }))} />
+            </>
           )}
         </section>
         <section aria-label="Link" className="flex flex-col gap-1.5">

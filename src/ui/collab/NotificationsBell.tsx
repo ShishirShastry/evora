@@ -51,7 +51,7 @@ export function notificationTarget(notification: Notification): string | null {
   return null;
 }
 
-/** The bell in the file browser's header: mentions, replies, invitations and files shared with you. */
+/** The bell in the file browser's header and the editor's: mentions, replies, invitations and files shared with you. */
 export function NotificationsBell({ api = defaultApi, onOpen }: { api?: EvoraApi; onOpen: (hash: string) => void }) {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -59,6 +59,8 @@ export function NotificationsBell({ api = defaultApi, onOpen }: { api?: EvoraApi
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
+    // Without a network there is nothing to ask; the browser's own word is enough.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     api
       .notifications()
       .then((items) => {
@@ -138,7 +140,7 @@ export function NotificationsBell({ api = defaultApi, onOpen }: { api?: EvoraApi
                           if (target) onOpen(target);
                         }}
                       >
-                        <Avatar name={item.from.name} color={item.from.color} size={26} />
+                        <Avatar name={item.from.name} color={item.from.color} picture={item.from.picture} size={26} />
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className={item.read ? 'text-dim' : 'font-semibold text-ink'}>{notificationTitle(item)}</span>
                           {item.text && <span className="line-clamp-2 text-dim">{plainBody(item.text)}</span>}

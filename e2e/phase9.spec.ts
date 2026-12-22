@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { emptyPublicList } from './list-helpers';
 
 /**
  * Phase 9 acceptance criterion: "External developers can extend Evora and
@@ -103,6 +104,7 @@ async function rename(page: Page, name: string): Promise<void> {
 
 async function arrive(browser: Browser, name: string): Promise<Person> {
   const context = await browser.newContext();
+  await emptyPublicList(context);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

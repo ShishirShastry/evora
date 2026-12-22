@@ -1,5 +1,5 @@
 import type { EvoraApi } from './api';
-import type { DocInfo, Role } from './protocol';
+import type { DocInfo, Role, UserRef } from './protocol';
 
 /**
  * Sharing controls (server/sharing.ts): a file's link can open the prototype
@@ -41,7 +41,7 @@ export interface LinkStatus {
 export interface AccessRequest {
   id: string;
   docId: string;
-  user: { id: string; name: string; color: string; email?: string };
+  user: UserRef & { email?: string };
   role: Role;
   message: string;
   status: 'pending' | 'granted' | 'denied';

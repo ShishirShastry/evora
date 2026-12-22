@@ -73,7 +73,7 @@ export function CommentComposer({ people, label, placeholder, submitLabel, initi
     return () => clearTimeout(timer);
   }, [autoFocus]);
 
-  const typing = mentionQueryAt(text, caret);
+  const typing = mentionQueryAt(text, caret, picked);
   const matches = typing && dismissed !== typing.start ? matchMentions(people, typing.query) : [];
   const listOpen = matches.length > 0;
 
@@ -277,7 +277,7 @@ export function ThreadView({ thread, meId, moderate, people, onReply, onResolve,
           const mine = comment.author.id === meId;
           return (
             <li key={comment.id} className="group flex gap-2">
-              <Avatar name={comment.author.name} color={comment.author.color} size={22} />
+              <Avatar name={comment.author.name} color={comment.author.color} picture={comment.author.picture} size={22} />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate font-semibold">{comment.author.name}</span>

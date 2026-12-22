@@ -176,7 +176,7 @@ export function RequestReviewDialog({
                     })
                   }
                 />
-                <Avatar name={person.name} color={person.color} size={20} />
+                <Avatar name={person.name} color={person.color} picture={person.picture} size={20} />
                 <span className="min-w-0 flex-1 truncate">{person.name}</span>
               </label>
             ))}
@@ -241,7 +241,7 @@ export function ReviewPanel({
           {review.reviewers.map((reviewer) => (
             <li key={reviewer.user.id} className="flex flex-col gap-0.5">
               <span className="flex items-center gap-2">
-                <Avatar name={reviewer.user.name} color={reviewer.user.color} size={18} />
+                <Avatar name={reviewer.user.name} color={reviewer.user.color} picture={reviewer.user.picture} size={18} />
                 <span className="min-w-0 flex-1 truncate">{reviewer.user.name}</span>
                 <span className={`text-[11px] ${reviewer.state === 'approved' ? 'text-success' : reviewer.state === 'changes_requested' ? 'text-warning' : 'text-dim'}`}>{REVIEWER_STATE_LABEL[reviewer.state]}</span>
               </span>

@@ -528,7 +528,7 @@ test.describe.serial('collaboration', () => {
         });
       socket.onmessage = (event) => {
         const message = JSON.parse(String(event.data)) as (typeof messages)[number];
-        if (message.t !== 'presence') messages.push(message);
+        if (message.t !== 'presence' && message.t !== 'board') messages.push(message);
       };
       await new Promise((resolve) => (socket.onopen = resolve));
       socket.send(JSON.stringify({ t: 'hello', docId, since: 0, clientId: 'viewertest1', token }));
@@ -555,14 +555,12 @@ test.describe.serial('collaboration', () => {
     const { ada } = people;
     const guest = await arrive(browser, 'Gil');
     try {
-      // Without an account, the link asks for a name; the file is not open to its link yet.
+      // The file is not open to its link yet: signing in is offered, and not a guest's name, which would only be refused.
       await guest.page.goto(fileUrl);
-      await guest.page.getByRole('textbox', { name: 'Your name' }).fill('Gil');
-      await guest.page.getByRole('button', { name: 'Continue as a guest' }).click();
-      await expect(guest.page.getByRole('alert')).toContainText('This file cannot be opened with your account.');
-      // The refused request is the one error expected here.
-      expect(guest.errors.filter((error) => !/status of 403/.test(error))).toEqual([]);
-      guest.errors.length = 0;
+      const closed = guest.page.getByRole('region', { name: 'Sign in to open this file' });
+      await expect(closed.getByRole('button', { name: 'Sign in' })).toBeVisible();
+      await expect(guest.page.getByRole('button', { name: 'Continue as a guest' })).toHaveCount(0);
+      expect(guest.errors).toEqual([]);
 
       // Ada lets anyone with the link view it.
       await ada.page.getByRole('button', { name: 'Share', exact: true }).click();
@@ -572,7 +570,10 @@ test.describe.serial('collaboration', () => {
       await expect(share.getByRole('textbox', { name: 'Link to this file' })).toHaveValue(new RegExp(`${fileUrl.replace(/[/#]/g, '.')}$`));
       await share.getByRole('button', { name: 'Close' }).click();
 
+      // Now the link asks for a name.
       await guest.page.getByRole('button', { name: 'Try again' }).click();
+      await guest.page.getByRole('textbox', { name: 'Your name' }).fill('Gil');
+      await guest.page.getByRole('button', { name: 'Continue as a guest' }).click();
       await expect(status(guest.page)).toHaveText('Synced');
       await expect(guest.page.getByText('View only', { exact: true })).toBeVisible();
       await sameLayers(ada.page, guest.page);
@@ -596,7 +597,7 @@ test.describe.serial('collaboration', () => {
       await home.getByRole('button', { name: 'Members', exact: true }).click();
       const members = home.getByRole('dialog', { name: "Members of Ada's workspace" });
       await members.getByRole('combobox', { name: 'Role given by the invite link' }).selectOption('editor');
-      await members.getByRole('button', { name: 'Copy invite link' }).click();
+      await members.getByRole('button', { name: 'New invite link' }).click();
       const link = await members.getByRole('textbox', { name: 'Invite link' }).inputValue();
       expect(link).toMatch(/#\/invite\/[0-9A-Za-z_-]+$/);
       await home.close();

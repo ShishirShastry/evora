@@ -1,0 +1,33 @@
+<!-- include ../window.css -->
+<form class="window" id="form">
+  <div id="fields" style="flex: 1; min-height: 0; display: grid; align-content: start; gap: 8px; overflow: auto; margin: -4px; padding: 4px"></div>
+  <div class="actions">
+    <button type="button" class="button" id="cancel">Cancel</button>
+    <button type="submit" class="button primary">Save</button>
+  </div>
+</form>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const send = (message) => parent.postMessage({ pluginMessage: message }, '*');
+  $('cancel').onclick = () => send({ type: 'cancel' });
+  $('form').onsubmit = (event) => {
+    event.preventDefault();
+    send({ type: 'save', values: Object.fromEntries([...document.querySelectorAll('input')].map((input) => [input.name, input.value])) });
+  };
+  window.onmessage = (event) => {
+    const message = event.data && event.data.pluginMessage;
+    if (!message || message.type !== 'fields') return;
+    $('fields').style.gridTemplateColumns = `repeat(${message.columns}, minmax(0, 1fr))`;
+    $('fields').replaceChildren(...message.fields.map((field) => {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.name = field.name;
+      input.value = field.value;
+      input.setAttribute('aria-label', field.label);
+      // In a grid of cells the place says which is which.
+      if (message.columns === 1) label.append(field.label);
+      label.append(input);
+      return label;
+    }));
+  };
+</script>

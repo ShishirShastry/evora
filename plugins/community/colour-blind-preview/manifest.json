@@ -1,0 +1,23 @@
+{
+  "id": "org.evora.colour-blind-preview",
+  "name": "Colour-blind preview",
+  "version": "1.0.0",
+  "description": "Shows the selected layer as people with colour-vision deficiency see it, and can put the simulated pictures beside it on the canvas.",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "export",
+    "ui"
+  ],
+  "commands": [
+    {
+      "id": "preview",
+      "name": "Preview the selection…"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

@@ -71,6 +71,7 @@ import {
   imagePaint,
   placeSvg,
   readSvg,
+  setTextCharacters,
   SvgImportError,
   PLUGIN_DATA_LIMIT,
   readLanguage,
@@ -692,7 +693,9 @@ export class PluginApi {
         this.change((doc) => {
           const node = doc.nodes[target.id];
           if (!isLayer(node)) throw new PluginApiError('That layer no longer exists.');
-          return { doc: setNodes(doc, { [node.id]: withProps(node, props) }), result: null };
+          // New characters keep the styles of the parts that stay (setTextCharacters); the rest is set as it is.
+          const typed = typeof props.characters === 'string' ? setTextCharacters(doc, node.id, props.characters) : doc;
+          return { doc: setNodes(typed, { [node.id]: withProps(typed.nodes[node.id] as LayerNode, props) }), result: null };
         });
         return nodeInfo(this.doc(), this.doc().nodes[target.id] as DesignNode);
       }

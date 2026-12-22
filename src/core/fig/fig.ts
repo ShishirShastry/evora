@@ -14,7 +14,7 @@ import { cleanProfile } from '../vector/widthProfile';
 import { figVideoFor, figVideoPlayback } from './figVideo';
 import { FIG_LIBRARY, isSoftDeleted, keptComponents, linkAssetRefs } from './figInternal';
 import { mirrorId } from '../components/instances';
-import { FIG_ICON_SKIP, figDrawnTexts, FigIcons, isIconFamily, type FigIconFont } from './figIcons';
+import { FIG_ICON_SKIP, figDrawnTexts, FigIcons, FigIconsOut, isIconFamily, type FigIconFont } from './figIcons';
 import { slotMirror } from '../components/slots';
 import { applyConstraints, setLayerBox } from '../ops/transform';
 import { patchNodes, setNodes } from '../document/mutate';
@@ -111,6 +111,7 @@ import { isZstd, zstdDecompress, ZstdError } from './zstd';
 
 
 export { keyOf } from './figPrototype';
+export { figIconTexts } from './figIcons';
 export type { FigIcon, FigIconCommand, FigIconFont } from './figIcons';
 
 export class FigError extends Error {}
@@ -1938,7 +1939,7 @@ const PLAIN_PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAZAAAAEsAQMAAADXeXeBAAAAA1BMVEX19
  * inside an instance are not written: an instance is written as its
  * component and what it changes, as Figma keeps it.
  */
-export async function writeFig(doc: Document, images: Readonly<Record<string, { bytes: Uint8Array }>>, env: Pick<FigEnvironment, 'deflateRaw'>, picture?: Uint8Array): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
+export async function writeFig(doc: Document, images: Readonly<Record<string, { bytes: Uint8Array }>>, env: Pick<FigEnvironment, 'deflateRaw'>, picture?: Uint8Array, iconFonts: readonly FigIconFont[] = []): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
   const missed = new Map<string, number>();
   const miss = (what: string): void => {
     missed.set(what, (missed.get(what) ?? 0) + 1);
@@ -2064,6 +2065,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   };
 
   const constraintsOf = constraintsOut(doc);
+  const icons = new FigIconsOut(doc, iconFonts, tokens.guid, blobs);
   const layerOut = (id: NodeId, parent: KiwiObject, position: string, slot = false): void => {
     const node = doc.nodes[id];
     if (!isLayer(node)) return;
@@ -2151,6 +2153,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
           return guid(frame.id);
         });
         if (assignments.length > 0) change.componentPropAssignments = assignments;
+        Object.assign(change, icons.drawnInside(node));
       }
       if (node.layoutMode === 'GRID') {
         const grid = figGridFrameOut(doc, node, (key) => guid(key), positionKey, miss);
@@ -2214,6 +2217,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       // Spacing and leading (px or %), features, axes, indents, parts styled apart, links and lists.
       Object.assign(change, textOut(node));
       Object.assign(change, figTextOut(node));
+      Object.assign(change, icons.drawn(node));
       if (node.language) {
         miss('The language of texts (Figma does not show it; kept for Evora)');
         plugin.push(figLanguageOut(node.language));

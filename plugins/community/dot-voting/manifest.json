@@ -1,0 +1,26 @@
+{
+  "id": "org.evora.dot-voting",
+  "name": "Dot voting",
+  "version": "1.0.0",
+  "description": "Vote on ideas with dots, or leave emoji reactions beside a design. Everyone on a shared file sees the same votes.",
+  "author": "Evora",
+  "kind": "widget",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "ui"
+  ],
+  "widgets": [
+    {
+      "id": "dot-vote",
+      "name": "Dot vote"
+    },
+    {
+      "id": "reactions",
+      "name": "Emoji reactions"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

@@ -9,6 +9,7 @@ import { openLanguageDialog, savedLanguage } from '../../i18n/language';
 import { translateMessage } from '../../i18n/translate';
 import type { DocumentStorage } from '../../persistence/storage';
 import { Dialog } from '../components/Dialog';
+import { COLLABORATION_SETTINGS_EVENT } from '../home/TeamStart';
 import { askPdfPassword } from '../components/PdfPasswordPrompt';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
 import { currentDesktopEditor, currentMcpHandler, placeWhenOpened, setDesktopNotifier } from './useDesktopEditor';
@@ -27,6 +28,13 @@ export function DesktopMount({ storage }: { storage: DocumentStorage }) {
   const [bridge] = useState<EvoraDesktop | null>(() => desktopBridge());
   if (!bridge) return null;
   return <DesktopShell bridge={bridge} storage={storage} />;
+}
+
+const OPEN_COLLABORATION = 'evora:open-collaboration';
+
+/** Opens File ▸ Collaboration…, from anywhere in the desktop app's window. */
+export function openCollaborationSettings(): void {
+  window.dispatchEvent(new Event(OPEN_COLLABORATION));
 }
 
 /** Edit commands that act on a text field when one has the keyboard. */
@@ -56,6 +64,12 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
   const [message, setMessage] = useState<{ title: string; lines: string[] } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const busy = useRef(false);
+
+  useEffect(() => {
+    const open = (): void => setSettingsOpen(true);
+    window.addEventListener(COLLABORATION_SETTINGS_EVENT, open);
+    return () => window.removeEventListener(COLLABORATION_SETTINGS_EVENT, open);
+  }, []);
 
   useEffect(() => {
     setDesktopNotifier((title, lines = []) => setMessage({ title, lines }));
@@ -199,7 +213,10 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       })();
     };
 
+    const openSettings = (): void => setSettingsOpen(true);
+    window.addEventListener(OPEN_COLLABORATION, openSettings);
     const stops = [
+      () => window.removeEventListener(OPEN_COLLABORATION, openSettings),
       bridge.onOpenFile((file) => void open(file)),
       bridge.onMenu(onMenu),
       bridge.onPrepareClose(async (action) => {

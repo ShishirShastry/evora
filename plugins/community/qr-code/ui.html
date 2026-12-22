@@ -1,0 +1,40 @@
+<!-- include ../window.css -->
+<main class="window">
+  <label style="flex: none">Link or text<input id="text" value="https://example.com" spellcheck="false"></label>
+  <div class="preview" style="padding: 12px"><img id="preview" alt="The QR code" style="width: 160px; height: 160px; border-radius: 6px"><p class="empty" id="empty" hidden></p></div>
+  <div class="row">
+    <label>Size<input type="number" id="size" min="32" max="4096" value="240"></label>
+    <label title="How much of the code can be dirty or covered and still be read">Correction<select id="level"><option value="L">Low, 7%</option><option value="M" selected>Medium, 15%</option><option value="Q">High, 25%</option><option value="H">Highest, 30%</option></select></label>
+  </div>
+  <div class="row">
+    <label>Code<input type="color" id="colour" value="#000000"></label>
+    <label>Background<input type="color" id="background" value="#ffffff"></label>
+  </div>
+  <p class="note" id="warning" hidden style="color: var(--evora-danger)">Keep the code much darker than the background, or phones may not read it.</p>
+  <div class="actions">
+    <p class="note" id="note"></p>
+    <button class="button primary" id="add">Add QR code</button>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const send = (type) => parent.postMessage({ pluginMessage: { type, text: $('text').value, level: $('level').value, size: Number($('size').value), colour: $('colour').value, background: $('background').value } }, '*');
+  const light = (hex) => [1, 3, 5].reduce((sum, at, i) => sum + (parseInt(hex.slice(at, at + 2), 16) / 255) ** 2.2 * [0.2126, 0.7152, 0.0722][i], 0) + 0.05;
+  const update = () => {
+    $('warning').hidden = light($('background').value) / light($('colour').value) >= 4;
+    send('preview');
+  };
+  for (const id of ['text', 'size', 'level', 'colour', 'background']) $(id).oninput = update;
+  $('add').onclick = () => send('add');
+  window.onmessage = (event) => {
+    const message = event.data && event.data.pluginMessage;
+    if (!message || message.type !== 'preview') return;
+    $('preview').hidden = !message.svg;
+    $('empty').hidden = !!message.svg;
+    $('empty').textContent = message.note;
+    $('note').textContent = message.svg ? message.note : '';
+    $('add').disabled = !message.svg;
+    if (message.svg) $('preview').src = `data:image/svg+xml,${encodeURIComponent(message.svg)}`;
+  };
+  update();
+</script>

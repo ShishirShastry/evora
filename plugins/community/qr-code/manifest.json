@@ -1,0 +1,21 @@
+{
+  "id": "org.evora.qr-code",
+  "name": "QR code",
+  "version": "1.0.0",
+  "description": "Makes a QR code from a link or any text as one crisp, editable vector. It is worked out on your device: nothing is sent anywhere, and the code never expires.",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": [
+    "write",
+    "ui"
+  ],
+  "commands": [
+    {
+      "id": "qr",
+      "name": "Make a QR code…"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

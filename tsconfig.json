@@ -13,8 +13,9 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "bench"]
+  "include": ["src", "bench", "community"]
 }

@@ -11,6 +11,35 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+### Added
+
+- Two people can type in the same text at once: both people's letters are kept.
+- **Change password…**, **Sign out everywhere…** and **Delete account…** in the account menu, and a way back in for a forgotten password: by email, or with a link the server's owner makes (`npm run reset-link`).
+- **Profile picture…** in the account menu: choose a picture, place it in a circle, and it takes the place of your initials wherever you are shown, at once for people in the same file.
+- Email invitations can be cancelled, and an invite link can expire or be replaced.
+- The Share dialog names the guests in a file and the people who have access through its workspace, and the editor has the notifications bell.
+- **The Community works without a server.** Files, templates, UI kits, icons, plugins and widgets come with Evora, also offline in the desktop app: search, filter and sort them, open a copy, and install plugins and widgets right there. What people publish on your server comes before them.
+- The file browser has its rail on the left without an account too: recent and favourite files, the files on this device, and the Community. **Work with your team** and **Sign in** say how to set up a team server when there is none, instead of failing.
+- **Folders** for the files on this device, and a **trash** that keeps deleted files for 30 days, with **Undo**, **Restore** and **Delete forever…**.
+- Several files can be chosen at once in the file browser, to duplicate, favourite, move or delete them, and several dropped files are all imported.
+- **Timer** and **Voting** on whiteboards. The timer shows everyone in the file the same time left and ends with a soft sound that each person can mute. In a voting, everyone who can comment puts a set number of votes on layers; others' votes stay hidden until it ends, then the totals show on the layers and in a ranked list, kept for later. Both also work in a file on this device.
+- **The Community's public list.** Offer a file or a plugin to everyone who uses Evora, free, with no server: **Publish to Community…** saves one .zip and opens a form on GitHub to drop it on. A person looks at it before it is listed. Entries show who made them and can be reported, and plugins say before installing that someone else wrote them. The list is read from GitHub only when you open the Community or the plugins' **Browse** tab; turn it off there, or for a whole server with `EVORA_PUBLIC_LIST=off`.
+- **Account settings**: your name, picture, email, password, access tokens, signing out and deleting the account in one place. Choose your name at the top of the account menu.
+- **A way back on every screen.** The Community, folders, the trash, recent and favourite files, shared files, projects and search results have a back button at the top left, and so do comparing versions and files that take long to open.
+
+### Changed
+
+- After signing out of an open shared file, **Sign in** comes first. A file that is not open to its link is no longer offered to guests, and guests who are refused are told that they are guests and can sign in there.
+- The Windows installer takes a whole drive, such as `D:\`, and puts Evora in a folder of its own there. Before, **Install** went grey without a reason.
+- The Community keeps its tab, search and filters when you go to a file and back. Without a server it starts in the recommended order, and **Newest** is an order of its own.
+- The home tab before the open files has a colour of its own, so that it stands out from the header.
+- A file's picture in the file browser shows the whole design, and a duplicated file has its picture at once.
+
+### Fixed
+
+- Icons of icon fonts keep their shapes when a file is saved as `.fig`: Figma, and Evora when it opens the file again, show them where the font is not installed. Before, their names showed as words.
+- A layer that fits its content inside an instance keeps the side, or the middle, that its constraints name when its content changes, as in Figma. Before, labels made to grow to the left slid under the field beside them.
+
 ## [1.4.1] - 2026-12-22
 
 ### Added

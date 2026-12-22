@@ -16,7 +16,7 @@
  * trash" (code `not-found`, close 4404); anyone else with "no access".
  */
 import type { Store, Identity, DocRow, UserRow } from './store.ts';
-import { DocumentLockedError, IN_TRASH_MESSAGE, invalidRegisters, personId } from './store.ts';
+import { DocumentLockedError, IN_TRASH_MESSAGE, invalidRegisters, personId, userRef } from './store.ts';
 import { hashToken } from './auth.ts';
 import { isNotes, scopeOf, withoutNotes } from './sharing.ts';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, type WebSocketConnection } from './websocket.ts';
@@ -119,6 +119,11 @@ export class Hub {
   /** The rooms: document ID → client ID → client. */
   private rooms = new Map<string, Map<string, Client>>();
   private heartbeat: ReturnType<typeof setInterval>;
+  /**
+   * What else to tell someone right after `welcome` (server/board.ts), given their person ID. Not asked for those who
+   * may open only the file's prototype.
+   */
+  readonly welcomes: ((docId: string, person: string) => ServerMessage)[] = [];
 
   constructor(store: Store, options: HubOptions) {
     this.store = store;
@@ -320,7 +325,18 @@ export class Hub {
     const full = requested <= 0 || requested > doc.seq;
     const held = this.store.registersSince(doc.id, full ? 0 : requested);
     const registers = this.audienceOnly(client) ? withoutNotes(held) : held;
-    this.send(client, { t: 'welcome', seq: doc.seq, full, registers, you: this.peer(client), peers, doc: this.store.docDto(doc, role) });
+    const sent = Array.isArray(message.sent) ? message.sent.filter((clock) => typeof clock === 'string' && clock.length <= 100).slice(0, 1000) : null;
+    this.send(client, {
+      t: 'welcome',
+      seq: doc.seq,
+      full,
+      registers,
+      you: this.peer(client),
+      peers,
+      doc: this.store.docDto(doc, role),
+      ...(sent ? { arrived: this.store.arrivedTexts(doc.id, sent) } : {}),
+    });
+    if (!this.audienceOnly(client)) for (const more of this.welcomes) this.send(client, more(doc.id, personId(identity) as string));
     this.broadcast(doc.id, { t: 'presence', peer: this.peer(client) }, client);
   }
 
@@ -337,7 +353,7 @@ export class Hub {
       return;
     }
     const docId = client.docId as string;
-    let result: { seq: number; kept: StoredRegister[] };
+    let result: { seq: number; kept: StoredRegister[]; stale: StoredRegister[] };
     try {
       result = this.store.applyRegisters(docId, message.ops as Register[]);
     } catch (error) {
@@ -348,7 +364,7 @@ export class Hub {
       } else this.send(client, { t: 'rejected', id, reason: 'The document no longer exists' });
       return;
     }
-    this.send(client, { t: 'ack', id, seq: result.seq });
+    this.send(client, { t: 'ack', id, seq: result.seq, ...(result.stale.length > 0 ? { stale: result.stale } : {}) });
     if (result.kept.length > 0) this.broadcast(docId, { t: 'ops', seq: result.seq, ops: result.kept, from: client.clientId }, client);
   }
 
@@ -397,6 +413,17 @@ export class Hub {
   }
 
   /**
+   * Tells each person in a document's room something of their own (server/board.ts), or only the one with the ID
+   * `only`, in every window they have it open. Not those who may open only the file's prototype.
+   */
+  tellEach(docId: string, message: (person: string) => ServerMessage, only?: string): void {
+    for (const client of this.rooms.get(docId)?.values() ?? []) {
+      const person = personId(client.identity) as string;
+      if ((only === undefined || only === person) && !this.audienceOnly(client)) this.send(client, message(person));
+    }
+  }
+
+  /**
    * Works out again what everyone connected to these documents may do, after
    * a change to members, roles or link access (or a document being removed):
    * whoever's role or link access changed is told with `access`, and whoever
@@ -434,12 +461,12 @@ export class Hub {
     }
   }
 
-  /** Updates the name and colour shown for a person in every room (they changed them). */
+  /** Updates the name, colour and picture shown for a person in every room (they changed them). */
   renamePerson(user: UserRow): void {
     for (const client of this.clients) {
       if (client.identity.kind !== 'user' || client.identity.user.id !== user.id || !client.docId) continue;
       client.identity = { ...client.identity, user };
-      client.ref = { id: user.id, name: user.name, color: user.color };
+      client.ref = userRef(user);
       this.broadcast(client.docId, { t: 'presence', peer: this.peer(client) }, client);
     }
   }

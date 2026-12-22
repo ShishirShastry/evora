@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api as defaultApi, errorMessage, type EvoraApi } from '../../collab/api';
 import {
   communityApi as defaultCommunity,
@@ -6,13 +6,15 @@ import {
   KIND_LABELS,
   RESOURCE_KINDS,
   type CommunityApi,
-  type DirectoryEntry,
   type ResourceDetail,
   type ResourceKind,
   type ResourceSummary,
 } from '../../collab/community';
 import { filesApi as defaultFiles, type FilesApi, type Project } from '../../collab/files';
+import { asListed, browseCommunity, communityTags, detailOf, included as defaultIncluded, isIncluded, listPlugins, needsNoServer, type Included, type ListedPlugin, type ServerState } from './included';
 import type { Workspace } from '../../collab/protocol';
+import { translateMessage } from '../../i18n/translate';
+import { desktopBridge } from '../../persistence/desktop';
 import type { DocumentStorage } from '../../persistence/storage';
 import { AccountDialog } from '../collab/AccountDialog';
 import { AccountMenu } from '../collab/AccountMenu';
@@ -20,7 +22,13 @@ import { Avatar } from '../collab/Avatar';
 import { timeAgo, useAccount } from '../collab/hooks';
 import { Dialog } from '../components/Dialog';
 import { Icon, Wordmark } from '../components/Icon';
+import { openCollaborationSettings } from '../desktop/DesktopMount';
 import { Confirm, Glyph } from '../files/parts';
+import { InstallButton, installListed, PluginInstaller } from '../plugins/PluginManager';
+import { copyIncluded, shareIncluded } from './includedCopy';
+import { isListed, type ListedResource } from './listFormat';
+import { BackButton } from '../components/BackButton';
+import { PublicListSetting, ReportLink, usePublicList } from './PublicListParts';
 
 interface CommunityScreenProps {
   storage: DocumentStorage | null;
@@ -30,37 +38,41 @@ interface CommunityScreenProps {
   api?: EvoraApi;
   community?: CommunityApi;
   files?: FilesApi;
+  /** What comes with Evora, shown with or without a server. */
+  included?: Included;
 }
 
 /**
  * `#/community` and `#/community/<id>`: the Community (spec §24), free for
  * everyone. Browse and search what people published, see a resource's page,
- * duplicate it into a workspace or keep a copy on this device; the plugins
- * and widgets directory; and, signed in, your own published resources.
+ * duplicate it into a workspace or keep a copy on this device; find and
+ * install plugins and widgets; and, signed in, your own published resources.
+ * The files, plugins and widgets that come with Evora are there without a
+ * server too (src/ui/community/included.ts), and so is the public list, what
+ * people offer to everyone on GitHub (src/ui/community/publicList.ts).
  */
-export function CommunityScreen({ storage, resourceId = null, onNavigate, api = defaultApi, community = defaultCommunity, files = defaultFiles }: CommunityScreenProps) {
+export function CommunityScreen({ storage, resourceId = null, onNavigate, api = defaultApi, community = defaultCommunity, files = defaultFiles, included = defaultIncluded }: CommunityScreenProps) {
   return (
     <main className="flex h-full flex-col gap-1.5 overflow-hidden bg-bg p-1.5">
-      <header className="ev-panel flex h-12 flex-none items-center gap-2 pl-3.5 pr-2">
+      <header className="ev-panel flex h-12 flex-none items-center gap-3 px-2">
+        <BackButton label="Back to home" onClick={() => onNavigate('#/')} />
         <h1 className="m-0 flex items-center gap-3 text-[15px] leading-none">
           <Wordmark size={24} />
           <span className="text-[13px] font-semibold text-dim">Community</span>
         </h1>
         <div className="flex-1" />
-        <button type="button" className="ev-button" onClick={() => onNavigate('#/')}>
-          Back to files
-        </button>
         <AccountMenu />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[1120px] px-4 pb-12 pt-7 sm:px-8">
           {resourceId ? (
-            <ResourcePage key={resourceId} id={resourceId} storage={storage} onNavigate={onNavigate} api={api} community={community} files={files} />
+            <ResourcePage key={resourceId} id={resourceId} storage={storage} onNavigate={onNavigate} api={api} community={community} files={files} included={included} />
           ) : (
-            <BrowsePage community={community} onNavigate={onNavigate} />
+            <BrowsePage community={community} included={included} onNavigate={onNavigate} />
           )}
         </div>
       </div>
+      <PluginInstaller />
     </main>
   );
 }
@@ -78,9 +90,26 @@ function TabButton({ selected, onClick, children }: { selected: boolean; onClick
   );
 }
 
-export function BrowsePage({ community, onNavigate }: { community: CommunityApi; onNavigate: (hash: string) => void }) {
+/** What was chosen in the Community (its tab, search, filters and order), kept while the app is open: going to a file or a resource and back finds it as it was. */
+const kept = new Map<string, unknown>();
+export function forgetCommunityChoices(): void {
+  kept.clear();
+}
+function useKept<T>(key: string, initial: T): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : initial));
+  const set = useCallback(
+    (next: T): void => {
+      kept.set(key, next);
+      setValue(next);
+    },
+    [key],
+  );
+  return [value, set];
+}
+
+export function BrowsePage({ community, included, onNavigate }: { community: CommunityApi; included: Included; onNavigate: (hash: string) => void }) {
   const account = useAccount();
-  const [tab, setTab] = useState<Tab>('resources');
+  const [tab, setTab] = useKept<Tab>('tab', 'resources');
   const shown: Tab = tab === 'mine' && !account ? 'resources' : tab;
   return (
     <>
@@ -103,25 +132,55 @@ export function BrowsePage({ community, onNavigate }: { community: CommunityApi;
           </TabButton>
         )}
       </div>
-      {shown === 'resources' && <ResourcesTab community={community} onNavigate={onNavigate} />}
-      {shown === 'plugins' && <PluginsTab community={community} />}
+      {shown === 'resources' && <ResourcesTab community={community} included={included} onNavigate={onNavigate} />}
+      {shown === 'plugins' && <PluginsTab community={community} included={included} />}
       {shown === 'mine' && <MineTab community={community} onNavigate={onNavigate} />}
     </>
   );
 }
 
+/** Without a server, a quiet word on what one would add; when there is one and it failed, what it said. */
+function ServerNote({ server, error, hasItems }: { server: ServerState | null; error: unknown; hasItems: boolean }) {
+  if (server === 'failed')
+    return (
+      <p role="alert" className="m-0 mb-4 text-danger">
+        {errorMessage(error)}
+      </p>
+    );
+  if (server !== 'none') return null;
+  return (
+    <p className="m-0 mt-5 text-[11.5px] leading-relaxed text-dim">
+      {hasItems ? 'All of these are free to use. ' : ''}
+      To publish a file, choose Publish to Community… in its menu in your files. Publishing only to your own team needs a team server.{' '}
+      {desktopBridge() && (
+        <button type="button" className="border-0 bg-transparent p-0 underline hover:no-underline" onClick={openCollaborationSettings}>
+          Choose a server…
+        </button>
+      )}
+    </p>
+  );
+}
+
 const PAGE = 24;
 
-function ResourcesTab({ community, onNavigate }: { community: CommunityApi; onNavigate: (hash: string) => void }) {
-  const [text, setText] = useState('');
-  const [query, setQuery] = useState('');
-  const [kind, setKind] = useState<ResourceKind | null>(null);
-  const [tag, setTag] = useState<string | null>(null);
-  const [sort, setSort] = useState<'newest' | 'popular'>('newest');
+const kindLabel = (kind: ResourceKind): string => translateMessage(KIND_LABELS[kind]);
+
+function ResourcesTab({ community, included, onNavigate }: { community: CommunityApi; included: Included; onNavigate: (hash: string) => void }) {
+  const [text, setText] = useKept('resources.text', '');
+  const [query, setQuery] = useState(text);
+  const [kind, setKind] = useKept<ResourceKind | null>('resources.kind', null);
+  const [tag, setTag] = useKept<string | null>('resources.tag', null);
+  /** Null until one is chosen: the newest first, or without a server what is recommended. */
+  const [sort, setSort] = useKept<'newest' | 'popular' | null>('resources.sort', null);
   const [items, setItems] = useState<ResourceSummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [tags, setTags] = useState<{ tag: string; count: number }[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [server, setServer] = useState<ServerState | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  /** Which question the list answers: more of an older one is not added to it. */
+  const asked = useRef(0);
+  const listVersion = usePublicList(included.list);
 
   // What is typed is searched for once typing pauses.
   useEffect(() => {
@@ -130,37 +189,42 @@ function ResourcesTab({ community, onNavigate }: { community: CommunityApi; onNa
   }, [text]);
 
   useEffect(() => {
+    const question = ++asked.current;
+    void browseCommunity(community, included, { q: query, kind, tag, sort: sort ?? undefined, limit: PAGE }, kindLabel).then((result) => {
+      if (asked.current !== question) return;
+      setItems(result.items);
+      setTotal(result.total);
+      setServer(result.server);
+      setError(result.error);
+    });
+    return () => {
+      asked.current++;
+    };
+  }, [community, included, query, kind, tag, sort, listVersion]);
+
+  useEffect(() => {
     let current = true;
-    setError(null);
-    community
-      .browse({ q: query, kind, tag, sort, limit: PAGE })
-      .then((result) => {
-        if (!current) return;
-        setItems(result.items);
-        setTotal(result.total);
-      })
-      .catch((cause: unknown) => current && setError(errorMessage(cause)));
+    void communityTags(community, included).then((list) => current && setTags(list));
     return () => {
       current = false;
     };
-  }, [community, query, kind, tag, sort]);
-
-  useEffect(() => {
-    community
-      .tags()
-      .then(setTags)
-      .catch(() => setTags([]));
-  }, [community]);
+  }, [community, included, listVersion]);
 
   const more = (): void => {
-    if (!items) return;
-    community
-      .browse({ q: query, kind, tag, sort, limit: PAGE, offset: items.length })
+    if (!items || loadingMore) return;
+    const question = asked.current;
+    setLoadingMore(true);
+    void browseCommunity(community, included, { q: query, kind, tag, sort: sort ?? undefined, limit: PAGE, offset: items.length }, kindLabel)
       .then((result) => {
+        if (asked.current !== question) return;
+        setServer(result.server);
+        setError(result.error);
+        // The server went away in between: its part of the total is unknown, so what is shown stays as it is.
+        if (result.server !== server) return;
         setItems([...items, ...result.items]);
         setTotal(result.total);
       })
-      .catch((cause: unknown) => setError(errorMessage(cause)));
+      .finally(() => setLoadingMore(false));
   };
 
   return (
@@ -176,9 +240,10 @@ function ResourcesTab({ community, onNavigate }: { community: CommunityApi; onNa
             onChange={(event) => setText(event.target.value)}
           />
         </label>
-        <select aria-label="Sort by" className="ev-field !h-8 !w-auto" value={sort} onChange={(event) => setSort(event.target.value as 'newest' | 'popular')}>
+        <select aria-label="Sort by" className="ev-field !h-8 !w-auto" value={sort ?? (server === 'none' ? 'popular' : 'newest')} onChange={(event) => setSort(event.target.value as 'newest' | 'popular')}>
           <option value="newest">Newest</option>
-          <option value="popular">Most duplicated</option>
+          {/* Without a server nobody counts duplicates: what comes with Evora is in an order of its own. */}
+          <option value="popular">{server === 'none' ? 'Recommended' : 'Most duplicated'}</option>
         </select>
       </div>
       <div role="radiogroup" aria-label="Type" className="mb-3 flex flex-wrap gap-1.5">
@@ -212,13 +277,9 @@ function ResourcesTab({ community, onNavigate }: { community: CommunityApi; onNa
           ))}
         </div>
       )}
-      {error && (
-        <p role="alert" className="m-0 mb-4 text-danger">
-          {error}
-        </p>
-      )}
-      {items === null && !error && <p className="m-0 text-dim">Loading…</p>}
-      {items !== null && items.length === 0 && (
+      {server === 'failed' && <ServerNote server={server} error={error} hasItems />}
+      {items === null && <p className="m-0 text-dim">Loading…</p>}
+      {items !== null && items.length === 0 && server !== 'failed' && (
         <p className="m-0 rounded-[12px] bg-panel px-6 py-8 text-center leading-relaxed text-dim shadow-[var(--ev-shadow-panel)]">
           {query || kind || tag ? 'Nothing matches. Try other words, or another type.' : 'Nothing has been published yet. Publish a file from its menu in your files: it is free.'}
         </p>
@@ -228,26 +289,29 @@ function ResourcesTab({ community, onNavigate }: { community: CommunityApi; onNa
           <p className="m-0 mb-3 text-[11.5px] text-dim" role="status">
             {total} {total === 1 ? 'resource' : 'resources'}
           </p>
-          <ResourceGrid items={items} community={community} onOpen={(resource) => onNavigate(`#/community/${resource.id}`)} />
+          <ResourceGrid items={items} community={community} included={included} onOpen={(resource) => onNavigate(`#/community/${resource.id}`)} />
           {items.length < total && (
             <div className="mt-6 flex justify-center">
-              <button type="button" className="ev-button" onClick={more}>
+              <button type="button" className="ev-button" disabled={loadingMore} onClick={more}>
                 Show more
               </button>
             </div>
           )}
         </>
       )}
+      {server === 'none' && <ServerNote server={server} error={null} hasItems={(items?.length ?? 0) > 0} />}
+      <PublicListSetting list={included.list} />
     </section>
   );
 }
 
 /** Resources as cards: the cover, the title, who made it, how often it was duplicated. */
-export function ResourceGrid({ items, community, onOpen, extra }: { items: ResourceSummary[]; community: CommunityApi; onOpen: (resource: ResourceSummary) => void; extra?: (resource: ResourceSummary) => ReactNode }) {
+export function ResourceGrid({ items, community, included = defaultIncluded, onOpen, extra }: { items: ResourceSummary[]; community: CommunityApi; included?: Included; onOpen: (resource: ResourceSummary) => void; extra?: (resource: ResourceSummary) => ReactNode }) {
   return (
     <ul aria-label="Resources" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(232px,1fr))] gap-4 p-0">
       {items.map((resource) => {
-        const cover = community.coverUrl(resource);
+        const ours = needsNoServer(resource.id);
+        const cover = ours ? included.coverUrl(resource.id) : community.coverUrl(resource);
         return (
           <li key={resource.id} className="group relative flex flex-col rounded-[12px] bg-panel shadow-[var(--ev-shadow-panel)] transition-[translate,box-shadow] duration-150 ease-[var(--ev-ease)] hover:-translate-y-0.5 hover:shadow-[var(--ev-shadow-pop)]">
             <div aria-hidden="true" className="m-1.5 mb-0 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-[9px] bg-field shadow-[var(--ev-sunk)]">
@@ -263,15 +327,19 @@ export function ResourceGrid({ items, community, onOpen, extra }: { items: Resou
                 {resource.title}
               </button>
               <span className="flex items-center gap-1.5 text-[11px] text-dim">
-                <Avatar name={resource.author.name} color={resource.author.color} size={14} />
+                <Avatar name={resource.author.name} color={resource.author.color} picture={resource.author.picture} size={14} />
                 <span className="truncate">{resource.author.name}</span>
                 <span aria-hidden="true">·</span>
                 <span className="flex-none">{KIND_LABELS[resource.kind]}</span>
               </span>
-              <span className="flex items-center gap-1 text-[11px] text-faint">
-                <Glyph name="copy" size={11} />
-                {resource.duplicates} {resource.duplicates === 1 ? 'duplicate' : 'duplicates'}
-              </span>
+              {ours ? (
+                <span className="text-[11px] text-faint">{isIncluded(resource.id) ? 'Included with Evora' : 'Public list'}</span>
+              ) : (
+                <span className="flex items-center gap-1 text-[11px] text-faint">
+                  <Glyph name="copy" size={11} />
+                  {resource.duplicates} {resource.duplicates === 1 ? 'duplicate' : 'duplicates'}
+                </span>
+              )}
               {extra && <div className="relative z-10 mt-1 flex gap-1.5">{extra(resource)}</div>}
             </div>
           </li>
@@ -281,32 +349,36 @@ export function ResourceGrid({ items, community, onOpen, extra }: { items: Resou
   );
 }
 
-function PluginsTab({ community }: { community: CommunityApi }) {
-  const [text, setText] = useState('');
-  const [kind, setKind] = useState('');
-  const [entries, setEntries] = useState<DirectoryEntry[] | null | undefined>(undefined);
-  const [error, setError] = useState<string | null>(null);
+function PluginsTab({ community, included }: { community: CommunityApi; included: Included }) {
+  const [text, setText] = useKept('plugins.text', '');
+  const [kind, setKind] = useKept<'' | 'plugin' | 'widget'>('plugins.kind', '');
+  const [sort, setSort] = useKept<'newest' | 'popular'>('plugins.sort', 'newest');
+  const [entries, setEntries] = useState<ListedPlugin[] | null>(null);
+  const [server, setServer] = useState<ServerState | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const listVersion = usePublicList(included.list);
   useEffect(() => {
     let current = true;
     const timer = setTimeout(() => {
-      community
-        .pluginDirectory(text, kind)
-        .then((list) => {
-          if (!current) return;
-          setEntries(list);
-          setError(null);
-        })
-        .catch((cause: unknown) => {
-          if (!current) return;
-          setEntries([]);
-          setError(errorMessage(cause));
-        });
+      void listPlugins(community.pluginDirectory(text, kind), included, { q: text, kind, sort }).then((result) => {
+        if (!current) return;
+        setEntries(result.entries);
+        setServer(result.server);
+        setError(result.error);
+      });
     }, 200);
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [community, text, kind]);
+  }, [community, included, text, kind, sort, listVersion]);
+
+  const install = (entry: ListedPlugin): void => {
+    setBusy(entry.id);
+    void installListed(entry, included).finally(() => setBusy(null));
+  };
+
   return (
     <section aria-label="Plugins and widgets">
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -320,20 +392,19 @@ function PluginsTab({ community }: { community: CommunityApi }) {
             onChange={(event) => setText(event.target.value)}
           />
         </label>
-        <select aria-label="Show" className="ev-field !h-8 !w-auto" value={kind} onChange={(event) => setKind(event.target.value)}>
+        <select aria-label="Show" className="ev-field !h-8 !w-auto" value={kind} onChange={(event) => setKind(event.target.value as '' | 'plugin' | 'widget')}>
           <option value="">Plugins and widgets</option>
           <option value="plugin">Plugins</option>
           <option value="widget">Widgets</option>
         </select>
+        <select aria-label="Sort by" className="ev-field !h-8 !w-auto" value={sort} onChange={(event) => setSort(event.target.value as 'newest' | 'popular')}>
+          <option value="newest">Newest</option>
+          <option value="popular">{server === 'none' ? 'Alphabetical' : 'Most installed'}</option>
+        </select>
       </div>
-      {error && (
-        <p role="alert" className="m-0 mb-4 text-danger">
-          {error}
-        </p>
-      )}
-      {entries === undefined && <p className="m-0 text-dim">Loading…</p>}
-      {entries === null && <p className="m-0 rounded-[12px] bg-panel px-6 py-8 text-center text-dim shadow-[var(--ev-shadow-panel)]">This server has no plugin directory yet.</p>}
-      {entries && entries.length === 0 && !error && (
+      {server === 'failed' && <ServerNote server={server} error={error} hasItems />}
+      {entries === null && <p className="m-0 text-dim">Loading…</p>}
+      {entries && entries.length === 0 && server !== 'failed' && (
         <p className="m-0 rounded-[12px] bg-panel px-6 py-8 text-center text-dim shadow-[var(--ev-shadow-panel)]">
           {text || kind ? 'No plugins or widgets match.' : 'No plugins or widgets have been published yet.'}
         </p>
@@ -345,18 +416,23 @@ function PluginsTab({ community }: { community: CommunityApi }) {
               <span aria-hidden="true" className="flex h-10 w-10 flex-none items-center justify-center rounded-[10px] bg-field text-[16px] font-semibold text-dim shadow-[var(--ev-sunk)]">
                 {Array.from(entry.name)[0]?.toUpperCase()}
               </span>
-              <div className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate text-[12.5px] font-medium text-ink">{entry.name}</span>
                 <span className="line-clamp-2 text-[11.5px] leading-snug text-dim">{entry.description}</span>
                 <span className="text-[11px] text-faint">
-                  {entry.kind === 'widget' ? 'Widget' : 'Plugin'} · {entry.author.name} · v{entry.version} · {entry.installs} {entry.installs === 1 ? 'install' : 'installs'}
+                  {entry.kind === 'widget' ? 'Widget' : 'Plugin'} · {entry.included && !entry.listed ? 'Included with Evora' : entry.author.name} · v{entry.version}
+                  {entry.listed && ' · Public list'}
+                  {!entry.included && ` · ${entry.installs === 1 ? '1 install' : `${entry.installs} installs`}`}
                 </span>
               </div>
+              <InstallButton entry={entry} busy={busy === entry.id} onInstall={install} />
             </li>
           ))}
         </ul>
       )}
-      <p className="m-0 mt-4 text-[11.5px] text-dim">Plugins and widgets are installed from the editor’s main menu, under Plugins.</p>
+      <p className="m-0 mt-4 text-[11.5px] text-dim">Once installed, they are in every file, under Plugins in the main menu.</p>
+      {server === 'none' && <ServerNote server={server} error={null} hasItems={(entries?.length ?? 0) > 0} />}
+      <PublicListSetting list={included.list} />
     </section>
   );
 }
@@ -424,9 +500,10 @@ interface ResourcePageProps {
   api: EvoraApi;
   community: CommunityApi;
   files: FilesApi;
+  included?: Included;
 }
 
-export function ResourcePage({ id, storage, onNavigate, api, community, files }: ResourcePageProps) {
+export function ResourcePage({ id, storage, onNavigate, api, community, files, included = defaultIncluded }: ResourcePageProps) {
   const account = useAccount();
   const [resource, setResource] = useState<ResourceDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -436,15 +513,32 @@ export function ResourcePage({ id, storage, onNavigate, api, community, files }:
   const [unpublishing, setUnpublishing] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const ours = needsNoServer(id);
+  /** Who sent it in and how to report it, when it is on the public list. */
+  const [listed, setListed] = useState<ListedResource | null>(null);
+
   const load = useCallback(() => {
-    community
-      .resource(id)
+    const read = async (): Promise<ResourceDetail> => {
+      if (!needsNoServer(id)) return community.resource(id);
+      const find = async () => (await included.index()).resources.find((resource) => resource.id === id);
+      let found = await find();
+      if (!found && isListed(id)) {
+        // Opened by its address, before the list was read.
+        await included.list?.refresh();
+        found = await find();
+        if (!found) throw new Error('This file is not on the public list, or the list cannot be reached now.');
+      }
+      if (!found) throw new Error('This file does not come with this version of Evora.');
+      setListed(asListed(found));
+      return detailOf(found);
+    };
+    read()
       .then((found) => {
         setResource(found);
         setError(null);
       })
       .catch((cause: unknown) => setError(errorMessage(cause)));
-  }, [community, id]);
+  }, [community, included, id]);
   useEffect(load, [load]);
 
   if (!resource)
@@ -462,14 +556,14 @@ export function ResourcePage({ id, storage, onNavigate, api, community, files }:
     );
 
   const chosen = version ?? resource.version;
-  const cover = community.coverUrl(resource);
-  const mine = account?.user.id === resource.author.id;
+  const cover = ours ? included.coverUrl(resource.id) : community.coverUrl(resource);
+  const mine = !ours && account?.user.id === resource.author.id;
 
   const copyHere = (): void => {
-    if (!storage) return;
+    if (!storage || busy) return;
     setBusy(true);
     setError(null);
-    void copyToDevice(community, storage, resource.id, chosen)
+    void (ours ? copyIncluded(included, storage, resource.id) : copyToDevice(community, storage, resource.id, chosen))
       .then((fileId) => onNavigate(`#/file/${fileId}`))
       .catch((cause: unknown) => setError(errorMessage(cause)))
       .finally(() => setBusy(false));
@@ -496,37 +590,47 @@ export function ResourcePage({ id, storage, onNavigate, api, community, files }:
               </ul>
             )}
           </section>
-          <section aria-label="Versions">
-            <h3 className="ev-section-title mb-2">Versions</h3>
-            <ol className="m-0 flex list-none flex-col gap-0 rounded-[12px] bg-panel p-0 shadow-[var(--ev-shadow-panel)]">
-              {resource.versions.map((entry) => (
-                <li key={entry.number} className="flex items-start gap-3 border-b border-line/60 px-3 py-2.5 last:border-b-0">
-                  <span className="flex-none rounded-[5px] bg-field px-1.5 py-0.5 text-[11px] font-semibold text-ink shadow-[var(--ev-sunk)]">v{entry.number}</span>
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-[12px] text-ink">{entry.notes || (entry.number === 1 ? 'First published' : 'No notes')}</span>
-                    <span className="text-[11px] text-faint">
-                      {timeAgo(entry.createdAt)}
-                      {entry.number === resource.version ? ' · latest' : ''}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
+          {!ours && (
+            <section aria-label="Versions">
+              <h3 className="ev-section-title mb-2">Versions</h3>
+              <ol className="m-0 flex list-none flex-col gap-0 rounded-[12px] bg-panel p-0 shadow-[var(--ev-shadow-panel)]">
+                {resource.versions.map((entry) => (
+                  <li key={entry.number} className="flex items-start gap-3 border-b border-line/60 px-3 py-2.5 last:border-b-0">
+                    <span className="flex-none rounded-[5px] bg-field px-1.5 py-0.5 text-[11px] font-semibold text-ink shadow-[var(--ev-sunk)]">v{entry.number}</span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-[12px] text-ink">{entry.notes || (entry.number === 1 ? 'First published' : 'No notes')}</span>
+                      <span className="text-[11px] text-faint">
+                        {timeAgo(entry.createdAt)}
+                        {entry.number === resource.version ? ' · latest' : ''}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </div>
         <aside className="flex flex-col gap-4">
           <div className="ev-panel flex flex-col gap-3 p-4">
             <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">{KIND_LABELS[resource.kind]}</span>
             <h2 className="m-0 text-[20px] font-semibold leading-tight tracking-[-0.02em] text-ink">{resource.title}</h2>
             <span className="flex items-center gap-2 text-dim">
-              <Avatar name={resource.author.name} color={resource.author.color} size={20} />
+              <Avatar name={resource.author.name} color={resource.author.color} picture={resource.author.picture} size={20} />
               {resource.author.name}
+              {listed && <span className="truncate text-[11px] text-faint">@{listed.by.login} on GitHub</span>}
             </span>
             <dl className="m-0 grid grid-cols-2 gap-2 text-[11.5px]">
-              <div>
-                <dt className="text-faint">Duplicates</dt>
-                <dd className="m-0 text-ink">{resource.duplicates}</dd>
-              </div>
+              {ours ? (
+                <div>
+                  <dt className="text-faint">License</dt>
+                  <dd className="m-0 text-ink">{resource.license}</dd>
+                </div>
+              ) : (
+                <div>
+                  <dt className="text-faint">Duplicates</dt>
+                  <dd className="m-0 text-ink">{resource.duplicates}</dd>
+                </div>
+              )}
               <div>
                 <dt className="text-faint">Updated</dt>
                 <dd className="m-0 text-ink">{timeAgo(resource.updatedAt)}</dd>
@@ -545,11 +649,14 @@ export function ResourcePage({ id, storage, onNavigate, api, community, files }:
                 </select>
               </label>
             )}
-            <button type="button" className="ev-button ev-button-primary" disabled={busy} onClick={() => (account ? setDuplicating(true) : setSignIn(true))}>
-              <Glyph name="copy" size={14} />
-              Duplicate
-            </button>
-            <button type="button" className="ev-button" disabled={busy || !storage} onClick={copyHere}>
+            {/* What needs nothing first: signed out, that is a copy on this device. */}
+            {(!ours || account) && (
+              <button type="button" className="ev-button ev-button-primary" disabled={busy} onClick={() => (account ? setDuplicating(true) : setSignIn(true))}>
+                <Glyph name="copy" size={14} />
+                Duplicate
+              </button>
+            )}
+            <button type="button" className={`ev-button ${ours && !account ? 'ev-button-primary' : ''}`} disabled={busy || !storage} onClick={copyHere}>
               <Glyph name="download" size={14} />
               Open a copy on this device
             </button>
@@ -558,7 +665,12 @@ export function ResourcePage({ id, storage, onNavigate, api, community, files }:
                 {error}
               </p>
             )}
-            <p className="m-0 text-[11px] leading-relaxed text-dim">Free to use. Duplicate it into a workspace to edit with others, or keep a copy on this device without an account.</p>
+            <p className="m-0 text-[11px] leading-relaxed text-dim">{listed ? 'Free to use, under the license above.' : ours && !account ? 'Free to use. The copy is yours: change it as you like.' : 'Free to use. Duplicate it into a workspace to edit with others, or keep a copy on this device without an account.'}</p>
+            {listed && (
+              <p className="m-0 text-[11px] leading-relaxed text-dim">
+                From the public list: made by someone else, and looked at by a person before it was listed. <ReportLink entry={listed} />
+              </p>
+            )}
             {mine && (
               <button type="button" className="ev-button ev-button-danger" onClick={() => setUnpublishing(true)}>
                 Unpublish…
@@ -574,8 +686,8 @@ export function ResourcePage({ id, storage, onNavigate, api, community, files }:
           title={resource.title}
           onClose={() => setDuplicating(false)}
           onDuplicate={async (workspaceId, projectId) => {
-            const made = await community.duplicate(resource.id, workspaceId, chosen, projectId);
-            onNavigate(`#/doc/${made.id}`);
+            const made = ours ? await shareIncluded(included, api, files, resource.id, workspaceId, projectId) : (await community.duplicate(resource.id, workspaceId, chosen, projectId)).id;
+            onNavigate(`#/doc/${made}`);
           }}
         />
       )}

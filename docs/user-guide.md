@@ -73,7 +73,7 @@ If your team runs an Evora server, open its address instead (for example `https:
 
 ### A tour of the interface
 
-**The file browser** is the first screen. It lists the files on this device as cards (or as a list). From here you can create, open, rename, duplicate, favourite, publish and delete files, and import files. When you are signed in to a server, a rail on the left adds your workspaces, files shared with you and the Community.
+**The file browser** is the first screen. It lists the files on this device as cards (or as a list). From here you can create, open, rename, duplicate, favourite, publish and delete files, keep them in folders, and import files (drop several at once to import them all). The rail on the left leads to your recent and favourite files, the files on this device with their folders and trash, and the Community. When you are signed in to a server, it adds your workspaces and the files shared with you. Without one, **Work with your team** says how to set one up.
 
 **Tabs.** Every file you open gets a tab in a bar above the editor, as in Figma. The home tab (the Evora logo) is always first and brings back the file browser. See [Tabs](#tabs).
 
@@ -104,7 +104,7 @@ Some things to know:
 
 - Files live in the browser profile that made them, and only at that address. A file made at `localhost:5173` does not appear at another address or in another browser.
 - **Clearing your browser's site data deletes your files.** For anything that matters, keep a copy on disk with **File ▸ Save a copy to disk…** (**Ctrl+Shift+S**).
-- Deleting a file from the file browser removes it from this device for good. There is no trash for files on this device. (Shared files go to a trash first; see [Trash](#trash).)
+- A file deleted from the file browser goes to the trash, where it can be restored for 30 days. See [Trash](#trash).
 - When a file is opened, it is checked and repaired if needed. If something was repaired, a message lists it. A file saved by a newer version of Evora is refused, with a message asking you to update.
 
 ### Tabs
@@ -546,7 +546,30 @@ Move, Hand, Pencil, Text and Comment are there too, with their usual keys. The c
 - **Change the look** in the **Whiteboard** section of the properties panel: colour, shape, and an elbowed, straight or curved path. Line weight, colour, dashes and arrowheads are under **Stroke**.
 - When a layer is deleted, its connectors stay with that end loose. Copies of layers made together with their connectors are joined to each other.
 
-A whiteboard saved as `.fig` keeps how it looks, as ordinary layers; its connectors no longer follow. Not there yet: text on connectors, stamps, voting, a timer, templates, and opening FigJam (`.jam`) files.
+### Timer
+
+**Timer**, at the end of the tools, counts down for everyone in the file. Choose 1, 3, 5, 10 or 15 minutes or type a time (`2.5`, or `1:30` for a minute and a half), then **Start timer**. The time left shows at the top left of the canvas, where it can be paused, given another minute and stopped.
+
+- Everyone sees the same time left, whatever their computer's clock says, and so does someone who joins late. The server keeps the time, so the timer runs on when whoever started it leaves.
+- It ends with **Time's up** and a soft sound. The loudspeaker button turns the sound off for you, on this device, not for the others.
+- People who can edit the file run the timer. Viewers and guests see it.
+
+### Voting
+
+**Voting** lets people choose between ideas. Give it a title and a number of votes per person (up to 50) and choose **Start voting**. It opens for everyone in the file.
+
+- **Vote** with **Click to vote** and a click on a layer: a whole note counts, not its text. Hold **Alt** and click to take a vote back. Or select a layer and choose **Vote for …** in the panel, where **+** and **−** change the votes you have given. Several votes may go to one layer.
+- **Who can vote:** everyone who can comment, so viewers and guests too. People who can edit the file start and end a voting. One runs at a time.
+- **While it is open** you see your own votes and how many you have left. Nobody is shown what others vote for. When someone chooses **End voting**, the totals show on the layers and in a list, most votes first. Click a row to go to its layer.
+- **Results are kept** with the file, under **Voting**: how many people voted and the totals, but not who voted for what. A file keeps up to 50; people who can edit it can delete them.
+- **Offline**, your votes wait on your device and are sent when you are back. They count if the voting is still open by then; if not, you are told.
+- **A deleted layer** keeps its votes. You can take yours back while the voting is open; afterwards the list shows it as deleted.
+
+How secret votes are: the server sends no one another person's votes, but whoever runs the server could read them in its database until the voting ends, and others may see your pointer where you click. Someone who joins as a guest twice can vote twice.
+
+The timer and votes are not undo steps, do not change the design and are not in `.fig` files. A branch or a copy of a shared file starts without them. In a file on this device they work the same for you alone: votings are saved in the file, and the timer in this browser. When such a file is shared, its earlier results stay readable, and a voting still open in it is left behind.
+
+A whiteboard saved as `.fig` keeps how it looks, as ordinary layers; its connectors no longer follow. Not there yet: text on connectors, stamps, templates, and opening FigJam (`.jam`) files.
 
 ---
 
@@ -980,9 +1003,20 @@ Working together needs an Evora **collaboration server**. Anyone can run one, fo
 
 ### Accounts
 
-On the file browser, choose **Sign in**. The dialog has two tabs, **Sign in** and **Create account**. An account has a name, an email and a password of at least 8 characters. Once you are signed in, your avatar opens the account menu, with **Change name…**, **Email settings…**, **Access tokens…** and **Sign out**. (A guest's menu has **Sign in…** and **Create an account…**.)
+On the file browser, choose **Sign in**. (Where there is no team server to sign in to, Evora says how to set one up instead.) The dialog has two tabs, **Sign in** and **Create account**. An account has a name, an email and a password of at least 8 characters. Once you are signed in, your avatar opens the account menu, with **Change name…**, **Profile picture…**, **Email settings…**, **Access tokens…**, **Change password…**, **Sign out**, **Sign out everywhere…** and **Delete account…**. (A guest's menu has **Sign in…** and **Create an account…**.)
 
 **Continue with Google** appears in these dialogs when the server's owner has set it up (see the [self-hosting guide](self-hosting.md#continue-with-google)). In the desktop app it opens your browser to sign in with Google, then brings you back to Evora; your browser may ask whether to open Evora. It needs the team server at its public https address.
+
+**Your picture.** **Profile picture…** puts a picture where your initials are: beside your name in files, comments, Share, workspace members and the Community. Choose a picture, drag it (or use the arrow keys) and zoom until the circle shows what you want, then **Save**. It is made small on your device before it is sent, without the place or camera that a photo may name. People in a file with you see it at once. **Remove picture** brings your initials back. The team server must be version 2.0 or later.
+
+**Your password.** **Change password…** asks for the current one and signs out every other device. **Sign out everywhere…** ends every sign-in, this one too. If you forgot your password, choose **Forgot your password?** in the **Sign in** dialog. A server that sends email sends you a link that works once, for one hour (the answer is the same whether or not there is an account with that address). On a server that does not, ask the person who runs it: they can make you a one-time link (see the [self-hosting guide](self-hosting.md#forgotten-passwords)).
+
+**Deleting your account** asks for your password and cannot be undone. The dialog lists what goes:
+
+- Workspaces that only you are in are deleted, with every file in them.
+- A workspace with other people in it is never deleted this way. If you are its only owner, make someone else an owner first, or delete the workspace yourself; until then the account cannot be deleted.
+- Files you made in other people's workspaces stay there and belong to an owner of the workspace. Your comments stay, by "Someone".
+- What you published in the Community, your access tokens and your invite links go. Files on your device are not touched.
 
 ### Access tokens, the developer API and webhooks
 
@@ -993,6 +1027,8 @@ On the file browser, choose **Sign in**. The dialog has two tabs, **Sign in** an
 When you are signed in, the file browser has a rail with **Recents**, **Favorites**, **Files on this device**, **Shared with me**, **Community** and your **Workspaces**. Choose **New workspace** to make one.
 
 A workspace holds shared files and projects. Invite people by email, or with an **Invite link** ("Anyone who opens it and signs in joins the workspace with this role"). Every seat is free.
+
+**New invite link** makes a link that works for 1, 7 or 30 days, or with no end, and ends every link made before it. **End it now** stops the link without making another. An invitation by email that nobody has taken up yet can be taken back with the **×** beside it, in **Members** and in a file's **Share** dialog.
 
 | Role | What they can do |
 |---|---|
@@ -1007,14 +1043,16 @@ A workspace holds shared files and projects. Invite people by email, or with an 
 Choose **Share** at the top of the right sidebar.
 
 - **A file on this device:** choose a workspace (or **A new workspace for it**) and **Share this file**. It becomes a shared file.
-- **A shared file:** see **People with access** and change their roles. Under **Who can open the link**, choose:
+- **A shared file:** see **People with access** and change their roles. People who have access through the workspace are listed by name, and so are guests who are in the file now. Under **Who can open the link**, choose:
   - **No one**: only the people invited can open it.
   - **Anyone with the link can view**: they can look and comment, also without an account.
   - **Anyone with the link can edit**: they can change the design, also without an account.
 
 Choose **Copy link** to copy it. Someone without an account who opens the link is asked for a name to show on their cursor and comments.
 
-People who may only view see a **View only** badge in the file header, and only the Move and Hand tools.
+People who may only view see a **View only** badge in the file header, and only the Move and Hand tools. The Design panel shows them values to read, not to change; **Export** stays usable.
+
+If your access is taken away while the file is open, a message covers it. Changes you had made that were not saved yet are kept on this device. When you are given access again the file comes back by itself, usually within half a minute (at once when you come back to the window), and those changes are sent if you can edit. If you can only view a file from now on, a message says how many of your last changes could not be saved.
 
 **Sharing controls** (owners and editors, under the link in the Share dialog; free for every file):
 
@@ -1034,11 +1072,11 @@ Shared files open at an address like `#/doc/<id>`. Everyone's changes reach ever
 
 - The avatars at the top of the right sidebar show who is in the file. Click one to **follow** that person's view. **Stop following**, or press **Escape**, to stop.
 - You see other people's cursors and selections on the canvas.
-- Undo and redo undo only your own changes.
+- Undo and redo undo only your own changes. A property that someone else has changed since keeps their value.
 
 The file header shows the connection: **Synced**, **Saving…**, **Connecting…**, **Offline** (with the number of changes waiting) or **No access**.
 
-Limits: when two people edit the same text at the same time, one whole version of that text wins. There is no merging letter by letter.
+**Typing in the same text.** Two or more people can type in one text at the same time, also after working offline: everyone's letters are kept, your cursor stays where you are typing, and undo takes out only your own letters. Two things cannot be merged. When two people replace the same word, both new words are kept, side by side, for you to choose from. When two people give the same letters a different style, one of the styles wins. This needs a server of version 2.0 or later; with an older one, the last whole version of the text wins.
 
 **Spotlight.** Choose **Spotlight me** beside the avatars to have everyone follow your view. Others see a notice and follow you after 3 seconds unless they choose **Not now** (they can **Rejoin** later). While you spotlight, a dashed ring shows how many people follow. Right-click an avatar for **Ask *name* to spotlight**; they see your request with a **Spotlight me** button.
 
@@ -1059,7 +1097,7 @@ Comments belong to shared files. Press **C** (or the comment button in the tool 
 - **Shift+C** hides or shows comment pins. Zoomed out below 50%, nearby pins gather into a numbered cluster; click it to zoom in.
 - **Copy link** (the link button in a thread, or on a row) copies a link that opens that comment.
 
-The bell on the file browser shows your **Notifications**: mentions, replies and invitations.
+The bell on the file browser, and beside your avatar in the editor, shows your **Notifications**: mentions, replies and invitations.
 
 ### Branches and version history extras
 
@@ -1144,11 +1182,27 @@ Limits: a plugin stuck in an endless loop can freeze its tab. A plugin's errors 
 
 ## Community
 
-The Community is a library of free files, templates, UI kits, component libraries, icon libraries, plugins and widgets, kept on your collaboration server. Open it from the file browser (**Community**).
+The Community is a library of free files, templates, UI kits, component libraries, icon libraries, plugins and widgets. Open it from the file browser (**Community**).
+
+A collection comes with Evora, marked **Included with Evora**. It needs no server and no account, and in the desktop app no internet connection. When a collaboration server is set, what people publish there comes first and the collection follows. After it comes the **public list**: what people offer to everyone who uses Evora.
+
+### The public list
+
+Entries marked **Public list** were made by other people and sent in on GitHub, where a person looks at each before it is listed. Each shows the name its maker chose; its page also shows their GitHub name and **Report on GitHub…**. Before a plugin from the list is installed, Evora says that someone else wrote it, and what it asks for: install it only if you trust it with that.
+
+Evora reads the list from GitHub (`raw.githubusercontent.com`) only when you open the Community or **Manage plugins…** ▸ **Browse**. GitHub then sees your internet address, as any website does; Evora sends nothing about you or your files. The list is kept for when you are offline. Turn it off, on this device, with the checkbox at the bottom of the Community. The owner of a server can turn it off for everyone there.
 
 ### Publishing
 
-From a file's menu in the file browser, choose **Publish to Community…**. Publishing needs a free account. Fill in:
+**To everyone, on the public list.** From a file's menu in the file browser, choose **Publish to Community…**; with a server, then **Everyone, on the public list…**. For a plugin, use **Publish to Community…** in its settings in **Manage plugins…** ▸ **Installed**. You need a free GitHub account, and no server.
+
+1. Fill in the title, type, description, tags, the name to show and the licence, and confirm that anyone may see and use it.
+2. Choose **Save .zip and open GitHub**. Evora saves one .zip and opens a form in your browser. It sends nothing itself.
+3. Drop the .zip on the form and submit it.
+
+A check says on that page what is in the .zip, and then a person looks at it. The page and the .zip on it are public from the moment you submit them, also if the entry is not listed. The whole file goes along: every page, hidden layers, images and embedded fonts. Comments and earlier versions do not. To change an entry, publish again and put the new .zip in place of the old one on the same page; to take it off, ask there. A file you want to share only with some people is better sent to them: **Save file to share…**.
+
+**On your server.** Choose **Publish to Community…** in the file's menu. Publishing needs a free account. Fill in:
 
 - **Title**, **Type** (Design file, Template, UI kit, Component library or Icon library), **Description** and **Tags**.
 - A cover is drawn from the file's first page.
@@ -1157,13 +1211,13 @@ A copy of the file as it is now is published. Later edits change nothing until y
 
 ### Finding
 
-The **Files & templates** tab has search, a **Type** filter, tags, and sorting by **Newest** or **Most duplicated**. The **Plugins & widgets** tab shows the plugin directory. Plugins are installed from the editor, under **Plugins**.
+The **Files & templates** tab has search, a **Type** filter, tags, and sorting by **Newest** or **Most duplicated** (**Recommended**, without a server). The **Plugins & widgets** tab has search, a choice of plugins or widgets, sorting, and **Install**, which first shows what the plugin asks to do. Once installed, it is in every file, under **Plugins** in the main menu. The same list is in **Manage plugins…** ▸ **Browse**.
 
 ### Duplicating
 
 On a resource's page:
 
-- **Duplicate** copies it into a workspace (you need an account).
+- **Duplicate** copies it into a workspace (you need an account, and for the files that come with Evora it shows once you are signed in).
 - **Open a copy on this device** works without an account.
 
 **Your resources** lists what you have published, with **Unpublish…**. Copies people already made stay theirs.
@@ -1173,6 +1227,14 @@ Limits: a copy keeps the source file's name, not the resource's title.
 ---
 
 ## Projects, favourites, recents, search and trash
+
+### Folders on this device
+
+Choose **New folder…** in the rail, under **Files on this device**. Drag files onto a folder, or choose **Move to folder…** in a file's menu. A new or imported file goes into the folder that is open. **Files on this device** lists every file, whatever folder it is in. The **⋯** button beside an open folder's name has **Rename folder…** and **Delete folder…** (its files are kept).
+
+### Several files at once
+
+In **Files on this device** and in folders, point at a file and click its box, or **Ctrl**-click files (**Cmd** on a Mac); **Shift**-click takes everything in between, and **Ctrl+A** every file listed. The bar at the bottom has **Duplicate**, **Add to favorites**, **Move to folder…** and **Move to trash** (or press **Delete**). **Escape** lets them go.
 
 ### Projects
 
@@ -1192,7 +1254,7 @@ Recents of shared files are recorded when you open them from the file browser, n
 
 Deleting a **shared** file (only an owner can) moves it to its workspace's **Trash**. Nobody can open it there, and anyone who has it open is disconnected. From the trash you can **Restore** it or **Delete forever…**. Files are deleted for good after 30 days.
 
-Deleting a file **on this device** is permanent. There is no trash for local files.
+A file **on this device** goes to the **Trash** in the rail, under **Files on this device** (**Move to trash** in its menu; **Undo** takes it back at once). **Restore** puts it back in the folder it was in. **Delete forever…** and **Empty trash…** cannot be undone. Files are deleted for good after 30 days, except one that was changed after it went to the trash, which leaves it instead.
 
 ---
 

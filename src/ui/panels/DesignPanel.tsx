@@ -66,6 +66,7 @@ import { ComponentSection } from './ComponentSections';
 import { RelaunchSection } from '../plugins/RelaunchSection';
 import { LocalTokens, StylesSection, VariablesSection } from './TokenSections';
 import { ExportSection, PageExportSection } from './ExportSection';
+import { ViewerFields } from './ViewerFields';
 import { SelectionColorsSection } from './SelectionColorsSection';
 import { EffectsSection } from './EffectsSection';
 import { CodeSection } from '../code/CodeSection';
@@ -571,10 +572,12 @@ export function DesignPanel() {
   if (layers.length === 0) {
     return (
       <aside aria-label="Design properties" className="h-full overflow-y-auto" data-text-tools>
-        <BrushToolSection />
-        <VectorToolSection />
-        <PageProperties />
-        <LocalTokens />
+        <ViewerFields>
+          <BrushToolSection />
+          <VectorToolSection />
+          <PageProperties />
+          <LocalTokens />
+        </ViewerFields>
         <PageExportSection />
       </aside>
     );
@@ -655,6 +658,7 @@ export function DesignPanel() {
 
   return (
     <aside aria-label="Design properties" className="h-full overflow-y-auto pb-2" data-text-tools>
+      <ViewerFields>
       <VectorToolSection />
       <div className="flex h-11 items-center gap-2 px-3">
         <span
@@ -1039,6 +1043,7 @@ export function DesignPanel() {
 
       {!slicesOnly && <VariablesSection layers={layers} />}
 
+      </ViewerFields>
       <ExportSection ids={ids} name={layers.length === 1 ? first.name : `${layers.length} layers`} />
     </aside>
   );

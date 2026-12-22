@@ -37,6 +37,7 @@ pictures of layers drawn on the server and webhooks: see
   - [Documents, sharing and links](#documents-sharing-and-links)
   - [Images](#images)
   - [Comments and notifications](#comments-and-notifications)
+  - [The whiteboard's timer and voting](#the-whiteboards-timer-and-voting)
   - [Versions and branches](#versions-and-branches)
   - [Projects, files, favourites, recents, search and trash](#projects-files-favourites-recents-search-and-trash)
   - [Community](#community)
@@ -183,10 +184,14 @@ limit the route answers `429`.
 | Comments | 600 | Person | New threads, replies and comment edits |
 | Invitations | 300 | Account | `POST /api/workspaces/:id/members`, `POST /api/workspaces/:id/invites`, `POST /api/documents/:id/members` |
 | Image uploads | 5000 | Person (or client address) | `PUT /api/documents/:id/assets/:hash` |
+| Profile pictures | 30 | Account | `PUT /api/me/picture` |
 | New email links | 5 | Account | `POST /api/me/email/resend` |
 | Invitation emails | 50 | Account | Invitations by email beyond this are still made, without an email |
 | Wrong email links | 50 | Client address | `POST /api/auth/verify-email` with a token that is wrong, used or expired |
 | Wrong passwords for a new address | 10 | Account | `PATCH /api/me/email` with `email` |
+| Wrong current passwords | 10 | Account | `PATCH /api/me` with `password`, `DELETE /api/me` |
+| Links for a forgotten password | 20 | Client address | `POST /api/auth/forgot-password` (also 5 a day per email address, without saying so) |
+| Wrong password links | 50 | Client address | `POST /api/auth/reset-password` with a token that is wrong, used or expired |
 | Wrong link passwords | 10 | Person and file | `POST /api/documents/:id/unlock` (also 50 per client address, for any file) |
 | Requests for access | 30 | Account | `POST /api/documents/:id/access-requests` |
 
@@ -276,6 +281,7 @@ interface User {            // you, as an account
   email: string;
   name: string;
   color: string;            // "#rrggbb", for cursors and avatars
+  picture?: string;         // the key of their profile picture; left out without one
   createdAt: string;
 }
 
@@ -286,6 +292,7 @@ interface UserRef {         // someone mentioned in another object
   name: string;
   color: string;
   guest?: boolean;          // true for a guest without an account
+  picture?: string;         // the key of their profile picture; left out without one
 }
 
 interface AuthResult { token: string; user: User }
@@ -355,7 +362,7 @@ interface TrashedFile {
 ### Registers (the content of a document)
 
 ```ts
-interface Register { k: string; v: unknown; c: string }        // key, JSON value, clock
+interface Register { k: string; v: unknown; c: string; b?: string } // key, JSON value, clock, and for a text the version it was made from
 interface StoredRegister extends Register { s: number }         // plus the server's sequence number
 ```
 
@@ -526,7 +533,14 @@ rest of the server is in. They accept `GET` and `HEAD`.
 | `POST /api/auth/logout-all` | Account | — | `{}` |
 | `POST /api/guests` | Public | `{name}` | `GuestResult` |
 | `GET /api/me` | Account | — | `{user: User, workspaces: Workspace[]}` |
-| `PATCH /api/me` | Account | `{name?, color?, password?}` | `User` |
+| `PATCH /api/me` | Account | `{name?, color?, password?, currentPassword?}` | `User` |
+| `PUT /api/me/picture` | Account | The picture's bytes | `User` |
+| `DELETE /api/me/picture` | Account | — | `User` |
+| `GET /api/pictures/:key` | Public | — | The picture's bytes |
+| `GET /api/me/deletion` | Account | — | `{workspaces: {id, name, files: number}[], blocked: {id, name}[], password: boolean}` |
+| `DELETE /api/me` | Account | `{password?}` | `{}` |
+| `POST /api/auth/forgot-password` | Public | `{email}` | `{sent: true}` |
+| `POST /api/auth/reset-password` | Public | `{token, password}` | `{email}` |
 
 - **Sign up.** `email` up to 254 characters, `name` up to 100, `password` 8 to
   1024 characters. A new account gets its own workspace (`"<name>'s
@@ -547,9 +561,33 @@ rest of the server is in. They accept `GET` and `HEAD`.
 - **Guests** are for opening documents by their link without an account.
   `name` up to 100 characters.
 - **`PATCH /api/me`**: `name` up to 100 characters, `color` as `#rrggbb`,
-  `password` 8 to 1024 characters. A new password ends every other session of
-  the account. A new name or colour is shown at once to others in open
+  `password` 8 to 1024 characters. A new password needs `currentPassword` (or,
+  for an account without one, a sign-in in the last 10 minutes), else `403`;
+  this is new in 2.0. It ends every other session of the account. A new name or colour is shown at once to others in open
   documents.
+- **Profile pictures** (new in 2.0). The body is a PNG, JPEG or WebP of up to
+  256 KB (`413` beyond it) and 1024 pixels a side. The server goes by the bytes,
+  not by `Content-Type`; anything else, SVG too, is `400`. The app sends a square of
+  256 pixels that it makes on the device. Each picture gets a new random `key`,
+  which comes as `picture` wherever the person is shown, and the one before it is
+  deleted. `GET /api/pictures/:key` needs no sign-in, since the key cannot be
+  guessed and says nothing about whose it is; the answer can be cached for good.
+  An unknown key is `404`. A change is shown at once to others in open documents,
+  and the picture is deleted with the account. The files are in `pictures/` in the
+  data folder, and in its backups. A picture from Google is never fetched.
+
+- **A forgotten password.** `forgot-password` is `409` when the server does not
+  send email; otherwise it always answers `{sent: true}`, whether or not there
+  is such an account. The link, `<app address>#/reset-password/<token>`, works
+  once, for an hour (24 hours for one the server's owner makes on the command
+  line). `reset-password` sets the password, ends every session of the account
+  and, for a link that was emailed, confirms the address. A password that is
+  not long enough does not use the link up. Access tokens stay as they are.
+- **Deleting an account** needs the password (or a recent sign-in). `409` while
+  the account is the only owner of a workspace other people are in (`blocked`
+  in `GET /api/me/deletion`). Workspaces only the account is in (`workspaces`)
+  are deleted with their files; files it made elsewhere go to an owner of
+  their workspace; its comments stay, by "Someone".
 
 ### Google sign-in
 
@@ -560,7 +598,7 @@ session token is never put in an address.
 
 | Route | Access | Body / query | Answer |
 |---|---|---|---|
-| `GET /api/auth/providers` | Public | — | `{google: boolean}` |
+| `GET /api/auth/providers` | Public | — | `{google: boolean, resetByEmail: boolean}` |
 | `GET /api/auth/google/start` | Public | `?origin=<app origin>&mode=login\|signup&invite=<invite token>&desktop=1&nonce=<nonce>&code_challenge=<challenge>&code_challenge_method=S256` | `302` to Google |
 | `GET /api/auth/google/callback` | Public (Google sends the browser here) | `?code&state` | `302` back to the app; for a desktop sign-in, `200` with a page that goes on to `evora://auth` |
 | `POST /api/auth/google/redeem` | Public | `{ticket, verifier?}` (`verifier`: only for a desktop ticket) | `AuthResult` |
@@ -663,7 +701,9 @@ routes exist either way; `mail` in the answer says which.
 | `POST /api/workspaces/:id/members` | Editor | `{email, role}` | `Members` |
 | `PATCH /api/workspaces/:id/members/:userId` | Owner | `{role}` | `Members` |
 | `DELETE /api/workspaces/:id/members/:userId` | Owner, or yourself to leave | — | `{}` |
-| `POST /api/workspaces/:id/invites` | Editor | `{role}` | `{token}` |
+| `GET /api/workspaces/:id/invites` | Editor | — | `{role, createdAt, expiresAt: string \| null}[]`, the links that work now |
+| `POST /api/workspaces/:id/invites` | Editor | `{role, expiresInDays?: 1 \| 7 \| 30 \| null, replace?: boolean}` | `{token, expiresAt: string \| null}` |
+| `DELETE /api/workspaces/:id/invites` | Editor | — | `{}`: every invite link of the workspace stops working |
 | `GET /api/invites/:token` | Public | — | `{workspace: {id, name}, role, from: UserRef}` |
 | `POST /api/invites/:token/accept` | Account | — | `Workspace` |
 
@@ -688,8 +728,9 @@ routes exist either way; `mail` in the answer says which.
   `<app address>#/invite/<token>`. Only owners can make owner links. Anyone can
   read what a token is for (`GET /api/invites/:token`); accepting it adds you
   to the workspace, or raises your role there. `404 "This invite link is not
-  valid"` for an unknown token. This version has no route to withdraw an
-  invite link.
+  valid"` for a token that is unknown, ended or expired. Without
+  `expiresInDays` a link has no end; with `replace` the workspace's other links
+  stop working.
 
 ### Documents, sharing and links
 
@@ -860,6 +901,31 @@ written as 64 lowercase hex characters.
   as a `comment` message on the live connection.
 - **Notifications** are yours only, newest first, up to 200. Marking IDs that
   are not yours as read does nothing.
+
+### The whiteboard's timer and voting
+
+| Route | Access | Body | Answer |
+|---|---|---|---|
+| `POST /api/documents/:id/board/timer` | Editor | `{action: "start", ms}` or `{action}` with `pause`, `resume`, `add` or `stop` | `{}` |
+| `POST /api/documents/:id/board/votings` | Editor | `{title, perPerson}` | `201 {id}` |
+| `PUT /api/documents/:id/board/votings/:votingId/votes` | Account or guest who can open it | `{votes: {[layerId]: number}}` | `{mine, missing, over}` |
+| `POST /api/documents/:id/board/votings/:votingId/end` | Editor | — | `{}` |
+| `DELETE /api/documents/:id/board/votings/:votingId` | Editor | — | `{}` |
+
+- What they are now arrives over the live connection, in
+  [`board` messages](#messages-the-server-sends).
+- **Timer**: `ms` is 1,000 to 86,400,000. `add` adds a minute.
+- **Voting**: a `title` of up to 120 characters and 1 to 50 votes per person.
+  One is open at a time, and a file keeps 50 (`409`).
+- **Votes** are the number wanted on each layer named, so a request sent twice
+  changes nothing; layers not named keep theirs. They are the votes of whoever
+  asks: a body cannot name someone else. `mine` is what is kept, `missing` the
+  layers the file does not have, and `over` those that got fewer than asked
+  because no votes were left. `410` once the voting has ended; `429` above
+  3,000 requests in 15 minutes.
+- **Secrecy**: until the end, no answer or message tells anyone of another
+  person's votes. The votes are in the server's database until then. At the end
+  the totals are stored and the votes themselves are deleted.
 
 ### Versions and branches
 
@@ -1370,6 +1436,13 @@ socket.onmessage = (event) => console.log(JSON.parse(event.data));
 - **`ops`**: valid only for owners and editors. See
   [registers](#registers-and-their-keys) and
   [the merge rule](#clocks-and-the-merge-rule).
+- **Texts** (a layer's `characters` and `styleRanges`) can be sent with `b`, the
+  version they were made from: the clocks of the two registers as the server
+  last had them, joined by `|` (an empty string for one it does not have). If
+  someone has changed the text since, the server keeps neither register and
+  answers with what it holds in the `ack`'s `stale`: merge the two and send the
+  result with a new clock. Without `b`, the later clock wins, as for any
+  register.
 - **`presence`**:
 
   ```ts
@@ -1392,11 +1465,12 @@ socket.onmessage = (event) => console.log(JSON.parse(event.data));
 |---|---|---|
 | `welcome` | `seq`, `full`, `registers: StoredRegister[]`, `you: Peer`, `peers: Peer[]`, `doc: DocInfo` | The answer to `hello`. |
 | `ops` | `seq`, `ops: StoredRegister[]`, `from` | Someone else's changes, already applied on the server. |
-| `ack` | `id`, `seq` | Your `ops` with this `id` were taken, up to this sequence number. |
+| `ack` | `id`, `seq`, `stale?: StoredRegister[]` | Your `ops` with this `id` were taken, up to this sequence number, except changes to the texts in `stale` (see below). |
 | `rejected` | `id`, `reason` | Your `ops` with this `id` were not kept. |
 | `presence` | `peer: Peer` | Someone joined, moved, changed selection, or their role or name changed. |
 | `leave` | `clientId` | Someone left. |
 | `comment` | `event` | A thread was made, changed or deleted: `{kind: "thread", thread: Thread}` or `{kind: "deleted", threadId}`. |
+| `board` | `now`, `timer?`, `voting?`, `results?` | The whiteboard's timer and voting: all of it right after `welcome`, later what changed. Not sent to someone who may open only the prototype. |
 | `access` | `role`, `linkAccess` | What you may do changed. `role: null` means you may no longer open it, and the connection closes. |
 | `error` | `code`, `message` | Something was wrong. `code` is `unauthorized`, `forbidden`, `not-found` or `bad-request`. |
 | `pong` | — | The answer to `ping`. |
@@ -1425,6 +1499,11 @@ interface Peer {
   whole message is refused when any one change in it is not valid. Reasons
   include `"You can view and comment on this document, not change it"`, the
   merged-branch message, and the validation reasons below.
+- **`board`**: `now` is the server's clock in milliseconds. `timer` is
+  `{endsAt, left, total}` or `null`: it runs out at `endsAt` on that clock, or
+  is paused with `left` milliseconds when `endsAt` is `null`. `voting` is the
+  open voting or `null`, with your own votes only in `mine`. `results` are the
+  votings that ended, newest first, with the votes of each layer.
 - An `error` without a close (a binary message, JSON that is not valid, an
   unknown type, presence that is not valid, a second `hello`) leaves the
   connection open.

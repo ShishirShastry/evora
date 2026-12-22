@@ -59,8 +59,10 @@ import { CollabDialogs, toggleCommentTool } from '../collab/EditorChrome';
 import { useAccount, useGuest } from '../collab/hooks';
 import { GuestPrompt } from '../collab/Screens';
 import { AccessGate } from '../collab/AccessGate';
+import { AccessCover } from '../collab/AccessCover';
 import { SharingSync } from '../collab/SharingSync';
 import { createCollabSession, type CollabSession } from '../collab/session';
+import { SlowBack } from '../components/BackButton';
 import { PanelResizer } from '../components/PanelResizer';
 import { RightSidebar } from '../panels/RightSidebar';
 import { ComponentsPanel } from '../panels/ComponentSections';
@@ -78,6 +80,9 @@ import { useDesktopEditor } from '../desktop/useDesktopEditor';
 import { copyPrototypeLink, createPresentGate, planPrototypeLink, presentFrom, presentHash, SHARE_FIRST_REASON, unsentWarning } from '../prototype/links';
 import { linkOrigin } from '../../collab/endpoint';
 import { BoardDock } from './BoardDock';
+import { createBoard } from '../board/board';
+import { BoardContext } from '../board/BoardContext';
+import { BoardPanels, TimerPill } from '../board/BoardPanels';
 import { FileHeader, ToolDock, ViewControls } from './TopBar';
 import { ActionsPalette } from './ActionsPalette';
 import { useAppearance } from './useAppearance';
@@ -181,6 +186,7 @@ function LocalEditorScreen({ storage, fileId, onExit, openShare }: { storage: Do
     <main className="flex h-full flex-col items-center justify-center gap-4 text-center">
       <Logo size={40} />
       {load.status === 'loading' && <p className="m-0 text-dim">Opening file…</p>}
+      {load.status === 'loading' && <SlowBack label="Back to files" onClick={onExit} />}
       {load.status === 'missing' && <p className="m-0">This file does not exist on this device.</p>}
       {load.status === 'error' && (
         <p role="alert" className="m-0 max-w-md text-danger">
@@ -279,6 +285,9 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
   const [attempt, setAttempt] = useState(0);
   const [meta] = useState<FileMeta>(() => ({ createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
   const key = tabKey('doc', docId);
+  /** Whether an account was signed in while this screen was up: without one now, the person has signed out. */
+  const hadAccount = useRef(false);
+  if (account) hadAccount.current = true;
 
   useEffect(() => {
     if (identity === null) {
@@ -313,7 +322,7 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
     };
   }, [docId, identity, attempt, key, meta]);
 
-  if (load.status === 'identify') return <GuestPrompt onReady={() => setAttempt((count) => count + 1)} onBack={onExit} />;
+  if (load.status === 'identify') return <GuestPrompt docId={docId} signedOut={hadAccount.current} onReady={() => setAttempt((count) => count + 1)} onBack={onExit} />;
   if (load.status === 'ready') {
     return (
       <>
@@ -326,12 +335,17 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
     <main className="flex h-full flex-col items-center justify-center gap-4 text-center">
       <Logo size={40} />
       {load.status === 'loading' && <p className="m-0 text-dim">Opening shared file…</p>}
+      {load.status === 'loading' && <SlowBack label="Back to files" onClick={onExit} />}
       {load.status === 'error' && load.trashed && <TrashedNotice docId={docId} message={load.message} />}
       {load.status === 'error' && !load.trashed && (
         <div role="alert" className="flex max-w-md flex-col gap-1.5">
-          <p className="m-0 text-danger">{load.denied ? 'This file cannot be opened with your account.' : 'The shared file could not be opened.'}</p>
-          <p className="m-0 text-dim">{load.message}</p>
-          {load.denied && <p className="m-0 text-dim">Ask someone who can share it to invite you, or to open its link to anyone. Sharing is free.</p>}
+          <p className="m-0 text-danger">{!load.denied ? 'The shared file could not be opened.' : account ? 'This file cannot be opened with your account.' : 'This file does not open for guests.'}</p>
+          {load.denied && !account ? (
+            <p className="m-0 text-dim">You are here as a guest, not signed in. If the file is shared with your account, sign in to open it.</p>
+          ) : (
+            <p className="m-0 text-dim">{load.message}</p>
+          )}
+          {load.denied && account && <p className="m-0 text-dim">Ask someone who can share it to invite you, or to open its link to anyone. Sharing is free.</p>}
         </div>
       )}
       {load.status === 'error' && load.denied && <AccessGate docId={docId} signedIn={account !== null} onUnlocked={() => setAttempt((count) => count + 1)} />}
@@ -408,6 +422,9 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
     presentGate.current = gate;
     return () => gate.cancel();
   }, []);
+  // The whiteboard's timer and voting.
+  const board = useMemo(() => createBoard({ session, editor: store }), [session, store]);
+  useEffect(() => board.open(), [board]);
   const sharedSeq = shared?.seq ?? 0;
   useEffect(() => {
     if (sharedId === null) return;
@@ -415,13 +432,15 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
     const live = openLiveDocument({ docId: sharedId, store, auth: currentAuth(), seq: sharedSeq, storage });
     liveRef.current = live;
     const detach = session.attach(live);
+    const detachBoard = board.attach(live);
     void session.refresh();
     return () => {
       if (liveRef.current === live) liveRef.current = null;
       detach();
+      detachBoard();
       live.close();
     };
-  }, [sharedId, sharedSeq, store, session, storage]);
+  }, [sharedId, sharedSeq, store, session, board, storage]);
   // Sent here from a prototype to be shared: the Share dialog opens, and the address goes back to the file's own.
   useEffect(() => {
     if (!openShare || sharedId !== null) return;
@@ -455,8 +474,11 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   // Opened by a link to layers or a page: go there once they are in (src/state/fileLinks.ts).
   useEffect(() => followFileLinks(store), [store]);
   // Opened from a notification: once the comments are read, go to the one it is about.
-  const threadToOpen = useRef(shared?.threadId ?? null);
+  const askedThread = shared?.threadId ?? null;
+  const threadToOpen = useRef<string | null>(null);
   useEffect(() => {
+    // Also in a file that is open already, from the bell in the editor.
+    threadToOpen.current = askedThread;
     if (threadToOpen.current === null) return;
     const goWhenRead = (): boolean => {
       const thread = threadToOpen.current ? session.store.getState().threads[threadToOpen.current] : undefined;
@@ -472,7 +494,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       stopThreads();
       stopEditor();
     };
-  }, [session, store]);
+  }, [session, store, askedThread]);
 
   /** A design file (Sketch, Figma, PDF, Evora) opened as a new file of its own, with what it left out said there. */
   const openImported = useCallback(
@@ -970,6 +992,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   return (
     <EditorContext.Provider value={context}>
       <CollabContext.Provider value={session}>
+      <BoardContext.Provider value={board}>
       <LibraryUpdatesContext.Provider value={libraryUpdates}>
       {/* Figma's arrangement: the panels float beside the canvas, each a card of its own on the window's dark ground. */}
       <div className="flex h-full gap-1.5 bg-bg p-1.5">
@@ -1010,6 +1033,8 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
           <div className="ev-panel relative flex min-h-0 flex-1 overflow-hidden">
             <CanvasView />
             {!hideUI && (whiteboard ? <BoardDock /> : <ToolDock />)}
+            <TimerPill />
+            {!hideUI && whiteboard && <BoardPanels />}
           </div>
           {!hideUI && <TimelineMount />}
           {!hideUI && <SlideNotesMount />}
@@ -1069,7 +1094,9 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         />
       )}
       <CollabDialogs storage={storage} />
+      <AccessCover signedIn={currentAuth().token !== null} onExit={onExit} />
       </LibraryUpdatesContext.Provider>
+      </BoardContext.Provider>
       </CollabContext.Provider>
     </EditorContext.Provider>
   );

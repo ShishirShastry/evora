@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { initialsOf } from '../../collab/account';
+import { API_BASE } from '../../collab/protocol';
 
 /** Dark or white lettering, whichever reads better on a person's colour. */
 export function inkOn(color: string): string {
@@ -16,18 +18,21 @@ export function inkOn(color: string): string {
 interface AvatarProps {
   name: string;
   color: string;
+  /** The key of their profile picture, if they have one. */
+  picture?: string | null;
   size?: number;
   /** A ring in the panel's colour, so avatars stacked over each other stay apart. */
   ring?: boolean;
   className?: string;
 }
 
-/** A person's avatar: their initials on their own colour. Decorative: whatever holds it names the person. */
-export function Avatar({ name, color, size = 24, ring = false, className = '' }: AvatarProps) {
+/** A person's avatar: their picture, or their initials on their own colour (also while the picture loads, and when it cannot be had). Decorative: whatever holds it names the person. */
+export function Avatar({ name, color, picture, size = 24, ring = false, className = '' }: AvatarProps) {
+  const [broken, setBroken] = useState<string | null>(null);
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex flex-none select-none items-center justify-center rounded-full font-semibold leading-none ${className}`}
+      className={`relative inline-flex flex-none select-none items-center justify-center rounded-full font-semibold leading-none ${className}`}
       style={{
         width: size,
         height: size,
@@ -38,6 +43,9 @@ export function Avatar({ name, color, size = 24, ring = false, className = '' }:
       }}
     >
       {initialsOf(name)}
+      {picture && picture !== broken && (
+        <img key={picture} src={`${API_BASE}/pictures/${encodeURIComponent(picture)}`} alt="" draggable={false} className="absolute inset-0 h-full w-full rounded-full object-cover" onError={() => setBroken(picture)} />
+      )}
     </span>
   );
 }

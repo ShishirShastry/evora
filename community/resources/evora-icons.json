@@ -1,0 +1,18 @@
+{
+  "slug": "evora-icons",
+  "order": 4,
+  "kind": "icons",
+  "title": "Evora icons",
+  "description": "265 clean 24 px icons for apps and websites, in 14 sections. Every icon is a component with editable strokes, so you can change its size, thickness and colour. Icons by Lucide.",
+  "tags": [
+    "icons",
+    "icon library",
+    "components",
+    "interface",
+    "outline",
+    "lucide"
+  ],
+  "license": "ISC (Lucide); some icons MIT (Feather)",
+  "createdAt": "2026-12-22",
+  "updatedAt": "2026-12-22"
+}

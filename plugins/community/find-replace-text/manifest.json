@@ -1,0 +1,22 @@
+{
+  "id": "org.evora.find-replace-text",
+  "name": "Find and replace text",
+  "version": "1.0.0",
+  "description": "Finds words in the texts of the selection, the page or the whole file, shows where they are, and replaces them in one step. Bold words and other styles inside a text stay where they were.",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "ui"
+  ],
+  "commands": [
+    {
+      "id": "find",
+      "name": "Find and replace text…"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

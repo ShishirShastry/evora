@@ -16,6 +16,7 @@ Node and systemd, behind HTTPS, with backups and monitoring.
 - [Configuration](#configuration)
 - [HTTPS and reverse proxies](#https-and-reverse-proxies)
 - [Continue with Google](#continue-with-google)
+- [Forgotten passwords](#forgotten-passwords)
 - [Backups and restoring](#backups-and-restoring)
 - [Upgrading](#upgrading)
 - [Monitoring](#monitoring)
@@ -115,6 +116,7 @@ with a message saying which setting was wrong (exit code 1).
 | `--shutdown-seconds` | `EVORA_SHUTDOWN_SECONDS` | `10` | On SIGTERM or SIGINT, how long requests under way may take to finish before they are dropped (0 to 600). |
 | `--webhooks-allow-private` | `EVORA_WEBHOOKS_ALLOW_PRIVATE` | off | Lets [webhooks](api.md#webhooks) be sent to this machine and private networks (`1`, `true`, `yes` or `on`). Off, such endpoints are refused, so that someone who can make a webhook cannot use the server to reach services inside your network. |
 | (variable only) | `EVORA_SITES` | on | Whether shared files can be [published as websites](api.md#websites) here, under `/site/`. `off`, `0`, `false` or `no` turns it off: none can be published, and those already published are not served. |
+| (variable only) | `EVORA_PUBLIC_LIST` | on | Whether the app may show the Community's public list: what people offer to everyone, which each person's browser reads from GitHub (`raw.githubusercontent.com`) when they open the Community. `off`, `0`, `false` or `no` turns it off for everyone who uses this server: nothing is read from GitHub, the app's policy no longer allows that address, and publishing to the list is not offered. |
 | (variable only) | `EVORA_SMTP_URL` | (email off) | The mail relay that sends Evora's email, with its account: `smtps://user:password@smtp.example.com:465` or `smtp://user:password@smtp.example.com:587` (see [Sending email](#sending-email)). Only ever read from the environment, because it holds a password. |
 | (variable only) | `EVORA_MAIL_FROM` | (email off) | The sender of that email: `noreply@example.com` or `Evora <noreply@example.com>`. Needed with `EVORA_SMTP_URL`, and both need `EVORA_PUBLIC_URL` for the links. |
 | (variable only) | `EVORA_MAIL_DAILY_LIMIT` | `100` | At most this many emails in any 24 hours, of every kind together; beyond it an email is not sent (the log says so) and nothing else changes. Keeps a relay billed by the message at its free tier. |
@@ -271,6 +273,27 @@ The server prints `Email: on, through smtps://evora%40example.com@smtp.example.c
   and the account keeps its old address until the link is followed, so an
   address nobody has confirmed is never taken from its owner. There is no
   screen for it in the app yet.
+
+## Forgotten passwords
+
+With [email](#sending-email) on, **Forgot your password?** in the app sends a
+one-time link. Without it, you make the link, on the machine the server runs on
+(the server can go on running):
+
+```sh
+npm run reset-link -- --data .evora-server --email ada@example.com --url https://evora.example.com
+# or, without npm:
+node server/reset-link.ts --data /var/lib/evora --email ada@example.com --url https://evora.example.com
+# in Docker Compose:
+docker compose -f deploy/docker-compose.yml exec evora node server/reset-link.ts --data /data --email ada@example.com --url https://evora.example.com
+```
+
+`--data` may come from `EVORA_DATA` and `--url` (the address people open Evora
+at) from `EVORA_PUBLIC_URL`. The link works once, for 24 hours, and replaces any
+earlier one for that account. Using it signs the account out everywhere. Make
+sure it is really that person who asks, and send it over a channel you trust:
+whoever has the link has the account. Run the command as the user the server
+runs as, so that the database files keep their owner.
 
 ## Backups and restoring
 

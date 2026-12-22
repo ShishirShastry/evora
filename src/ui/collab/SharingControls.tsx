@@ -324,7 +324,7 @@ function RequestRow({ request, canMakeOwner, onAnswer }: { request: AccessReques
   const [grantRole, setGrantRole] = useState<Role>(request.role);
   return (
     <li className="flex items-start gap-2">
-      <Avatar name={request.user.name} color={request.user.color} size={24} />
+      <Avatar name={request.user.name} color={request.user.color} picture={request.user.picture} size={24} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium">{request.user.name}</span>
         {request.user.email && <span className="truncate text-[11px] text-dim">{request.user.email}</span>}

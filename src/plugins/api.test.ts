@@ -104,6 +104,13 @@ describe('the plugin API: changes', () => {
     await expect(api.call('setProperties', [id, { language: 'not a language' }])).rejects.toThrow('is not a language');
   });
 
+  it('keeps the styles of a text\'s parts on their characters when a plugin changes what it says', async () => {
+    const { store, api } = apiFor(ALL);
+    const id = add(store, 'TEXT', { characters: 'Hello bold world', styleRanges: [{ start: 6, end: 10, fontWeight: 700 }] });
+    await api.call('setProperties', [id, { characters: 'Good morning bold world' }]);
+    expect((getLayer(store.getState().doc, id) as TextNode).styleRanges).toEqual([{ start: 13, end: 17, fontWeight: 700 }]);
+  });
+
   it('keeps what someone else changed while a batch ran', async () => {
     const { store, api } = apiFor(ALL);
     const a = add(store, 'RECTANGLE');

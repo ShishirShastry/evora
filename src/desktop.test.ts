@@ -202,8 +202,8 @@ describe('the collaboration server in the desktop app', () => {
   it('lets the pages reach only themselves and the configured server', () => {
     const none = desktopCsp(null);
     expect(none).toContain("default-src 'self'");
-    // The configured server, and the two Google Fonts hosts (src/googleFonts.test.ts), nothing else.
-    expect(none).toContain("connect-src 'self' blob: data: https://fonts.googleapis.com https://fonts.gstatic.com;");
+    // The configured server, the two Google Fonts hosts (src/googleFonts.test.ts) and the public list's (src/public-list.test.tsx), nothing else.
+    expect(none).toContain("connect-src 'self' blob: data: https://fonts.googleapis.com https://fonts.gstatic.com https://raw.githubusercontent.com;");
     expect(none).not.toContain('unsafe-eval');
     const withServer = desktopCsp('http://10.0.0.5:8787');
     expect(withServer).toContain('connect-src \'self\' blob: data: http://10.0.0.5:8787 ws://10.0.0.5:8787');

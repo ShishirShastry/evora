@@ -18,7 +18,7 @@ interface RoleSelectProps {
 export function RoleSelect({ label, value, onChange, roles = ['owner', 'editor', 'viewer'], disabled }: RoleSelectProps) {
   const offered = roles.includes(value) ? roles : [value, ...roles];
   return (
-    <select aria-label={label} className="ev-field !h-7 !w-auto flex-none !pr-1" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as Role)}>
+    <select aria-label={label} className="ev-field !h-7 !w-auto flex-none" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as Role)}>
       {offered.map((role) => (
         <option key={role} value={role}>
           {ROLE_LABELS[role]}
@@ -85,19 +85,21 @@ interface MembersListProps {
   roles?: readonly Role[];
   onRole: (member: Member, role: Role) => void;
   onRemove: (member: Member) => void;
+  /** Takes back an invitation not yet taken up; absent for those who may not. */
+  onCancelInvite?: (email: string) => void;
   /** What removing oneself is called ("Leave"), when one may. */
   leaveLabel?: string;
 }
 
 /** The people with access and their roles, then the invitations not yet taken up. */
-export function MembersList({ members, meId, canManage, roles, onRole, onRemove, leaveLabel }: MembersListProps) {
+export function MembersList({ members, meId, canManage, roles, onRole, onRemove, onCancelInvite, leaveLabel }: MembersListProps) {
   return (
     <ul aria-label="People with access" className="m-0 flex list-none flex-col gap-0.5 p-0">
       {members.members.map((member) => {
         const me = member.user.id === meId;
         return (
           <li key={member.user.id} className="flex min-h-9 items-center gap-2.5 rounded-[8px] px-1">
-            <Avatar name={member.user.name} color={member.user.color} size={26} />
+            <Avatar name={member.user.name} color={member.user.color} picture={member.user.picture} size={26} />
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">
                 {member.user.name}
@@ -135,6 +137,11 @@ export function MembersList({ members, meId, canManage, roles, onRole, onRemove,
             <span className="text-[11px] text-dim">Invited · joins when they sign up</span>
           </div>
           <span className="flex-none text-dim">{ROLE_LABELS[invite.role]}</span>
+          {onCancelInvite && (
+            <button type="button" className="ev-icon-button" aria-label={`Cancel the invitation to ${invite.email}`} title="Cancel the invitation" onClick={() => onCancelInvite(invite.email)}>
+              <Icon name="close" size={14} />
+            </button>
+          )}
         </li>
       ))}
     </ul>

@@ -6,6 +6,7 @@ import { importPdfBytes, type ReadPdfOptions } from './pdf';
 import { exportSketchBytes, importSketchBytes } from './sketch';
 import { importDesignBytes } from './formats';
 import { snapshotPage } from './formats/html';
+import { restoreFromTrash } from './deviceFolders';
 import { createFile, exportFileName, exportFileText, importFileText, openFile } from './files';
 import type { DocumentStorage } from './storage';
 
@@ -83,6 +84,8 @@ export async function openDiskFile(storage: DocumentStorage, links: LinkStore, f
   // The same file, unchanged on disk since it was last opened or saved here: its library file, with whatever was not saved yet.
   const link = await links.linkByPath(file.path);
   if (link && link.mtimeMs === file.mtimeMs && (await storage.load(link.fileId)) !== null) {
+    // It may be in the trash: opened again, it is wanted.
+    restoreFromTrash([link.fileId]);
     return { id: link.fileId, notConverted: [], repairs: [], svg: null, reused: true };
   }
   let text: string;

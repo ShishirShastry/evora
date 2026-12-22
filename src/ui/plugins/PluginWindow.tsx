@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useEditor } from '../editor/EditorContext';
 import { Icon } from '../components/Icon';
 import { UI_SANDBOX_FLAGS, uiDocument } from '../../plugins/runtime';
@@ -38,6 +38,16 @@ export function PluginWindow({ title, width, height, html, handle, onClose, allo
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   // The document is made once: a new theme or HTML would reload the window and lose what is in it.
   const [srcDoc] = useState(() => uiDocument(html, theme, allowedDomains, figma ? { figma } : {}));
+
+  // The same function on every render: a new one would be called with null each time (when a toast comes or goes, say),
+  // the window would count as not loaded, and what the plugin sends it would wait for ever.
+  const keepFrame = useCallback(
+    (frame: HTMLIFrameElement | null): void => {
+      handle.frame = frame;
+      if (!frame) handle.loaded = false;
+    },
+    [handle],
+  );
 
   useEffect(() => {
     // Kept inside the window when the window is resized.
@@ -88,10 +98,7 @@ export function PluginWindow({ title, width, height, html, handle, onClose, allo
         </button>
       </header>
       <iframe
-        ref={(frame) => {
-          handle.frame = frame;
-          if (!frame) handle.loaded = false;
-        }}
+        ref={keepFrame}
         title={title}
         sandbox={UI_SANDBOX_FLAGS}
         srcDoc={srcDoc}

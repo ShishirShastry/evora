@@ -44,9 +44,10 @@ export function mentionName(name: string): string {
 /**
  * The mention being typed at the caret: an `@` at the start of the text or
  * after a space, followed by up to two words with nothing else between it
- * and the caret. Null when the caret is not in one.
+ * and the caret. Null when the caret is not in one, or it is one of the
+ * people already picked (`done`).
  */
-export function mentionQueryAt(text: string, caret: number): { start: number; query: string } | null {
+export function mentionQueryAt(text: string, caret: number, done: readonly Mentionable[] = []): { start: number; query: string } | null {
   const before = text.slice(0, caret);
   const at = before.lastIndexOf('@');
   if (at < 0) return null;
@@ -55,6 +56,8 @@ export function mentionQueryAt(text: string, caret: number): { start: number; qu
   if (query.length > 40 || /[\r\n@[\]()]/.test(query)) return null;
   // A first name and a last name; a third word means the sentence has moved on.
   if (/\s\S*\s/.test(query) || /^\s/.test(query)) return null;
+  // Picking someone puts a space after the name: a finished mention is not being typed any more.
+  if (done.some((person) => query === mentionName(person.name) || query.startsWith(`${mentionName(person.name)} `))) return null;
   return { start: at, query };
 }
 
