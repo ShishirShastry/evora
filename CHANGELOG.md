@@ -11,6 +11,8 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-22
+
 ### Added
 
 - Two people can type in the same text at once: both people's letters are kept.
@@ -61,6 +63,7 @@ them together with Phase 10.
 - Files with more than 10,000 components can be worked in: moving, dragging, editing and undoing no longer slow down with the size of the whole file, and such files open much faster. The Components list and the component picker make only the rows in view.
 - A file that takes long to save is saved after a longer pause while you work (four seconds at most), so that saving does not hold you up. Closing or hiding the window still saves at once.
 - Files too large for the browser to store in one piece (from about 200,000 layers) can be opened, saved and opened again. A save of a large file writes only the parts that changed, and its versions take less room.
+- Drawing and dragging inside a large file that was just opened no longer lays out the whole file at every step.
 - Large `.fig` files are read in the background, so the window goes on answering, and the home screen says which file is being opened.
 - A large file no longer stops for a long time after opening while the fonts in it arrive.
 - Figma opens `.fig` files saved by Evora. Before, it refused them (“Internal error during import”), as they had no picture of the file in them. Animation, the height of texts and the background of pages show there too.
@@ -84,6 +87,7 @@ them together with Phase 10.
 - Groups and boolean shapes in `.fig` files follow the constraints of the layers in them, as in Figma, where a group has none of its own; saving writes them there.
 - An icon swapped inside an instance in a `.fig` file keeps the size it has in Figma. Some showed at two to three times their size.
 - Instances in `.fig` files are scaled as a whole only where the file says the scale tool was used. Before, a button with less padding could have its icon shrunk too.
+- Groups in `.fig` files open as groups. Before, they opened as frames that cut off what stuck out of them.
 - The border of a frame that does not clip its content is drawn under that content, as in Figma, on the canvas and in exports. Before, an avatar's border ran across the badge on it.
 - Icons and frames in a boolean group count with their shapes, as in Figma. Before, a group made of icons was empty.
 - `.fig` files: charts in cards keep their size, turned layers that keep a picture's proportions are as large as in Figma, menus keep their width, and a component swapped in no longer takes the fill of the one it replaced. What is in a mirrored frame stays at its edge.
