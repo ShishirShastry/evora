@@ -6,7 +6,7 @@
  * reads, plays and saves as before, and the schema version is unchanged.
  * The validators read untrusted data the way `validate.ts` does.
  */
-import { EASING_TYPES, type EasingType, type RGB, type Spring } from './schema';
+import { EASING_TYPES, type EasingType, type EasingValue, type RGB, type Spring } from './schema';
 
 // ------------------------------------------------------- prototype settings
 
@@ -45,6 +45,10 @@ export interface Keyframe {
   bezier?: [number, number, number, number];
   /** CUSTOM_SPRING: the spring. */
   spring?: Spring;
+  /** The EASING variable the easing follows; its value is written into the three fields above. */
+  easingVariable?: string;
+  /** The applied animation style (`AppliedMotionStyle.id`) this keyframe is written by. */
+  style?: string;
 }
 
 export interface MotionTrack {
@@ -68,6 +72,41 @@ export interface Motion {
   /** AFTER_DELAY: milliseconds. */
   delay: number;
   tracks: MotionTrack[];
+  /** The TIMING variable the duration follows: keyframes are stretched or squeezed with it. */
+  durationVariable?: string;
+  /** The TIMING variable the delay follows. */
+  delayVariable?: string;
+  /** The animation styles used on the timeline. What they animate is written into `tracks` (see `prototype/motionTokens.ts`). */
+  styles?: AppliedMotionStyle[];
+}
+
+/** An animation style on a layer, from a moment of the timeline. */
+export interface AppliedMotionStyle {
+  id: string;
+  styleId: string;
+  nodeId: string;
+  /** Milliseconds from the start of the timeline. */
+  offset: number;
+}
+
+/** What an animation style holds: how one layer moves, whichever it is. */
+export interface MotionStyleValues {
+  /** Milliseconds. */
+  duration: number;
+  durationVariable?: string;
+  tracks: MotionStyleTrack[];
+}
+
+export interface MotionStyleTrack {
+  property: MotionProperty;
+  /** Whether values are taken from the layer's own: added to it, or for the opacity multiplied by it. */
+  relative: boolean;
+  keyframes: MotionStyleKeyframe[];
+}
+
+/** A keyframe of a style: at a fraction (0 to 1) of its duration. */
+export interface MotionStyleKeyframe extends Omit<Keyframe, 'time' | 'style'> {
+  at: number;
 }
 
 export const DEFAULT_MOTION: Motion = { duration: 1000, loop: false, trigger: 'ON_LOAD', delay: 0, tracks: [] };
@@ -98,17 +137,27 @@ export function prototypeSettingsOf(raw: unknown): PrototypeSettings | undefined
   return out;
 }
 
+/** An easing with its curve or spring from untrusted data. */
+export function easingValueOf(raw: unknown): EasingValue {
+  const given = isObject(raw) ? raw : {};
+  const out: EasingValue = { easing: (EASING_TYPES as readonly unknown[]).includes(given.easing) ? (given.easing as EasingType) : 'EASE_IN_OUT' };
+  if (Array.isArray(given.bezier) && given.bezier.length === 4 && given.bezier.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+    const [a, b, c, d] = given.bezier as number[];
+    out.bezier = [num(a, 0, 0, 1), num(b, 0, -5, 5), num(c, 1, 0, 1), num(d, 1, -5, 5)];
+  }
+  if (isObject(given.spring)) out.spring = { mass: num(given.spring.mass, 1, 0.01, 100), stiffness: num(given.spring.stiffness, 100, 0.01, 10000), damping: num(given.spring.damping, 15, 0, 1000) };
+  return out;
+}
+
+const idOf = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
+const variableField = (raw: Raw): { easingVariable?: string } => (idOf(raw.easingVariable) ? { easingVariable: raw.easingVariable as string } : {});
+
 function keyframeOf(raw: unknown, property: MotionProperty): Keyframe | null {
   if (!isObject(raw)) return null;
   const value = property === 'fill' ? color(raw.value) : typeof raw.value === 'number' && Number.isFinite(raw.value) ? raw.value : null;
   if (value === null) return null;
-  const easing = (EASING_TYPES as readonly unknown[]).includes(raw.easing) ? (raw.easing as EasingType) : 'EASE_IN_OUT';
-  const frame: Keyframe = { time: num(raw.time, 0, 0, MOTION_MAX_DURATION), value: typeof value === 'number' ? Math.min(1e6, Math.max(-1e6, value)) : value, easing };
-  if (Array.isArray(raw.bezier) && raw.bezier.length === 4 && raw.bezier.every((n) => typeof n === 'number' && Number.isFinite(n))) {
-    const [a, b, c, d] = raw.bezier as number[];
-    frame.bezier = [num(a, 0, 0, 1), num(b, 0, -5, 5), num(c, 1, 0, 1), num(d, 1, -5, 5)];
-  }
-  if (isObject(raw.spring)) frame.spring = { mass: num(raw.spring.mass, 1, 0.01, 100), stiffness: num(raw.spring.stiffness, 100, 0.01, 10000), damping: num(raw.spring.damping, 15, 0, 1000) };
+  const frame: Keyframe = { time: num(raw.time, 0, 0, MOTION_MAX_DURATION), value: typeof value === 'number' ? Math.min(1e6, Math.max(-1e6, value)) : value, ...easingValueOf(raw), ...variableField(raw) };
+  if (idOf(raw.style)) frame.style = raw.style as string;
   return frame;
 }
 
@@ -131,11 +180,39 @@ export function motionOf(raw: unknown): Motion | undefined {
     }
     tracks.push({ nodeId: item.nodeId, property, keyframes: [...byTime.values()].sort((a, b) => a.time - b.time) });
   }
+  const styles: AppliedMotionStyle[] = [];
+  for (const item of Array.isArray(raw.styles) ? raw.styles.slice(0, 1000) : []) {
+    if (!isObject(item) || !idOf(item.id) || !idOf(item.styleId) || !idOf(item.nodeId) || styles.some((entry) => entry.id === item.id)) continue;
+    styles.push({ id: item.id as string, styleId: item.styleId as string, nodeId: item.nodeId as string, offset: num(item.offset, 0, 0, MOTION_MAX_DURATION) });
+  }
   return {
     duration: num(raw.duration, DEFAULT_MOTION.duration, 1, MOTION_MAX_DURATION),
     loop: raw.loop === true,
     trigger: (MOTION_TRIGGERS as readonly unknown[]).includes(raw.trigger) ? (raw.trigger as MotionTrigger) : 'ON_LOAD',
     delay: num(raw.delay, 0, 0, MOTION_MAX_DURATION),
     tracks,
+    ...(idOf(raw.durationVariable) ? { durationVariable: raw.durationVariable as string } : {}),
+    ...(idOf(raw.delayVariable) ? { delayVariable: raw.delayVariable as string } : {}),
+    ...(styles.length > 0 ? { styles } : {}),
   };
+}
+
+/** What an animation style holds, from untrusted data: one track per property, its keyframes in order. */
+export function motionStyleOf(raw: unknown): MotionStyleValues {
+  const given = isObject(raw) ? raw : {};
+  const tracks: MotionStyleTrack[] = [];
+  for (const item of Array.isArray(given.tracks) ? given.tracks.slice(0, 100) : []) {
+    if (!isObject(item) || !(MOTION_PROPERTIES as readonly unknown[]).includes(item.property) || tracks.some((track) => track.property === item.property)) continue;
+    const property = item.property as MotionProperty;
+    const byPlace = new Map<number, MotionStyleKeyframe>();
+    for (const entry of Array.isArray(item.keyframes) ? item.keyframes.slice(0, 1000) : []) {
+      const frame = keyframeOf(entry, property);
+      if (!frame || !isObject(entry)) continue;
+      const { time: _time, style: _style, ...rest } = frame;
+      const at = num(entry.at, 0, 0, 1);
+      byPlace.set(at, { at, ...rest });
+    }
+    if (byPlace.size > 0) tracks.push({ property, relative: item.relative === true && property !== 'fill', keyframes: [...byPlace.values()].sort((a, b) => a.at - b.at) });
+  }
+  return { duration: num(given.duration, 300, 1, MOTION_MAX_DURATION), ...(idOf(given.durationVariable) ? { durationVariable: given.durationVariable as string } : {}), tracks };
 }

@@ -7,6 +7,7 @@ import { swapInstances } from '../ops/components';
 import { hitTestDeepest } from '../scene/hitTest';
 import { getAncestorIds, getChildIds, getDescendantIds, getPageIdOf, getWorldBounds } from '../scene/tree';
 import type { TextMeasurer } from '../text/layout';
+import { isEasing, type Resolved } from '../tokens/paths';
 import { modeFor, resolveVariable, resolveVariableInMode, splitModeReference } from '../tokens/tokens';
 import { evaluate, ExpressionError, truthy, valueText, type Value } from './expression';
 import { durationOf } from './easing';
@@ -96,6 +97,9 @@ function reversed(transition: Transition): Transition {
   const direction = transition.direction === 'LEFT' ? 'RIGHT' : transition.direction === 'RIGHT' ? 'LEFT' : transition.direction === 'TOP' ? 'BOTTOM' : 'TOP';
   return { ...transition, type, direction, delay: 0 };
 }
+
+/** A variable's value for an expression, which cannot work with easings. */
+const plainValue = (value: Resolved | null): Value | null => (isEasing(value) ? null : value);
 
 export class Player {
   /** The document as it was designed. */
@@ -219,7 +223,7 @@ export class Player {
   /** The value a variable has now, by name: for showing and for tests. */
   value(name: string): Value | null {
     const variable = this.variableNamed(name);
-    return variable ? resolveVariable(this.doc, variable.id, this.scene.screenId) : null;
+    return variable ? plainValue(resolveVariable(this.doc, variable.id, this.scene.screenId)) : null;
   }
 
   private variableNamed(name: string): Variable | undefined {
@@ -408,9 +412,9 @@ export class Player {
         // {name:Mode} reads the variable's value in a mode of its collection.
         const split = splitModeReference(name);
         const named = split ? this.variableNamed(split.name) : undefined;
-        return split && named ? resolveVariableInMode(this.doc, named.id, split.mode, at) : null;
+        return split && named ? plainValue(resolveVariableInMode(this.doc, named.id, split.mode, at)) : null;
       }
-      return resolveVariable(this.doc, variable.id, at);
+      return plainValue(resolveVariable(this.doc, variable.id, at));
     };
   }
 
@@ -599,10 +603,11 @@ export class Player {
     if (variable.type === 'COLOR') {
       if (typeof value !== 'object') return;
       stored = value;
-    } else if (variable.type === 'FLOAT') {
+    } else if (variable.type === 'EASING') return;
+    else if (variable.type === 'FLOAT' || variable.type === 'TIMING') {
       const number = typeof value === 'number' ? value : typeof value === 'boolean' ? (value ? 1 : 0) : typeof value === 'string' ? Number(value) : NaN;
       if (!Number.isFinite(number)) return;
-      stored = number;
+      stored = variable.type === 'TIMING' ? Math.max(0, number) : number;
     } else if (variable.type === 'STRING') stored = valueText(value);
     else stored = truthy(value);
     const mode = modeFor(this.doc, this.doc.nodes[at] ? at : this.scene.screenId, variable.collectionId);
@@ -966,7 +971,7 @@ export class Player {
         return true;
       } else if (!shortcut) {
         const at = this.inputOwner !== null && this.doc.nodes[this.inputOwner] ? this.inputOwner : this.scene.screenId;
-        const text = valueText(resolveVariable(this.doc, variable.id, at) ?? '');
+        const text = valueText(plainValue(resolveVariable(this.doc, variable.id, at)) ?? '');
         if (key === 'Backspace') this.setVariable(variable, text.slice(0, -1), at);
         else if (key.length === 1) this.setVariable(variable, text + key, at);
         else return false;

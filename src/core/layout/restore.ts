@@ -5,6 +5,7 @@ import { fitTextLayers, type TextMeasurer } from '../text/layout';
 import { fitTextRanges } from '../text/ranges';
 import { applyRangeTokens } from '../text/rangeTokens';
 import { syncInstances } from '../components/instances';
+import { applyMotionTokens } from '../prototype/motionTokens';
 import { applyTokens } from '../tokens/tokens';
 import { applyAutoLayout } from './autoLayout';
 
@@ -36,5 +37,6 @@ export function restoreLayout(previous: Document, next: Document, measurer: Text
     // What the layout resized may need fitting again: a text whose width a constraint changed, a group that was stretched.
     doc = normalizeGroups(fitVectors(doc, fitTextLayers(doc, again, measurer)));
   }
-  return doc;
+  // Timelines last: an animation style moves a layer from where it now is.
+  return applyMotionTokens(previous, doc);
 }

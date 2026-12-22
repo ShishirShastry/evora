@@ -218,6 +218,7 @@ The next tagged release is then signed (and notarized); the log of the
 | File | What it does |
 |---|---|
 | `.github/workflows/ci.yml` | Checks on every push and pull request to `main` |
+| `.github/workflows/desktop.yml` | The desktop app's tests on Windows, macOS and Linux |
 | `.github/workflows/release.yml` | The release, on a `vX.Y.Z` tag or by hand |
 | `.github/dependabot.yml` | Weekly pull requests for npm packages and actions |
 | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md` | Forms for issues and pull requests |

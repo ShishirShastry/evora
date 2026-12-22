@@ -1,3 +1,4 @@
+import { motionStyleVariables, motionVariables } from '../prototype/motionTokens';
 import type { Document, LayerNode, NodeId, Style, Variable, VariableCollection } from '../document/schema';
 
 /**
@@ -24,13 +25,17 @@ export function publishedTokens(
     const style = doc.styles[id];
     if (!style || styles[id]) return;
     styles[id] = style;
-    for (const variableId of Object.values(style.boundVariables ?? {})) needVariable(variableId);
+    for (const variableId of [...Object.values(style.boundVariables ?? {}), ...motionStyleVariables(style.motion)]) needVariable(variableId);
   };
   for (const style of Object.values(doc.styles)) if (!style.hiddenFromPublishing) needStyle(style.id);
   for (const variable of Object.values(doc.variables)) if (!hiddenVariable(variable)) needVariable(variable.id);
   for (const node of Object.values(nodes)) {
     for (const id of Object.values(node.styleRefs)) if (id) needStyle(id);
     for (const id of Object.values(node.boundVariables)) needVariable(id);
+    if (node.type === 'FRAME') {
+      for (const id of motionVariables(node.motion)) needVariable(id);
+      for (const use of node.motion?.styles ?? []) needStyle(use.styleId);
+    }
   }
   const variableCollections: Record<string, VariableCollection> = {};
   for (const collection of Object.values(doc.variableCollections)) {
