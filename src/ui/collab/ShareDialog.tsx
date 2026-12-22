@@ -229,6 +229,7 @@ export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, or
             origin={origin ?? linkOrigin()}
             people={[...(members?.members ?? []), ...throughWorkspace]}
             onInfo={onInfo}
+            onMembersChanged={() => act(async () => setMembers(await api.documentMembers(info.id)))}
           />
         )}
         <p className="m-0 border-t border-line pt-3 text-center text-[11px] text-dim">Free · unlimited people. Everyone can edit, view and comment at no cost.</p>
