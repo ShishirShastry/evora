@@ -41,6 +41,7 @@ import {
 } from '../../core';
 import { ImageCache } from '../../engine/images/imageCache';
 import { MediaPlayback, type VideoControlState } from '../../engine/media/playback';
+import { codeOnStage, PrototypeCode, samePlaces, type StageCode } from './PrototypeCode';
 import { sameControls, VideoControls } from './VideoControls';
 import { hasAnimatedFills, renderScene } from '../../engine/render/scene';
 import { renderBudget } from '../../engine/perf/budget';
@@ -391,6 +392,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
   // Video fills and animated GIFs play here, each layer on its own (the editing canvas has its own MediaPlayback).
   const media = useMemo(() => new MediaPlayback({ images, load: loadAsset }), [images, loadAsset]);
   useEffect(() => () => media.dispose(), [media]);
+  const [codeLayers, setCodeLayers] = useState<StageCode[]>([]);
   const [videoControls, setVideoControls] = useState<VideoControlState[]>([]);
   const measurer = useMemo(() => getBrowserMeasurer() ?? undefined, []);
   const [room, setRoom] = useState({ width: 1, height: 1 });
@@ -478,6 +480,8 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
       for (const { nodeId, event } of media.poll()) player.mediaEvent(nodeId, event);
       const shownControls = media.controls();
       setVideoControls((current) => (sameControls(current, shownControls) ? current : shownControls));
+      const shownCode = codeOnStage(stage);
+      setCodeLayers((current) => (samePlaces(current, shownCode) ? current : shownCode));
       const now = player.size;
       const dpr = window.devicePixelRatio || 1;
       const zoom = scaleRef.current;
@@ -785,6 +789,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
                   style={{ left: bar.x * scale, top: bar.y * scale, width: bar.width * scale, height: bar.height * scale, opacity: bar.opacity * 0.55, background: 'rgba(0,0,0,0.6)', boxShadow: '0 0 0 1px rgba(255,255,255,0.35)' }}
                 />
               ))}
+              <PrototypeCode layers={codeLayers} scale={scale} />
               <VideoControls controls={videoControls} scale={scale} onCommand={(command) => media.apply(command)} />
               {hints.map((hint, index) => (
                 <div

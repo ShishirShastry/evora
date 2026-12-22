@@ -1470,6 +1470,15 @@ export interface RectangleNode extends LayerBase {
   cornerRadius: number;
   /** One radius per corner; when null, `cornerRadius` applies to all four. */
   cornerRadii: CornerRadii | null;
+  /** Optional: what makes it a code layer. Its picture is an image fill. See `src/core/code/codeLayer.ts`. */
+  code?: LayerCode;
+}
+
+/** The code of a code layer: a page's body, its styles and its script, each up to `CODE_MAX` characters. */
+export interface LayerCode {
+  html: string;
+  css: string;
+  js: string;
 }
 
 /**
@@ -1862,6 +1871,7 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   slideNotes?: string;
   slideTransition?: Transition;
   slideSkipped?: boolean;
+  code?: LayerCode;
   clipsContent?: boolean;
   overflow?: Overflow;
   overlayPosition?: OverlayPosition;

@@ -1,3 +1,4 @@
+import { layerCode } from '../code/codeLayer';
 import { extensionOf } from '../tokens/extendedValidate';
 import { readLayerExtras, readRangeExtras } from '../text/details';
 import { fontAssetExtras } from '../text/fontAsset';
@@ -1129,6 +1130,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
   } else if (layer.type === 'RECTANGLE') {
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);
+    const code = layerCode(raw.code);
+    if (code) layer.code = code;
   } else if (layer.type === 'ELLIPSE') {
     layer.arcStart = finite(raw.arcStart, 0, -360, 360);
     layer.arcSweep = finite(raw.arcSweep, 360, 1, 360);

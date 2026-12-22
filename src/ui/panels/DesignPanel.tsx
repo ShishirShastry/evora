@@ -5,6 +5,7 @@ import {
   BLEND_MODES,
   BOOLEAN_NAMES,
   clean,
+  codeOf,
   DEFAULT_SHAPE_FILL,
   hasCornerRadius,
   isInFlow,
@@ -66,6 +67,7 @@ import { LocalTokens, StylesSection, VariablesSection } from './TokenSections';
 import { ExportSection, PageExportSection } from './ExportSection';
 import { SelectionColorsSection } from './SelectionColorsSection';
 import { EffectsSection } from './EffectsSection';
+import { CodeSection } from '../code/CodeSection';
 import { ConstraintsSection, LayoutGridSection } from './LayoutSections';
 import { PaintList } from './PaintList';
 import { applyLive, Row, Section, SelectField, shared } from './panelParts';
@@ -168,6 +170,7 @@ const TYPE_ICONS: Record<LayerNode['type'], IconName> = {
 
 function layerIcon(layer: LayerNode): IconName {
   if (layer.isMask) return 'mask';
+  if (codeOf(layer)) return 'code';
   if (layer.type === 'BOOLEAN_OPERATION') return ({ UNION: 'union', SUBTRACT: 'subtract', INTERSECT: 'intersect', EXCLUDE: 'exclude' } as const)[layer.operation];
   if (layer.type === 'FRAME') {
     if (layer.kind === 'COMPONENT' || layer.kind === 'COMPONENT_SET') return 'component';
@@ -657,7 +660,7 @@ export function DesignPanel() {
     });
   };
 
-  const title = layers.length === 1 ? TYPE_LABELS[first.type] : `${layers.length} layers`;
+  const title = layers.length === 1 ? (codeOf(first) ? 'Code layer' : TYPE_LABELS[first.type]) : `${layers.length} layers`;
   // The heading shows the kind of the selected layers as the layers panel draws it, or a stack where kinds differ.
   const icons = layers.map(layerIcon);
   const icon = icons.every((name) => name === icons[0]) ? (icons[0] as IconName) : 'group';
@@ -677,6 +680,8 @@ export function DesignPanel() {
         <ArrangeBar />
         <BooleanBar />
       </div>
+
+      {layers.length === 1 && codeOf(first) && <CodeSection id={first.id} />}
 
       <Section title="Position and size">
         <Row>

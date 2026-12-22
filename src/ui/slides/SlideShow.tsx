@@ -8,6 +8,7 @@ import { hasAnimatedFills, renderScene } from '../../engine/render/scene';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import { Icon } from '../components/Icon';
 import { copyPrototypeLink, planPrototypeLink, presentOptions } from '../prototype/links';
+import { codeOnStage, PrototypeCode, samePlaces, type StageCode } from '../prototype/PrototypeCode';
 import type { PresentationProps } from '../prototype/PrototypeScreen';
 import { sameControls, VideoControls } from '../prototype/VideoControls';
 import { createShowKeys, keyIsForControl, presenterAddress, showChannelName, type ShowCommand, type ShowMessage, type ShowState } from './showControl';
@@ -48,6 +49,7 @@ export function SlideShow({ loadAsset, doc, pageId, startId, onExit, exitLabel, 
   const [size, setSize] = useState(() => player?.size ?? { width: 1, height: 1 });
   const [room, setRoom] = useState({ width: 1, height: 1 });
   const [videoControls, setVideoControls] = useState<VideoControlState[]>([]);
+  const [codeLayers, setCodeLayers] = useState<StageCode[]>([]);
   const [fullScreen, setFullScreen] = useState(false);
   const [awake, setAwake] = useState(true);
   const [notice, setNotice] = useState<{ text: string; share?: () => void } | null>(null);
@@ -208,6 +210,8 @@ export function SlideShow({ loadAsset, doc, pageId, startId, onExit, exitLabel, 
       for (const { nodeId, event } of media.poll()) player.mediaEvent(nodeId, event);
       const controls = media.controls();
       setVideoControls((current) => (sameControls(current, controls) ? current : controls));
+      const shownCode = codeOnStage(stage);
+      setCodeLayers((current) => (samePlaces(current, shownCode) ? current : shownCode));
       const now = player.size;
       setSize((current) => (current.width === now.width && current.height === now.height ? current : now));
       const dpr = window.devicePixelRatio || 1;
@@ -344,6 +348,7 @@ export function SlideShow({ loadAsset, doc, pageId, startId, onExit, exitLabel, 
           onPointerLeave={() => player.pointerLeave()}
           onWheel={(event) => player.wheel(at(event), event.deltaX / scaleRef.current, event.deltaY / scaleRef.current)}
         />
+        <PrototypeCode layers={codeLayers} scale={scale} />
         <VideoControls controls={videoControls} scale={scale} onCommand={(command) => media.apply(command)} />
       </div>
       {blank && <div data-blank className="absolute inset-0 bg-black" onClick={() => run({ do: 'next' })} />}

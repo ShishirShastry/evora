@@ -208,6 +208,29 @@ test('the presenter view follows the show and steers it', async ({ page, context
   expect(errors).toEqual([]);
 });
 
+test('a code layer on a slide runs in the slide show, without going on to the next slide', async ({ page }) => {
+  const errors = await newDeck(page);
+  await slides(page).first().click();
+  await menu(page, 'File', 'Add code layer…');
+  const dialog = page.getByRole('dialog', { name: 'Add code layer' });
+  await dialog.getByRole('tab', { name: 'HTML' }).click();
+  await dialog.getByRole('textbox', { name: 'HTML' }).fill('<p>Live on the slide</p>');
+  // The sample's script is for the sample's button.
+  await dialog.getByRole('tab', { name: 'JavaScript' }).click();
+  await dialog.getByRole('textbox', { name: 'JavaScript' }).fill('');
+  await button(dialog, 'Add to canvas').click();
+  await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+  await expect(slides(page)).toHaveCount(1);
+  await button(page, 'New slide').click();
+  await expect(slides(page)).toHaveCount(2);
+  await menu(page, 'Slides', 'Present from the beginning');
+  await expect(show(page)).toBeVisible();
+  await page.getByRole('button', { name: /^Run / }).click();
+  await expect(page.frameLocator('iframe').getByText('Live on the slide')).toBeVisible();
+  await expect(current(page)).toHaveText('Slide 1 of 2: Slide 1');
+  expect(errors).toEqual([]);
+});
+
 test('a deck is exported as a PDF with a page for each slide shown', async ({ page }) => {
   const errors = await newDeck(page);
   await button(page, 'New slide').click();
