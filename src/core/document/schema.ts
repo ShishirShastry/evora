@@ -639,8 +639,12 @@ interface LayerBase extends NodeBase {
   strokeAlign: StrokeAlign;
   strokeCap: StrokeCap;
   strokeJoin: StrokeJoin;
+  /** Optional: a corner sharper than this many degrees is cut off instead of pointed (absent: about 11.5, a miter limit of 10). */
+  strokeMiterAngle?: number;
   /** Alternating dash and gap lengths. Empty for a solid stroke. */
   dashPattern: number[];
+  /** Optional: the ends of each dash (absent: as `strokeCap`). A dash of no length with round ends is a dot. */
+  dashCap?: StrokeCap;
   /** Applied in order; the first is the bottom-most. */
   effects: Effect[];
   /** How the layer, with everything in it, is mixed with what is beneath it. */
@@ -1458,6 +1462,15 @@ export interface RectangleNode extends LayerBase {
   cornerRadius: number;
   /** One radius per corner; when null, `cornerRadius` applies to all four. */
   cornerRadii: CornerRadii | null;
+  /** Optional: what makes it a code layer. Its picture is an image fill. See `src/core/code/codeLayer.ts`. */
+  code?: LayerCode;
+}
+
+/** The code of a code layer: a page's body, its styles and its script, each up to `CODE_MAX` characters. */
+export interface LayerCode {
+  html: string;
+  css: string;
+  js: string;
 }
 
 /**
@@ -1477,14 +1490,17 @@ export interface EllipseNode extends LayerBase {
 }
 
 /** What is drawn at a loose end of a stroke. */
-export type ArrowType = 'NONE' | 'LINE' | 'TRIANGLE' | 'CIRCLE' | 'DIAMOND';
-export const ARROW_TYPES: readonly ArrowType[] = ['NONE', 'LINE', 'TRIANGLE', 'CIRCLE', 'DIAMOND'];
+export type ArrowType = 'NONE' | 'LINE' | 'TRIANGLE' | 'TRIANGLE_REVERSED' | 'CIRCLE' | 'DIAMOND';
+export const ARROW_TYPES: readonly ArrowType[] = ['NONE', 'LINE', 'TRIANGLE', 'TRIANGLE_REVERSED', 'CIRCLE', 'DIAMOND'];
 
 export interface LineNode extends LayerBase {
   type: 'LINE';
   /** The arrowhead at the line's left end (its start) and at its right end, before rotation. */
   startArrow: ArrowType;
   endArrow: ArrowType;
+  /** Optional: how the stroke ends at each of them (absent: as the rest of the stroke). */
+  startCap?: StrokeCap;
+  endCap?: StrokeCap;
 }
 
 export interface PolygonNode extends LayerBase {
@@ -1716,6 +1732,9 @@ export interface VectorNode extends LayerBase {
   /** The arrowheads at the loose ends of its open paths: where each was started, and where it ended. */
   startArrow: ArrowType;
   endArrow: ArrowType;
+  /** Optional: how the stroke ends at each of them (absent: as the rest of the stroke). */
+  startCap?: StrokeCap;
+  endCap?: StrokeCap;
   /**
    * Optional (added without a schema version change; absent means a stroke of
    * even width). The stroke's width along each run of the path, as multiples
@@ -1724,6 +1743,15 @@ export interface VectorNode extends LayerBase {
   strokeWidthProfile?: WidthPoint[] | null;
   /** Optional: a stretch or scatter brush painted along the path (Draw tools; absent is a plain stroke). */
   strokeBrush?: StrokeBrush | null;
+  /** Optional: regions of the network with fills of their own, in place of `fills` (the Paint bucket). */
+  regionFills?: RegionFill[];
+}
+
+/** The fills of one region of a vector network: solid colours and gradients, or none at all. */
+export interface RegionFill {
+  /** The segments that bound the region, those of the holes in it included: indices into the network's `segments`, ascending. */
+  segments: number[];
+  fills: Paint[];
 }
 
 /** A point of a width profile: how far along the path (0..1), and the width there as a multiple of the stroke weight (0..20). */
@@ -1748,6 +1776,10 @@ export const BOOLEAN_OPERATIONS: readonly BooleanOperation[] = ['UNION', 'SUBTRA
 export interface BooleanOperationNode extends LayerBase {
   type: 'BOOLEAN_OPERATION';
   operation: BooleanOperation;
+  /** Whether what the layers' strokes cover counts too, instead of only the areas their outlines enclose. Absent: no. */
+  includeStrokes?: boolean;
+  /** Whether the letters of text layers count too. Absent: text counts for nothing. */
+  includeText?: boolean;
   network: VectorNetwork;
 }
 
@@ -1849,6 +1881,7 @@ export function hasCornerRadius(node: DesignNode | undefined): node is FrameNode
 
 /** A partial update for a layer. Type-specific keys only make sense on the matching node types. */
 export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
+  code?: LayerCode;
   clipsContent?: boolean;
   overflow?: Overflow;
   overlayPosition?: OverlayPosition;
@@ -1890,13 +1923,18 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   network?: VectorNetwork;
   windingRule?: WindingRule;
   operation?: BooleanOperation;
+  includeStrokes?: boolean;
+  includeText?: boolean;
   arcStart?: number;
   arcSweep?: number;
   arcRatio?: number;
   startArrow?: ArrowType;
   endArrow?: ArrowType;
+  startCap?: StrokeCap;
+  endCap?: StrokeCap;
   strokeWidthProfile?: WidthPoint[] | null;
   strokeBrush?: StrokeBrush | null;
+  regionFills?: RegionFill[];
 } & Partial<Omit<TextNode, keyof LayerBase>>;
 
 export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'website' | 'exportSettings' | 'measurements' | 'annotationCategories'>>;

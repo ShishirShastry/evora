@@ -269,6 +269,15 @@ function drawnIds(doc: Document, nodeId: NodeId): NodeId[] {
   return [nodeId, ...getDescendantIds(doc, nodeId)];
 }
 
+/** What writing a layer as SVG needs: the document with its pattern and shader fills as pictures, and the images it uses. */
+export async function prepareSvgExport(doc: Document, nodeId: NodeId, scale: number, env: ExportEnvironment, warnings: Set<string>): Promise<{ doc: Document; images: Record<string, SvgImage> }> {
+  const ids = drawnIds(doc, nodeId);
+  await prepareExportFonts(doc, ids);
+  const baked = await bakeProceduralPaints(doc, ids, scale, env, warnings);
+  const assets = await assetsFor(baked.doc, ids, env, warnings);
+  return { doc: baked.doc, images: { ...assets.svg, ...baked.svg } };
+}
+
 /**
  * Makes the file of one export. Returns it with what could not be written
  * as designed, in words. Throws an `ExportError` when there is nothing to

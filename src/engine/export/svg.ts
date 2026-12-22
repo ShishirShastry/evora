@@ -49,6 +49,8 @@ export interface SvgOptions {
   shape?: (text: string, style: CharacterStyle, direction?: Direction) => ShapedRun | null;
   /** Writes @font-face rules for the faces used, for EMBED. */
   fontFaces?: (uses: Iterable<FaceUse>) => string;
+  /** CSS written into the file, for the groups that have a `className` (see `animatedSvg.ts`). */
+  css?: string;
 }
 
 const BLENDS: Record<string, string> = {
@@ -93,6 +95,24 @@ const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</
 export function hex(color: RGB): string {
   const part = (value: number): string => Math.round(Math.min(1, Math.max(0, value)) * 255).toString(16).padStart(2, '0');
   return `#${part(color.r)}${part(color.g)}${part(color.b)}`;
+}
+
+/** Whether a path has corners other than square ones, which no miter limit in use cuts off. */
+function hasSlantedCorner(segments: readonly Segment[]): boolean {
+  let x = 0;
+  let y = 0;
+  let edges = 0;
+  let slanted = false;
+  for (const segment of segments) {
+    if (segment.op === 'Z') edges++;
+    else {
+      if (segment.op !== 'M') edges++;
+      if (segment.op === 'C' || (segment.op === 'L' && segment.x !== x && segment.y !== y)) slanted = true;
+      x = segment.x;
+      y = segment.y;
+    }
+  }
+  return slanted && edges > 1;
 }
 
 /** A path as the `d` of an SVG path. */
@@ -239,7 +259,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
 
   const stroke = (item: VectorStroke): string => {
     const cap = item.cap === 'ROUND' ? ' stroke-linecap="round"' : item.cap === 'SQUARE' ? ' stroke-linecap="square"' : '';
-    const join = item.join === 'ROUND' ? ' stroke-linejoin="round"' : item.join === 'BEVEL' ? ' stroke-linejoin="bevel"' : '';
+    const join = item.join === 'ROUND' ? ' stroke-linejoin="round"' : item.join === 'BEVEL' ? ' stroke-linejoin="bevel"' : hasSlantedCorner(item.path) ? ` stroke-miterlimit="${num(item.miter)}"` : '';
     const dash = item.dash.length > 0 ? ` stroke-dasharray="${item.dash.map(num).join(' ')}"` : '';
     let path: string;
     if (isGradient(item.paint) && drawnAsShapes(item.paint, 'pixels')) {
@@ -480,6 +500,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
     if (inner === '' && !item.mask) return '';
     let attributes = '';
     if (options.ids && item.layerId !== null) attributes += ` id="${layerId(item.name)}"`;
+    if (item.className) attributes += ` class="${item.className}"`;
     if (!isIdentity(item.matrix)) attributes += ` transform="${matrixText(item.matrix)}"`;
     if (item.opacity < 1) attributes += ` opacity="${num(item.opacity)}"`;
     if (item.blend !== 'NORMAL') attributes += ` style="mix-blend-mode:${BLENDS[item.blend]}"`;
@@ -514,6 +535,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
     const css = options.fontFaces(faceUses.values());
     if (css !== '') defs.unshift(`<style>${css}</style>`);
   }
+  if (options.css) defs.unshift(`<style>${options.css}</style>`);
   const scale = options.scale ?? 1;
   const background = options.background ? `<rect width="${num(options.width)}" height="${num(options.height)}" fill="${hex(options.background)}"/>` : '';
   const svg =

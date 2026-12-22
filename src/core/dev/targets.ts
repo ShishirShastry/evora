@@ -123,7 +123,7 @@ export function tailwindClasses(declarations: readonly string[]): string {
       const [weight, style, ...colour] = value.split(' ');
       const side = prop === 'border-top' ? 'border-t' : prop;
       out.push(`${side}-${arbitrary(weight ?? '1px')}`);
-      if (style === 'dashed') out.push(`${prop === 'outline' ? 'outline' : 'border'}-dashed`);
+      if (style === 'dashed' || style === 'dotted') out.push(`${prop === 'outline' ? 'outline' : 'border'}-${style}`);
       if (colour.length > 0) out.push(`${prop === 'outline' ? 'outline' : 'border'}-${arbitrary(colour.join(' '))}`);
       continue;
     }

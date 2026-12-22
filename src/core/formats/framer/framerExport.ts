@@ -1,3 +1,4 @@
+import { splitRegionFills } from '../../ops/regionLayers';
 import { isLayer, type Document, type FrameNode, type LayerNode, type NodeId, type Paint, type RGB, type TextNode } from '../../document/schema';
 import { getChildIds } from '../../scene/tree';
 import { shapeNetwork } from '../../vector/shapes';
@@ -205,7 +206,8 @@ async function visit(ctx: Ctx, node: LayerNode, parent: string | null, inStack: 
 }
 
 /** A frame (or layer) as the data the Evora import plugin for Framer reads. */
-export async function writeFramerData(doc: Document, rootId: NodeId, env: FramerExportEnvironment): Promise<{ data: FramerExportData; warnings: string[] }> {
+export async function writeFramerData(source: Document, rootId: NodeId, env: FramerExportEnvironment): Promise<{ data: FramerExportData; warnings: string[] }> {
+  const doc = splitRegionFills(source);
   const root = doc.nodes[rootId];
   if (!isLayer(root)) throw new Error('Choose a frame to send to Framer.');
   const ctx: Ctx = { doc, env, warnings: [], nodes: [], seq: 0 };
