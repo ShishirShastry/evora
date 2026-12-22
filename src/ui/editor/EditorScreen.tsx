@@ -79,6 +79,9 @@ import { useDesktopEditor } from '../desktop/useDesktopEditor';
 import { copyPrototypeLink, createPresentGate, planPrototypeLink, presentFrom, presentHash, SHARE_FIRST_REASON, unsentWarning } from '../prototype/links';
 import { linkOrigin } from '../../collab/endpoint';
 import { BoardDock } from './BoardDock';
+import { createBoard } from '../board/board';
+import { BoardContext } from '../board/BoardContext';
+import { BoardPanels, TimerPill } from '../board/BoardPanels';
 import { FileHeader, ToolDock, ViewControls } from './TopBar';
 import { ActionsPalette } from './ActionsPalette';
 import { useAppearance } from './useAppearance';
@@ -409,6 +412,9 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
     presentGate.current = gate;
     return () => gate.cancel();
   }, []);
+  // The whiteboard's timer and voting.
+  const board = useMemo(() => createBoard({ session, editor: store }), [session, store]);
+  useEffect(() => board.open(), [board]);
   const sharedSeq = shared?.seq ?? 0;
   useEffect(() => {
     if (sharedId === null) return;
@@ -416,13 +422,15 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
     const live = openLiveDocument({ docId: sharedId, store, auth: currentAuth(), seq: sharedSeq, storage });
     liveRef.current = live;
     const detach = session.attach(live);
+    const detachBoard = board.attach(live);
     void session.refresh();
     return () => {
       if (liveRef.current === live) liveRef.current = null;
       detach();
+      detachBoard();
       live.close();
     };
-  }, [sharedId, sharedSeq, store, session, storage]);
+  }, [sharedId, sharedSeq, store, session, board, storage]);
   // Sent here from a prototype to be shared: the Share dialog opens, and the address goes back to the file's own.
   useEffect(() => {
     if (!openShare || sharedId !== null) return;
@@ -974,6 +982,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   return (
     <EditorContext.Provider value={context}>
       <CollabContext.Provider value={session}>
+      <BoardContext.Provider value={board}>
       <LibraryUpdatesContext.Provider value={libraryUpdates}>
       {/* Figma's arrangement: the panels float beside the canvas, each a card of its own on the window's dark ground. */}
       <div className="flex h-full gap-1.5 bg-bg p-1.5">
@@ -1014,6 +1023,8 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
           <div className="ev-panel relative flex min-h-0 flex-1 overflow-hidden">
             <CanvasView />
             {!hideUI && (whiteboard ? <BoardDock /> : <ToolDock />)}
+            <TimerPill />
+            {!hideUI && whiteboard && <BoardPanels />}
           </div>
           {!hideUI && <TimelineMount />}
           {!hideUI && <SlideNotesMount />}
@@ -1075,6 +1086,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       <CollabDialogs storage={storage} />
       <AccessCover signedIn={currentAuth().token !== null} onExit={onExit} />
       </LibraryUpdatesContext.Provider>
+      </BoardContext.Provider>
       </CollabContext.Provider>
     </EditorContext.Provider>
   );

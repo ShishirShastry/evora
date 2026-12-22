@@ -284,6 +284,8 @@ export interface LiveOptions {
   network?: EventTarget | null;
 }
 
+export type BoardMessage = Extract<ServerMessage, { t: 'board' }>;
+
 export interface LiveDocument {
   readonly clientId: string;
   status(): LiveStatus;
@@ -300,6 +302,8 @@ export interface LiveDocument {
   /** Where your pointer, selection and view are. Sent at most every 30 ms, while online. */
   setPresence(presence: Partial<Presence>): void;
   onComment(callback: (event: CommentEvent) => void): () => void;
+  /** The whiteboard's timer and voting, or what changed in them (servers before 2.0 never send any). */
+  onBoard(callback: (message: BoardMessage) => void): () => void;
   /** Changes made here that the server has not acknowledged yet. */
   pendingCount(): number;
   onPending(callback: (count: number) => void): () => void;
@@ -440,6 +444,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   const peerListeners = listeners<[Peer[]]>();
   const accessListeners = listeners<[Role | null, LinkAccess]>();
   const commentListeners = listeners<[CommentEvent]>();
+  const boardListeners = listeners<[BoardMessage]>();
   const pendingListeners = listeners<[number]>();
   const droppedListeners = listeners<[number]>();
 
@@ -889,6 +894,9 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       case 'comment':
         commentListeners.emit(message.event);
         break;
+      case 'board':
+        boardListeners.emit(message);
+        break;
       case 'access':
         linkAccess = message.linkAccess;
         if (info) info = { ...info, role: message.role, linkAccess: message.linkAccess };
@@ -1042,6 +1050,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       else timers.presence = setTimeout(sendPresence, delay);
     },
     onComment: (callback) => commentListeners.add(callback),
+    onBoard: (callback) => boardListeners.add(callback),
     pendingCount: () => map.pendingCount,
     onPending: (callback) => pendingListeners.add(callback),
     onDropped: (callback) => droppedListeners.add(callback),

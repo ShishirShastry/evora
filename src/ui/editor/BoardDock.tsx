@@ -3,6 +3,7 @@ import { boardSettings } from '../../state/boardSettings';
 import { getCommand, type Command } from '../../state/commands';
 import type { ToolId } from '../../state/editorStore';
 import { CommentToolButton, useReadOnly } from '../collab/EditorChrome';
+import { BoardButtons } from '../board/BoardPanels';
 import { useCollab, useCollabState } from '../collab/CollabContext';
 import { BoardColors, BoardShapes, ConnectorRoutes, shapeIcon } from '../components/BoardOptions';
 import { Icon, type IconName } from '../components/Icon';
@@ -86,6 +87,7 @@ export function BoardDock() {
         ))}
         <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
         <CommentToolButton />
+        <BoardButtons />
       </div>
     </div>
   );
