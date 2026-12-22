@@ -6,11 +6,12 @@ import { AccountMenu } from '../collab/AccountMenu';
 import { HomeRail, homeViewHash, NewWorkspaceDialog, SharedPage, useWorkspaces, WorkspacePage, type HomeView } from '../collab/HomeCollab';
 import { PublishDialog, type PublishSource } from '../community/PublishDialog';
 import { QuickPage, TrashPage } from '../files/FilePages';
+import { NewFileMenu } from '../files/NewFileMenu';
 import { FileTable, FileToolbar, Glyph, useFilesStore, useListPrefs, useLocalFileMarks } from '../files/parts';
 import { useAccount } from '../collab/hooks';
 import { NotificationsBell } from '../collab/NotificationsBell';
 import { VerifyEmailNotice } from '../collab/Email';
-import { FigError, FileFormatError, PdfImportError, SketchError } from '../../core';
+import { FigError, FILE_KINDS, FileFormatError, PdfImportError, SketchError, type FileKind } from '../../core';
 import { pickFile } from '../../persistence/diskIO';
 import { IMPORT_ACCEPT, IMPORT_TITLES, importDesignFile } from '../../persistence/importDesign';
 import { FormatImportError } from '../../core/formats';
@@ -26,7 +27,7 @@ import { TextEdit } from '../components/Fields';
 import { Icon, Logo, Wordmark } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { ThumbnailImage } from './Thumbnail';
-import { dateLocale } from '../../i18n/translate';
+import { dateLocale, translateMessage } from '../../i18n/translate';
 import { LanguageButton } from '../LanguageDialog';
 
 interface HomeScreenProps {
@@ -164,9 +165,9 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
     }
   };
 
-  const create = (): Promise<void> =>
+  const create = (kind: FileKind = 'DESIGN'): Promise<void> =>
     attempt(async () => {
-      const file = await createFile(storage);
+      const file = await createFile(storage, undefined, kind);
       openLocal(file.id);
     });
 
@@ -262,6 +263,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
           {/* Only the plus on a phone; the words stay its name. */}
           <span className="max-sm:sr-only">New design file</span>
         </button>
+        <NewFileMenu onCreate={(kind) => void create(kind)} />
         {account && <NotificationsBell onOpen={onNavigate} />}
         <LanguageButton />
         <AccountMenu />
@@ -430,6 +432,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
                           )}
                         </span>
                         <span className="max-w-full truncate text-[11px] text-dim">
+                          {file.kind && <span>{`${translateMessage(FILE_KINDS[file.kind].label)} · `}</span>}
                           Edited {formatWhen(file.updatedAt, now)} · {file.layerCount} {file.layerCount === 1 ? 'layer' : 'layers'}
                         </span>
                       </button>

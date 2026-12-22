@@ -28,7 +28,7 @@ test('choose a language in the file browser and in an open file, and come back t
   // The shortcuts are listed under their groups, whose names are translated.
   await page.getByRole('application').focus();
   await page.keyboard.press('Control+/');
-  await expect(page.getByRole('dialog').getByRole('region', { name: 'Werkzeuge' }).getByText('Rechteck')).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('region', { name: 'Werkzeuge' }).getByText('Rechteck', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 
   // Changing the language of an open file saves it, and opens it again.

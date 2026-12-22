@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { commandForKey } from '../../state/commands';
+import { boardCommandForKey } from '../../state/boardCommands';
 import type { Peer, Presence, Thread } from '../../collab/protocol';
 import { screenToWorld, worldToScreen } from '../../engine/viewport';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
@@ -186,7 +187,7 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
       }
       // Another tool's shortcut puts the Comment tool down.
       if (!typing && state.commentMode) {
-        const command = commandForKey(event);
+        const command = boardCommandForKey(event, store.getState()) ?? commandForKey(event);
         if (command && command.group === 'Tools' && command.id !== 'tool.comment') session.setCommentMode(false);
       }
     };

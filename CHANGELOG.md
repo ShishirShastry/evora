@@ -13,6 +13,7 @@ them together with Phase 10.
 
 ### Added
 
+- **Whiteboards**: a kind of file for ideas and diagrams, alone or with others at the same time. Start one from the arrow beside **New design file** or **New shared file**. It has its own tools: sticky notes (**S**), shapes with text (**R**, **O**; also rounded rectangles and diamonds) and connectors (**X**) that are elbowed, straight or curved and follow the layers they join. The dots round a selected note pull out a connector, or make the next note with a click.
 - **Code layers** (**File ▸ Add code layer…**): layers made of your own HTML, CSS and JavaScript. They show a picture of what the code draws and run on the canvas, in prototypes when you press **Run**, and on websites. The code runs apart from Evora: it cannot reach your files, account or the internet.
 - **File ▸ Publish as website…** makes a website from the frames of a page: real text, links and images, pages that fit phones and computers when frames of different widths are put together, and prototype links between pages. **Download ZIP** gives files for any web host; a shared file can also be published on your own Evora server at `/site/<name>/`, updated and taken down. Published pages run apart from the app and cannot reach accounts or files. `EVORA_SITES=off` turns publishing off on a server.
 - The Timeline's animation plays on the canvas, and shows there while the playhead is dragged.

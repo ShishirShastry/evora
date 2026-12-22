@@ -8,7 +8,9 @@ import { PublishDialog } from '../community/PublishDialog';
 import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
+import type { FileKind } from '../../core';
 import { branchRows, locationOf, MoveDialog, NameDialog } from '../files/FilePages';
+import { NewFileMenu } from '../files/NewFileMenu';
 import { FileTable, FileToolbar, Glyph, useFilesStore, useListPrefs } from '../files/parts';
 import { useFocusSoon } from './AccountDialog';
 import { DocGrid } from './DocCard';
@@ -417,9 +419,9 @@ export function WorkspacePage({ api, workspace, meId, onOpenDoc, onChanged, onGo
 
   const canAdd = workspace.role !== 'viewer';
   const actions = useDocActions({ api, files, canAddHere: canAdd, onOpen: onOpenDoc, onChanged: load, onError: setError, onNavigate });
-  const create = (): void => {
+  const create = (kind: FileKind = 'DESIGN'): void => {
     setCreating(true);
-    void newSharedDocument(api, workspace.id)
+    void newSharedDocument(api, workspace.id, undefined, kind)
       .then(async (id) => {
         if (projectId) await files.moveFile(id, { projectId });
         onOpenDoc({ id } as DocInfo);
@@ -510,11 +512,12 @@ export function WorkspacePage({ api, workspace, meId, onOpenDoc, onChanged, onGo
           <Icon name="more" />
         </button>
         {canAdd && (
-          <button type="button" className="ev-button ev-button-primary" disabled={creating} onClick={create}>
+          <button type="button" className="ev-button ev-button-primary" disabled={creating} onClick={() => create()}>
             <Icon name="plus" size={14} />
             New shared file
           </button>
         )}
+        {canAdd && <NewFileMenu label="Shared file of another kind" disabled={creating} onCreate={create} />}
       </div>
       {error && (
         <p role="alert" className="m-0 mb-4 rounded-[8px] bg-danger/10 px-3 py-2.5 leading-relaxed text-danger ring-1 ring-danger/30 ring-inset">
