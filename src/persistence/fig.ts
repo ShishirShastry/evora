@@ -85,16 +85,6 @@ async function pictureOf(id: string): Promise<Uint8Array | undefined> {
   }
 }
 
-/** The picture of a file that the file browser shows, or nothing where there is none to use. */
-async function pictureOf(id: string): Promise<Uint8Array | undefined> {
-  try {
-    const [start, data] = ((await deviceThumbnails().get(id))?.url ?? '').split(',');
-    return start === 'data:image/png;base64' && data ? Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Writes a local document as a `.fig` file, with the images on this device. */
 export async function exportFigBytes(storage: DocumentStorage, doc: Document): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
   const images: Record<string, { bytes: Uint8Array }> = {};
