@@ -14,8 +14,10 @@ import {
   isLayer,
   isPage,
   layoutText,
+  miterLimitOf,
   networkGeometry,
   rectsIntersect,
+  strokeCapOf,
   unionRects,
   widthProfileOf,
   type BlendMode,
@@ -43,7 +45,7 @@ import {
 import type { ImageSource } from '../images/imageCache';
 import { applyTextStyle } from '../text/measure';
 import { drawDecoration } from './textDecoration';
-import { traceVariableStroke } from './variableStroke';
+import { strokeIsFilled, traceVariableStroke } from './variableStroke';
 import { displacementPixels, GLASS_SHADER, PROGRESSIVE_LEVELS, PROGRESSIVE_SHADER, glassPixels, grainGrid, lightDirection, noisePixels, seedOf, TEXTURE_SHADER, texturePixels, type GrainGrid, type Pixels } from './effects';
 import { gpuAvailable, gpuBlur, runShader } from './gpu';
 import { shaderPicture, shaderTime } from './shaders';
@@ -367,7 +369,8 @@ export function getRenderBounds(doc: Document, id: NodeId): Rect {
     if (strokeWidthOf(node) > 0 && node.strokes.length > 0) {
       // The mitred tip of a sharp corner of a vector reaches well beyond the corner itself.
       const sharp = (node.type === 'VECTOR' || node.type === 'BOOLEAN_OPERATION') && node.strokeJoin === 'MITER';
-      bounds = expandRect(bounds, strokeWidthOf(node) * (sharp ? (strokeAlignOf(node) === 'OUTSIDE' ? 10 : 5) : 1));
+      const tip = sharp ? Math.max(2, miterLimitOf(node)) / 2 : 1;
+      bounds = expandRect(bounds, strokeWidthOf(node) * (strokeAlignOf(node) === 'OUTSIDE' ? Math.max(1, tip * (sharp ? 2 : 1)) : tip));
       // A stroke of varying width reaches as far as its widest point.
       const profile = widthProfileOf(node);
       if (profile) bounds = expandRect(bounds, (strokeWidthOf(node) * Math.max(1, ...profile.map((p) => p.width))) / 2);
@@ -735,8 +738,9 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     const alpha = target.globalAlpha;
     /** Strokes the layer once with whatever stroke style the context has, arrowheads included. */
     const strokeOnce = (c: Ctx): void => {
-      c.lineCap = CAPS[node.strokeCap];
+      c.lineCap = CAPS[strokeCapOf(node)];
       c.lineJoin = JOINS[node.strokeJoin];
+      c.miterLimit = miterLimitOf(node);
       c.setLineDash(node.dashPattern);
       if (align === 'CENTER') {
         traceStrokePath(c, node);
@@ -761,7 +765,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
       c.restore();
     };
     // How far past the box a stroke can reach: a mitred corner, and arrowheads.
-    const reach = node.strokeWeight * 10 + heads.reduce((most, head) => Math.max(most, head.reach), 0) + 2;
+    const reach = node.strokeWeight * Math.max(10, miterLimitOf(node)) + heads.reduce((most, head) => Math.max(most, head.reach), 0) + 2;
     for (const paint of node.strokes) {
       if (!paint.visible || paint.opacity <= 0) continue;
       withPaintBlend(target, paint, () => {
@@ -848,10 +852,13 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
         target.beginPath();
         for (const band of bands) target.rect(band.x, band.y, band.width, band.height);
         target.fill();
+      } else if (stroked && strokeIsFilled(node)) {
+        traceVariableStroke(target, node, (rule) => fillPath(target, rule));
       } else if (stroked && !(filled && align === 'INSIDE')) {
         traceStrokePath(target, node);
-        target.lineCap = CAPS[node.strokeCap];
+        target.lineCap = CAPS[strokeCapOf(node)];
         target.lineJoin = JOINS[node.strokeJoin];
+        target.miterLimit = miterLimitOf(node);
         target.setLineDash(node.dashPattern);
         target.lineWidth = align === 'OUTSIDE' ? node.strokeWeight * 2 : node.strokeWeight;
         target.stroke();

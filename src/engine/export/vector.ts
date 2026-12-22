@@ -1,12 +1,13 @@
 import {
-  widthProfileOf,
   getChildIds,
   getLocalMatrix,
   getWorldMatrix,
   hasVisiblePaint,
   isLayer,
   layoutText,
+  miterLimitOf,
   multiply,
+  strokeCapOf,
   translation,
   type BlendMode,
   type Document,
@@ -22,8 +23,7 @@ import {
   type TextMeasurer,
   type TextNode,
 } from '../../core';
-import { traceVariableStroke } from '../render/variableStroke';
-import { strokeBrushOf } from '../../core/vector/brushes';
+import { strokeIsFilled, traceVariableStroke } from '../render/variableStroke';
 import { expandRepeats } from '../../core/ops/repeat';
 import { textPathLayout, type PathLayout } from '../../core/text/textOnPath';
 import { strokeSideBands, arrowHeads, fillRuleOf, traceArrowHead, traceLayerPath, traceStrokePath, type PathContext } from '../render/paint';
@@ -64,6 +64,8 @@ export interface VectorStroke {
   lineWidth: number;
   cap: StrokeCap;
   join: StrokeJoin;
+  /** The miter limit: how long the point of a sharp corner may be before it is cut off. */
+  miter: number;
   dash: number[];
   clip: Clip | null;
   width: number;
@@ -285,8 +287,8 @@ function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: R
       const fill: VectorFill = { kind: 'fill', path: area, rule: 'nonzero', paint, width: node.width, height: node.height };
       group.items.push(inside ? { kind: 'group', layerId: null, name: '', matrix: IDENTITY, opacity: 1, blend: 'NORMAL', effects: [], clip: { path: inside, rule: 'nonzero' }, mask: null, items: [fill] } : fill);
     }
-  } else if (node.strokeWeight > 0 && node.strokes.some(visible) && (widthProfileOf(node) || strokeBrushOf(node))) {
-    // A stroke of varying width is written as the filled shape it paints.
+  } else if (node.strokeWeight > 0 && node.strokes.some(visible) && strokeIsFilled(node)) {
+    // A stroke of varying width, or with two different ends, is written as the filled shape it paints.
     const recorder = new PathRecorder();
     const runs: { path: Segment[]; rule: FillRule }[] = [];
     traceVariableStroke(recorder, node, (rule) => runs.push({ path: recorder.segments, rule }));
@@ -297,7 +299,7 @@ function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: R
   } else if (node.strokeWeight > 0 && node.strokes.some(visible)) {
     const align = strokeAlignOf(node);
     const heads = arrowHeads(node);
-    const base = { cap: node.strokeCap, join: node.strokeJoin, dash: [...node.dashPattern], width: node.width, height: node.height };
+    const base = { cap: strokeCapOf(node), join: node.strokeJoin, miter: miterLimitOf(node), dash: [...node.dashPattern], width: node.width, height: node.height };
     for (const paint of node.strokes) {
       if (!visible(paint)) continue;
       if (align === 'CENTER') {

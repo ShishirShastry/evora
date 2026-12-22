@@ -3,7 +3,8 @@
  * vector work, December 2026): validated here so `validate.ts` only calls in.
  * Absent fields stay absent, so older files read and save unchanged.
  */
-import type { LayerNode } from './schema';
+import { STROKE_CAPS, type LayerNode } from './schema';
+
 
 type Raw = Record<string, unknown>;
 
@@ -32,6 +33,12 @@ export function applyLayerExtras(layer: LayerNode, raw: Raw): void {
     if (offset) effects.offset = offset;
     if (simplify) effects.simplify = simplify;
     if (effects.offset !== undefined || effects.simplify !== undefined) out.pathEffects = effects;
+  }
+  // How the stroke is drawn: where its corners are cut off, and its ends.
+  const miter = num(raw.strokeMiterAngle, 1, 180);
+  if (miter !== undefined) out.strokeMiterAngle = miter;
+  for (const key of layer.type === 'LINE' || layer.type === 'VECTOR' ? ['dashCap', 'startCap', 'endCap'] : ['dashCap']) {
+    if ((STROKE_CAPS as readonly unknown[]).includes(raw[key])) out[key] = raw[key];
   }
   if (raw.maskType === 'VECTOR' || raw.maskType === 'LUMINANCE') out.maskType = raw.maskType;
   if (raw.maskInverted === true) out.maskInverted = true;

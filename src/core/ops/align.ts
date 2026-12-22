@@ -137,6 +137,10 @@ function mirroredLook(node: LayerNode, axis: FlipAxis): LayerPatch {
     patch.startArrow = node.endArrow;
     patch.endArrow = node.startArrow;
   }
+  if (node.type === 'LINE' && across && node.startCap !== node.endCap) {
+    patch.startCap = node.endCap;
+    patch.endCap = node.startCap;
+  }
   if (node.type === 'VECTOR') patch.network = mirrorNetwork(node.network, node.width, node.height, axis);
   if (node.type === 'FRAME' && node.guides.length > 0) {
     const size = across ? node.width : node.height;

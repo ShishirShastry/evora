@@ -50,6 +50,17 @@ export function setNetwork(doc: Document, id: NodeId, network: VectorNetwork): D
   return setNodes(doc, { [id]: fitVectorNode({ ...node, network }) });
 }
 
+/** The optional settings of a stroke, those that a layer has: a vector made from another takes them over. */
+export function strokeDetailsOf(node: LayerNode): LayerPatch {
+  const ends = node.type === 'LINE' || node.type === 'VECTOR';
+  return {
+    ...(node.strokeMiterAngle !== undefined ? { strokeMiterAngle: node.strokeMiterAngle } : {}),
+    ...(node.dashCap !== undefined ? { dashCap: node.dashCap } : {}),
+    ...(ends && node.startCap !== undefined ? { startCap: node.startCap } : {}),
+    ...(ends && node.endCap !== undefined ? { endCap: node.endCap } : {}),
+  };
+}
+
 /** What a vector takes over from the layer it is made from. */
 function appearanceOf(node: LayerNode): LayerPatch {
   return {
@@ -64,6 +75,7 @@ function appearanceOf(node: LayerNode): LayerPatch {
     strokeCap: node.strokeCap,
     strokeJoin: node.strokeJoin,
     dashPattern: node.dashPattern,
+    ...strokeDetailsOf(node),
     effects: node.effects,
     blendMode: node.blendMode,
     constraints: node.constraints,

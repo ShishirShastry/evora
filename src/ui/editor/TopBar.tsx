@@ -35,6 +35,7 @@ const TOOL_GROUPS: { tool: ToolId; icon: IconName }[][] = [
     { tool: 'rectangle', icon: 'rectangle' },
     { tool: 'ellipse', icon: 'ellipse' },
     { tool: 'line', icon: 'line' },
+    { tool: 'arrow', icon: 'arrow' },
     { tool: 'polygon', icon: 'polygon' },
     { tool: 'star', icon: 'star' },
   ],
@@ -43,6 +44,9 @@ const TOOL_GROUPS: { tool: ToolId; icon: IconName }[][] = [
     { tool: 'pencil', icon: 'pencil' },
     { tool: 'brush', icon: 'brush' },
     { tool: 'shapeBuilder', icon: 'shapeBuilder' },
+    { tool: 'bucket', icon: 'bucket' },
+    { tool: 'eraser', icon: 'eraser' },
+    { tool: 'cut', icon: 'cut' },
   ],
   [{ tool: 'text', icon: 'text' }],
 ];

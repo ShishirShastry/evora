@@ -46,7 +46,10 @@ export function pasteOverSelection(doc: Document, payload: ClipboardPayload, sel
 const LOOK = ['fills', 'strokes', 'strokeWeight', 'strokeAlign', 'strokeCap', 'strokeJoin', 'dashPattern', 'effects', 'opacity', 'blendMode', 'cornerRadius', 'cornerRadii', 'cornerSmoothing'] as const;
 const TEXT_LOOK = ['fontFamily', 'fontSize', 'fontWeight', 'italic', 'letterSpacing', 'lineHeight', 'textAlign', 'textDecoration', 'textCase', 'paragraphSpacing'] as const;
 
-export type CopiedProperties = Partial<Record<(typeof LOOK)[number] | (typeof TEXT_LOOK)[number], unknown>> & { sourceType: LayerNode['type'] };
+/** Parts of the look a layer only has when they are set: copied even when they are not, so that pasting takes them away too. */
+const OPTIONAL_LOOK = ['strokeMiterAngle', 'dashCap'] as const;
+
+export type CopiedProperties = Partial<Record<(typeof LOOK)[number] | (typeof OPTIONAL_LOOK)[number] | (typeof TEXT_LOOK)[number], unknown>> & { sourceType: LayerNode['type'] };
 
 /** A layer's look, to paste onto others. */
 export function copyProperties(node: LayerNode): CopiedProperties {
@@ -55,6 +58,7 @@ export function copyProperties(node: LayerNode): CopiedProperties {
   for (const key of [...LOOK, ...(node.type === 'TEXT' ? TEXT_LOOK : [])]) {
     if (key in record) out[key] = structuredClone(record[key]);
   }
+  for (const key of OPTIONAL_LOOK) out[key] = record[key];
   return out;
 }
 
@@ -71,7 +75,8 @@ export function pasteProperties(doc: Document, ids: readonly NodeId[], propertie
     const record = node as unknown as Record<string, unknown>;
     const patch: Record<string, unknown> = {};
     for (const key in properties) {
-      if (key === 'sourceType' || (only && !only.includes(key)) || !(key in record)) continue;
+      if (key === 'sourceType' || (only && !only.includes(key))) continue;
+      if (!(key in record) && !((OPTIONAL_LOOK as readonly string[]).includes(key) && (properties as Record<string, unknown>)[key] !== undefined)) continue;
       patch[key] = structuredClone((properties as Record<string, unknown>)[key]);
     }
     if (Object.keys(patch).length > 0) patches[id] = patch as LayerPatch;

@@ -125,7 +125,7 @@ const LAYER_TYPES: readonly LayerType[] = ['FRAME', 'GROUP', 'RECTANGLE', 'ELLIP
  */
 const SETTABLE = new Set([
   'name', 'visible', 'locked', 'x', 'y', 'width', 'height', 'rotation', 'opacity', 'fills', 'strokes', 'strokeWeight', 'strokeAlign', 'strokeCap', 'strokeJoin',
-  'dashPattern', 'effects', 'blendMode', 'constraints', 'isMask', 'maskType', 'layoutSizingHorizontal', 'layoutSizingVertical', 'layoutPositioning',
+  'dashPattern', 'strokeMiterAngle', 'dashCap', 'startCap', 'endCap', 'effects', 'blendMode', 'constraints', 'isMask', 'maskType', 'layoutSizingHorizontal', 'layoutSizingVertical', 'layoutPositioning',
   'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'gridColumnAnchorIndex', 'gridRowAnchorIndex', 'gridColumnSpan', 'gridRowSpan', 'gridChildHorizontalAlign',
   'gridChildVerticalAlign', 'strokeSides', 'cornerSmoothing', 'constrainProportions',
   // frames

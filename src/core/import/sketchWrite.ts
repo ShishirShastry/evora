@@ -17,6 +17,7 @@ import {
 import { writeZip, type ZipEntry } from '../files/zip';
 import { getChildIds } from '../scene/tree';
 import { shapeNetwork } from '../vector/shapes';
+import { miterLimitOf, strokeCapOf } from '../vector/strokeStyle';
 
 /**
  * Writes a document as a Sketch file (`.sketch`): a ZIP archive of
@@ -201,10 +202,10 @@ export function writeSketch(doc: Document, images: Readonly<Record<string, { byt
     return {
       _class: 'style',
       do_objectID: uuid(),
-      borderOptions: { _class: 'borderOptions', isEnabled: true, dashPattern: [...node.dashPattern], lineCapStyle: node.strokeCap === 'ROUND' ? 1 : node.strokeCap === 'SQUARE' ? 2 : 0, lineJoinStyle: node.strokeJoin === 'ROUND' ? 1 : node.strokeJoin === 'BEVEL' ? 2 : 0 },
+      borderOptions: { _class: 'borderOptions', isEnabled: true, dashPattern: [...node.dashPattern], lineCapStyle: strokeCapOf(node) === 'ROUND' ? 1 : strokeCapOf(node) === 'SQUARE' ? 2 : 0, lineJoinStyle: node.strokeJoin === 'ROUND' ? 1 : node.strokeJoin === 'BEVEL' ? 2 : 0 },
       colorControls: { _class: 'colorControls', isEnabled: false, brightness: 0, contrast: 1, hue: 0, saturation: 1 },
       ...arrows,
-      miterLimit: 10,
+      miterLimit: miterLimitOf(node),
       windingRule: node.type === 'VECTOR' && node.windingRule === 'NONZERO' ? 0 : 1,
       fills,
       borders,

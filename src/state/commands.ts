@@ -1,4 +1,5 @@
 import { DRAW_COMMANDS } from './drawCommands';
+import { VECTOR_COMMANDS } from './vectorCommands';
 import { openAnimationExport } from './animationExport';
 import { commandRestricted } from './shareRestrictions';
 import { openDesignExport, openDesignImport } from './designFormats';
@@ -2076,6 +2077,7 @@ export const COMMANDS: readonly Command[] = [
     run: ({ app }) => app.openShortcuts(),
   },
   ...DRAW_COMMANDS,
+  ...VECTOR_COMMANDS,
 ];
 
 export function getCommand(id: string): Command | undefined {

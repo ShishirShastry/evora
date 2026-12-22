@@ -80,6 +80,7 @@ import {
   snapSpacing,
   spacingMarks,
   topLevelIds,
+  nextLayerName,
   TYPE_LABELS,
   unionRects,
   type DistanceMark,
@@ -163,6 +164,7 @@ const SHAPE_TOOLS: Partial<Record<ToolId, LayerType>> = {
   rectangle: 'RECTANGLE',
   ellipse: 'ELLIPSE',
   line: 'LINE',
+  arrow: 'LINE',
   polygon: 'POLYGON',
   star: 'STAR',
 };
@@ -202,7 +204,7 @@ type Mode =
   | { kind: 'resize'; handle: Handle; frame: SelectionFrame; base: Document; ids: NodeId[] }
   | { kind: 'line-end'; id: NodeId; base: Document; fixed: Point }
   | { kind: 'rotate'; pivot: Point; startAngle: number; base: Document; ids: NodeId[] }
-  | { kind: 'draw'; type: LayerType; id: NodeId; parentId: NodeId; base: Document; startScreen: Point; startWorld: Point }
+  | { kind: 'draw'; type: LayerType; id: NodeId; parentId: NodeId; base: Document; startScreen: Point; startWorld: Point; arrow: boolean }
   /** Text tool: a click places auto-width text, a drag sets the width of a text box. */
   | { kind: 'text'; startScreen: Point; startWorld: Point }
   /** A ruler guide being pulled out of a ruler (`owner` and `index` null) or moved (the page or frame it is in, and its index there). */
@@ -522,7 +524,7 @@ export class InteractionController {
       return;
     }
     const shape = SHAPE_TOOLS[tool];
-    if (shape) this.beginDraw(shape, e);
+    if (shape) this.beginDraw(shape, e, tool === 'arrow');
     else if (tool === 'text') {
       const world = this.toWorld(e);
       this.state.setHovered(null);
@@ -1455,7 +1457,7 @@ export class InteractionController {
 
   // ---------------------------------------------------------------- drawing
 
-  private beginDraw(type: LayerType, e: PointerInput): void {
+  private beginDraw(type: LayerType, e: PointerInput, arrow = false): void {
     const state = this.state;
     const world = this.toWorld(e);
     const startWorld = this.whole(world);
@@ -1463,7 +1465,14 @@ export class InteractionController {
     const origin = this.toParent(state.doc, parentId, startWorld);
     state.beginGesture();
     state.setHovered(null);
-    const added = addLayer(state.doc, type, parentId, { x: origin.x, y: origin.y, width: 0, height: 0 });
+    const added = addLayer(state.doc, type, parentId, {
+      x: origin.x,
+      y: origin.y,
+      width: 0,
+      height: 0,
+      // An arrow is a line with a head at the end it is dragged to.
+      ...(arrow ? { name: nextLayerName(state.doc, 'LINE').replace(TYPE_LABELS.LINE, 'Arrow'), endArrow: 'LINE' as const } : {}),
+    });
     // Drawn into a frame that lays out its children, the shape takes the place in the row or column it is drawn over.
     const created = { id: added.id, doc: placeInFlow(added.doc, [added.id], startWorld) };
     this.mode = {
@@ -1474,6 +1483,7 @@ export class InteractionController {
       base: created.doc,
       startScreen: { x: e.x, y: e.y },
       startWorld,
+      arrow,
     };
     state.updateGesture(() => created.doc, [created.id]);
   }
@@ -1519,7 +1529,8 @@ export class InteractionController {
 
     if (mode.type === 'LINE') {
       if (e.shiftKey) b = snapAngle(a, b, 45);
-      return lineBox(a, b);
+      // An arrow drawn with Alt held has a head at both ends.
+      return { ...lineBox(a, b), ...(mode.arrow ? { startArrow: e.altKey ? ('LINE' as const) : ('NONE' as const) } : {}) };
     }
     if (e.shiftKey) {
       const side = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
@@ -1552,7 +1563,7 @@ export class InteractionController {
           : { x: origin.x, y: origin.y, width: DEFAULT_SHAPE_SIZE, height: DEFAULT_SHAPE_SIZE };
     }
     state.updateGesture(() => patchNode(mode.base, mode.id, box), [mode.id]);
-    state.commitGesture(`Create ${TYPE_LABELS[mode.type].toLowerCase()}`);
+    state.commitGesture(`Create ${mode.arrow ? 'arrow' : TYPE_LABELS[mode.type].toLowerCase()}`);
     state.setTool('move');
     this.host.setCursor('default');
   }

@@ -1,4 +1,4 @@
-import type { ArrowType, LineNode, VectorNode } from '../document/schema';
+import type { ArrowType, LineNode, VectorNetwork, VectorNode } from '../document/schema';
 import type { Point } from '../math/geometry';
 import { cubicAt, cubicDerivative, splitCubic, type Cubic } from './bezier';
 import { networkGeometry, stepCubic, vertexDegree, type PathStep } from './network';
@@ -18,6 +18,8 @@ export interface PathEnd {
   direction: Point;
 }
 
+const NO_NETWORK: VectorNetwork = { vertices: [], segments: [] };
+
 function unit(v: Point, fallback: Point): Point {
   const length = Math.hypot(v.x, v.y);
   if (length > 0) return { x: v.x / length, y: v.y / length };
@@ -31,8 +33,7 @@ function arrival(c: Cubic): Point {
 }
 
 /** The runs of a vector that have a loose end, with which of their ends are loose. */
-export function openRuns(node: VectorNode): { steps: PathStep[]; startLoose: boolean; endLoose: boolean }[] {
-  const { network } = node;
+export function openRuns(network: VectorNetwork): { steps: PathStep[]; startLoose: boolean; endLoose: boolean }[] {
   const out: { steps: PathStep[]; startLoose: boolean; endLoose: boolean }[] = [];
   for (const chain of networkGeometry(network).chains) {
     const first = chain.steps[0];
@@ -51,9 +52,10 @@ export function openRuns(node: VectorNode): { steps: PathStep[]; startLoose: boo
 /**
  * The loose ends of a line or a vector, where arrowheads go. A line has two.
  * A vector has one for each end of each open run that is not a branch point;
- * a run starts at the end that was drawn first.
+ * a run starts at the end that was drawn first. `network` is the vector's
+ * path as it is drawn, when that is not the one that is stored.
  */
-export function pathEnds(node: LineNode | VectorNode): PathEnd[] {
+export function pathEnds(node: LineNode | VectorNode, network: VectorNetwork = node.type === 'VECTOR' ? node.network : NO_NETWORK): PathEnd[] {
   if (node.type === 'LINE') {
     const y = node.height / 2;
     return [
@@ -62,9 +64,9 @@ export function pathEnds(node: LineNode | VectorNode): PathEnd[] {
     ];
   }
   const ends: PathEnd[] = [];
-  for (const run of openRuns(node)) {
-    const first = stepCubic(node.network, run.steps[0] as PathStep);
-    const last = stepCubic(node.network, run.steps[run.steps.length - 1] as PathStep);
+  for (const run of openRuns(network)) {
+    const first = stepCubic(network, run.steps[0] as PathStep);
+    const last = stepCubic(network, run.steps[run.steps.length - 1] as PathStep);
     if (run.startLoose) {
       const along = arrival({ p0: first.p3, p1: first.p2, p2: first.p1, p3: first.p0 });
       ends.push({ at: 'start', point: first.p0, direction: along });
@@ -89,7 +91,10 @@ export interface ArrowShape {
 
 /** How much shorter a stroke is drawn at an end that has this kind of arrowhead. */
 export function arrowTrim(type: ArrowType, weight: number): number {
-  return type === 'TRIANGLE' ? (2.5 * weight + 5) * 0.75 : 0;
+  if (type === 'TRIANGLE') return (2.5 * weight + 5) * 0.75;
+  // Its flat side is at the end: the stroke stops inside it, so that a round or square end does not stick out.
+  if (type === 'TRIANGLE_REVERSED') return (2.5 * weight + 5) * 0.25;
+  return 0;
 }
 
 /** The head drawn at a loose end, sized by the stroke's weight. Null for no arrow. */
@@ -109,6 +114,11 @@ export function arrowShape(type: ArrowType, end: PathEnd, weight: number): Arrow
       const length = 2.5 * weight + 5;
       const half = length * 0.5;
       return { points: [tip, at(length, -half), at(length, half)], filled: true, circle: null, trim: arrowTrim(type, weight), reach: Math.hypot(length, half) };
+    }
+    case 'TRIANGLE_REVERSED': {
+      const length = 2.5 * weight + 5;
+      const half = length * 0.5;
+      return { points: [at(length, 0), at(0, half), at(0, -half)], filled: true, circle: null, trim: arrowTrim(type, weight), reach: half };
     }
     case 'CIRCLE': {
       const radius = 1.5 * weight + 2;

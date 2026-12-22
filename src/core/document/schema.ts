@@ -634,8 +634,12 @@ interface LayerBase extends NodeBase {
   strokeAlign: StrokeAlign;
   strokeCap: StrokeCap;
   strokeJoin: StrokeJoin;
+  /** Optional: a corner sharper than this many degrees is cut off instead of pointed (absent: about 11.5, a miter limit of 10). */
+  strokeMiterAngle?: number;
   /** Alternating dash and gap lengths. Empty for a solid stroke. */
   dashPattern: number[];
+  /** Optional: the ends of each dash (absent: as `strokeCap`). A dash of no length with round ends is a dot. */
+  dashCap?: StrokeCap;
   /** Applied in order; the first is the bottom-most. */
   effects: Effect[];
   /** How the layer, with everything in it, is mixed with what is beneath it. */
@@ -1472,14 +1476,17 @@ export interface EllipseNode extends LayerBase {
 }
 
 /** What is drawn at a loose end of a stroke. */
-export type ArrowType = 'NONE' | 'LINE' | 'TRIANGLE' | 'CIRCLE' | 'DIAMOND';
-export const ARROW_TYPES: readonly ArrowType[] = ['NONE', 'LINE', 'TRIANGLE', 'CIRCLE', 'DIAMOND'];
+export type ArrowType = 'NONE' | 'LINE' | 'TRIANGLE' | 'TRIANGLE_REVERSED' | 'CIRCLE' | 'DIAMOND';
+export const ARROW_TYPES: readonly ArrowType[] = ['NONE', 'LINE', 'TRIANGLE', 'TRIANGLE_REVERSED', 'CIRCLE', 'DIAMOND'];
 
 export interface LineNode extends LayerBase {
   type: 'LINE';
   /** The arrowhead at the line's left end (its start) and at its right end, before rotation. */
   startArrow: ArrowType;
   endArrow: ArrowType;
+  /** Optional: how the stroke ends at each of them (absent: as the rest of the stroke). */
+  startCap?: StrokeCap;
+  endCap?: StrokeCap;
 }
 
 export interface PolygonNode extends LayerBase {
@@ -1709,6 +1716,9 @@ export interface VectorNode extends LayerBase {
   /** The arrowheads at the loose ends of its open paths: where each was started, and where it ended. */
   startArrow: ArrowType;
   endArrow: ArrowType;
+  /** Optional: how the stroke ends at each of them (absent: as the rest of the stroke). */
+  startCap?: StrokeCap;
+  endCap?: StrokeCap;
   /**
    * Optional (added without a schema version change; absent means a stroke of
    * even width). The stroke's width along each run of the path, as multiples
@@ -1888,6 +1898,8 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   arcRatio?: number;
   startArrow?: ArrowType;
   endArrow?: ArrowType;
+  startCap?: StrokeCap;
+  endCap?: StrokeCap;
   strokeWidthProfile?: WidthPoint[] | null;
   strokeBrush?: StrokeBrush | null;
 } & Partial<Omit<TextNode, keyof LayerBase>>;

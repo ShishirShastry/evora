@@ -78,6 +78,24 @@ export function hex(color: RGB): string {
   return `#${part(color.r)}${part(color.g)}${part(color.b)}`;
 }
 
+/** Whether a path has corners other than square ones, which no miter limit in use cuts off. */
+function hasSlantedCorner(segments: readonly Segment[]): boolean {
+  let x = 0;
+  let y = 0;
+  let edges = 0;
+  let slanted = false;
+  for (const segment of segments) {
+    if (segment.op === 'Z') edges++;
+    else {
+      if (segment.op !== 'M') edges++;
+      if (segment.op === 'C' || (segment.op === 'L' && segment.x !== x && segment.y !== y)) slanted = true;
+      x = segment.x;
+      y = segment.y;
+    }
+  }
+  return slanted && edges > 1;
+}
+
 /** A path as the `d` of an SVG path. */
 export function pathData(segments: readonly Segment[]): string {
   return segments
@@ -222,7 +240,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
 
   const stroke = (item: VectorStroke): string => {
     const cap = item.cap === 'ROUND' ? ' stroke-linecap="round"' : item.cap === 'SQUARE' ? ' stroke-linecap="square"' : '';
-    const join = item.join === 'ROUND' ? ' stroke-linejoin="round"' : item.join === 'BEVEL' ? ' stroke-linejoin="bevel"' : '';
+    const join = item.join === 'ROUND' ? ' stroke-linejoin="round"' : item.join === 'BEVEL' ? ' stroke-linejoin="bevel"' : hasSlantedCorner(item.path) ? ` stroke-miterlimit="${num(item.miter)}"` : '';
     const dash = item.dash.length > 0 ? ` stroke-dasharray="${item.dash.map(num).join(' ')}"` : '';
     let path: string;
     if (isGradient(item.paint) && drawnAsShapes(item.paint, 'pixels')) {
