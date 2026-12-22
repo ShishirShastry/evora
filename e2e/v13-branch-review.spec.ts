@@ -51,7 +51,9 @@ test.describe.serial('branch review', () => {
 
   test('a review is requested with a note, and the reviewer is notified', async () => {
     const { ada, ben, cleo } = people;
-    await Promise.all([signUp(ada), signUp(ben), signUp(cleo)]);
+    await signUp(ada);
+    await signUp(ben);
+    await signUp(cleo);
     await inviteToWorkspace(ada, [ben, cleo]);
     mainUrl = await newSharedFile(ada, 'Landing');
     await draw(ada.page, 'r', [100, 120], [260, 220]);

@@ -72,7 +72,8 @@ export async function signUp(person: Person): Promise<void> {
   await dialog.getByLabel('Email').fill(person.email);
   await dialog.getByLabel('Password').fill(PASSWORD);
   await dialog.getByRole('button', { name: 'Create account', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
+  // Hashing the password is slow on purpose: a busy computer gets longer than the usual wait.
+  await expect(dialog).toHaveCount(0, { timeout: 20_000 });
   await expect(button(page, `Account: ${person.name}`)).toBeVisible();
 }
 
