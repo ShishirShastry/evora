@@ -136,9 +136,12 @@ export function refreshBoolean(doc: Document, id: NodeId): Document {
   else {
     const operands: BooleanOperand[] = [];
     for (const childId of getChildIds(doc, id)) {
-      const operand = outlineInParent(doc, childId, node);
-      // Without the letters there is nothing better to show than what was worked out where the font was.
-      if (operand === undefined) return doc;
+      let operand = outlineInParent(doc, childId, node);
+      if (operand === undefined) {
+        // Without the letters there is nothing better to show than what was worked out where the font was.
+        if (node.network.segments.length > 0) return doc;
+        operand = outlineInParent(doc, childId, { includeStrokes: strokes });
+      }
       if (operand) operands.push(operand);
     }
     network = booleanNetworks(operands, node.operation);

@@ -1,3 +1,4 @@
+import { splitRegionFills } from '../ops/regionLayers';
 import { vectorOf } from '../ops/vector';
 import {
   isLayer,
@@ -65,7 +66,8 @@ const exportOptions = (formats: Json[] = []): Json => ({ _class: 'exportOptions'
 const ruler = (guides: number[] = []): Json => ({ _class: 'rulerData', base: 0, guides: guides.map((g) => Math.round(g)) });
 
 /** Writes the document as a `.sketch` archive. `images` holds the bytes of the pictures it uses, by hash. */
-export function writeSketch(doc: Document, images: Readonly<Record<string, { bytes: Uint8Array }>>): SketchWritten {
+export function writeSketch(source: Document, images: Readonly<Record<string, { bytes: Uint8Array }>>): SketchWritten {
+  const doc = splitRegionFills(source);
   const missed = new Map<string, number>();
   const miss = (what: string): void => void missed.set(what, (missed.get(what) ?? 0) + 1);
   const uuids = new Map<string, string>();

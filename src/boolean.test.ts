@@ -385,7 +385,8 @@ describe('boolean operations on layers', () => {
     const b = addLayer(a.doc, 'RECTANGLE', pageId, { x: 300, y: 300 });
     const text = addLayer(b.doc, 'TEXT', pageId, { x: 0, y: 300, characters: 'Hi' });
     expect(canBoolean(text.doc, [a.id])).toBe(false);
-    expect(canBoolean(text.doc, [a.id, text.id])).toBe(false);
+    // Text counts with its letters.
+    expect(canBoolean(text.doc, [a.id, text.id])).toBe(true);
     expect(booleanNodes(text.doc, [a.id], 'UNION')).toBeNull();
     // Shapes that do not overlap share nothing.
     expect(booleanNodes(text.doc, [a.id, b.id], 'INTERSECT')).toBeNull();
