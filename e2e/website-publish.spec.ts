@@ -169,6 +169,8 @@ test('a published page cannot reach the app, whatever its files hold', async ({ 
   const hostilePage = await opening;
   await expect(hostilePage).toHaveTitle('Done');
   const out = await hostilePage.evaluate(() => (window as unknown as { out: Record<string, unknown> }).out);
-  expect(out).toMatchObject({ origin: 'null', storage: 'refused', cookie: 'refused', databases: 'refused', api: 'refused', worker: 'refused', frame: 'refused', opener: 'refused', picture: 1 });
+  expect(out).toMatchObject({ origin: 'null', storage: 'refused', cookie: 'refused', databases: 'refused', api: 'refused', worker: 'refused', frame: 'refused', picture: 1 });
+  // The served app cuts the window off altogether; the development server leaves one that cannot be used.
+  expect(['none', 'refused']).toContain(out.opener);
   await expect(button(page, 'Share')).toBeVisible();
 });
