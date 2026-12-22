@@ -10,6 +10,9 @@ import {
   pasteTokens,
   approximateMeasurer,
   removeMeasurement,
+  canFrameSelection,
+  canResizeToFit,
+  canTidyUp,
   addAutoLayout,
   containerAt,
   createComponent,
@@ -108,6 +111,8 @@ import { selectAllFrames, selectInverse, selectMatching } from './selectCommands
 import { enhancedContrast, setViewModes, viewModes } from './viewModes';
 import { canvasMedia, setCanvasMedia, setPlayAll } from './canvasMedia';
 import { openBatchRename } from './batchRename';
+import { frameSelection, resizeSelectionToFit, tidyUpSelection } from './layoutShortcuts';
+import { nudgeAmounts, openNudgeAmount } from './nudge';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
 import { getTimeline, toggleTimeline } from './timeline';
@@ -1064,6 +1069,7 @@ function toolCommand(tool: ToolId, label: string, code?: string): Command {
   };
 }
 
+/** An arrow key: `dx` and `dy` give the direction, and the distance is the nudge amount set on this device. */
 function nudgeCommand(id: string, label: string, code: string, dx: number, dy: number, big: boolean): Command {
   const arrow = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' }[code] ?? code;
   return {
@@ -1073,7 +1079,10 @@ function nudgeCommand(id: string, label: string, code: string, dx: number, dy: n
     shortcut: big ? `Shift+${arrow}` : arrow,
     keys: [{ code, shift: big }],
     enabled: hasSelection,
-    run: ({ store }) => nudgeSelection(store, dx, dy),
+    run: ({ store }) => {
+      const amount = nudgeAmounts.getState()[big ? 'big' : 'small'];
+      nudgeSelection(store, dx * amount, dy * amount);
+    },
   };
 }
 
@@ -1095,9 +1104,6 @@ function simulationCommand(kind: VisionSimulation): Command {
     run: () => setViewModes({ simulation: kind }),
   };
 }
-
-export const SMALL_NUDGE = 1;
-export const BIG_NUDGE = 10;
 
 export const COMMANDS: readonly Command[] = [
   toolCommand('move', 'Move', 'KeyV'),
@@ -1328,14 +1334,15 @@ export const COMMANDS: readonly Command[] = [
       else state.setSelection([]);
     },
   },
-  nudgeCommand('edit.nudgeLeft', 'Nudge left', 'ArrowLeft', -SMALL_NUDGE, 0, false),
-  nudgeCommand('edit.nudgeRight', 'Nudge right', 'ArrowRight', SMALL_NUDGE, 0, false),
-  nudgeCommand('edit.nudgeUp', 'Nudge up', 'ArrowUp', 0, -SMALL_NUDGE, false),
-  nudgeCommand('edit.nudgeDown', 'Nudge down', 'ArrowDown', 0, SMALL_NUDGE, false),
-  nudgeCommand('edit.bigNudgeLeft', 'Nudge left by 10', 'ArrowLeft', -BIG_NUDGE, 0, true),
-  nudgeCommand('edit.bigNudgeRight', 'Nudge right by 10', 'ArrowRight', BIG_NUDGE, 0, true),
-  nudgeCommand('edit.bigNudgeUp', 'Nudge up by 10', 'ArrowUp', 0, -BIG_NUDGE, true),
-  nudgeCommand('edit.bigNudgeDown', 'Nudge down by 10', 'ArrowDown', 0, BIG_NUDGE, true),
+  nudgeCommand('edit.nudgeLeft', 'Nudge left', 'ArrowLeft', -1, 0, false),
+  nudgeCommand('edit.nudgeRight', 'Nudge right', 'ArrowRight', 1, 0, false),
+  nudgeCommand('edit.nudgeUp', 'Nudge up', 'ArrowUp', 0, -1, false),
+  nudgeCommand('edit.nudgeDown', 'Nudge down', 'ArrowDown', 0, 1, false),
+  nudgeCommand('edit.bigNudgeLeft', 'Big nudge left', 'ArrowLeft', -1, 0, true),
+  nudgeCommand('edit.bigNudgeRight', 'Big nudge right', 'ArrowRight', 1, 0, true),
+  nudgeCommand('edit.bigNudgeUp', 'Big nudge up', 'ArrowUp', 0, -1, true),
+  nudgeCommand('edit.bigNudgeDown', 'Big nudge down', 'ArrowDown', 0, 1, true),
+  { id: 'edit.nudgeAmount', label: 'Nudge amount…', group: 'Edit', run: () => openNudgeAmount() },
 
   {
     id: 'view.zoomIn',
@@ -1623,6 +1630,24 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyG', ctrl: true, shift: true }],
     enabled: canUngroup,
     run: ({ store }) => ungroupSelection(store),
+  },
+  {
+    id: 'object.frameSelection',
+    label: 'Frame selection',
+    group: 'Object',
+    shortcut: 'Ctrl+Alt+G',
+    keys: [{ code: 'KeyG', ctrl: true, alt: true }],
+    enabled: (state) => canFrameSelection(state.doc, state.selection),
+    run: ({ store }) => frameSelection(store),
+  },
+  {
+    id: 'object.resizeToFit',
+    label: 'Resize to fit',
+    group: 'Object',
+    shortcut: 'Ctrl+Alt+Shift+R',
+    keys: [{ code: 'KeyR', ctrl: true, alt: true, shift: true }],
+    enabled: (state) => canResizeToFit(state.doc, state.selection),
+    run: ({ store }) => resizeSelectionToFit(store),
   },
   {
     id: 'object.wrapInSection',
@@ -2003,6 +2028,15 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyV', ctrl: true, alt: true }],
     enabled: (state) => state.selection.length >= 3,
     run: ({ store }) => distributeSelection(store, 'vertical'),
+  },
+  {
+    id: 'arrange.tidyUp',
+    label: 'Tidy up',
+    group: 'Arrange',
+    shortcut: 'Ctrl+Alt+Shift+T',
+    keys: [{ code: 'KeyT', ctrl: true, alt: true, shift: true }],
+    enabled: (state) => canTidyUp(state.doc, state.selection),
+    run: ({ store }) => tidyUpSelection(store),
   },
 
   {

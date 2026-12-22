@@ -306,7 +306,7 @@ Drag to draw, or click for a default size. Hold **Shift** for a square, a circle
 - Dropping a layer on a frame puts it inside; dragging it out takes it out.
 - Use the eight handles to resize (**Shift** keeps proportions, **Alt** resizes from the centre).
 - Drag just outside a corner to rotate (**Shift** for 15° steps).
-- The arrow keys nudge by 1 pixel, **Shift** and an arrow by 10.
+- The arrow keys nudge by a small amount, **Shift** and an arrow by a big one: 1 and 10 pixels unless you change them. **Edit ▸ Nudge amount…** sets both, from 0.01 to 1000, and **Reset** goes back to 1 and 10. The amounts are kept on this device and apply to every file. They also apply to selected points of a vector, but not to number fields in the panels, where the arrow keys always step by 1, or 10 with **Shift**.
 
 Hidden and locked layers cannot be clicked on the canvas.
 
@@ -328,6 +328,8 @@ The **Pages** section lists the file's pages. Use **Add page**, or right-click a
 
 **Group selection** (**Ctrl+G**) and **Ungroup** (**Ctrl+Shift+G**) are in the Object menu. A group always fits its contents, and resizing a group scales what is in it.
 
+**Frame selection** (**Ctrl+Alt+G**, Object menu or right-click) puts the selected layers in a new frame of exactly their bounds, with no fill and **Clip content** off. The layers stay where they are on the page, and the frame takes the place of the top-most one in the stack. Inside an Auto Layout frame, the new frame takes a place in the layout, which may move it. It is not offered when a section is selected.
+
 ### Shapes
 
 Select a shape to see its properties in the **Design** tab:
@@ -338,6 +340,7 @@ Select a shape to see its properties in the **Design** tab:
 - **Radius handles**: a selected rectangle, polygon or star shows a dot inside its corners; drag it to round the corners (**Alt**: one corner of a rectangle only).
 - **Ellipses**: **Arc start**, **Arc sweep** and **Arc ratio** turn a circle into a slice, a ring or a piece of a ring. A selected ellipse also has handles on the canvas for this (when it is at least 48 pixels across on screen).
 - **Frames**: **Clip content** hides what spills over the edge. **Resize to preset** sizes a frame to a device, slide, paper or social media preset (keeping it portrait or landscape), and the **Portrait** / **Landscape** buttons turn it.
+- **Resize to fit** (**Ctrl+Alt+Shift+R**, Object menu or right-click) shrinks or grows each selected frame to the bounds of its visible children, which stay where they are whatever their constraints. A frame with Auto Layout is set to **Hug contents** instead, in each direction that allows it, and a section keeps 40 pixels of space round what it holds. It does nothing to instances or empty frames.
 - **Constrain proportions**: the lock beside W and H keeps width and height in proportion when either is typed, when a resize handle is dragged (as if Shift were held), and when Auto Layout makes the layer **Fill container** across its width.
 - **Frame presets**: with the Frame tool (**F**) chosen, the Design tab lists presets in groups (Phone, Tablet, Desktop, Presentation, Watch, Paper, Social media). Click one to add a frame of that size in the middle of the view, or beside the selected frame.
 
@@ -478,6 +481,7 @@ With layers selected, use the **Arrange** menu or the buttons in the Design tab:
 
 - Align left, horizontal centres, right, top, vertical centres or bottom. A single layer aligns to its parent frame.
 - Distribute horizontal or vertical spacing (three or more layers).
+- **Tidy up** (**Ctrl+Alt+Shift+T**, two or more layers) arranges layers in the row, column or grid they are already roughly in, with even gaps and lined up by their top and left edges. The gaps are the average of those there now, in whole pixels (10 where the layers overlap too much to tell). The top-left corner of the selection stays where it is. Layers placed by Auto Layout are left alone.
 - **Object ▸ Flip horizontal** (**Shift+H**) and **Flip vertical** (**Shift+V**).
 - **Object ▸ Bring to front**, **Bring forward**, **Send backward**, **Send to back**.
 
@@ -1178,10 +1182,10 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Edit | Nudge right | `→` | Shortcut only |
 | Edit | Nudge up | `↑` | Shortcut only |
 | Edit | Nudge down | `↓` | Shortcut only |
-| Edit | Nudge left by 10 | `Shift+←` | Shortcut only |
-| Edit | Nudge right by 10 | `Shift+→` | Shortcut only |
-| Edit | Nudge up by 10 | `Shift+↑` | Shortcut only |
-| Edit | Nudge down by 10 | `Shift+↓` | Shortcut only |
+| Edit | Big nudge left | `Shift+←` | Shortcut only |
+| Edit | Big nudge right | `Shift+→` | Shortcut only |
+| Edit | Big nudge up | `Shift+↑` | Shortcut only |
+| Edit | Big nudge down | `Shift+↓` | Shortcut only |
 | Edit | Select parent | `Shift+Enter` | Main menu ▸ Edit |
 | Edit | Select next layer | `Tab` | Main menu ▸ Edit |
 | Edit | Select previous layer | `Shift+Tab` | Main menu ▸ Edit |
@@ -1193,6 +1197,8 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Object | Send to back | `[` | Main menu ▸ Object |
 | Object | Group selection | `Ctrl+G` | Main menu ▸ Object |
 | Object | Ungroup | `Ctrl+Shift+G` | Main menu ▸ Object |
+| Object | Frame selection | `Ctrl+Alt+G` | Main menu ▸ Object |
+| Object | Resize to fit | `Ctrl+Alt+Shift+R` | Main menu ▸ Object |
 | Object | Wrap in section | `Shift+S` | Main menu ▸ Object |
 | Object | Create component | `Ctrl+Alt+K` | Main menu ▸ Object |
 | Object | Go to component | `Ctrl+Alt+Shift+K` | Main menu ▸ Object |
@@ -1223,6 +1229,7 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Arrange | Align bottom | `Alt+S` | Main menu ▸ Arrange |
 | Arrange | Distribute horizontal spacing | `Ctrl+Alt+H` | Main menu ▸ Arrange |
 | Arrange | Distribute vertical spacing | `Ctrl+Alt+V` | Main menu ▸ Arrange |
+| Arrange | Tidy up | `Ctrl+Alt+Shift+T` | Main menu ▸ Arrange |
 | View | Zoom in | `Ctrl++` | Main menu ▸ View |
 | View | Zoom out | `Ctrl+-` | Main menu ▸ View |
 | View | Zoom to fit | `Shift+1` | Main menu ▸ View |

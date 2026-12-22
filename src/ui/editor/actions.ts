@@ -38,6 +38,10 @@ const KEYWORDS: Record<string, string> = {
   'help.shortcuts': 'keyboard keys hotkeys',
   'object.outlineStroke': 'expand stroke',
   'edit.selectMatching': 'similar same',
+  'edit.nudgeAmount': 'arrow keys step distance big small settings preferences',
+  'object.frameSelection': 'wrap in frame',
+  'object.resizeToFit': 'fit to contents shrink hug',
+  'arrange.tidyUp': 'even spacing grid distribute align',
 };
 
 function flattenMenu(items: readonly MenuItem[], prefix: string, out: ActionEntry[], section: string): void {
