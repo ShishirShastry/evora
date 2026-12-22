@@ -369,17 +369,6 @@ function writtenByEvora(zipped: ReadonlyMap<string, Uint8Array>): boolean {
   }
 }
 
-/** Whether a file was saved by Evora: Figma gives the time a file was exported at, which Evora leaves empty. */
-function writtenByEvora(zipped: ReadonlyMap<string, Uint8Array>): boolean {
-  const meta = zipped.get('meta.json');
-  if (!meta) return false;
-  try {
-    return (JSON.parse(new TextDecoder().decode(meta)) as { exported_at?: unknown }).exported_at === '';
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Reads a `.fig` file: a ZIP archive or a bare `canvas.fig`. Throws a
  * `FigError` that says what is wrong when it cannot be read.
