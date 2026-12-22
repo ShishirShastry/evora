@@ -1760,6 +1760,10 @@ export const BOOLEAN_OPERATIONS: readonly BooleanOperation[] = ['UNION', 'SUBTRA
 export interface BooleanOperationNode extends LayerBase {
   type: 'BOOLEAN_OPERATION';
   operation: BooleanOperation;
+  /** Whether what the layers' strokes cover counts too, instead of only the areas their outlines enclose. Absent: no. */
+  includeStrokes?: boolean;
+  /** Whether the letters of text layers count too. Absent: text counts for nothing. */
+  includeText?: boolean;
   network: VectorNetwork;
 }
 
@@ -1902,6 +1906,8 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   network?: VectorNetwork;
   windingRule?: WindingRule;
   operation?: BooleanOperation;
+  includeStrokes?: boolean;
+  includeText?: boolean;
   arcStart?: number;
   arcSweep?: number;
   arcRatio?: number;

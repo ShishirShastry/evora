@@ -9,6 +9,7 @@ import {
   type LayerPatch,
   type NodeId,
   type RegionFill,
+  type TextNode,
   type VectorNetwork,
   type VectorNode,
 } from '../document/schema';
@@ -21,6 +22,8 @@ import { pathEffectsOf } from '../vector/pathEffects';
 import { carryRegionFills, paintsArea, regionFillsOf } from '../vector/regions';
 import { combineNetworks, hasOutline, shapeNetwork } from '../vector/shapes';
 import { strokeOutline } from '../vector/stroke';
+import { textNetwork } from '../vector/textOutlines';
+import { openRuns } from '../vector/arrows';
 import { hasVisiblePaint } from '../scene/shapes';
 import { groupNodes, normalizeGroups } from './groups';
 import { insertionKeys } from './ordering';
@@ -116,14 +119,14 @@ export function canFlatten(doc: Document, ids: readonly NodeId[]): boolean {
   return members.length > 1 || (members.length === 1 && doc.nodes[members[0] as NodeId]?.type !== 'VECTOR');
 }
 
-/** The shapes a flatten would merge, bottom first: the selected shapes and those inside selected groups. */
-function flattenMembers(doc: Document, ids: readonly NodeId[]): NodeId[] {
+/** The shapes a flatten would merge, bottom first: the selected shapes and those inside selected groups. With `text`, text layers too. */
+function flattenMembers(doc: Document, ids: readonly NodeId[], text = false): NodeId[] {
   const members: NodeId[] = [];
   const collect = (id: NodeId): void => {
     const node = doc.nodes[id];
     if (!isLayer(node)) return;
     if (node.type === 'GROUP') for (const childId of getChildIds(doc, id)) collect(childId);
-    else if (hasOutline(node)) members.push(id);
+    else if (hasOutline(node) || (text && node.type === 'TEXT')) members.push(id);
   };
   for (const id of sortByPaintOrder(doc, topLevelIds(doc, ids))) collect(id);
   return members;
@@ -291,8 +294,15 @@ export const BOOLEAN_NAMES: Record<BooleanOperation, string> = {
 };
 
 /** The selected layers a boolean operation can combine, bottom first: shapes, vectors, boolean groups, and groups that hold any. */
-function booleanRoots(doc: Document, ids: readonly NodeId[]): NodeId[] {
-  return sortByPaintOrder(doc, topLevelIds(doc, ids)).filter((id) => flattenMembers(doc, [id]).length > 0);
+function booleanRoots(doc: Document, ids: readonly NodeId[], text = true): NodeId[] {
+  return sortByPaintOrder(doc, topLevelIds(doc, ids)).filter((id) => flattenMembers(doc, [id], text).length > 0);
+}
+
+/** Whether a layer is only a stroke: a line, or an open path that shows no fill. */
+function onlyStroke(node: DesignNode | undefined): boolean {
+  if (!isLayer(node) || !node.strokes.some((paint) => paint.visible)) return false;
+  if (node.type === 'LINE') return true;
+  return node.type === 'VECTOR' && !node.fills.some((paint) => paint.visible) && openRuns(node.network).length > 0;
 }
 
 /** Can `booleanNodes` do anything with this selection? It needs at least two layers that have an outline. */
@@ -310,15 +320,25 @@ export function canBoolean(doc: Document, ids: readonly NodeId[]): boolean {
  * no intersection), in which case the document is not changed.
  */
 export function booleanNodes(doc: Document, ids: readonly NodeId[], operation: BooleanOperation): { doc: Document; id: NodeId } | null {
-  const roots = booleanRoots(doc, ids);
+  // Text takes part when its letters are to be had; without its font it is left out.
+  const texts = flattenMembers(doc, ids, true).filter((id) => doc.nodes[id]?.type === 'TEXT');
+  const includeText = texts.length > 0 && texts.every((id) => textNetwork(doc.nodes[id] as TextNode) !== null);
+  const roots = booleanRoots(doc, ids, includeText);
   if (roots.length < 2) return null;
-  const leaf = doc.nodes[flattenMembers(doc, [roots[0] as NodeId])[0] as NodeId];
+  const members = flattenMembers(doc, roots, includeText);
+  const includeStrokes = members.some((id) => onlyStroke(doc.nodes[id]));
+  const leaf = doc.nodes[members[0] as NodeId];
   const grouped = groupNodes(doc, roots);
   const group = grouped ? grouped.doc.nodes[grouped.id] : undefined;
   if (!grouped || !isLayer(group) || !isLayer(leaf)) return null;
   const look = appearanceOf(leaf);
   delete look.startArrow;
   delete look.endArrow;
+  if (includeStrokes) {
+    // The strokes are part of the shape now, which is filled in the colour the bottom-most layer shows.
+    if (leaf.type === 'LINE' || !leaf.fills.some((paint) => paint.visible)) look.fills = leaf.strokes;
+    look.strokes = [];
+  }
   const node = createLayer('BOOLEAN_OPERATION', group.parentId, group.order, {
     ...look,
     name: BOOLEAN_NAMES[operation],
@@ -327,6 +347,8 @@ export function booleanNodes(doc: Document, ids: readonly NodeId[], operation: B
     width: group.width,
     height: group.height,
     operation,
+    ...(includeStrokes ? { includeStrokes } : {}),
+    ...(includeText ? { includeText } : {}),
   });
   // The group that was just made becomes the boolean group; bringing it up to date works out its result.
   const next = normalizeGroups(setNodes(grouped.doc, { [grouped.id]: { ...node, id: grouped.id } }));

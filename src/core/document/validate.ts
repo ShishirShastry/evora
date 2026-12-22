@@ -1162,7 +1162,10 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     return fitVectorNode(layer);
   } else if (layer.type === 'BOOLEAN_OPERATION') {
     layer.operation = oneOf(raw.operation, BOOLEAN_OPERATIONS, 'UNION');
-    layer.network = vectorNetwork(raw.network);  } else if (layer.type === 'SLICE') {
+    layer.network = vectorNetwork(raw.network);
+    if (raw.includeStrokes === true) layer.includeStrokes = true;
+    if (raw.includeText === true) layer.includeText = true;
+  } else if (layer.type === 'SLICE') {
     // A slice paints nothing.
     layer.fills = [];
     layer.strokes = [];

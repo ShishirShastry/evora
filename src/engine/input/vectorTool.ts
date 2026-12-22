@@ -49,6 +49,8 @@ import { editParts, selectedPointCount, type EditorStore } from '../../state/edi
 import { screenToWorld } from '../viewport';
 import type { PointerInput } from './controller';
 import { ShapeBuilderTool } from './shapeBuilderTool';
+import { ShapeTools } from './shapeTools';
+import type { DrawOverlay } from '../render/drawOverlay';
 import { brushWeight, currentBrush } from '../../state/drawSettings';
 import { pointInPolygon } from './lasso';
 
@@ -137,7 +139,7 @@ export interface VectorOverlay {
   /** The segment the next click of the pen would add. */
   preview: { from: Point; control: Point | null; to: Point } | null;
   /** Draw tools: the shape builder's highlighted regions and the lasso being drawn, in page space. */
-  draw?: { regions: Point[][] | null; subtract: boolean; lasso: Point[] | null; origin?: Point | null };
+  draw?: DrawOverlay;
 }
 
 /** Where the pen's next segment starts: an existing point, or a first point that is not in the document yet. */
@@ -216,12 +218,15 @@ export class VectorTool {
   private depth = 0;
   /** The Shape builder tool, which shares this tool's place in the controller. */
   readonly builder: ShapeBuilderTool;
+  /** The Paint bucket, the Eraser and the Knife, which share it too. */
+  readonly shapes: ShapeTools;
 
   constructor(
     private readonly store: EditorStore,
     private readonly host: VectorToolHost,
   ) {
     this.builder = new ShapeBuilderTool(store, () => host.requestRender());
+    this.shapes = new ShapeTools(store, () => host.requestRender());
   }
 
   private get state() {
@@ -229,13 +234,14 @@ export class VectorTool {
   }
 
   get isBusy(): boolean {
-    return this.mode.kind !== 'idle' || this.builder.isBusy;
+    return this.mode.kind !== 'idle' || this.builder.isBusy || this.shapes.isBusy;
   }
 
   /** True while a drag is changing the document. */
   get isTransforming(): boolean {
     const mode = this.mode;
     return (
+      this.shapes.isTransforming ||
       mode.kind === 'pen-add' ||
       mode.kind === 'handle' ||
       mode.kind === 'pencil' ||
@@ -248,7 +254,7 @@ export class VectorTool {
   /** Whether pointer input currently belongs to this tool rather than to the ordinary selection tool. */
   get wantsPointer(): boolean {
     const { tool, vectorEdit } = this.state;
-    return tool === 'pen' || tool === 'pencil' || tool === 'brush' || tool === 'shapeBuilder' || (tool === 'move' && vectorEdit !== null);
+    return tool === 'pen' || tool === 'pencil' || tool === 'brush' || tool === 'shapeBuilder' || this.shapes.active || (tool === 'move' && vectorEdit !== null);
   }
 
   /** The vector being edited, if there is one. */
@@ -435,7 +441,7 @@ export class VectorTool {
     const pen = state.tool === 'pen';
     const lasso = this.mode.kind === 'lasso' ? this.mode.points : null;
     const regions = state.tool === 'shapeBuilder' ? this.builder.highlight() : null;
-    const draw = lasso || regions ? { regions: regions?.polygons ?? null, subtract: regions?.subtract ?? false, lasso } : undefined;
+    const draw = lasso || regions ? { regions: regions?.polygons ?? null, subtract: regions?.subtract ?? false, lasso } : (this.shapes.overlay() ?? undefined);
     if (!edit && !(pen && this.from)) return draw ? { id: null, selected: [], hoverVertex: null, penVertex: null, start: null, preview: null, draw } : null;
     const hover = this.hoverPoint;
     const box = this.pointBox();
@@ -462,6 +468,7 @@ export class VectorTool {
     if (this.state.tool === 'pen') this.penDown(e);
     else if (this.state.tool === 'pencil' || this.state.tool === 'brush') this.pencilDown(e);
     else if (this.state.tool === 'shapeBuilder') this.builder.pointerDown(e);
+    else if (this.shapes.active) this.shapes.pointerDown(e);
     else this.editDown(e);
   }
 
@@ -470,6 +477,10 @@ export class VectorTool {
     const world = this.toWorld(e);
     if (this.builder.isBusy) {
       this.builder.pointerMove(e);
+      return;
+    }
+    if (this.shapes.isBusy) {
+      this.shapes.pointerMove(e);
       return;
     }
     switch (mode.kind) {
@@ -536,6 +547,10 @@ export class VectorTool {
     const state = this.state;
     if (this.builder.isBusy) {
       this.builder.pointerUp();
+      return;
+    }
+    if (this.shapes.isBusy) {
+      this.shapes.pointerUp();
       return;
     }
     switch (mode.kind) {
@@ -611,7 +626,7 @@ export class VectorTool {
    */
   cancel(): boolean {
     const mode = this.mode;
-    if (this.builder.cancel()) return true;
+    if (this.builder.cancel() || this.shapes.cancel()) return true;
     if (mode.kind !== 'idle') {
       this.mode = { kind: 'idle' };
       this.snapShown = null;
@@ -637,6 +652,7 @@ export class VectorTool {
 
   /** The pointer left the canvas. */
   pointerLeave(): void {
+    if (this.shapes.active && !this.shapes.isBusy) this.shapes.leave();
     if (this.mode.kind !== 'idle') return;
     if (this.preview || this.hoverPoint !== null) {
       this.preview = null;
@@ -647,6 +663,11 @@ export class VectorTool {
 
   /** Follows the pointer while nothing is pressed: which point is under it, and where the pen's next segment would go. */
   hover(e: PointerInput): void {
+    if (this.shapes.active) {
+      this.host.setCursor('crosshair');
+      this.shapes.hover(e);
+      return;
+    }
     if (this.state.tool === 'shapeBuilder') {
       this.builder.hover(e);
       return;

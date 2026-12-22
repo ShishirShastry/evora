@@ -56,6 +56,7 @@ import { CornerFields } from './CornerFields';
 import { GuidesList } from './GuidesList';
 import { MaskSection, PathEffectsSection } from './ShapeExtrasSections';
 import { BrushSection, BrushToolSection, RepeatSection, TextPathSection } from './DrawSections';
+import { BooleanContentsFields, RegionFillsSection, VectorToolSection } from './VectorToolSections';
 import { Icon, type IconName } from '../components/Icon';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
 import { AutoLayoutSection, ResizingSection } from './AutoLayoutSection';
@@ -569,6 +570,7 @@ export function DesignPanel() {
     return (
       <aside aria-label="Design properties" className="h-full overflow-y-auto" data-text-tools>
         <BrushToolSection />
+        <VectorToolSection />
         <PageProperties />
         <LocalTokens />
         <PageExportSection />
@@ -650,6 +652,7 @@ export function DesignPanel() {
 
   return (
     <aside aria-label="Design properties" className="h-full overflow-y-auto pb-2" data-text-tools>
+      <VectorToolSection />
       <div className="flex h-11 items-center gap-2 px-3">
         <span
           aria-hidden="true"
@@ -863,6 +866,7 @@ export function DesignPanel() {
 
       {vectors.length === layers.length && <VectorSection layers={vectors} />}
       {vectors.length === layers.length && <PathEffectsSection layers={vectors} />}
+      {vectors.length === layers.length && <RegionFillsSection layers={vectors} />}
       {vectors.length === layers.length && <BrushSection layers={vectors} />}
       {textLayers.length === layers.length && <TextPathSection layers={textLayers} />}
       {!slicesOnly && <RepeatSection layers={layers} />}
@@ -885,6 +889,7 @@ export function DesignPanel() {
               }
             />
           </Row>
+          <BooleanContentsFields layers={booleans} />
         </Section>
       )}
 

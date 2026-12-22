@@ -1,5 +1,5 @@
 import type { BooleanOperation, VectorNetwork, VectorSegment, VectorVertex, WindingRule } from '../document/schema';
-import type { Point } from '../math/geometry';
+import { rectContainsPoint, type Point, type Rect } from '../math/geometry';
 import { cubicAt, cubicBounds, cubicDerivative, flattenCubic, isStraight, reverseCubic, splitCubic, type Cubic } from './bezier';
 import { networkGeometry, segmentCubic, stepCubic } from './network';
 
@@ -302,6 +302,17 @@ function cutCurve(c: Cubic, parameters: readonly number[]): Cubic[] {
   return out;
 }
 
+function boundsOf(points: readonly Point[]): Rect {
+  let [x, y, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of points) {
+    x = Math.min(x, p.x);
+    y = Math.min(y, p.y);
+    right = Math.max(right, p.x);
+    bottom = Math.max(bottom, p.y);
+  }
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 /** Even-odd and winding counts of a point against a set of polygons. */
 function inside(polygons: readonly Point[][], p: Point, rule: WindingRule): boolean {
   let winding = 0;
@@ -320,10 +331,29 @@ function inside(polygons: readonly Point[][], p: Point, rule: WindingRule): bool
   return rule === 'EVENODD' ? odd : winding !== 0;
 }
 
+/** The pairs of curves whose boxes touch, the lower index first: only those can cross. */
+function nearPairs(curves: readonly Cubic[]): [number, number][] {
+  const slack = 1e-6;
+  const boxes = curves.map((curve, index) => ({ index, ...cubicBounds(curve) })).sort((a, b) => a.x - b.x);
+  const out: [number, number][] = [];
+  // From left to right, a curve is compared only with those that begin before it ends.
+  boxes.forEach((a, k) => {
+    for (let m = k + 1; m < boxes.length; m++) {
+      const b = boxes[m] as (typeof boxes)[number];
+      if (b.x > a.x + a.width + slack) break;
+      if (a.y > b.y + b.height + slack || b.y > a.y + a.height + slack) continue;
+      out.push(a.index < b.index ? [a.index, b.index] : [b.index, a.index]);
+    }
+  });
+  return out;
+}
+
 interface Shape {
   /** Everything that bounds the shape, including the straight lines that close its open paths. */
   outline: Cubic[];
   polygons: Point[][];
+  /** The box around each polygon: a point outside it is not in it. */
+  boxes: Rect[];
   rule: WindingRule;
 }
 
@@ -345,7 +375,7 @@ function shapeOf(operand: BooleanOperand): Shape {
     const last = points[points.length - 1];
     if (first && last && dist(first, last) > 1e-9) outline.push({ p0: last, p1: last, p2: first, p3: first });
   }
-  return { outline, polygons, rule: operand.windingRule };
+  return { outline, polygons, boxes: polygons.map((polygon) => boundsOf(polygon)), rule: operand.windingRule };
 }
 
 /** A direction a little way along a curve from its start, as an angle. */
@@ -368,7 +398,7 @@ const PROBE = 0.01;
 export function booleanNetworks(operands: readonly BooleanOperand[], operation: BooleanOperation): VectorNetwork {
   const shapes = operands.map(shapeOf);
   const within = (p: Point): boolean => {
-    const flags = shapes.map((shape) => inside(shape.polygons, p, shape.rule));
+    const flags = shapes.map((shape) => inside(shape.polygons.filter((_, i) => rectContainsPoint(shape.boxes[i] as Rect, p)), p, shape.rule));
     switch (operation) {
       case 'UNION':
         return flags.some(Boolean);
@@ -384,12 +414,10 @@ export function booleanNetworks(operands: readonly BooleanOperand[], operation: 
   // 1. Cut every piece of outline wherever another crosses it.
   const curves = shapes.flatMap((shape) => shape.outline);
   const cuts: number[][] = curves.map(() => []);
-  for (let i = 0; i < curves.length; i++) {
-    for (let j = i + 1; j < curves.length; j++) {
-      for (const hit of intersectCubics(curves[i] as Cubic, curves[j] as Cubic)) {
-        (cuts[i] as number[]).push(hit.s);
-        (cuts[j] as number[]).push(hit.t);
-      }
+  for (const [i, j] of nearPairs(curves)) {
+    for (const hit of intersectCubics(curves[i] as Cubic, curves[j] as Cubic)) {
+      (cuts[i] as number[]).push(hit.s);
+      (cuts[j] as number[]).push(hit.t);
     }
   }
   const parts: Cubic[] = [];

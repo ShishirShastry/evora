@@ -133,7 +133,7 @@ const SETTABLE = new Set([
   'counterAxisAlignContent', 'itemSpacing', 'counterAxisSpacing', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'itemsReversed',
   'strokesIncludedInLayout', 'itemReverseZIndex', 'gridColumnSizes', 'gridRowSizes', 'description', 'docLinks', 'overflow', 'hiddenFromPublishing',
   // shapes
-  'arcStart', 'arcSweep', 'arcRatio', 'startArrow', 'endArrow', 'pointCount', 'innerRadius', 'network', 'windingRule', 'regionFills', 'operation',
+  'arcStart', 'arcSweep', 'arcRatio', 'startArrow', 'endArrow', 'pointCount', 'innerRadius', 'network', 'windingRule', 'regionFills', 'operation', 'includeStrokes', 'includeText',
   // text
   'characters', 'fontFamily', 'fontSize', 'fontWeight', 'italic', 'lineHeight', 'letterSpacing', 'textAlign', 'verticalAlign', 'textAutoResize',
   'textDecoration', 'textCase', 'listType', 'paragraphSpacing', 'styleRanges', 'textTruncation', 'maxLines', 'paragraphIndent', 'listSpacing',

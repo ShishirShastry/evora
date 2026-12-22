@@ -108,6 +108,7 @@ export * from './vector/fitCurve';
 export * from './vector/boolean';
 export * from './vector/arrows';
 export * from './vector/stroke';
+export * from './vector/textOutlines';
 export * from './vector/strokeStyle';
 export * from './vector/regions';
 export * from './vector/cutting';
