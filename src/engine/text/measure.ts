@@ -11,8 +11,8 @@ type OpenTypeStyle = TextStyle & { fontFeatures?: FontFeatures | null; fontVaria
 
 /** What of a style's OpenType settings goes into a cache key. */
 const openTypeKey = (style: TextStyle): string => {
-  const { fontFeatures, fontVariations } = style as OpenTypeStyle;
-  return fontFeatures || fontVariations ? `|${featureSettingsCss(fontFeatures)}|${variationSettingsCss(fontVariations)}` : '';
+  const { fontFeatures, fontVariations, language } = style as OpenTypeStyle;
+  return (language ? `|${language}` : '') + (fontFeatures || fontVariations ? `|${featureSettingsCss(fontFeatures)}|${variationSettingsCss(fontVariations)}` : '');
 };
 
 /** Sets font and letter spacing on a context. Returns false when the context cannot do letter spacing itself. */
@@ -20,6 +20,11 @@ export function applyTextStyle(ctx: Ctx, style: TextStyle): boolean {
   ctx.font = fontString(style);
   // Small caps and the like, which a canvas can do itself; other features are shaped by Evora (see shaping.ts).
   if ('fontVariantCaps' in ctx) (ctx as Ctx & { fontVariantCaps: string }).fontVariantCaps = canvasVariantCaps((style as OpenTypeStyle).fontFeatures);
+  // The language, for fonts with letterforms of their own for it.
+  if ('lang' in ctx) {
+    const lang = style.language ?? 'inherit';
+    if (ctx.lang !== lang) (ctx as Ctx & { lang: string }).lang = lang;
+  }
   if ('letterSpacing' in ctx) {
     (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${style.letterSpacing}px`;
     return true;
