@@ -474,7 +474,7 @@ export class FigOverrideReader {
       if (entry.assignments && !itself) {
         // An override holds every value the instance has there: those the component or a change further in gave stay.
         const further = levels.map((level) => level.assignments?.values ?? {});
-        if (Object.keys(entry.assignments.values).length > 0) props.propValues = Object.assign({}, isFrame(source) ? source.propValues : {}, ...further, entry.assignments.values) as Props;
+        if (Object.keys(entry.assignments.values).length > 0) props.propValues = Object.assign({}, this.assignments(targetKey).values, ...further, entry.assignments.values) as Props;
         if (entry.assignments.slots.length > 0) ctx.miss('Slots filled in instances inside other instances (shown as their component has them)');
       }
 

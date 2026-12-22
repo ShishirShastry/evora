@@ -744,6 +744,8 @@ describe('links to variables in .fig files', () => {
     // Another one, with only the icon changed: its label stays what the row says.
     const second = e.instance(row, e.page, { x: 200, y: 200 });
     e.act((doc) => setInstanceProp(doc, [mirrorId(second, inRow)], swap, two.id));
+    // (Here it comes before the component in the file, whose own values are then not read yet.)
+    e.act((doc) => patchNode(doc, second, { order: '!' } as LayerPatch));
     expect((e.doc().nodes[mirrorId(mirrorId(second, inRow), text)] as TextNode).characters).toBe('28');
     await trip(e.doc());
     expect((e.doc().nodes[mirrorId(inner, text)] as TextNode).characters).toBe('1');
