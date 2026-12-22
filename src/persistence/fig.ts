@@ -1,5 +1,6 @@
 import { approximateMeasurer, createId, isVideoMimeType, readFig, referencedAssetHashes, sha256Hex, slidesNotWritten, toFile, writeFig, type Document, type FigEnvironment, type FigIconFont, type TextMeasurer } from '../core';
 import { buildTrueType, type OutlineCommand, type SubsetGlyph } from '../core/text/sfnt';
+import { iconFontsOf } from '../state/figIconShapes';
 import { deflateRaw, inflateRaw } from './compression';
 import { hideLayoutGridsAtFirst } from './session';
 import type { DocumentStorage } from './storage';
@@ -85,7 +86,7 @@ async function pictureOf(id: string): Promise<Uint8Array | undefined> {
   }
 }
 
-/** Writes a local document as a `.fig` file, with the images on this device. */
+/** Writes a local document as a `.fig` file, with the images on this device and the shapes of its icons. */
 export async function exportFigBytes(storage: DocumentStorage, doc: Document): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
   const images: Record<string, { bytes: Uint8Array }> = {};
   for (const hash of referencedAssetHashes(doc)) {
@@ -93,6 +94,7 @@ export async function exportFigBytes(storage: DocumentStorage, doc: Document): P
     // A video fill goes as its poster frame: the video itself is not written.
     if (asset && !isVideoMimeType(asset.mimeType)) images[hash] = { bytes: new Uint8Array(asset.bytes) };
   }
-  const out = await writeFig(doc, images, environment(), await pictureOf(doc.id));
+  const iconFonts = await iconFontsOf(doc, async (hash) => images[hash]?.bytes ?? null);
+  const out = await writeFig(doc, images, environment(), await pictureOf(doc.id), iconFonts);
   return { ...out, notWritten: [...out.notWritten, ...slidesNotWritten(doc)] };
 }
