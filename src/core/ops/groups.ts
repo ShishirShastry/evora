@@ -1,3 +1,4 @@
+import { nodesThat } from '../scene/facts';
 import { idsOf, settle, touchedSince } from '../document/changes';
 import { createLayer, nextLayerName } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
@@ -155,7 +156,9 @@ function groupsToCheck(doc: Document): NodeId[] {
   const touched = touchedSince(PASS, doc.nodes);
   if (!touched) return idsOf(doc.nodes).filter(isGroupOfAnyKind);
   const within = new Set<NodeId>();
-  for (const id of [...touched.ids, ...touched.left]) {
+  // Letters in a boolean group come and go with their font, which no edit tells of.
+  const lettered = nodesThat(doc.nodes, 'letteredBooleans', (node) => node.type === 'BOOLEAN_OPERATION' && node.includeText === true);
+  for (const id of [...touched.ids, ...touched.left, ...lettered]) {
     for (let current: NodeId | null | undefined = id; current != null && !within.has(current); current = doc.nodes[current]?.parentId) within.add(current);
   }
   return [...within].filter(isGroupOfAnyKind);
