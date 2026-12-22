@@ -700,13 +700,16 @@ export function ComponentsPanel() {
   };
   // In a long list only the rows in view, and a few either side, are made; the rest is empty room of the same height.
   const long = count > SHORT_LIST;
+  const total = [...groups].reduce((sum, [group, members]) => sum + (group === '' ? 0 : HEADING_HEIGHT) + members.length * ROW_HEIGHT, 0);
+  // A list that got shorter (a search, a deletion) is not scrolled past its end.
+  const scrolled = Math.max(0, Math.min(view.top, total - view.height));
   let below = 0;
   const parts = [...groups.entries()].map(([group, members]) => {
     const heading = group === '' ? 0 : HEADING_HEIGHT;
     const top = below + heading;
     below = top + members.length * ROW_HEIGHT;
-    const { start, end } = long ? visibleRows(members.length, view.top - top, view.height, ROW_HEIGHT) : { start: 0, end: members.length };
-    const near = !long || (below > view.top - NEAR && top - heading < view.top + view.height + NEAR);
+    const { start, end } = long ? visibleRows(members.length, scrolled - top, view.height, ROW_HEIGHT) : { start: 0, end: members.length };
+    const near = !long || (below > scrolled - NEAR && top - heading < scrolled + view.height + NEAR);
     return { group, members, start, end, near };
   });
   const goTo = (id: NodeId): void => {
