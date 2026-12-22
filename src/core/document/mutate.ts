@@ -1,3 +1,4 @@
+import { carryIndexes } from '../scene/spatial';
 import { shareStructure } from '../scene/tree';
 import type { DesignNode, Document, NodeId, NodePatch } from './schema';
 
@@ -21,6 +22,7 @@ export function setNodes(doc: Document, changes: Readonly<Record<NodeId, DesignN
   if (!any) return doc;
   let changed = false;
   let structural = false;
+  const touched: NodeId[] = [];
   const next: Record<NodeId, DesignNode> = { ...doc.nodes };
   for (const id in changes) {
     const value = changes[id] as DesignNode | null;
@@ -36,10 +38,14 @@ export function setNodes(doc: Document, changes: Readonly<Record<NodeId, DesignN
     if (value === prev) continue;
     if (!prev || prev.parentId !== value.parentId || prev.order !== value.order) structural = true;
     next[id] = value;
+    touched.push(id);
     changed = true;
   }
   if (!changed) return doc;
-  if (!structural) shareStructure(doc.nodes, next);
+  if (!structural) {
+    shareStructure(doc.nodes, next);
+    carryIndexes(doc.nodes, next, touched);
+  }
   return { ...doc, nodes: next };
 }
 
