@@ -38,7 +38,9 @@
  * the passcode too. A 2xx answer within 10 s is a delivery; anything else
  * (another status, a redirect, which is not followed, a timeout, an address
  * that cannot be reached) is tried again after `webhookSettings.backoffMs`
- * (10 s, 1 min, 5 min, 30 min, 2 h, 6 h), then marked failed. The log keeps
+ * (10 s, 1 min, 5 min, 30 min, 2 h, 6 h), then marked failed. A webhook gets
+ * its events one after the other, in the order they happened; one waiting to be
+ * tried again does not hold up those after it. The log keeps
  * each delivery, its attempts and the start of each answer for 7 days.
  *
  * Endpoints are http or https URLs. Unless the server allows it
@@ -309,6 +311,7 @@ export class WebhookDispatcher {
   readonly allowPrivate: boolean;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private quiet = new Map<string, ReturnType<typeof setTimeout>>();
+  /** The webhooks with a delivery under way: each has one at a time. */
   private inFlight = new Set<string>();
   private aborts = new Set<AbortController>();
   private stopped = false;
@@ -457,12 +460,15 @@ export class WebhookDispatcher {
     const nowMs = Date.now();
     try {
       this.store.run(`DELETE FROM webhook_deliveries WHERE status != 'pending' AND created_ms < ?`, nowMs - webhookSettings.keepMs);
-      const free = webhookSettings.concurrency - this.inFlight.size;
-      if (free > 0) {
-        const due = this.store.all<DeliveryRow>(`SELECT * FROM webhook_deliveries WHERE status = 'pending' AND next_attempt_ms <= ? ORDER BY next_attempt_ms LIMIT ?`, nowMs, free + this.inFlight.size);
-        for (const row of due) if (!this.inFlight.has(row.id) && this.inFlight.size < webhookSettings.concurrency) void this.attempt(row);
+      if (this.inFlight.size < webhookSettings.concurrency) {
+        // The oldest event due of each webhook. The ones after it are sent once it has been tried (attempt() wakes this).
+        const due = this.store.all<DeliveryRow>(
+          `SELECT * FROM webhook_deliveries WHERE rowid IN (SELECT min(rowid) FROM webhook_deliveries WHERE status = 'pending' AND next_attempt_ms <= ? GROUP BY webhook_id) ORDER BY next_attempt_ms, rowid`,
+          nowMs,
+        );
+        for (const row of due) if (!this.inFlight.has(row.webhook_id) && this.inFlight.size < webhookSettings.concurrency) void this.attempt(row);
       }
-      const next = this.store.one<{ ms: number | null }>(`SELECT min(next_attempt_ms) AS ms FROM webhook_deliveries WHERE status = 'pending'`);
+      const next = this.store.one<{ ms: number | null }>(`SELECT min(next_attempt_ms) AS ms FROM webhook_deliveries WHERE status = 'pending' AND next_attempt_ms > ?`, nowMs);
       if (next?.ms !== null && next?.ms !== undefined) {
         this.timer = setTimeout(() => this.run(), Math.max(5, Math.min(Number(next.ms) - Date.now(), 60_000)));
         this.timer.unref?.();
@@ -474,7 +480,7 @@ export class WebhookDispatcher {
   }
 
   private async attempt(row: DeliveryRow): Promise<void> {
-    this.inFlight.add(row.id);
+    this.inFlight.add(row.webhook_id);
     const hook = this.store.one<WebhookRow>(`SELECT * FROM webhooks WHERE id = ?`, row.webhook_id);
     const started = Date.now();
     let status: number | null = null;
@@ -498,9 +504,10 @@ export class WebhookDispatcher {
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
-      this.inFlight.delete(row.id);
+      this.inFlight.delete(row.webhook_id);
     }
-    if (this.stopped || !hook) return;
+    if (this.stopped) return;
+    if (!hook) return this.wake();
     try {
       const attempts = Number(row.attempts) + 1;
       const log = (JSON.parse(row.log) as Delivery['log']).concat({ at: new Date(started).toISOString(), status, ms: Date.now() - started, error, response: response.slice(0, 1000) }).slice(-20);
