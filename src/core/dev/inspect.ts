@@ -9,6 +9,7 @@ import { isEasing } from '../tokens/paths';
 import { modeFor as modeOf, resolveVariable } from '../tokens/tokens';
 import { extensionOfMode, variableValueIn } from '../tokens/extended';
 import { cssColor, variableCodeName } from './code';
+import { languageName } from '../text/language';
 import { interactionsOf } from './interactions';
 
 /**
@@ -154,6 +155,7 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
       { label: 'Line height', value: node.lineHeight === null ? 'Auto' : px(node.lineHeight), token: variableOf('lineHeight') },
       node.letterSpacing !== 0 && { label: 'Letter spacing', value: px(node.letterSpacing), token: variableOf('letterSpacing') },
       { label: 'Align', value: node.textAlign.toLowerCase() },
+      !!node.language && { label: 'Language', value: languageName(node.language) },
       node.textDecoration !== 'NONE' && { label: 'Decoration', value: node.textDecoration.toLowerCase() },
       node.textCase !== 'ORIGINAL' && { label: 'Case', value: node.textCase.toLowerCase() },
       { label: 'Content', value: node.characters, token: variableOf('characters') },

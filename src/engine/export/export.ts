@@ -25,14 +25,16 @@ import {
   type Rect,
   type RGB,
   type TextMeasurer,
+  type TextNode,
 } from '../../core';
+import { pathPointsFor } from '../../core/text/textOnPath';
 import type { ImageSource } from '../images/imageCache';
 import { getRenderBounds, renderScene } from '../render/scene';
 import { imageSmoothing } from '../render/paint';
 import { separateShadow } from './effects';
 import { exportPdf, writableAsPdfText, type EffectPictures, type PdfImage, type PdfPage, type PlacedPicture } from './pdf';
 import { exportSvg, type SvgImage } from './svg';
-import { exportShaper, prepareExportFonts, subsetFont, svgFontFaces, textEmbeddable } from './fontExport';
+import { exportShaper, prepareExportFonts, subsetFont, svgFontFaces, writtenAsText } from './fontExport';
 import { buildVectorScene } from './vector';
 
 /**
@@ -345,7 +347,7 @@ export async function exportOne(doc: Document, target: ExportTarget, env: Export
     for (const id of ids) {
       const node = doc.nodes[id];
       if (!isLayer(node) || node.type !== 'TEXT' || !node.visible) continue;
-      if (setting.pdfText !== 'PICTURE' && (textEmbeddable(node) || writableAsPdfText(node.characters))) continue;
+      if (setting.pdfText !== 'PICTURE' && writtenAsText(node, env.measurer, writableAsPdfText)) continue;
       if (setting.pdfText !== 'PICTURE') warnings.add('Text with characters the standard PDF fonts do not have was written as a picture of the text.');
       textPictures[id] = textPicture(doc, node, env);
     }
@@ -357,17 +359,25 @@ export async function exportOne(doc: Document, target: ExportTarget, env: Export
 }
 
 /** A picture of one text layer as it looks, in the layer's own space: what a PDF shows where the text cannot be written as text. */
-function textPicture(doc: Document, node: LayerNode, env: ExportEnvironment): { image: PdfImage; x: number; y: number; width: number; height: number } {
+function textPicture(doc: Document, node: TextNode, env: ExportEnvironment): { image: PdfImage; x: number; y: number; width: number; height: number } {
   // Room round the box for what reaches out of it: a stroke, the tails of letters.
   const pad = Math.ceil(node.strokeWeight + 4);
-  const width = node.width + pad * 2;
-  const height = node.height + pad * 2;
   const scale = 3;
   // The layer alone on a page of its own, upright at the origin, fully opaque: its place, turn and opacity are the PDF group's.
   const pageId = pageIdOf(doc, node.id);
-  const alone: Document = { ...doc, nodes: { ...doc.nodes, [node.id]: { ...node, parentId: pageId, x: 0, y: 0, rotation: 0, opacity: 1, effects: [] } } };
-  const canvas = draw(alone, { pageId, bounds: { x: -pad, y: -pad, width, height }, roots: [node.id] }, scale, null, env);
-  return { image: pixelsOf(canvas), x: -pad, y: -pad, width, height };
+  let alone: Document = { ...doc, nodes: { ...doc.nodes, [node.id]: { ...node, parentId: pageId, x: 0, y: 0, rotation: 0, opacity: 1, effects: [] } } };
+  let box: Rect = { x: -pad, y: -pad, width: node.width + pad * 2, height: node.height + pad * 2 };
+  const path = node.textPath ? pathPointsFor(doc, node.id, node.textPath.pathId) : null;
+  if (path && node.textPath) {
+    // Text on a path is drawn along it, wherever that is: the path comes with the text, as it lies in the text's space.
+    const points = path.closed ? path.points.slice(0, -1) : path.points;
+    const segments = points.map((_, i) => ({ start: i, end: (i + 1) % points.length, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }));
+    const line = { ...createLayer('VECTOR', pageId, node.order, { x: 0, y: 0, network: { vertices: points.map(({ x, y }) => ({ x, y })), segments: path.closed ? segments : segments.slice(0, -1) } }), id: node.textPath.pathId };
+    alone = { ...alone, nodes: { ...alone.nodes, [line.id]: line } };
+    box = unionRects([box, getRenderBounds(alone, node.id)]) ?? box;
+  }
+  const canvas = draw(alone, { pageId, bounds: box, roots: [node.id] }, scale, null, env);
+  return { image: pixelsOf(canvas), ...box };
 }
 
 /**

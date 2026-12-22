@@ -163,6 +163,8 @@ export function textHtml(node: TextNode, sheet: StyleSheet, measurer: TextMeasur
   const trimmed = node.leadingTrim === 'CAP_HEIGHT' && layout.lines.length > 0;
   const placed = node.textAutoResize === 'NONE' && node.verticalAlign !== 'TOP';
   if (simple && !trimmed && !placed) {
+    // Which way the line is put together, as the canvas does it.
+    if (directions[0] === 'rtl') out.push(['direction', 'rtl']);
     if (node.paragraphIndent) out.push(['text-indent', px(node.paragraphIndent)]);
     return { declarations: out, html: inline(0), blocks: false };
   }

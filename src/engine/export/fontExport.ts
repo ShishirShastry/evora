@@ -1,5 +1,6 @@
 import type { Font } from 'fontkit';
-import type { Document, NodeId, TextNode } from '../../core';
+import { layoutText, type Document, type NodeId, type TextMeasurer, type TextNode } from '../../core';
+import type { Direction } from '../../core/text/bidi';
 import { rangeCharacterStyle } from '../../core/text/ranges';
 import { needsShaping } from '../../core/text/opentype';
 import { fontFor, prepareFontData } from '../text/fontData';
@@ -13,7 +14,7 @@ import { glyphCommands, instanceFor, shapeWith, type ShapeStyle, type ShapedRun 
  */
 
 /** Shapes a run for export with a face that is already here; null when it is not (the caller falls back). Never fetches. */
-export function exportShaper(text: string, style: ShapeStyle): ShapedRun | null {
+export function exportShaper(text: string, style: ShapeStyle, direction?: Direction): ShapedRun | null {
   const font = fontFor(style.fontFamily, style.fontWeight, style.italic, text);
   if (!font) return null;
   // A face that lacks some of the characters would draw them as .notdef boxes: leave those to the fallback.
@@ -21,7 +22,7 @@ export function exportShaper(text: string, style: ShapeStyle): ShapedRun | null 
     const code = char.codePointAt(0) as number;
     if (code > 32 && code !== 0xa0 && !font.hasGlyphForCodePoint(code)) return null;
   }
-  return shapeWith(font, text, style);
+  return shapeWith(font, text, style, direction);
 }
 
 /** The styles text layers among `ids` are set in (the layer's and each range's). */
@@ -45,9 +46,20 @@ export async function prepareExportFonts(doc: Document, ids: Iterable<NodeId>, t
 
 /** Whether every part of a text layer can be written in an embedded font. */
 export function textEmbeddable(node: TextNode): boolean {
-  const parts: [ShapeStyle, string][] = [[rangeCharacterStyle(node, {}), node.characters]];
-  for (const range of node.styleRanges) parts.push([rangeCharacterStyle(node, range), node.characters.slice(range.start, range.end)]);
-  return parts.every(([style, text]) => exportShaper(text.replace(/\n/g, ''), style) !== null || text.trim() === '');
+  return textParts(node).every(([style, text]) => exportShaper(text, style) !== null || text.trim() === '');
+}
+
+const textParts = (node: TextNode): [ShapeStyle, string][] =>
+  [[rangeCharacterStyle(node, {}), node.characters] as [ShapeStyle, string], ...node.styleRanges.map((range): [ShapeStyle, string] => [rangeCharacterStyle(node, range), node.characters.slice(range.start, range.end)])].map(([style, text]) => [style, text.replace(/\n/g, '')]);
+
+/**
+ * Whether a text layer can be written to a PDF as text: every run of it as it
+ * is laid out, with its bullets, numbers and ellipsis, either in its own font
+ * or (`writable`) in the fonts every reader has. A run that is neither would
+ * lose characters.
+ */
+export function writtenAsText(node: TextNode, measurer: TextMeasurer, writable: (text: string) => boolean): boolean {
+  return layoutText(node, measurer).lines.every((line) => (line.marker ? [line.marker, ...line.runs] : line.runs).every((run) => run.text.trim() === '' || exportShaper(run.text, run.style, run.direction) !== null || writable(run.text)));
 }
 
 /** Whether a style is shaped by Evora (and so outlined or written glyph by glyph). */
