@@ -12,6 +12,7 @@ export * from './document/mutate';
 export * from './document/validate';
 export * from './document/serialize';
 export * from './scene/tree';
+export * from './scene/spatial';
 export * from './scene/shapes';
 export * from './scene/hitTest';
 export * from './scene/select';
