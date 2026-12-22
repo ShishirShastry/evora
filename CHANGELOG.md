@@ -11,6 +11,8 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-22
+
 ### Added
 
 - Two people can type in the same text at once: both people's letters are kept.
