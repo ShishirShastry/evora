@@ -2163,6 +2163,8 @@ var TEXT_SEGMENT_FIELDS = {
   listOptions: function (style, node) { var t = style.listType !== undefined ? style.listType : node.listType; return { type: t === 'BULLETED' ? 'UNORDERED' : t === 'NUMBERED' ? 'ORDERED' : 'NONE' }; },
   indentation: function (style) { return style.indentLevel || 0; },
   textDecorationStyle: function (style, node) { return style.textDecorationStyle || node.textDecorationStyle || 'SOLID'; },
+  textWrapStyle: function (style, node) { return node.textWrap || 'AUTO'; },
+  leadingTrim: function (style, node) { return node.leadingTrim || 'NONE'; },
   openTypeFeatures: function (style, node) { return copy(style.fontFeatures || node.fontFeatures || {}); },
 };
 
@@ -2172,6 +2174,7 @@ var RANGE_READERS = {
   fontWeight: function (node) { return styleGetter(node, 'fontWeight'); },
   textDecoration: function (node) { return styleGetter(node, 'textDecoration'); },
   textCase: function (node) { return function () { return node.textCase; }; },
+  textWrapStyle: function (node) { return function () { return node.textWrap || 'AUTO'; }; },
   letterSpacing: function (node) { return function (style) { return letterSpacingOf(style, node); }; },
   lineHeight: function (node) { return function (style) { return lineHeightOf(style, node); }; },
   fills: function (node) { return function (style) { return TEXT_SEGMENT_FIELDS.fills(style, node); }; },
@@ -2276,6 +2279,8 @@ var TEXT_MEMBERS = {
   paragraphSpacing: textMember('paragraphSpacing', function (node) { return node.paragraphSpacing || 0; }, function (value) { return { paragraphSpacing: nonNegative(value, 'paragraphSpacing') }; }, true),
   paragraphIndent: textMember('paragraphIndent', function (node) { return node.paragraphIndent || 0; }, function (value) { return { paragraphIndent: nonNegative(value, 'paragraphIndent') }; }, true),
   listSpacing: textMember('listSpacing', function (node) { return node.listSpacing || 0; }, function (value) { return { listSpacing: nonNegative(value, 'listSpacing') }; }, true),
+  textWrapStyle: textMember('textWrapStyle', function (node) { return node.textWrap || 'AUTO'; }, function (value) { return { textWrap: oneOf(value, ['AUTO', 'BALANCE', 'PRETTY'], 'textWrapStyle') }; }, true),
+  leadingTrim: textMember('leadingTrim', function (node) { return node.leadingTrim || 'NONE'; }, function (value) { return { leadingTrim: oneOf(value, ['NONE', 'CAP_HEIGHT'], 'leadingTrim') }; }, true),
   hangingPunctuation: textMember('hangingPunctuation', function (node) { return !!node.hangingPunctuation; }, function (value) { return { hangingPunctuation: bool(value, 'hangingPunctuation') }; }),
   hyperlink: {
     get: function () { var node = nodeOf(this); return node.characters.length ? rangeValue(node, 0, node.characters.length, RANGE_READERS.hyperlink(node)) : null; },
@@ -2340,6 +2345,7 @@ var TEXT_MEMBERS = {
   getRangeFontWeight: rangeGetter('fontWeight'),
   getRangeTextDecoration: rangeGetter('textDecoration'),
   getRangeTextCase: rangeGetter('textCase'),
+  getRangeTextWrapStyle: rangeGetter('textWrapStyle'),
   getRangeLetterSpacing: rangeGetter('letterSpacing'),
   getRangeLineHeight: rangeGetter('lineHeight'),
   getRangeFills: rangeGetter('fills'),
@@ -2358,6 +2364,7 @@ var TEXT_MEMBERS = {
     return { fontFamily: value.family, fontWeight: parsed.weight, italic: parsed.italic };
   }, true),
   setRangeTextDecoration: rangeSetter('textDecoration', function (value) { return { textDecoration: oneOf(value, ['NONE', 'UNDERLINE', 'STRIKETHROUGH'], 'textDecoration') }; }, true),
+  setRangeTextWrapStyle: rangeSetter('textWrapStyle', function () { throw unsupported('setRangeTextWrapStyle (Evora sets how a whole text layer wraps: use textWrapStyle)'); }, true),
   setRangeTextCase: rangeSetter('textCase', function () { throw unsupported('setRangeTextCase (Evora sets the case of a whole text layer: use textCase)'); }, true),
   setRangeLetterSpacing: rangeSetter('letterSpacing', function (value) {
     var props = letterSpacingProps(value);
@@ -3651,7 +3658,7 @@ function applySync(data) {
   }
 }
 
-var PROPERTY_NAMES = { textAlign: 'textAlignHorizontal', verticalAlign: 'textAlignVertical', styleRanges: 'characters', network: 'vectorNetwork', cornerRadii: 'cornerRadius', fontFamily: 'fontName', fontWeight: 'fontName', italic: 'fontName', layoutSizingHorizontal: 'layoutSizingHorizontal', variantProps: 'variantProperties', componentProps: 'componentPropertyDefinitions', propValues: 'componentProperties', styleRefs: 'fillStyleId', order: 'parent', parentId: 'parent', overflow: 'overflowDirection' };
+var PROPERTY_NAMES = { textWrap: 'textWrapStyle', textAlign: 'textAlignHorizontal', verticalAlign: 'textAlignVertical', styleRanges: 'characters', network: 'vectorNetwork', cornerRadii: 'cornerRadius', fontFamily: 'fontName', fontWeight: 'fontName', italic: 'fontName', layoutSizingHorizontal: 'layoutSizingHorizontal', variantProps: 'variantProperties', componentProps: 'componentPropertyDefinitions', propValues: 'componentProperties', styleRefs: 'fillStyleId', order: 'parent', parentId: 'parent', overflow: 'overflowDirection' };
 
 function propertyName(key) {
   return PROPERTY_NAMES[key] || key;

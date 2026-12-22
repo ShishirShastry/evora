@@ -73,6 +73,7 @@ import {
   readSvg,
   SvgImportError,
   PLUGIN_DATA_LIMIT,
+  readLanguage,
   type BooleanOperation,
   type DesignNode,
   type Document,
@@ -277,6 +278,10 @@ export interface NodeInfo {
   fontSize?: number;
   fontWeight?: number;
   textAlign?: string;
+  /** The direction a text is set to, AUTO when it is worked out from the letters. */
+  direction?: string;
+  /** The language of a text, a BCP 47 tag, or empty when not said. */
+  language?: string;
   layoutMode?: string;
   itemSpacing?: number;
   padding?: { top: number; right: number; bottom: number; left: number };
@@ -318,6 +323,8 @@ const SETTABLE: Readonly<Record<string, 'string' | 'number' | 'boolean' | 'array
   textAutoResize: 'enum',
   letterSpacing: 'number',
   lineHeight: 'number',
+  direction: 'enum',
+  language: 'string',
   layoutMode: 'enum',
   itemSpacing: 'number',
   paddingLeft: 'number',
@@ -381,6 +388,8 @@ export function nodeInfo(doc: Document, node: DesignNode): NodeInfo {
     info.fontSize = node.fontSize;
     info.fontWeight = node.fontWeight;
     info.textAlign = node.textAlign;
+    info.direction = node.direction ?? 'AUTO';
+    info.language = node.language ?? '';
   }
   if (node.type === 'FRAME') {
     info.layoutMode = node.layoutMode;
@@ -420,6 +429,12 @@ export function layerProps(raw: unknown): Record<string, unknown> {
                 ? value === null || typeof value === 'number'
                 : typeof value === kind;
     if (!ok) throw new PluginApiError(`"${key}" must be ${kind === 'array' ? 'a list' : kind === 'object' ? 'an object' : kind === 'enum' ? 'one of its names (text)' : `a ${kind}`}.`);
+    if (key === 'language' && value !== '') {
+      const language = readLanguage(value);
+      if (!language) throw new PluginApiError(`"${String(value)}" is not a language. Give a tag such as "ar" or "pt-BR", or an empty text for none.`);
+      out[key] = language;
+      continue;
+    }
     const copy = jsonValue(value);
     if (copy === undefined) throw new PluginApiError(`"${key}" must be plain data.`);
     out[key] = copy;

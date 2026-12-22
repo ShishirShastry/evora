@@ -41,6 +41,7 @@ import {
 } from './core';
 import { createEditorStore } from './state/editorStore';
 import { documentDifferences } from './fig-shape';
+import { figDirectionIn, figLanguageIn, figLanguageOut } from './core/fig/figText';
 
 /**
  * Prototypes, changes inside instances, component properties, slots and links
@@ -670,5 +671,40 @@ describe('links to variables in .fig files', () => {
     e.add('RECTANGLE', frame, { name: 'Pinned', x: 10, y: 10, width: 20, height: 20, constraints: { horizontal: 'MAX', vertical: 'CENTER' } });
     const { changes } = await trip(e.doc());
     expect(objects(named(changes, 'Frame').guides)).toMatchObject([{ axis: 'X', offset: 20 }, { axis: 'Y', offset: 40 }]);
+  });
+
+  it('keeps the direction a text is set to and its language, also where an instance changes them', async () => {
+    const e = editor('Languages');
+    const kept = 'The language of texts (Figma does not show it; kept for Evora): 2';
+    e.add('TEXT', e.page, { name: 'Plain', characters: 'Plain' });
+    e.add('TEXT', e.page, { name: 'Arabic', characters: 'مرحبا\nEvora 1.4', direction: 'RTL', language: 'ar' } as LayerPatch);
+    e.add('TEXT', e.page, { name: 'List', characters: 'a\nb', listType: 'BULLETED', direction: 'LTR' } as LayerPatch);
+    const frame = e.add('FRAME', e.page, { name: 'Button', width: 100, height: 40 });
+    const label = e.add('TEXT', frame, { name: 'Label', characters: 'Buy', language: 'en' } as LayerPatch);
+    const button = e.component(frame);
+    const arabic = e.instance(button, e.page, { x: 0, y: 200 });
+    const unsaid = e.instance(button, e.page, { x: 0, y: 300 });
+    e.act((doc) => patchNode(doc, mirrorId(arabic, label), { characters: 'شراء', direction: 'RTL', language: 'ar' } as LayerPatch));
+    e.act((doc) => patchNode(doc, mirrorId(unsaid, label), { language: '' } as LayerPatch));
+    const { changes, doc } = await trip(e.doc(), { notWritten: [kept] });
+    expect(documentDifferences(e.doc(), doc)).toEqual([]);
+    const lines = (name: string): unknown => (named(changes, name).textData as KiwiObject).lines;
+    expect(lines('Plain')).toBeUndefined();
+    expect(lines('Arabic')).toMatchObject([{ sourceDirectionality: 'RTL' }, { sourceDirectionality: 'RTL' }]);
+    expect(lines('List')).toMatchObject([{ lineType: 'UNORDERED_LIST', sourceDirectionality: 'LTR' }, { lineType: 'UNORDERED_LIST', sourceDirectionality: 'LTR' }]);
+    const texts = Object.values(doc.nodes).filter((node): node is TextNode => node.type === 'TEXT');
+    expect(texts.find((node) => node.characters === 'شراء')).toMatchObject({ direction: 'RTL', language: 'ar' });
+  });
+
+  it('takes the direction paragraphs agree on, and a language Figma names over its own', () => {
+    const line = (sourceDirectionality?: string): KiwiObject => (sourceDirectionality ? { sourceDirectionality } : {});
+    expect(figDirectionIn(undefined, 'a')).toEqual({ direction: 'AUTO', mixed: false });
+    expect(figDirectionIn([line('RTL'), line('RTL')], 'a\nb')).toEqual({ direction: 'RTL', mixed: false });
+    expect(figDirectionIn([line('RTL'), line('LTR')], 'a\nb')).toEqual({ direction: 'AUTO', mixed: true });
+    expect(figDirectionIn([line('RTL')], 'a\nb')).toEqual({ direction: 'AUTO', mixed: true });
+    expect(figLanguageIn({})).toBeUndefined();
+    expect(figLanguageIn({ pluginData: [figLanguageOut('ar')] })).toBe('ar');
+    expect(figLanguageIn({ pluginData: [figLanguageOut('ar')], textLanguage: 'he' })).toBe('he');
+    expect(figLanguageIn({ textLanguage: '?!' })).toBeUndefined();
   });
 });

@@ -4,6 +4,7 @@ import { refsBeside, STYLE_TARGETS } from '../tokens/tokens';
 import { figBindingsIn } from './figBindings';
 import type { FigAssignments } from './figComponentProps';
 import { miterAngleOfLimit } from '../vector/strokeStyle';
+import { figLanguageIn } from './figText';
 import { guidKey, isNoGuid, list, num, obj, str } from './figFields';
 import type { KiwiObject, KiwiValue } from './kiwi';
 
@@ -223,9 +224,18 @@ async function convert(override: KiwiObject, before: KiwiObject, target: LayerNo
   if (Object.keys(TEXT_FIELDS).map(has).some(Boolean) && target.type === 'TEXT') {
     const text = await ctx.text(merged);
     for (const [field, keys] of Object.entries(TEXT_FIELDS)) if (override[field] !== undefined) for (const key of keys) props[key] = text[key];
+    if (override.textData !== undefined && text.direction !== (target.direction ?? 'AUTO')) props.direction = text.direction;
     // Spacing and leading kept as a share of the font's size follow it.
     if (override.fontSize !== undefined) {
       for (const field of ['lineHeight', 'letterSpacing']) if (['PERCENT', 'RAW'].includes(str(obj(merged[field]).units)) && text[field] !== null) props[field] = text[field];
+    }
+  }
+
+  if (target.type === 'TEXT') {
+    const language = figLanguageIn(override);
+    if (language !== undefined) {
+      props.language = language;
+      read.add('textLanguage').add('pluginData');
     }
   }
 

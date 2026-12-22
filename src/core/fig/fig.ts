@@ -5,7 +5,7 @@ import { figExtrasIn, figExtrasOut, figExtrasSchema, figMeasurementsPlaced } fro
 import { figStrokeOut, figVectorIn, figVectorOut, figVectorsSchema } from './figVectors';
 import { figGridChildIn, figGridChildOut, figGridFrameIn, figGridFrameOut } from './figGrid';
 import { figDeviceIn, figDeviceOut } from './figDevice';
-import { figFeaturesIn, figFontName, figHyperlinkIn, figListsIn, figPercentsIn, figRangeDetailsIn, figTextDetailsOut, figVariationsIn, withoutStyleAxes } from './figText';
+import { figDirectionIn, figFeaturesIn, figFontName, figHyperlinkIn, figLanguageIn, figLanguageOut, figListsIn, figPercentsIn, figRangeDetailsIn, figTextDetailsOut, figVariationsIn, withoutStyleAxes } from './figText';
 import { figCornersOut, figOverridesOut } from './figOverridesOut';
 import { figTextPlacesIn, figTextPlacesOut, holdsFor } from './figTextPlaces';
 import { figGridsOut, figInnerVariables, figLayerTokensOut, figPaintVariable, figStopVariables, figTokenNodes } from './figTokens';
@@ -1305,6 +1305,11 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       // Lists: a text whose paragraphs are all items of one kind is a list as a whole; otherwise each item has its own.
       const lists = figListsIn(obj(change.textData).lines, characters);
       if (lists.listType) props.listType = lists.listType;
+      const { direction, mixed } = figDirectionIn(obj(change.textData).lines, characters);
+      if (direction !== 'AUTO') props.direction = direction;
+      if (mixed) miss('Paragraphs of one text set to different directions (worked out from their letters)');
+      const language = figLanguageIn(change);
+      if (language) props.language = language;
       if (flipped) props.flipY = true;
       // A link on the whole text is a link on all of its characters here.
       const link = figHyperlinkIn(change.hyperlink, (guid) => idOf(guidKey(guid)));
@@ -1474,6 +1479,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         ...typeSettings(change),
         characters,
         listType: lists.listType ?? 'NONE',
+        direction: figDirectionIn(obj(change.textData).lines, characters).direction,
         styleRanges: normalizeRanges([...(await styleRangesOf(change, characters)), ...lists.ranges], characters.length),
         textAlign: ['CENTER', 'RIGHT', 'JUSTIFIED'].includes(align) ? align : 'LEFT',
         verticalAlign: str(change.textAlignVertical) === 'CENTER' ? 'MIDDLE' : str(change.textAlignVertical) === 'BOTTOM' ? 'BOTTOM' : 'TOP',
@@ -2007,6 +2013,10 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       // Spacing and leading (px or %), features, axes, indents, parts styled apart, links and lists.
       Object.assign(change, textOut(node));
       Object.assign(change, figTextOut(node));
+      if (node.language) {
+        miss('The language of texts (Figma does not show it; kept for Evora)');
+        plugin.push(figLanguageOut(node.language));
+      }
       if (node.textTruncation === 'MIDDLE') miss('Text cut short in the middle (written as cut at the end)');
     }
     const extra = node.type === 'VECTOR' || node.type === 'LINE' ? figVectorOut(node, (list) => paintsOut(list), writeVectorBlob) : { ...figStrokeOut(node), data: null };

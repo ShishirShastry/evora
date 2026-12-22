@@ -5,7 +5,7 @@ import { refsBeside } from '../tokens/tokens';
 import { DEFAULT_MITER_ANGLE, miterLimitOfAngle } from '../vector/strokeStyle';
 import { figBindingFields, isInnerBinding } from './figBindings';
 import { NO_GUID, obj } from './figFields';
-import { figFontName } from './figText';
+import { figFontName, figLanguageOut } from './figText';
 import type { KiwiObject } from './kiwi';
 
 /**
@@ -95,11 +95,11 @@ function fieldsOf(node: LayerNode, changed: ReadonlySet<string>, owner: string, 
     }
   }
   if (node.type === 'TEXT') {
-    if (any('characters', 'listType', 'styleRanges', 'lineHeight', 'letterSpacing')) {
+    if (any('characters', 'listType', 'styleRanges', 'direction', 'lineHeight', 'letterSpacing')) {
       // A share of the font's size kept by the component does not hold for a value given here.
       const { lineHeightPercent, letterSpacingPercent, ...plain } = node;
       const text = ctx.text({ ...plain, ...(any('lineHeight') || lineHeightPercent === undefined ? {} : { lineHeightPercent }), ...(any('letterSpacing') || letterSpacingPercent === undefined ? {} : { letterSpacingPercent }) } as TextNode);
-      if (any('characters', 'listType', 'styleRanges')) out.textData = obj(text.textData);
+      if (any('characters', 'listType', 'styleRanges', 'direction')) out.textData = obj(text.textData);
       if (any('letterSpacing')) out.letterSpacing = obj(text.letterSpacing);
       // Without a line height, a text has its font's own.
       if (any('lineHeight')) out.lineHeight = text.lineHeight ? obj(text.lineHeight) : { value: 100, units: 'PERCENT' };
@@ -112,6 +112,7 @@ function fieldsOf(node: LayerNode, changed: ReadonlySet<string>, owner: string, 
     if (any('textCase')) out.textCase = node.textCase;
     if (any('paragraphSpacing')) out.paragraphSpacing = node.paragraphSpacing;
     if (any('textAutoResize')) out.textAutoResize = node.textAutoResize;
+    if (any('language')) out.pluginData = [figLanguageOut(node.language)];
   }
   return out;
 }

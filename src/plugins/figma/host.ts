@@ -138,7 +138,7 @@ const SETTABLE = new Set([
   'characters', 'fontFamily', 'fontSize', 'fontWeight', 'italic', 'lineHeight', 'letterSpacing', 'textAlign', 'verticalAlign', 'textAutoResize',
   'textDecoration', 'textCase', 'listType', 'paragraphSpacing', 'styleRanges', 'textTruncation', 'maxLines', 'paragraphIndent', 'listSpacing',
   'hangingPunctuation', 'lineHeightPercent', 'letterSpacingPercent', 'textDecorationStyle', 'textDecorationThickness', 'textDecorationOffset',
-  'textDecorationColor', 'textDecorationSkipInk', 'fontFeatures', 'fontVariations',
+  'textDecorationColor', 'textDecorationSkipInk', 'fontFeatures', 'fontVariations', 'textWrap', 'leadingTrim',
 ]);
 
 const PAGE_SETTABLE = new Set(['name', 'backgroundColor', 'guides']);
