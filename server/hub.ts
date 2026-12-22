@@ -16,7 +16,7 @@
  * trash" (code `not-found`, close 4404); anyone else with "no access".
  */
 import type { Store, Identity, DocRow, UserRow } from './store.ts';
-import { DocumentLockedError, IN_TRASH_MESSAGE, invalidRegisters, personId } from './store.ts';
+import { DocumentLockedError, IN_TRASH_MESSAGE, invalidRegisters, personId, userRef } from './store.ts';
 import { hashToken } from './auth.ts';
 import { isNotes, scopeOf, withoutNotes } from './sharing.ts';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, type WebSocketConnection } from './websocket.ts';
@@ -444,12 +444,12 @@ export class Hub {
     }
   }
 
-  /** Updates the name and colour shown for a person in every room (they changed them). */
+  /** Updates the name, colour and picture shown for a person in every room (they changed them). */
   renamePerson(user: UserRow): void {
     for (const client of this.clients) {
       if (client.identity.kind !== 'user' || client.identity.user.id !== user.id || !client.docId) continue;
       client.identity = { ...client.identity, user };
-      client.ref = { id: user.id, name: user.name, color: user.color };
+      client.ref = userRef(user);
       this.broadcast(client.docId, { t: 'presence', peer: this.peer(client) }, client);
     }
   }

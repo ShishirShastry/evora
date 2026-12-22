@@ -100,7 +100,7 @@ export function PresenceAvatars() {
               setMenu({ x: event.clientX, y: event.clientY, peer });
             }}
           >
-            <Avatar name={peer.user.name} color={peer.user.color} size={24} ring />
+            <Avatar name={peer.user.name} color={peer.user.color} picture={peer.user.picture} size={24} ring />
           </button>
         ))}
         {hidden.length > 0 && (

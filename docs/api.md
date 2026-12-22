@@ -183,6 +183,7 @@ limit the route answers `429`.
 | Comments | 600 | Person | New threads, replies and comment edits |
 | Invitations | 300 | Account | `POST /api/workspaces/:id/members`, `POST /api/workspaces/:id/invites`, `POST /api/documents/:id/members` |
 | Image uploads | 5000 | Person (or client address) | `PUT /api/documents/:id/assets/:hash` |
+| Profile pictures | 30 | Account | `PUT /api/me/picture` |
 | New email links | 5 | Account | `POST /api/me/email/resend` |
 | Invitation emails | 50 | Account | Invitations by email beyond this are still made, without an email |
 | Wrong email links | 50 | Client address | `POST /api/auth/verify-email` with a token that is wrong, used or expired |
@@ -279,6 +280,7 @@ interface User {            // you, as an account
   email: string;
   name: string;
   color: string;            // "#rrggbb", for cursors and avatars
+  picture?: string;         // the key of their profile picture; left out without one
   createdAt: string;
 }
 
@@ -289,6 +291,7 @@ interface UserRef {         // someone mentioned in another object
   name: string;
   color: string;
   guest?: boolean;          // true for a guest without an account
+  picture?: string;         // the key of their profile picture; left out without one
 }
 
 interface AuthResult { token: string; user: User }
@@ -530,6 +533,9 @@ rest of the server is in. They accept `GET` and `HEAD`.
 | `POST /api/guests` | Public | `{name}` | `GuestResult` |
 | `GET /api/me` | Account | — | `{user: User, workspaces: Workspace[]}` |
 | `PATCH /api/me` | Account | `{name?, color?, password?, currentPassword?}` | `User` |
+| `PUT /api/me/picture` | Account | The picture's bytes | `User` |
+| `DELETE /api/me/picture` | Account | — | `User` |
+| `GET /api/pictures/:key` | Public | — | The picture's bytes |
 | `GET /api/me/deletion` | Account | — | `{workspaces: {id, name, files: number}[], blocked: {id, name}[], password: boolean}` |
 | `DELETE /api/me` | Account | `{password?}` | `{}` |
 | `POST /api/auth/forgot-password` | Public | `{email}` | `{sent: true}` |
@@ -558,6 +564,16 @@ rest of the server is in. They accept `GET` and `HEAD`.
   for an account without one, a sign-in in the last 10 minutes), else `403`;
   this is new in 2.0. It ends every other session of the account. A new name or colour is shown at once to others in open
   documents.
+- **Profile pictures** (new in 2.0). The body is a PNG, JPEG or WebP of up to
+  256 KB (`413` beyond it) and 1024 pixels a side. The server goes by the bytes,
+  not by `Content-Type`; anything else, SVG too, is `400`. The app sends a square of
+  256 pixels that it makes on the device. Each picture gets a new random `key`,
+  which comes as `picture` wherever the person is shown, and the one before it is
+  deleted. `GET /api/pictures/:key` needs no sign-in, since the key cannot be
+  guessed and says nothing about whose it is; the answer can be cached for good.
+  An unknown key is `404`. A change is shown at once to others in open documents,
+  and the picture is deleted with the account. The files are in `pictures/` in the
+  data folder, and in its backups. A picture from Google is never fetched.
 
 - **A forgotten password.** `forgot-password` is `409` when the server does not
   send email; otherwise it always answers `{sent: true}`, whether or not there

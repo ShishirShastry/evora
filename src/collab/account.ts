@@ -107,6 +107,7 @@ function parseUser(value: unknown): User | null {
     name: user.name,
     color: typeof user.color === 'string' ? user.color : '#0d99ff',
     createdAt: typeof user.createdAt === 'string' ? user.createdAt : '',
+    ...(isString(user.picture) ? { picture: user.picture } : {}),
   };
 }
 

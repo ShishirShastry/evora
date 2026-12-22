@@ -21,7 +21,7 @@
  *   deletion is refused (409) until someone is made one or it is deleted;
  * - files made in workspaces that stay belong to an owner of the workspace;
  * - comments and versions stay, by "Someone";
- * - Community resources, plugins, access tokens, webhooks, notifications,
+ * - the profile picture, Community resources, plugins, access tokens, webhooks, notifications,
  *   reactions and invite links of the account go.
  *
  * Routes:
@@ -38,6 +38,7 @@ import type { ApiKit, Ctx } from './api.ts';
 import { RateLimiter, hashPassword, hashToken, newToken, verifyPassword } from './auth.ts';
 import { composeMessage, type EmailService } from './email.ts';
 import type { Route } from './http.ts';
+import { removePicture } from './pictures.ts';
 import { isMailAddress } from './mail.ts';
 import { normalizeEmail, type Store, type UserRow } from './store.ts';
 
@@ -200,6 +201,7 @@ export function accountRoutes(kit: ApiKit, options: AccountRoutesOptions, check:
       await check(ctx, user, body.password, 'delete');
       const files: string[] = [];
       const touched: string[] = [];
+      const picture = store.userById(user.id)?.picture;
       store.tx(() => {
         const { alone, shared } = soleOwned(user);
         if (shared.length > 0) throw new HttpError(409, `Make someone else an owner of ${shared.map((workspace) => `“${workspace.name}”`).join(', ')} first, or delete it: other people are in it`);
@@ -226,6 +228,7 @@ export function accountRoutes(kit: ApiKit, options: AccountRoutesOptions, check:
       options.endSessions(user.id, null);
       // Everything else of the account goes with it (the tables refer to it).
       store.run(`DELETE FROM users WHERE id = ?`, user.id);
+      removePicture(store, picture);
       for (const id of files) rmSync(join(store.dataDir, 'community', id), { recursive: true, force: true });
       hub.recheck([...new Set(touched)]);
       return {};

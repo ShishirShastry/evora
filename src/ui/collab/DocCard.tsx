@@ -105,7 +105,7 @@ export function DocGrid({ docs, onOpen, menuFor, onRename, label, branchesOf = d
                   >
                     <span className="max-w-full truncate text-[12.5px] font-medium text-ink">{doc.name}</span>
                     <span className="flex max-w-full items-center gap-1 truncate text-[11px] text-dim">
-                      <Avatar name={doc.owner.name} color={doc.owner.color} size={14} />
+                      <Avatar name={doc.owner.name} color={doc.owner.color} picture={doc.owner.picture} size={14} />
                       Edited {timeAgo(doc.updatedAt, now)}
                     </span>
                   </button>

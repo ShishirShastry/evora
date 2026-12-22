@@ -93,6 +93,10 @@ const ACCESS: Record<string, Persona[] | 'public'> = {
   'DELETE /api/workspaces/:id/invites': [A, O, G, V],
   'GET /api/me': [A, G],
   'PATCH /api/me': [A, G],
+  // pictures.ts: one's own to change; its random key is all that gives it to anyone
+  'PUT /api/me/picture': [A, G],
+  'DELETE /api/me/picture': [A, G],
+  'GET /api/pictures/:key': 'public',
   'GET /api/workspaces': [A, G],
   'POST /api/workspaces': [A, G],
   'PATCH /api/workspaces/:id': [A, O, G, V],
@@ -432,7 +436,7 @@ function requestFor(route: string, w: World): { method: string; path: string; bo
     'POST /api/documents/:id/transfer': { userId: w.outsider.id },
   };
   if (route === 'GET /api/v1/files/:key/nodes' || route === 'GET /api/v1/images/:key') return { method, path: `${path}?ids=page1`, body: bodies[route] };
-  if (route === 'PUT /api/documents/:id/assets/:hash' || route === 'PUT /api/community/resources/:id/assets/:hash') return { method, path, body: PNG, headers: { 'Content-Type': 'image/png' } };
+  if (route === 'PUT /api/me/picture' || route === 'PUT /api/documents/:id/assets/:hash' || route === 'PUT /api/community/resources/:id/assets/:hash') return { method, path, body: PNG, headers: { 'Content-Type': 'image/png' } };
   if (route === 'PUT /api/community/resources/:id/cover') return { method, path, body: PNG, headers: { 'Content-Type': 'image/png' } };
   return { method, path, body: bodies[route] };
 }

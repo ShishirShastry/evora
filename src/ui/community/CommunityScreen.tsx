@@ -305,7 +305,7 @@ export function ResourceGrid({ items, community, included = defaultIncluded, onO
                 {resource.title}
               </button>
               <span className="flex items-center gap-1.5 text-[11px] text-dim">
-                <Avatar name={resource.author.name} color={resource.author.color} size={14} />
+                <Avatar name={resource.author.name} color={resource.author.color} picture={resource.author.picture} size={14} />
                 <span className="truncate">{resource.author.name}</span>
                 <span aria-hidden="true">·</span>
                 <span className="flex-none">{KIND_LABELS[resource.kind]}</span>
@@ -580,7 +580,7 @@ export function ResourcePage({ id, storage, onNavigate, api, community, files, i
             <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">{KIND_LABELS[resource.kind]}</span>
             <h2 className="m-0 text-[20px] font-semibold leading-tight tracking-[-0.02em] text-ink">{resource.title}</h2>
             <span className="flex items-center gap-2 text-dim">
-              <Avatar name={resource.author.name} color={resource.author.color} size={20} />
+              <Avatar name={resource.author.name} color={resource.author.color} picture={resource.author.picture} size={20} />
               {resource.author.name}
             </span>
             <dl className="m-0 grid grid-cols-2 gap-2 text-[11.5px]">

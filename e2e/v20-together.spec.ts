@@ -4,7 +4,7 @@ import { arrive, button, canvas, checkErrors, comeBack, draw, inviteToWorkspace,
 
 /**
  * Working on one file at the same moment (2.0): two people typing in one text,
- * a comment that ends in a mention, access taken away and given back, and the
+ * a profile picture, a comment that ends in a mention, access taken away and given back, and the
  * account's own settings, with the real server and a browser for each person.
  */
 
@@ -71,6 +71,81 @@ test('two people typing in one text keep every letter', async () => {
     await expect(status(ada.page)).toHaveText('Synced');
     await expect(status(ben.page)).toHaveText('Synced');
   }
+});
+
+/** A picture file three times as wide as it is high: red, then a face on green, then blue. */
+const wideFile = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    canvas.height = 300;
+    const context = canvas.getContext('2d') as CanvasRenderingContext2D;
+    ['#e03131', '#2f9e44', '#1971c2'].forEach((color, i) => {
+      context.fillStyle = color;
+      context.fillRect(i * 300, 0, 300, 300);
+    });
+    context.fillStyle = '#ffd8a8';
+    context.beginPath();
+    context.arc(450, 150, 80, 0, Math.PI * 2);
+    context.fill();
+    return canvas.toDataURL('image/png').split(',')[1] as string;
+  });
+
+test('a profile picture shows at once to the others in the file, and goes again', async () => {
+  // Ada changes it on the file browser, in a second tab.
+  const home = await ada.context.newPage();
+  await home.goto('/');
+  const openDialog = async (): Promise<ReturnType<Page['getByRole']>> => {
+    await button(home, 'Account: Ada').click();
+    await home.getByRole('menuitem', { name: 'Profile picture…' }).click();
+    return home.getByRole('dialog', { name: 'Profile picture' });
+  };
+  let dialog = await openDialog();
+  const chooser = home.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'Choose a picture…' }).click();
+  await (await chooser).setFiles({ name: 'ada.png', mimeType: 'image/png', buffer: Buffer.from(await wideFile(home), 'base64') });
+  const place = dialog.getByRole('group', { name: /^Place the picture/ });
+  await expect(place.locator('img')).toBeVisible();
+  await dialog.getByRole('slider', { name: 'Zoom' }).fill('1.4');
+  // Dragged far to the right, the left end of the picture is what shows; dragged back, its middle.
+  const box = (await place.boundingBox()) as { x: number; y: number };
+  const edge = async (): Promise<number> => ((await place.locator('img').boundingBox()) as { x: number }).x - box.x;
+  const pull = async (from: number, to: number): Promise<void> => {
+    await home.mouse.move(box.x + from, box.y + 120);
+    await home.mouse.down();
+    await home.mouse.move(box.x + to, box.y + 120, { steps: 4 });
+    await home.mouse.up();
+  };
+  await pull(10, 900);
+  expect(await edge()).toBeCloseTo(0, 0);
+  await pull(230, 38);
+  await pull(230, 38);
+  expect(await edge()).toBeCloseTo(-384, 0);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const shown = (page: Page) => page.locator('img[src*="/api/pictures/"]');
+  await expect(button(home, 'Account: Ada').locator('img')).toBeVisible();
+  await expect(shown(ben.page).first()).toBeVisible();
+  // What Ben gets is small, made anew, and its middle is Ada's face.
+  const got = await shown(ben.page).first().evaluate(async (el) => {
+    const image = el as HTMLImageElement;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d') as CanvasRenderingContext2D;
+    context.drawImage(image, 0, 0);
+    return { size: [canvas.width, canvas.height], middle: [...context.getImageData(128, 128, 1, 1).data] };
+  });
+  expect(got.size).toEqual([256, 256]);
+  expect(got.middle[0]).toBeGreaterThan(240);
+  expect(got.middle[2]).toBeLessThan(190);
+
+  dialog = await openDialog();
+  await dialog.getByRole('button', { name: 'Remove picture' }).click();
+  await expect(shown(ben.page)).toHaveCount(0);
+  await home.close();
 });
 
 test('a comment that ends in a mention is sent with Enter', async () => {

@@ -30,7 +30,7 @@ import { canEdit, type UserRef } from '../src/collab/protocol.ts';
 import { readZip } from '../src/core/files/zip.ts';
 import type { ApiExtension } from './api.ts';
 import { readBody, securityHeaders } from './http.ts';
-import { TRASH_WORKSPACE, newId, now, type Store } from './store.ts';
+import { TRASH_WORKSPACE, newId, now, userRef, type Store } from './store.ts';
 
 export const SITE_PATH = '/site/';
 
@@ -138,8 +138,8 @@ export function extensionFor(options: SiteOptions = {}): ApiExtension {
     const infoOf = (docId: string): SiteInfo | null => {
       const row = store.one<SiteRow>('SELECT * FROM sites WHERE doc_id = ?', docId);
       if (!row) return null;
-      const by = store.one<{ id: string; name: string; color: string }>('SELECT id, name, color FROM users WHERE id = ?', row.published_by);
-      return { name: row.name, title: row.title, publishedAt: row.published_at, publishedBy: by ? { id: by.id, name: by.name, color: by.color } : null, size: Number(row.size), files: Number(row.files) };
+      const by = store.userById(row.published_by);
+      return { name: row.name, title: row.title, publishedAt: row.published_at, publishedBy: by ? userRef(by) : null, size: Number(row.size), files: Number(row.files) };
     };
 
     return [

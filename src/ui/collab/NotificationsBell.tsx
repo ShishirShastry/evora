@@ -140,7 +140,7 @@ export function NotificationsBell({ api = defaultApi, onOpen }: { api?: EvoraApi
                           if (target) onOpen(target);
                         }}
                       >
-                        <Avatar name={item.from.name} color={item.from.color} size={26} />
+                        <Avatar name={item.from.name} color={item.from.color} picture={item.from.picture} size={26} />
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className={item.read ? 'text-dim' : 'font-semibold text-ink'}>{notificationTitle(item)}</span>
                           {item.text && <span className="line-clamp-2 text-dim">{plainBody(item.text)}</span>}

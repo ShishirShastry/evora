@@ -197,6 +197,8 @@ export interface User {
   /** A colour of their own for cursors, selections and avatars, as #rrggbb. */
   color: string;
   createdAt: string;
+  /** The key of their profile picture, when they have one (see UserRef). */
+  picture?: string;
 }
 
 /** Someone without an account who opened a document by its link. */
@@ -210,6 +212,8 @@ export interface UserRef {
   id: string;
   name: string;
   color: string;
+  /** The key of their profile picture (GET /api/pictures/<key>); absent without one, and from older servers. */
+  picture?: string;
   /** True for a guest without an account. */
   guest?: boolean;
 }
@@ -402,6 +406,9 @@ export type ServerMessage =
  * - POST   /api/guests                 {name}                        -> GuestResult
  * - GET    /api/me                                                   -> {user, workspaces}
  * - PATCH  /api/me                     {name?, password?, color?}    -> User
+ * - PUT    /api/me/picture             PNG, JPEG or WebP bytes       -> User
+ * - DELETE /api/me/picture                                           -> User
+ * - GET    /api/pictures/:key                                        -> the picture
  * - GET    /api/workspaces                                           -> Workspace[]
  * - POST   /api/workspaces             {name}                        -> Workspace (201)
  * - PATCH  /api/workspaces/:id         {name}                        -> Workspace          (owner)

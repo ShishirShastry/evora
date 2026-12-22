@@ -8,6 +8,7 @@ import { Avatar } from './Avatar';
 import { EmailSettingsDialog } from './Email';
 import { AccessTokensDialog } from './AccessTokens';
 import { useAccount, useGuest } from './hooks';
+import { ProfilePictureDialog } from './ProfilePicture';
 
 interface AccountMenuProps {
   /** Smaller, for the editor's panel header. */
@@ -24,7 +25,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
   const guest = useGuest();
   const button = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [dialog, setDialog] = useState<AccountMode | 'name' | 'email' | 'tokens' | 'password' | 'forgot' | 'everywhere' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<AccountMode | 'name' | 'email' | 'tokens' | 'password' | 'forgot' | 'everywhere' | 'delete' | 'picture' | null>(null);
   const size = compact ? 24 : 28;
 
   const openMenu = (): void => {
@@ -47,6 +48,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
       { label: account.user.email, disabled: true, onSelect: () => undefined },
       { type: 'separator' },
       { label: 'Change name…', onSelect: () => setDialog('name') },
+      { label: 'Profile picture…', onSelect: () => setDialog('picture') },
       { label: 'Email settings…', onSelect: () => setDialog('email') },
       { label: 'Access tokens…', onSelect: () => setDialog('tokens') },
       { label: 'Change password…', onSelect: () => setDialog('password') },
@@ -76,7 +78,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
           title={account ? `${account.user.name} (you)` : `${guest?.guest.name ?? ''} (you, as a guest)`}
           onClick={openMenu}
         >
-          <Avatar name={account ? account.user.name : (guest?.guest.name ?? '')} color={account ? account.user.color : (guest?.guest.color ?? '#0d99ff')} size={size} />
+          <Avatar name={account ? account.user.name : (guest?.guest.name ?? '')} color={account ? account.user.color : (guest?.guest.color ?? '#0d99ff')} picture={account?.user.picture} size={size} />
         </button>
       ) : (
         <button type="button" className={`ev-button flex-none ${compact ? '!h-7 !px-2.5' : ''}`} onClick={() => setDialog('signin')}>
@@ -86,6 +88,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
       {menu && <PopupMenu x={menu.x} y={menu.y} items={items} label="Account" onClose={() => setMenu(null)} />}
       {(dialog === 'signin' || dialog === 'signup') && <AccountDialog mode={dialog} onClose={() => setDialog(null)} />}
       {dialog === 'name' && account && <ChangeNameDialog current={account.user.name} onClose={() => setDialog(null)} />}
+      {dialog === 'picture' && account && <ProfilePictureDialog user={account.user} onClose={() => setDialog(null)} />}
       {dialog === 'email' && account && <EmailSettingsDialog onClose={() => setDialog(null)} />}
       {dialog === 'password' && account && <ChangePasswordDialog onClose={() => setDialog(null)} onForgot={() => setDialog('forgot')} />}
       {dialog === 'forgot' && <ForgotPasswordDialog email={account?.user.email} onClose={() => setDialog(null)} />}

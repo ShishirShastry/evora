@@ -325,7 +325,7 @@ export function TrashPage({ files, workspace, onChanged }: TrashPageProps) {
         <ul aria-label="Deleted files" className="m-0 flex list-none flex-col overflow-hidden rounded-[12px] bg-panel p-0 shadow-[var(--ev-shadow-panel)]">
           {items.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center gap-3 border-b border-line/60 px-3 py-2 last:border-b-0">
-              <Avatar name={item.owner.name} color={item.owner.color} size={22} />
+              <Avatar name={item.owner.name} color={item.owner.color} picture={item.owner.picture} size={22} />
               <div className="flex min-w-[160px] flex-1 flex-col">
                 <span className="truncate text-[12.5px] font-medium text-ink">{item.name}</span>
                 <span className="truncate text-[11px] text-dim">

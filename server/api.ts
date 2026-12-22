@@ -77,6 +77,7 @@ import {
 } from './google.ts';
 import { INVITE_DAYS, accountRoutes, ownerCheck } from './accounts.ts';
 import { EmailService, emailRoutes } from './email.ts';
+import { pictureRoutes } from './pictures.ts';
 import type { Mailer } from './mail.ts';
 
 export interface Limits {
@@ -1247,6 +1248,7 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
   for (const extension of options.extensions ?? []) routes.push(...extension(kit));
   // Email: confirming addresses and the mention setting (server/email.ts); the routes exist with email off too.
   routes.push(...emailRoutes(kit, emails));
+  routes.push(...pictureRoutes(kit));
   // Forgotten passwords, deleting an account, and ending invite links (server/accounts.ts).
   routes.push(
     ...accountRoutes(kit, { emails, publicUrl: options.publicUrl ?? null, windowMs: limits.windowMs, tokenFailures: limits.emailTokenFailures, endSessions, checkedPassword: password }, checkOwner),

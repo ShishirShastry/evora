@@ -408,7 +408,7 @@ export const extension: ApiExtension = (kit: ApiKit) => {
       title: row.title,
       description: row.description,
       tags: JSON.parse(row.tags) as string[],
-      author: { id: author.id, name: author.name, color: author.color },
+      author,
       coverAt: row.cover_type ? row.cover_at : null,
       version: latestNumber(row.id),
       duplicates: Number(row.duplicates) + (row.takers === undefined ? takerCount(row.id) : Number(row.takers)),

@@ -99,7 +99,7 @@ export function MembersList({ members, meId, canManage, roles, onRole, onRemove,
         const me = member.user.id === meId;
         return (
           <li key={member.user.id} className="flex min-h-9 items-center gap-2.5 rounded-[8px] px-1">
-            <Avatar name={member.user.name} color={member.user.color} size={26} />
+            <Avatar name={member.user.name} color={member.user.color} picture={member.user.picture} size={26} />
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">
                 {member.user.name}

@@ -15,6 +15,7 @@ them together with Phase 10.
 
 - Two people can type in the same text at once: both people's letters are kept.
 - **Change password…**, **Sign out everywhere…** and **Delete account…** in the account menu, and a way back in for a forgotten password: by email, or with a link the server's owner makes (`npm run reset-link`).
+- **Profile picture…** in the account menu: choose a picture, place it in a circle, and it takes the place of your initials wherever you are shown, at once for people in the same file.
 - Email invitations can be cancelled, and an invite link can expire or be replaced.
 - The Share dialog names the guests in a file and the people who have access through its workspace, and the editor has the notifications bell.
 - **The Community works without a server.** Files, templates, UI kits, icons, plugins and widgets come with Evora, also offline in the desktop app: search, filter and sort them, open a copy, and install plugins and widgets right there. What people publish on your server comes before them.

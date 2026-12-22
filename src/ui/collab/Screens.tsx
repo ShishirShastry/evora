@@ -62,7 +62,7 @@ export function InviteScreen({ token, api = defaultApi, onAccepted, onHome }: In
     <Card label="Invitation">
       {invite ? (
         <>
-          <Avatar name={invite.from.name} color={invite.from.color} size={36} />
+          <Avatar name={invite.from.name} color={invite.from.color} picture={invite.from.picture} size={36} />
           <p className="m-0 text-[14px] leading-relaxed">
             <strong className="font-semibold">{invite.from.name}</strong> invited you to the workspace <strong className="font-semibold">{invite.workspace.name}</strong>.
           </p>

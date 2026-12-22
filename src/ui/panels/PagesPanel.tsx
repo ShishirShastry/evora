@@ -168,7 +168,7 @@ export function PagesPanel() {
                 <span className="flex flex-none items-center" aria-label={`Here: ${here.map((peer) => peer.user.name).join(', ')}`} title={here.map((peer) => peer.user.name).join(', ')}>
                   {here.slice(0, 3).map((peer, at) => (
                     <span key={peer.clientId} className={at > 0 ? '-ml-1' : ''}>
-                      <Avatar name={peer.user.name} color={peer.user.color} size={16} />
+                      <Avatar name={peer.user.name} color={peer.user.color} picture={peer.user.picture} size={16} />
                     </span>
                   ))}
                   {here.length > 3 && <span className="ml-0.5 text-[10px] text-dim">+{here.length - 3}</span>}

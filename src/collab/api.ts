@@ -155,6 +155,8 @@ export function createApi(options: ApiOptions = {}) {
     /** An identity for someone without an account who opened a shared link. */
     createGuest: (name: string) => json<GuestResult>('POST', '/guests', { name }),
     me: () => json<{ user: User; workspaces: Workspace[] }>('GET', '/me'),
+    setPicture: async (bytes: Uint8Array, contentType: string): Promise<User> => (await raw('PUT', '/me/picture', { body: bytes as BodyInit, contentType })).json() as Promise<User>,
+    removePicture: () => json<User>('DELETE', '/me/picture'),
     updateMe: (changes: { name?: string; password?: string; color?: string }) => json<User>('PATCH', '/me', changes),
     /** A new password, which ends every other session; `current` is empty for an account made with Google that has none yet. */
     changePassword: (current: string, password: string) => json<User>('PATCH', '/me', { password, currentPassword: current }),

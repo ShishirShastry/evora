@@ -63,6 +63,7 @@ interface Listed {
   id: string;
   name: string;
   color: string;
+  picture?: string;
   note: string;
   role: Role;
   me: boolean;
@@ -74,7 +75,7 @@ function PeopleList({ label, people }: { label: string; people: readonly Listed[
     <ul aria-label={label} className="m-0 flex max-h-48 list-none flex-col gap-0.5 overflow-y-auto p-0">
       {people.map((person) => (
         <li key={person.id} className="flex min-h-9 items-center gap-2.5 rounded-[8px] px-1">
-          <Avatar name={person.name} color={person.color} size={26} />
+          <Avatar name={person.name} color={person.color} picture={person.picture} size={26} />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-medium">
               {person.name}
@@ -225,14 +226,14 @@ export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, or
               </p>
               <PeopleList
                 label="Access through the workspace"
-                people={throughWorkspace.map(({ user, role: held }) => ({ id: user.id, name: user.name, color: user.color, note: user.email, role: held, me: user.id === meId }))}
+                people={throughWorkspace.map(({ user, role: held }) => ({ id: user.id, name: user.name, color: user.color, picture: user.picture, note: user.email, role: held, me: user.id === meId }))}
               />
             </>
           )}
           {guests.length > 0 && (
             <>
               <p className="m-0 mt-1 text-dim">Guests in the file now, by its link:</p>
-              <PeopleList label="Guests in the file now" people={guests.map((peer) => ({ id: peer.user.id, name: peer.user.name, color: peer.user.color, note: 'Guest, without an account', role: peer.role, me: peer.user.id === meId }))} />
+              <PeopleList label="Guests in the file now" people={guests.map((peer) => ({ id: peer.user.id, name: peer.user.name, color: peer.user.color, picture: peer.user.picture, note: 'Guest, without an account', role: peer.role, me: peer.user.id === meId }))} />
             </>
           )}
         </section>

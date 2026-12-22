@@ -57,6 +57,8 @@ export interface UserRow {
   email_verified?: number;
   /** 0 when the account does not want an email when someone mentions it (schema 3; 1 by default). */
   mention_emails?: number;
+  /** The key of their profile picture (server/pictures.ts), or null. */
+  picture?: string | null;
 }
 
 export interface GuestRow {
@@ -205,6 +207,16 @@ export function personId(who: Identity): string | null {
 }
 
 // ------------------------------------------------------------------ helpers
+
+/** The picture of a person as it is sent: left out when there is none. */
+function pictureField(row: Pick<UserRow, 'picture'>): { picture?: string } {
+  return row.picture ? { picture: row.picture } : {};
+}
+
+/** Someone with an account, as others are shown them. */
+export function userRef(row: Pick<UserRow, 'id' | 'name' | 'color' | 'picture'>): UserRef {
+  return { id: row.id, name: row.name, color: row.color, ...pictureField(row) };
+}
 
 /** A random ID of 16 URL-safe characters: never a ":" (register keys split on it). */
 export function newId(): string {
@@ -571,6 +583,7 @@ export class Store {
       if (!columns.includes('email_verified')) this.db.exec(`ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0`);
       if (version < 3) this.db.exec(`UPDATE users SET email_verified = 1 WHERE google_sub IS NOT NULL`);
     });
+    if (!columns.includes('picture')) this.db.exec(`ALTER TABLE users ADD COLUMN picture TEXT`);
     if (!columns.includes('mention_emails')) this.db.exec(`ALTER TABLE users ADD COLUMN mention_emails INTEGER NOT NULL DEFAULT 1`);
     // Links that confirm an address: only their hash is kept, with the address they were sent to.
     this.db.exec(`CREATE TABLE IF NOT EXISTS email_tokens (
@@ -690,7 +703,7 @@ export class Store {
   /** The user a session token (by its hash) belongs to; a session not used for SESSION_IDLE_MS has ended. */
   sessionUser(tokenHash: string): UserRow | undefined {
     const row = this.one<UserRow & { last_used: number; started: string }>(
-      `SELECT u.id, u.email, u.name, u.color, u.password, u.created_at, u.email_verified, u.mention_emails, s.last_used, s.created_at AS started FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
+      `SELECT u.id, u.email, u.name, u.color, u.password, u.created_at, u.email_verified, u.mention_emails, u.picture, s.last_used, s.created_at AS started FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
       tokenHash,
     );
     if (!row) return undefined;
@@ -712,6 +725,7 @@ export class Store {
       created_at: row.created_at,
       email_verified: row.email_verified,
       mention_emails: row.mention_emails,
+      picture: row.picture,
     };
   }
 
@@ -726,7 +740,7 @@ export class Store {
   }
 
   userDto(row: UserRow): User {
-    return { id: row.id, email: row.email, name: row.name, color: row.color, createdAt: row.created_at };
+    return { id: row.id, email: row.email, name: row.name, color: row.color, createdAt: row.created_at, ...pictureField(row) };
   }
 
   guestDto(row: GuestRow): Guest {
@@ -740,11 +754,11 @@ export class Store {
       return row ? { id, name: row.name, color: row.color, guest: true } : { id, name: 'Guest', color: '#8a8a8a', guest: true };
     }
     const row = this.userById(id);
-    return row ? { id, name: row.name, color: row.color } : { id, name: 'Someone', color: '#8a8a8a' };
+    return row ? userRef(row) : { id, name: 'Someone', color: '#8a8a8a' };
   }
 
   identityRef(who: Identity): UserRef | null {
-    if (who.kind === 'user') return { id: who.user.id, name: who.user.name, color: who.user.color };
+    if (who.kind === 'user') return userRef(who.user);
     if (who.kind === 'guest') return { id: who.guest.id, name: who.guest.name, color: who.guest.color, guest: true };
     return null;
   }
@@ -796,7 +810,7 @@ export class Store {
     const members = this.all<UserRow & { role: Role }>(
       `SELECT u.*, m.role FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? ORDER BY m.created_at, m.rowid`,
       workspaceId,
-    ).map((row) => ({ user: { id: row.id, name: row.name, color: row.color, email: row.email }, role: row.role }));
+    ).map((row) => ({ user: { ...userRef(row), email: row.email }, role: row.role }));
     const pending = this.all<{ email: string; role: Role; created_at: string }>(
       `SELECT email, role, created_at FROM workspace_invites WHERE workspace_id = ? ORDER BY created_at, rowid`,
       workspaceId,
@@ -870,7 +884,7 @@ export class Store {
     const members = this.all<UserRow & { role: Role }>(
       `SELECT u.*, m.role FROM document_members m JOIN users u ON u.id = m.user_id WHERE m.doc_id = ? ORDER BY m.created_at, m.rowid`,
       docId,
-    ).map((row) => ({ user: { id: row.id, name: row.name, color: row.color, email: row.email }, role: row.role }));
+    ).map((row) => ({ user: { ...userRef(row), email: row.email }, role: row.role }));
     const pending = this.all<{ email: string; role: Role; created_at: string }>(
       `SELECT email, role, created_at FROM document_invites WHERE doc_id = ? ORDER BY created_at, rowid`,
       docId,
