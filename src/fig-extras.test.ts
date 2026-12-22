@@ -370,6 +370,16 @@ describe('what a .fig file leaves out', () => {
     expect(icon('Double')).toMatchObject({ width: 28, height: 28 });
   });
 
+  it('reads a frame that fits what is in it as a group, whatever the file says of its fills and clipping', async () => {
+    const group = { type: 'FRAME', resizeToFit: true, frameMaskDisabled: false, fillPaints: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true, blendMode: 'NORMAL' }] };
+    const inside = (name: string, id: number, x: number, horizontal: string): KiwiObject => ({ ...box(name, id, x), parentIndex: { guid: g(1, 2), position: String(id) }, size: { x: 10, y: 10 }, horizontalConstraint: horizontal });
+    const read = await readFig(fileOf({ ...box('Pair', 2, 0), ...group, size: { x: 60, y: 10 } }, inside('Left', 3, 0, 'MIN'), inside('Right', 4, 50, 'MAX')), 'Group', env);
+    expect(byName(read.doc, 'Pair')).toMatchObject({ type: 'GROUP', width: 60, constraints: { horizontal: 'MIN' } });
+    // Its layers follow edges of their own in Figma, and still do once saved here.
+    const again = await readFig((await writeFig(read.doc, {}, env)).bytes, 'Group', env);
+    expect(['Left', 'Right'].map((name) => byName(again.doc, name).constraints.horizontal)).toEqual(['MIN', 'MAX']);
+  });
+
   it('keeps what is in a mirrored frame to the edge it was kept to in Figma', async () => {
     const inside = (name: string, id: number, parent: number, vertical: string): KiwiObject => ({ ...box(name, id, 0), parentIndex: { guid: g(1, parent), position: String(id) }, verticalConstraint: vertical });
     const read = await readFig(
