@@ -83,3 +83,43 @@ export function onFontsLoaded(callback: () => void): () => void {
     document.fonts.removeEventListener('loadingdone', handler);
   };
 }
+
+/** What a callback of `onFontsSettled` may take, in milliseconds, before the fonts after it are waited for. */
+const QUICK = 50;
+/** How long no font may have arrived before they count as settled, and how long is waited at most while they keep coming. */
+const QUIET = 300;
+const LONGEST_WAIT = 3000;
+
+/**
+ * Like `onFontsLoaded`, for work that can take long: in a large file, laying
+ * out all text again. While the callback is quick it is called for each font
+ * at once. Once it took longer, fonts that arrive together are taken together,
+ * so that a file with thirty of them is not laid out thirty times, and are
+ * left waiting while `busy` says that something is going on.
+ */
+export function onFontsSettled(callback: () => void, busy: () => boolean = () => false): () => void {
+  let took = 0;
+  let since = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const run = (): void => {
+    if (took >= QUICK && busy()) {
+      timer = setTimeout(run, QUIET);
+      return;
+    }
+    timer = null;
+    const start = performance.now();
+    callback();
+    took = performance.now() - start;
+  };
+  const stop = onFontsLoaded(() => {
+    if (timer === null) {
+      if (took < QUICK) return run();
+      since = performance.now();
+    } else clearTimeout(timer);
+    timer = setTimeout(run, Math.max(0, Math.min(QUIET, since + LONGEST_WAIT - performance.now())));
+  });
+  return () => {
+    stop();
+    if (timer !== null) clearTimeout(timer);
+  };
+}

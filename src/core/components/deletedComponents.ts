@@ -1,3 +1,4 @@
+import { changedIdsInOrder } from '../document/changes';
 import { setNodes } from '../document/mutate';
 import { isLayer, isPage, type DeletedComponentRecord, type DesignNode, type Document, type NodeId, type PageNode } from '../document/schema';
 import { DELETED_COMPONENTS_MAX, DELETED_MAIN_LIMIT } from '../document/validate';
@@ -33,7 +34,7 @@ export interface DeletedComponentEntry extends DeletedComponentRecord {
  */
 export function recordDeletedComponents(since: Document, doc: Document, now = new Date()): Document {
   const gone: NodeId[] = [];
-  for (const id in since.nodes) if (doc.nodes[id] === undefined && isComponent(since.nodes[id])) gone.push(id);
+  for (const id of changedIdsInOrder(since.nodes, doc.nodes)) if (doc.nodes[id] === undefined && isComponent(since.nodes[id])) gone.push(id);
   if (gone.length === 0) return doc;
   const goneSet = new Set(gone);
   const lists = new Map<NodeId, DeletedComponentRecord[]>();

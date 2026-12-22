@@ -12,7 +12,7 @@ import { createLibraryUpdates } from '../../collab/libraries';
 import { cloudAssetLoader, loadSharedDocument, openLiveDocument, type LiveDocument } from '../../collab/live';
 import { ImageCache } from '../../engine/images/imageCache';
 import type { InteractionController } from '../../engine/input/controller';
-import { bundledFonts, fontsUsedBy, loadFonts, onFontsLoaded } from '../../engine/text/fonts';
+import { bundledFonts, fontsUsedBy, loadFonts, onFontsSettled } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
 import { provideTextOutlines } from '../../state/textOutliner';
 import { createAutosaver, type Autosaver } from '../../persistence/autosave';
@@ -926,10 +926,14 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   // text measures: what was measured is forgotten, and text layers are sized to their content again.
   useEffect(
     () =>
-      onFontsLoaded(() => {
-        resetTextMeasurements();
-        store.getState().refitText();
-      }),
+      onFontsSettled(
+        () => {
+          resetTextMeasurements();
+          store.getState().refitText();
+        },
+        // Not in the middle of a drag, which works from the document as it began. Text being typed is to be seen in its font.
+        () => store.getState().gesture !== null && store.getState().editingTextId === null,
+      ),
     [store],
   );
 

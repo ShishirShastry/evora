@@ -11,6 +11,7 @@ import {
   isLayer,
   markChanged,
   pageKindOf,
+  refitDocument,
   restoreLayout,
   settleSlides,
   type AssetInfo,
@@ -785,8 +786,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
 
       refitText() {
         const state = get();
-        // Measured against a document with no layers in it, every text layer counts as changed.
-        const refit = (doc: Document): Document => normalize({ ...doc, nodes: {} }, doc);
+        const refit = (doc: Document): Document => markChanged(doc, refitDocument(doc, measurer));
         const next = refit(state.doc);
         if (next === state.doc) return;
         // Keep an open gesture's snapshot in step, so that the refit is not undone with the gesture, nor recorded as part of it.

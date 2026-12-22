@@ -1,3 +1,4 @@
+import { changedIdsInOrder } from '../document/changes';
 import { setNodes } from '../document/mutate';
 import { CONTAINER_TYPES, type DesignNode, type Document, type NodeId, type NodeMap } from '../document/schema';
 import { keysBetween } from '../order';
@@ -43,7 +44,7 @@ function diffTables(before: Document, after: Document): DocumentPatch['tables'] 
   return out;
 }
 
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
   return JSON.stringify(a) === JSON.stringify(b);
@@ -63,10 +64,14 @@ export function diffDocuments(before: Document, after: Document): DocumentPatch 
   const nodes: Record<NodeId, NodeChange> = {};
   let any = false;
 
-  for (const id in after.nodes) {
-    const b = after.nodes[id] as DesignNode;
+  for (const id of changedIdsInOrder(before.nodes, after.nodes)) {
+    const b = after.nodes[id];
     const a = before.nodes[id];
-    if (a === b) continue;
+    if (!b) {
+      nodes[id] = { before: a as unknown as Props, after: null };
+      any = true;
+      continue;
+    }
     if (!a) {
       nodes[id] = { before: null, after: b as unknown as Props };
       any = true;
@@ -93,12 +98,6 @@ export function diffDocuments(before: Document, after: Document): DocumentPatch 
     }
     if (changed) {
       nodes[id] = { before: beforeProps, after: afterProps };
-      any = true;
-    }
-  }
-  for (const id in before.nodes) {
-    if (!(id in after.nodes)) {
-      nodes[id] = { before: before.nodes[id] as unknown as Props, after: null };
       any = true;
     }
   }

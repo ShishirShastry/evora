@@ -1,3 +1,4 @@
+import { changedIds } from '../document/changes';
 import { instanceOf, isInstance } from '../components/instances';
 import { patchNodes } from '../document/mutate';
 import {
@@ -105,8 +106,7 @@ export function markChanged(previous: Document, next: Document): Document {
     for (const each of [id, ...getAncestorIds(doc, id)]) touched.add(each);
     if (before && after && before.parentId !== after.parentId) for (const each of getAncestorIds(previous, id)) touched.add(each);
   };
-  for (const id in next.nodes) consider(id, previous.nodes[id], next.nodes[id]);
-  for (const id in previous.nodes) if (!(id in next.nodes)) consider(id, previous.nodes[id], undefined);
+  for (const id of changedIds(previous.nodes, next.nodes)) consider(id, previous.nodes[id], next.nodes[id]);
   const patches: Record<NodeId, LayerPatch> = {};
   for (const id of touched) {
     const node = next.nodes[id];

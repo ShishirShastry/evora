@@ -6,6 +6,8 @@
  * count, spacing or angle, changes every copy at once. "Flatten repeat"
  * (`applyRepeat`) turns them into ordinary layers.
  */
+import { inOrderOf } from '../document/changes';
+import { nodesThat } from '../scene/facts';
 import { patchNodes, setNodes } from '../document/mutate';
 import { isLayer, type DesignNode, type Document, type LayerNode, type NodeId, type NodeMap, type RepeatSettings } from '../document/schema';
 import { applyToPoint, multiply, type Matrix } from '../math/matrix';
@@ -87,7 +89,8 @@ export function expandRepeats(doc: Document): Document {
   const cached = expanded.get(doc.nodes);
   if (cached) return cached;
   let nodes: Record<NodeId, DesignNode> | null = null;
-  for (const id in doc.nodes) {
+  const repeated = nodesThat(doc.nodes, 'repeats', (node) => repeatOf(node) !== null);
+  for (const id of repeated.size < 2 ? repeated : inOrderOf(doc.nodes, [...repeated])) {
     const node = doc.nodes[id];
     const repeat = repeatOf(node);
     if (!repeat || !isLayer(node)) continue;

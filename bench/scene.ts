@@ -1,12 +1,14 @@
 /**
  * Times what the editor asks of the layer tree on every pointer move and
- * every frame, on documents of 10,000 and 50,000 layers. Run it with
+ * every frame, on documents of 10,000 and 50,000 layers, and what an edit
+ * costs in a kit of 10,240 components. Run it with
  * `npm run bench`. The drawing calls go to a canvas that does nothing, so
  * the last figures are the cost of finding what is in view, not of painting.
  */
 import { addLayer, containerAt, deepNodesInRect, hitTestDeepest, nodesInRect, patchNode, patchNodes, type Document, type Point, type Rect } from '../src/core';
 import { renderScene } from '../src/engine/render/scene';
-import { flatDocument, screensDocument, seeded, type BenchDocument } from './documents';
+import { createEditorStore } from '../src/state/editorStore';
+import { flatDocument, flatKit, screensDocument, seeded, type BenchDocument } from './documents';
 
 const SIZES = (process.env.EVORA_BENCH_SIZES ?? '10000,50000').split(',').map(Number);
 /** `npm run bench -- marquee` runs only the rows with that in their name. */
@@ -90,9 +92,38 @@ function measure({ name, doc, pageId, layers, extent }: BenchDocument): Record<s
     });
 }
 
+/** What an edit costs with everything that follows it (layout, instances, undo), in a kit of components. */
+function measureKit(count: number): Record<string, string | number>[] {
+  const { doc, components, instances } = flatKit(count);
+  const store = createEditorStore(doc);
+  const layers = Object.keys(doc.nodes).length;
+  const label = (component: string): string => Object.keys(doc.nodes).find((id) => doc.nodes[id]?.parentId === component && doc.nodes[id]?.type === 'TEXT') as string;
+  const text = label(components[1] as string);
+  const steps = Array.from({ length: 15 }, (_, i) => i + 1);
+  const edit = (run: (doc: Document, step: number) => Document) => (): Timing => time(steps, (step) => store.getState().apply('Edit', (d) => run(d, step)));
+  const rows: [string, () => Timing][] = [
+    ['edit, moving an instance', edit((d, step) => patchNode(d, instances[0] as string, { x: step }))],
+    ['edit, spacing of a component', edit((d, step) => patchNode(d, components[0] as string, { itemSpacing: step }))],
+    ['edit, text of a component', edit((d, step) => patchNode(d, text, { characters: `Label ${step}` }))],
+    ['undo', () => time(steps, () => store.getState().undo())],
+  ];
+  // The first edit of a document looks at all of it; the ones after look at what changed.
+  store.getState().apply('Edit', (d) => patchNode(d, instances[0] as string, { x: -1 }));
+  return rows
+    .filter(([what]) => what.includes(only))
+    .map(([what, run]) => {
+      const { ms, samples } = run();
+      return { document: `kit of ${count}`, layers, what, 'median ms': Number(ms.toFixed(3)), samples };
+    });
+}
+
 // Warm the compiled code up on small documents, so that the first figures are not of it.
-for (let i = 0; i < 3; i++) [flatDocument(300), screensDocument(300)].forEach(measure);
+for (let i = 0; i < 3; i++) {
+  [flatDocument(300), screensDocument(300)].forEach(measure);
+  measureKit(100);
+}
 
 const results = SIZES.flatMap((size) => [flatDocument(size), screensDocument(size)].flatMap(measure));
+results.push(...measureKit(Number(process.env.EVORA_BENCH_COMPONENTS ?? '10240')));
 if (process.argv.includes('--json')) console.log(JSON.stringify(results, null, 2));
 else console.table(results);

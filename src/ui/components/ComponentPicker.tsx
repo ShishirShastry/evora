@@ -95,6 +95,9 @@ export function ComponentListThumbnail({ doc, id, size = 20 }: { doc: Document; 
   );
 }
 
+/** How many components the picker lists at first, and how many more each time its end comes near. */
+const ROWS_AT_ONCE = 60;
+
 export interface ComponentPickerProps {
   mode: 'insert' | 'swap';
   onClose: () => void;
@@ -121,7 +124,11 @@ export function ComponentPicker({ mode, onClose, prop, onPick }: ComponentPicker
   const instances = mode === 'swap' ? selection.filter((id) => isInstance(doc.nodes[id])) : [];
   const current = instances.length > 0 ? ((doc.nodes[instances[0] as NodeId] as { componentId: NodeId | null }).componentId ?? null) : null;
   const groups = useMemo(() => searchComponents(doc, query, { current, prop, exclude: instances }), [doc, query, current, prop, instances.join(',')]);
-  const flat = groups.flatMap((group) => group.items);
+  const flat = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  // A long list is made as far as it is scrolled: each row has a picture that has to be drawn.
+  const [made, setMade] = useState(ROWS_AT_ONCE);
+  const until = Math.max(made, active + ROWS_AT_ONCE);
+  let index = -1;
 
   const choose = (choice: ComponentChoice): void => {
     if (onPick) onPick(choice.id);
@@ -145,6 +152,7 @@ export function ComponentPicker({ mode, onClose, prop, onPick }: ComponentPicker
             onChange={(event) => {
               setQuery(event.currentTarget.value);
               setActive(0);
+              setMade(ROWS_AT_ONCE);
             }}
             onKeyDown={(event) => {
               event.stopPropagation();
@@ -164,15 +172,25 @@ export function ComponentPicker({ mode, onClose, prop, onPick }: ComponentPicker
             {grid ? 'List' : 'Grid'}
           </button>
         </div>
-        <div ref={listRef} role="listbox" aria-label="Components to pick" className="max-h-[50vh] overflow-y-auto">
+        <div
+          ref={listRef}
+          role="listbox"
+          aria-label="Components to pick"
+          className="max-h-[50vh] overflow-y-auto"
+          onScroll={(event) => {
+            const list = event.currentTarget;
+            if (until < flat.length && list.scrollTop + list.clientHeight * 3 > list.scrollHeight) setMade(until + ROWS_AT_ONCE);
+          }}
+        >
           {flat.length === 0 && <p className="m-0 px-2 py-3 text-center text-faint">No component matches</p>}
-          {groups.map((group) => (
+          {groups.map((group) => index + 1 >= until ? null : (
             <div key={group.group} role="group" aria-label={group.group}>
               <div className="px-1 pb-1 pt-2 text-[11px] font-medium text-dim">{group.group}</div>
               <div className={grid ? 'grid grid-cols-4 gap-2' : 'flex flex-col'}>
                 {group.items.map((item) => {
-                  const index = flat.indexOf(item);
-                  const on = index === active;
+                  const at = ++index;
+                  if (at >= until) return null;
+                  const on = at === active;
                   return (
                     <div
                       key={item.id}
@@ -185,7 +203,7 @@ export function ComponentPicker({ mode, onClose, prop, onPick }: ComponentPicker
                         event.dataTransfer.setData(COMPONENT_DRAG_TYPE, item.id);
                         event.dataTransfer.effectAllowed = 'copy';
                       }}
-                      onMouseEnter={() => setActive(index)}
+                      onMouseEnter={() => setActive(at)}
                       onClick={() => choose(item)}
                       className={`flex cursor-default items-center gap-2 rounded-md px-1.5 py-1 ${grid ? 'flex-col text-center' : ''} ${on ? 'bg-selected' : 'hover:bg-hover'}`}
                     >

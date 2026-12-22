@@ -1,4 +1,5 @@
 import { diffDocuments, type Document } from '../core';
+import { isLargeDocument, pack, partKey, partKeys, unpack, type PackedDocument } from './parts';
 
 /**
  * The version history of files on this device, in IndexedDB (database
@@ -53,6 +54,9 @@ export interface LocalVersion {
   /** How many layers the document had, for the list. */
   layerCount: number;
 }
+
+/** How a large document is kept: this, and its layers in parts beside it (parts.ts). */
+type PackedRecord = Omit<PackedDocument, 'parts'>;
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -133,13 +137,17 @@ export class LocalVersionStore {
   /** The document a version holds, or null when there is no such version. */
   async content(id: string): Promise<Document | null> {
     const db = await this.open();
-    const doc = await request(db.transaction(CONTENT, 'readonly').objectStore(CONTENT).get(id) as IDBRequest<Document | undefined>);
-    return doc ?? null;
+    const store = db.transaction(CONTENT, 'readonly').objectStore(CONTENT);
+    const held = await request(store.get(id) as IDBRequest<Document | PackedRecord | undefined>);
+    if (!held || !('sums' in held)) return held ?? null;
+    return unpack(held.rest, (await request(store.getAll(partKeys(id)))) as Uint8Array<ArrayBuffer>[]);
   }
 
   /** Keeps a version of a document. Automatic ones are thinned out afterwards. */
-  async add(fileId: string, doc: Document, details: { kind: VersionKind; name?: string; description?: string; at?: Date }): Promise<LocalVersion> {
+  async add(fileId: string, doc: Document, details: { kind: VersionKind; name?: string; description?: string; at?: Date }, packed?: PackedDocument): Promise<LocalVersion> {
     const db = await this.open();
+    // A large document is packed, in parts: it would be too much for one value, and several versions of it for the device.
+    if (!packed && isLargeDocument(doc)) packed = await pack(doc);
     const version: LocalVersion = {
       id: newVersionId(),
       fileId,
@@ -152,7 +160,11 @@ export class LocalVersionStore {
     const tx = db.transaction([META, CONTENT], 'readwrite');
     tx.objectStore(META).put(version);
     // IndexedDB keeps a copy (a structured clone): what is kept does not change with the open file.
-    tx.objectStore(CONTENT).put(doc, version.id);
+    const contents = tx.objectStore(CONTENT);
+    if (packed) {
+      contents.put({ rest: packed.rest, sums: packed.sums } satisfies PackedRecord, version.id);
+      packed.parts.forEach((part, index) => contents.put(part, partKey(version.id, index)));
+    } else contents.put(doc, version.id);
     await done(tx);
     if (version.kind === 'auto') await this.prune(fileId, Date.parse(version.createdAt));
     return version;
@@ -183,6 +195,7 @@ export class LocalVersionStore {
     const tx = db.transaction([META, CONTENT], 'readwrite');
     tx.objectStore(META).delete(id);
     tx.objectStore(CONTENT).delete(id);
+    tx.objectStore(CONTENT).delete(partKeys(id));
     await done(tx);
   }
 
@@ -205,6 +218,14 @@ export class LocalVersionStore {
    */
   async checkpoint(fileId: string, doc: Document, at: Date = new Date()): Promise<LocalVersion | null> {
     const [latest] = await this.list(fileId);
+    if (isLargeDocument(doc)) {
+      // Compared by sums: reading the last version back would hold the page up for seconds.
+      const packed = await pack(doc);
+      const db = await this.open();
+      const held = latest && (await request(db.transaction(CONTENT, 'readonly').objectStore(CONTENT).get(latest.id) as IDBRequest<Document | PackedRecord | undefined>));
+      if (held && 'sums' in held && held.sums.join() === packed.sums.join() && JSON.stringify(held.rest) === JSON.stringify(packed.rest)) return null;
+      return this.add(fileId, doc, { kind: 'auto', at }, packed);
+    }
     if (latest) {
       const held = await this.content(latest.id);
       if (held && !diffDocuments(held, doc) && held.name === doc.name) return null;

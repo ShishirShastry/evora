@@ -1,3 +1,6 @@
+import { startOf } from '../document/changes';
+import { changedIdsInOrder } from '../document/changes';
+import { factsOf } from '../scene/facts';
 import { patchNodes, setNodes } from '../document/mutate';
 import { createId } from '../ids';
 import { reparentNodes } from '../ops/arrange';
@@ -364,20 +367,13 @@ function slotSources(doc: Document, componentId: NodeId): Map<string, FrameNode>
   return out;
 }
 
-let slotsSeen: { doc: Document; any: boolean } | null = null;
+let slotsSeen: { nodes: Document['nodes']; any: boolean } | null = null;
 /** Whether a document has any slot property at all (most do not; then slots cost nothing). */
 export function documentHasSlots(doc: Document): boolean {
-  if (slotsSeen?.doc === doc) return slotsSeen.any;
-  let any = false;
-  for (const id in doc.nodes) {
-    const node = doc.nodes[id];
-    if (isFrame(node) && node.componentProps.some((prop) => prop.type === 'SLOT')) {
-      any = true;
-      break;
-    }
-  }
-  slotsSeen = { doc, any };
-  return any;
+  // While instances are brought into step their layers come and go, but those with slots are copies of a component's.
+  const nodes = startOf(doc.nodes);
+  if (slotsSeen?.nodes !== nodes) slotsSeen = { nodes, any: factsOf(nodes).slots > 0 };
+  return slotsSeen.any;
 }
 
 /**
@@ -395,11 +391,11 @@ export function prepareSlots(since: Document, doc: Document, capture: boolean): 
   const nodes: Record<NodeId, DesignNode | null> = {};
   const read = (id: NodeId): DesignNode | undefined => (id in nodes ? (nodes[id] ?? undefined) : doc.nodes[id]);
 
-  for (const id in doc.nodes) {
+  const changed = changedIdsInOrder(since.nodes, doc.nodes);
+  for (const id of changed) {
     const instance = doc.nodes[id];
     const before = since.nodes[id];
     if (!isInstance(instance) || !isInstance(before) || instance.componentId === null) continue;
-    if (instance === before) continue;
     // A nested instance's slot the outer one held as its own, and no longer does (reset): what it held there goes.
     for (const sourceId in before.overrides) {
       const nested = doc.nodes[sourceId];
@@ -451,16 +447,11 @@ export function prepareSlots(since: Document, doc: Document, capture: boolean): 
   if (capture) {
     // The slot frames whose children the edit changed.
     const parents = new Set<NodeId>();
-    for (const id in doc.nodes) {
+    for (const id of changed) {
       const node = doc.nodes[id];
       const before = since.nodes[id];
-      if (node === before) continue;
       if (isLayer(node)) parents.add(node.parentId);
       if (isLayer(before)) parents.add(before.parentId);
-    }
-    for (const id in since.nodes) {
-      const before = since.nodes[id];
-      if (!(id in doc.nodes) && isLayer(before)) parents.add(before.parentId);
     }
     for (const frameId of parents) {
       const frame = read(frameId);

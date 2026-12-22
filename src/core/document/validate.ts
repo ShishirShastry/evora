@@ -1258,7 +1258,7 @@ export function repairDocument(input: unknown): RepairResult {
     const node = nodes[key] as unknown as Raw;
     for (const prop in node) {
       if (prop === 'id' || prop === 'parentId' || prop === 'order') continue;
-      if (!alike(node[prop], raw[prop])) {
+      if (node[prop] !== raw[prop] && !alike(node[prop], raw[prop])) {
         adjusted++;
         break;
       }

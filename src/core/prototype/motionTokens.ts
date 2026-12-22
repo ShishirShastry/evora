@@ -1,7 +1,8 @@
 import { DEFAULT_MOTION, MOTION_MAX_DURATION, type AppliedMotionStyle, type Keyframe, type Motion, type MotionProperty, type MotionStyleKeyframe, type MotionStyleTrack, type MotionStyleValues, type MotionTrack } from '../document/motionTypes';
 import { patchNodes, setTable } from '../document/mutate';
-import { isLayer, type Document, type EasingValue, type FrameNode, type LayerNode, type LayerPatch, type NodeId, type RGB, type Style } from '../document/schema';
+import { isLayer, type DesignNode, type Document, type EasingValue, type FrameNode, type LayerNode, type LayerPatch, type NodeId, type RGB, type Style } from '../document/schema';
 import { createId } from '../ids';
+import { nodesThat } from '../scene/facts';
 import { getDescendantIds } from '../scene/tree';
 import { isEasing } from '../tokens/paths';
 import { resolveVariable } from '../tokens/tokens';
@@ -235,6 +236,8 @@ function resolvedMotion(previous: Document, doc: Document, frame: FrameNode & { 
 const usesTokens = (motion: Motion): boolean =>
   Boolean(motion.durationVariable || motion.delayVariable || motion.styles) || motion.tracks.some((track) => track.keyframes.some((frame) => frame.easingVariable || frame.style));
 
+const followsTokens = (node: DesignNode): boolean => isLayer(node) && node.type === 'FRAME' && !!node.motion && node.sourceId === null && node.componentId === null && usesTokens(node.motion);
+
 /**
  * Writes the variables and animation styles of every timeline into it.
  * `previous` is the document before the last change. Copies of a component's
@@ -243,10 +246,9 @@ const usesTokens = (motion: Motion): boolean =>
  */
 export function applyMotionTokens(previous: Document, doc: Document): Document {
   const patches: Record<NodeId, LayerPatch> = {};
-  for (const id in doc.nodes) {
-    const node = doc.nodes[id];
-    if (!isLayer(node) || node.type !== 'FRAME' || !node.motion || node.sourceId !== null || node.componentId !== null || !usesTokens(node.motion)) continue;
-    const motion = resolvedMotion(previous, doc, node as FrameNode & { motion: Motion });
+  for (const id of nodesThat(doc.nodes, 'followTimelineTokens', followsTokens)) {
+    const node = doc.nodes[id] as FrameNode & { motion: Motion };
+    const motion = resolvedMotion(previous, doc, node);
     if (motion !== node.motion) patches[id] = { motion } as LayerPatch;
   }
   return Object.keys(patches).length > 0 ? patchNodes(doc, patches) : doc;

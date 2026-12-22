@@ -1,6 +1,7 @@
+import { settle } from '../document/changes';
 import { patchNodes } from '../document/mutate';
 import type { Document, LayerPatch, NodeId, TextNode, TextStyleRange, TextStyleValues, Variable } from '../document/schema';
-import { resolveVariable, scopeAllows, styleValues, type Bindable } from '../tokens/tokens';
+import { resolveVariable, scopeAllows, styleValues, type Bindable, tokenUsers } from '../tokens/tokens';
 import { isEasing, type Resolved } from '../tokens/paths';
 import { normalizeRanges } from './ranges';
 import { isRangeBindingKey, RANGE_BINDING_KEYS, type RangeBindingKey } from './rangeTokenFields';
@@ -156,20 +157,25 @@ export function resolveRangeTokens(doc: Document, node: TextNode): TextStyleRang
   return JSON.stringify(next) === JSON.stringify(node.styleRanges) ? node.styleRanges : next;
 }
 
+/** The name under which it is remembered that the ranges have the values of their styles and variables. */
+const PASS = 'rangeTokens';
+
 /**
  * Writes the values of the text styles and variables ranges use into those
  * ranges. Returns the same document when nothing needs doing.
  */
 export function applyRangeTokens(previous: Document | null, doc: Document): Document {
   if (previous && previous.nodes === doc.nodes && previous.styles === doc.styles && previous.variables === doc.variables && previous.variableCollections === doc.variableCollections) return doc;
+  const basis = [doc.styles, doc.variables, doc.variableCollections];
   const patches: Record<NodeId, LayerPatch> = {};
-  for (const id in doc.nodes) {
-    const node = doc.nodes[id];
-    if (!node || node.type !== 'TEXT' || !usesTokens(node)) continue;
+  for (const id of tokenUsers(PASS, doc, basis, (node) => node.type === 'TEXT' && usesTokens(node))) {
+    const node = doc.nodes[id] as TextNode;
     const ranges = resolveRangeTokens(doc, node);
     if (ranges !== node.styleRanges) patches[id] = { styleRanges: ranges };
   }
-  return Object.keys(patches).length > 0 ? patchNodes(doc, patches) : doc;
+  const next = Object.keys(patches).length > 0 ? patchNodes(doc, patches) : doc;
+  settle(PASS, doc.nodes, next.nodes, basis);
+  return next;
 }
 
 /** The part of a text between two positions, cut out of its ranges: each covered stretch, with the range there (or null). */

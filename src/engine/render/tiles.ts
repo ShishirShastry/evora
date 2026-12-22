@@ -19,9 +19,11 @@
  */
 import {
   getAncestorIds,
-  getChildIds,
+  changedIds,
   isLayer,
+  nodesThat,
   rectsIntersect,
+  shownInPaintOrder,
   unionRects,
   type Document,
   type LayerNode,
@@ -42,12 +44,18 @@ export const TILE_SIZE = 512;
 export const MAX_TILES = 120;
 /** The most room a tile is drawn with round it, in device pixels, for blurs and shadows that reach over its edge. */
 const MAX_PAD = 256;
+/** Pixels drawn again round what changed, for soft edges. */
+const DIRTY_MARGIN = 3;
 
 interface Tile {
   canvas: TileCanvas;
   /** The room drawn round the tile, in pixels. */
   pad: number;
   used: number;
+  /** The part of the tile that has to be drawn again, in its pixels: from (x0, y0) to (x1, y1). */
+  /** The furthest text drawn on it may paint outside its layer, in pixels. */
+  textReach: number;
+  dirty?: { x0: number; y0: number; x1: number; y1: number };
 }
 
 export interface TileFrame {
@@ -80,6 +88,11 @@ function spreads(node: LayerNode): boolean {
 /** Whether a layer reads what is painted behind it. */
 function readsBackdrop(node: LayerNode): boolean {
   return node.effects.some((effect) => effect.visible && (effect.type === 'BACKGROUND_BLUR' || effect.type === 'GLASS'));
+}
+
+/** The layers of a page that read what is painted behind them, in the order they are painted. */
+function backdropsOn(doc: Document, pageId: NodeId): NodeId[] {
+  return shownInPaintOrder(doc, pageId, nodesThat(doc.nodes, 'backdrops', (node) => isLayer(node) && readsBackdrop(node)), true);
 }
 
 export class TileCache {
@@ -139,7 +152,24 @@ export class TileCache {
     this.tiles.clear();
   }
 
-  /** Forgets the tiles over part of the page (page units). */
+  /** Marks the part of a tile that a rect of the page covers; a tile of which much is covered is forgotten. */
+  private spoil(key: string, tile: Tile, i: number, j: number, rect: Rect): void {
+    const [left, top] = [rect.x * this.scale - i * TILE_SIZE, rect.y * this.scale - j * TILE_SIZE];
+    const within = (value: number): number => Math.min(TILE_SIZE, Math.max(0, value));
+    const now = tile.dirty;
+    const x0 = Math.min(now?.x0 ?? TILE_SIZE, within(Math.floor(left) - DIRTY_MARGIN));
+    const y0 = Math.min(now?.y0 ?? TILE_SIZE, within(Math.floor(top) - DIRTY_MARGIN));
+    const x1 = Math.max(now?.x1 ?? 0, within(Math.ceil(left + rect.width * this.scale) + DIRTY_MARGIN));
+    const y1 = Math.max(now?.y1 ?? 0, within(Math.ceil(top + rect.height * this.scale) + DIRTY_MARGIN));
+    if (Number.isFinite(x0 + y0 + x1 + y1) && Math.max(x1 - x0, y1 - y0) <= TILE_SIZE / 2) {
+      tile.dirty = { x0, y0, x1, y1 };
+      return;
+    }
+    this.release(tile.canvas);
+    this.tiles.delete(key);
+  }
+
+  /** Forgets the tiles over part of the page (page units), or the part of a tile where it is a small one. */
   invalidate(rect: Rect): void {
     if (this.scale <= 0) return;
     const t = TILE_SIZE / this.scale;
@@ -151,10 +181,7 @@ export class TileCache {
       // A rect wider than the cache: walk the tiles instead.
       for (const [key, tile] of this.tiles) {
         const [i, j] = key.split(',').map(Number) as [number, number];
-        if (i >= i0 && i <= i1 && j >= j0 && j <= j1) {
-          this.release(tile.canvas);
-          this.tiles.delete(key);
-        }
+        if (i >= i0 && i <= i1 && j >= j0 && j <= j1) this.spoil(key, tile, i, j, rect);
       }
       return;
     }
@@ -162,10 +189,7 @@ export class TileCache {
       for (let j = j0; j <= j1; j++) {
         const key = `${i},${j}`;
         const tile = this.tiles.get(key);
-        if (tile) {
-          this.release(tile.canvas);
-          this.tiles.delete(key);
-        }
+        if (tile) this.spoil(key, tile, i, j, rect);
       }
     }
   }
@@ -215,8 +239,7 @@ export class TileCache {
     }
     const changed: NodeId[] = [];
     if (previous.nodes !== doc.nodes) {
-      for (const id in doc.nodes) if (previous.nodes[id] !== doc.nodes[id]) changed.push(id);
-      for (const id in previous.nodes) if (!(id in doc.nodes)) changed.push(id);
+      for (const id of changedIds(previous.nodes, doc.nodes)) changed.push(id);
     }
     if (!sameHidden) {
       for (const id of this.hidden ?? []) changed.push(id);
@@ -271,17 +294,12 @@ export class TileCache {
       for (const id of changed) if (getAncestorIds(after, id).includes(sourceId) || getAncestorIds(before, id).includes(sourceId)) return true;
       return false;
     };
-    const backdrops: NodeId[] = [];
-    const walk = (parentId: NodeId): void => {
-      for (const id of getChildIds(after, parentId)) {
-        const node = after.nodes[id];
-        if (!isLayer(node)) continue;
-        if (readsBackdrop(node)) backdrops.push(id);
-        for (const paint of [...node.fills, ...node.strokes]) if (paint.type === 'PATTERN' && touches(paint.sourceNodeId)) rects.push(getRenderBounds(after, id));
-        walk(id);
-      }
-    };
-    walk(pageId);
+    const patterned = nodesThat(after.nodes, 'patterns', (node) => isLayer(node) && [...node.fills, ...node.strokes].some((paint) => paint.type === 'PATTERN'));
+    for (const id of shownInPaintOrder(after, pageId, patterned, true)) {
+      const node = after.nodes[id] as LayerNode;
+      for (const paint of [...node.fills, ...node.strokes]) if (paint.type === 'PATTERN' && touches(paint.sourceNodeId)) rects.push(getRenderBounds(after, id));
+    }
+    const backdrops = backdropsOn(after, pageId);
     // Glass and background blurs show what is behind them: if that changed, so did they. A blur over a blur passes it on.
     const done = new Set<NodeId>();
     for (let round = 0; round < 3; round++) {
@@ -307,7 +325,7 @@ export class TileCache {
   private padOf(doc: Document): number {
     if (this.padFor === doc.nodes) return this.pad;
     let reach = 0;
-    for (const id in doc.nodes) {
+    for (const id of nodesThat(doc.nodes, 'effects', (each) => isLayer(each) && each.effects.length > 0)) {
       const node = doc.nodes[id];
       if (!isLayer(node)) continue;
       for (const effect of node.effects) {
@@ -368,6 +386,60 @@ export class TileCache {
     // Tiles are opaque (each has the page's colour under it), so drawing one over another replaces it.
     ctx.globalCompositeOperation = 'source-over';
     ctx.imageSmoothingEnabled = false;
+    /** Draws a tile, or the layers of it that reach into a part of the page. Both put them at the same pixels, so a part looks just as it does in the whole. */
+    const paint = (i: number, j: number, within?: Rect): { canvas: TileCanvas; textReach: number } | null => {
+      const side = TILE_SIZE + pad * 2;
+      const canvas = this.canvasOf(side);
+      const c = canvas?.getContext('2d') as Ctx | null | undefined;
+      if (!canvas || !c) return null;
+      const { textReach = 0 } = renderScene(c, doc, pageId, {
+        size: { width: side, height: side },
+        dpr: 1,
+        viewport: { x: (i * TILE_SIZE - pad) / scale, y: (j * TILE_SIZE - pad) / scale, zoom: scale },
+        measurer: frame.measurer,
+        images: frame.images,
+        hiddenIds: frame.hiddenIds,
+        createCanvas: this.createCanvas,
+        outline: frame.outline,
+        within,
+      });
+      return { canvas, textReach };
+    };
+    let glass: Rect[] | null = null;
+    /** Whether a layer that shows what is behind it is on a tile, or in the room round it. */
+    const glazed = (i: number, j: number): boolean => {
+      const room = pad / scale;
+      const side = TILE_SIZE / scale + room * 2;
+      const tile = { x: (i * TILE_SIZE) / scale - room, y: (j * TILE_SIZE) / scale - room, width: side, height: side };
+      glass ??= backdropsOn(doc, pageId).map((id) => getRenderBounds(doc, id));
+      return glass.some((bounds) => rectsIntersect(bounds, tile));
+    };
+    /** Draws the changed part of a tile again. False where that is not enough and the whole tile has to be. */
+    const patch = (i: number, j: number, tile: Tile, dirty: NonNullable<Tile['dirty']>): boolean => {
+      // Text paints outside its layer: what changed may have, and so may what is beside it.
+      const reach = Math.ceil(tile.textReach);
+      const x0 = Math.max(0, dirty.x0 - reach);
+      const y0 = Math.max(0, dirty.y0 - reach);
+      const w = Math.min(TILE_SIZE, dirty.x1 + reach) - x0;
+      const h = Math.min(TILE_SIZE, dirty.y1 + reach) - y0;
+      if (Math.max(w, h) > TILE_SIZE / 2) return false;
+      // Glass and background blurs work on the pixels round them, over any distance once one is over another.
+      if (glazed(i, j)) return false;
+      const c = tile.canvas.getContext('2d') as Ctx | null;
+      const room = pad + reach;
+      const painted = c && paint(i, j, { x: (i * TILE_SIZE + x0 - room) / scale, y: (j * TILE_SIZE + y0 - room) / scale, width: (w + room * 2) / scale, height: (h + room * 2) / scale });
+      if (!c || !painted) return false;
+      // New text that reaches further than any did.
+      const enough = painted.textReach <= tile.textReach;
+      if (enough) {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = 'source-over';
+        c.drawImage(painted.canvas, pad + x0, pad + y0, w, h, pad + x0, pad + y0, w, h);
+      }
+      this.release(painted.canvas);
+      return enough;
+    };
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const key = `${i},${j}`;
@@ -377,21 +449,19 @@ export class TileCache {
           this.tiles.delete(key);
           tile = undefined;
         }
+        if (tile?.dirty && !patch(i, j, tile, tile.dirty)) {
+          this.release(tile.canvas);
+          this.tiles.delete(key);
+          tile = undefined;
+        } else if (tile?.dirty) {
+          tile.dirty = undefined;
+          stats.drawn++;
+          stats.reused--;
+        }
         if (!tile) {
-          const canvas = this.canvasOf(TILE_SIZE + pad * 2);
-          const c = canvas?.getContext('2d') as Ctx | null | undefined;
-          if (!canvas || !c) continue;
-          renderScene(c, doc, pageId, {
-            size: { width: TILE_SIZE + pad * 2, height: TILE_SIZE + pad * 2 },
-            dpr: 1,
-            viewport: { x: (i * TILE_SIZE - pad) / scale, y: (j * TILE_SIZE - pad) / scale, zoom: scale },
-            measurer: frame.measurer,
-            images: frame.images,
-            hiddenIds: frame.hiddenIds,
-            createCanvas: this.createCanvas,
-            outline: frame.outline,
-          });
-          tile = { canvas, pad, used: now };
+          const painted = paint(i, j);
+          if (!painted) continue;
+          tile = { ...painted, pad, used: now };
           this.tiles.set(key, tile);
           stats.drawn++;
         } else stats.reused++;

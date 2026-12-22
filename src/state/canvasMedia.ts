@@ -1,5 +1,5 @@
 import { createStore } from 'zustand/vanilla';
-import { getDescendantIds, isAnimatedGifAsset, isLayer, videoOf, type DesignNode, type Document, type NodeId, type NodeMap } from '../core';
+import { isAnimatedGifAsset, isLayer, nodesThat, shownInPaintOrder, videoOf, type DesignNode, type Document, type NodeId, type NodeMap } from '../core';
 
 /**
  * Videos and animated GIFs playing on the editing canvas. Per window and
@@ -49,17 +49,9 @@ export function mediaLayersOnPage(doc: Document, pageId: NodeId): NodeId[] {
   }
   const known = byPage.get(pageId);
   if (known) return known;
-  const out: NodeId[] = [];
-  const hidden = new Set<NodeId>();
-  for (const id of getDescendantIds(doc, pageId)) {
-    const node = doc.nodes[id];
-    if (!isLayer(node)) continue;
-    if (!node.visible || (node.parentId !== null && hidden.has(node.parentId))) {
-      hidden.add(id);
-      continue;
-    }
-    if (hasPlayableMedia(doc, node)) out.push(id);
-  }
+  // Only a layer with an image fill can have either.
+  const pictures = nodesThat(doc.nodes, 'imageFills', (node) => isLayer(node) && node.fills.some((paint) => paint.type === 'IMAGE'));
+  const out = shownInPaintOrder(doc, pageId, [...pictures].filter((id) => hasPlayableMedia(doc, doc.nodes[id])));
   byPage.set(pageId, out);
   return out;
 }

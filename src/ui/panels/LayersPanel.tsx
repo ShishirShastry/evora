@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import {
+  changedIds,
   codeOf,
   getChildIds,
   isContainer,
@@ -58,6 +59,41 @@ export function buildRows(doc: Document, pageId: NodeId, collapsed: Readonly<Rec
   return rows;
 }
 
+/**
+ * The rows again after a change to the document. When no layer was added,
+ * removed or moved in its stack, only the rows of the layers that changed are
+ * made again: a page can have a hundred thousand rows, and this runs at every
+ * step of a drag.
+ */
+export function useRows(doc: Document, pageId: NodeId, collapsed: Readonly<Record<NodeId, true>>): Row[] {
+  const last = useRef<{ doc: Document; pageId: NodeId; collapsed: Readonly<Record<NodeId, true>>; rows: Row[]; at: Map<NodeId, number> | null } | null>(null);
+  return useMemo(() => {
+    const before = last.current;
+    if (before && before.pageId === pageId && before.collapsed === collapsed) {
+      const changed = changedIds(before.doc.nodes, doc.nodes);
+      const kept = changed.every((id) => {
+        const [was, is] = [before.doc.nodes[id], doc.nodes[id]];
+        return was && is && was.parentId === is.parentId && was.order === is.order && was.type === is.type;
+      });
+      if (kept) {
+        before.at ??= new Map(before.rows.map((row, index) => [row.node.id, index]));
+        let rows = before.rows;
+        for (const id of changed) {
+          const index = before.at.get(id);
+          if (index === undefined) continue;
+          if (rows === before.rows) rows = [...rows];
+          rows[index] = { ...(rows[index] as Row), node: doc.nodes[id] as LayerNode };
+        }
+        last.current = { ...before, doc, rows };
+        return rows;
+      }
+    }
+    const rows = buildRows(doc, pageId, collapsed);
+    last.current = { doc, pageId, collapsed, rows, at: null };
+    return rows;
+  }, [doc, pageId, collapsed]);
+}
+
 /** Height of one row of the list in pixels: the `h-7` of a row. */
 export const LAYER_ROW_HEIGHT = 28;
 /** Rows kept either side of the ones in view, so that scrolling does not show a gap. */
@@ -93,7 +129,7 @@ export function LayersPanel() {
   const hoveredId = useEditor((s) => s.hoveredId);
   const renamingId = useEditor((s) => s.renamingId);
 
-  const rows = useMemo(() => buildRows(doc, pageId, collapsed), [doc, pageId, collapsed]);
+  const rows = useRows(doc, pageId, collapsed);
   const selected = useMemo(() => new Set(selection), [selection]);
   const anchor = useRef<NodeId | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
