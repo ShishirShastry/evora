@@ -11,6 +11,11 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+### Fixed
+
+- Icons of icon fonts keep their shapes when a file is saved as `.fig`: Figma, and Evora when it opens the file again, show them where the font is not installed. Before, their names showed as words.
+- A layer that fits its content inside an instance keeps the side, or the middle, that its constraints name when its content changes, as in Figma. Before, labels made to grow to the left slid under the field beside them.
+
 ## [1.4.1] - 2026-12-22
 
 ### Added
