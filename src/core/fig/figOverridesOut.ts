@@ -1,4 +1,4 @@
-import { mirrorId, ROOT_OVERRIDABLE } from '../components/instances';
+import { mergeOverrides, mirrorId, ROOT_OVERRIDABLE } from '../components/instances';
 import { getChildIds } from '../scene/tree';
 import { isFrame, isLayer, type Document, type Effect, type FrameNode, type InstanceOverrides, type LayerNode, type LayoutGrid, type NodeId, type Reaction, type StyleRefs, type TextNode } from '../document/schema';
 import { refsBeside } from '../tokens/tokens';
@@ -208,7 +208,7 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
         const assignments = ctx.assignments(changes, nested);
         if (assignments.length > 0) entry(here).componentPropAssignments = assignments;
       }
-      if (deeper && nested) level(deeper as InstanceOverrides, { ...source.overrides, ...((kept.overrides as InstanceOverrides | undefined) ?? {}) }, nested, here, before, depth + 1);
+      if (deeper && nested) level(deeper as InstanceOverrides, mergeOverrides(source.overrides, kept.overrides as InstanceOverrides | undefined), nested, here, before, depth + 1);
     }
   };
   /** The component a nested instance shows, with what is changed in it. */

@@ -6,6 +6,7 @@ import { figGridChildIn, figGridChildOut, figGridFrameIn, figGridFrameOut } from
 import { figDeviceIn, figDeviceOut } from './figDevice';
 import { figFeaturesIn, figFontName, figHyperlinkIn, figListsIn, figPercentsIn, figRangeDetailsIn, figTextDetailsOut, figVariationsIn, withoutStyleAxes } from './figText';
 import { figCornersOut, figOverridesOut } from './figOverridesOut';
+import { figTextPlacesIn, figTextPlacesOut, holdsFor } from './figTextPlaces';
 import { figGridsOut, figInnerVariables, figLayerTokensOut, figPaintVariable, figStopVariables, figTokenNodes } from './figTokens';
 import { normalizeRanges } from '../text/ranges';
 import { cleanProfile } from '../vector/widthProfile';
@@ -1674,6 +1675,15 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     }
     if (node.width !== width || node.height !== height) within(id, (part) => setLayerBox(part, id, { width, height }));
   }
+  // Texts that grew in an instance are where Evora kept that they are.
+  for (const instance of instances) {
+    for (const place of figTextPlacesIn(instance.change)) {
+      let id = instance.id;
+      for (const step of place.path) id = mirrorId(id, idOf(step));
+      const node = nodeOf(id);
+      if (isLayer(node) && node.type === 'TEXT' && holdsFor(place, node)) moved[id] = { ...node, x: place.x, y: place.y };
+    }
+  }
   // What a slot holds is the instance's own, placed as the file says whatever the size of the instance.
   for (const id of slotLayers) {
     const own = nodes[id];
@@ -1899,6 +1909,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       if (node.kind === 'INSTANCE' && node.componentId) {
         change.type = 'INSTANCE';
         const symbolOverrides = figOverridesOut(node, overridesOut);
+        plugin.push(...figTextPlacesOut(doc, node, guid));
         change.symbolData = { symbolID: guid(node.componentId), ...(symbolOverrides.length > 0 ? { symbolOverrides } : {}), uniformScaleFactor: 1 };
         const assignments = figAssignmentsOut(node.propValues, node.componentId, props, (propId) => {
           const frame = slotMirror(doc, node.id, propId);

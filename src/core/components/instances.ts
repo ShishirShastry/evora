@@ -1,3 +1,4 @@
+import { applyConstraints } from '../ops/transform';
 import { setNodes } from '../document/mutate';
 import { isFrame, isLayer, type ComponentProp, type DesignNode, type Document, type FrameNode, type InstanceOverrides, type LayerNode, type NodeId } from '../document/schema';
 import { getAncestorIds, getChildIds } from '../scene/tree';
@@ -225,7 +226,7 @@ export function mirrorId(instanceId: NodeId, sourceId: NodeId): NodeId {
 }
 
 /** What was changed in a component used inside a component, on top of what the component itself changed in it. */
-function mergeOverrides(base: InstanceOverrides, extra: InstanceOverrides | undefined): InstanceOverrides {
+export function mergeOverrides(base: InstanceOverrides, extra: InstanceOverrides | undefined): InstanceOverrides {
   if (!extra) return base;
   const merged: Record<NodeId, Props> = { ...base };
   for (const id in extra) {
@@ -387,7 +388,7 @@ function captureOverrides(previous: Document, doc: Document): Document {
 }
 
 /** What brings one instance into step with its component, and the instances inside it that it makes or changes. */
-function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: Record<NodeId, DesignNode | null>; inner: NodeId[] } {
+function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: Record<NodeId, DesignNode | null>; inner: NodeId[]; resized?: { width: number; height: number } } {
   const instance = doc.nodes[instanceId];
   if (!isInstance(instance)) return { changes: {}, inner: [] };
   const component = instance.componentId === null ? undefined : doc.nodes[instance.componentId];
@@ -461,11 +462,14 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
     const made = !isLayer(existing) || existing.sourceId !== source.id || fresh;
     const next: Props = made ? {} : { ...(existing as unknown as Props) };
     const from = source as unknown as Props;
+    const swappedHere = !made && isInstance(source) && isInstance(existing) && existing.componentId !== source.componentId;
     for (const key in from) {
       if (NOT_COPIED.has(key)) continue;
       if (GEOMETRY.includes(key)) {
         // Where a layer is and how big belong to the layout of the instance; the component's are taken when they change.
         // Compared with nothing (a document laid out again from scratch), an existing layer keeps the instance's layout.
+        // (The size of what it was swapped for is not the component's to change.)
+        if (swappedHere && (key === 'width' || key === 'height')) continue;
         if (made || (isLayer(sourceBefore) && (sourceBefore as unknown as Props)[key] !== from[key])) next[key] = from[key];
         continue;
       }
@@ -530,7 +534,9 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
   const gone = new Set<NodeId>();
   for (const node of mirrorsIn(doc, instanceId)) if (!expected.has(node.id) && !gone.has(node.id)) subtreeIds(doc, node.id, gone);
   for (const id of gone) if (!expected.has(id)) changes[id] = null;
-  return { changes, inner };
+  // Layers just made are where the component has them: in an instance of another size they move by their constraints.
+  const resized = fresh && (root.width !== component.width || root.height !== component.height);
+  return { changes, inner, ...(resized ? { resized: { width: component.width, height: component.height } } : {}) };
 }
 
 /**
@@ -642,13 +648,19 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
     const later = pending.filter((id) => (depth.get(id) ?? 0) !== shallowest);
     const changes: Record<NodeId, DesignNode | null> = {};
     const inner: NodeId[] = [];
+    const resized: { id: NodeId; width: number; height: number }[] = [];
     for (const id of new Set(now)) {
       done.add(id);
       const out = mirror(next, since, id);
       Object.assign(changes, out.changes);
       inner.push(...out.inner);
+      if (out.resized) resized.push({ id, ...out.resized });
     }
     next = setNodes(next, changes);
+    for (const { id, width, height } of resized) {
+      const instance = next.nodes[id];
+      if (isLayer(instance)) next = applyConstraints(next, id, width, height, instance.width, instance.height);
+    }
     // An instance inside an instance that was made or changed is brought into step in its turn, even if it was before.
     for (const id of inner) {
       done.delete(id);
