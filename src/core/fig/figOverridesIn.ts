@@ -385,6 +385,20 @@ export class FigOverrideReader {
       const before = out.get(at);
       out.set(at, { path, raw: before ? { ...before.raw, ...raw } : raw, assignments: raw.componentPropAssignments ? this.ctx.assignments(raw.componentPropAssignments) : (before?.assignments ?? null) });
     }
+    // An instance swapped for another component is sized in Auto Layout as that one is, where the swap does not say how:
+    // what an instance further in gave it was for the component shown there.
+    for (const [at, entry] of out) {
+      const { raw } = entry;
+      if (!raw.overriddenSymbolID || isNoGuid(raw.overriddenSymbolID)) continue;
+      const further = this.levels(entry).filter((level) => level.raw.overriddenSymbolID && !isNoGuid(level.raw.overriddenSymbolID) && guidKey(level.raw.overriddenSymbolID) !== guidKey(raw.overriddenSymbolID as KiwiValue));
+      const shown = this.ctx.tree.node(guidKey(raw.overriddenSymbolID));
+      if (!shown || !['HORIZONTAL', 'VERTICAL'].includes(str(shown.stackMode))) continue;
+      const sizing: KiwiObject = {};
+      for (const [field, usual] of [['stackPrimarySizing', 'RESIZE_TO_FIT'], ['stackCounterSizing', 'FIXED']] as const) {
+        if (raw[field] === undefined && further.some((level) => level.raw[field] !== undefined)) sizing[field] = shown[field] ?? usual;
+      }
+      if (Object.keys(sizing).length > 0) out.set(at, { ...entry, raw: { ...raw, ...sizing } });
+    }
     return out;
   }
 
@@ -467,7 +481,10 @@ export class FigOverrideReader {
       if (shown) before = { ...ctx.tree.node(shown), ...before };
       const own = shown ? ctx.tree.node(shown) : before;
       const layout = itself ? null : { mode: str(own?.stackMode, 'NONE'), parentMode: str(ctx.tree.node(guidKey(obj(before.parentIndex).guid))?.stackMode, 'NONE') };
-      let links: Links = itself || shown ? withLook(isLayer(outer) ? outer : source, itself ? source : ctx.nodes[ctx.idOf(shown as string)], !itself) : { refs: source.styleRefs, bound: { ...source.boundVariables } };
+      // One swapped for another component has that one's look: what its own node says is the look of the one it showed
+      // there, apart from what it changed itself (which `levels` holds).
+      const swapped = shown !== null && shown !== ctx.tree.symbolOf(ctx.tree.node(targetKey) as KiwiObject);
+      let links: Links = itself || shown ? withLook(isLayer(outer) ? outer : source, itself ? source : ctx.nodes[ctx.idOf(shown as string)], !itself && !swapped) : { refs: source.styleRefs, bound: { ...source.boundVariables } };
       for (const level of levels) {
         links = this.apply(links, await this.converted(level, before, source, layout)).links;
         before = { ...before, ...level.raw };

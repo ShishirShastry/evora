@@ -1,8 +1,12 @@
 import { defineConfig } from '@playwright/test';
 
-const PORT = 5179;
+const PORT = Number(process.env.EVORA_E2E_PORT) || 5179;
 /** The collaboration server the tests use: its own port and an empty database each run. */
-const SERVER_PORT = 8797;
+const SERVER_PORT = PORT + 3618;
+/** Another Chromium-based browser instead of Edge, by its path (`npm run verify` sets it where Edge is missing). */
+const BROWSER = process.env.EVORA_E2E_BROWSER;
+/** What several runs at once (`npm run verify`) must not share. */
+const OUTPUT = process.env.EVORA_E2E_PORT ? `test-results/${PORT}` : 'test-results';
 
 /**
  * Acceptance tests run against the real application in the Microsoft Edge that
@@ -21,17 +25,17 @@ export default defineConfig({
   // leaves a trace of its second try in the uploaded report.
   retries: process.env.CI ? 1 : 0,
   reporter: [['list']],
-  outputDir: 'test-results',
+  outputDir: OUTPUT,
   use: {
     baseURL: `http://localhost:${PORT}`,
-    channel: 'msedge',
+    ...(BROWSER ? { launchOptions: { executablePath: BROWSER, args: process.getuid?.() === 0 ? ['--no-sandbox'] : [] } } : { channel: 'msedge' }),
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 1,
     trace: process.env.CI ? 'on-first-retry' : 'off',
   },
   webServer: [
     {
-      command: `"${process.execPath}" server/main.ts --port ${SERVER_PORT} --data test-results/evora-server --fresh`,
+      command: `"${process.execPath}" server/main.ts --port ${SERVER_PORT} --data ${OUTPUT}/evora-server --fresh`,
       url: `http://localhost:${SERVER_PORT}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,
@@ -39,7 +43,7 @@ export default defineConfig({
     {
       command: `"${process.execPath}" node_modules/vite/bin/vite.js --port ${PORT} --strictPort`,
       url: `http://localhost:${PORT}`,
-      reuseExistingServer: true,
+      reuseExistingServer: !process.env.EVORA_E2E_PORT,
       timeout: 180_000,
       env: { EVORA_SERVER: `http://localhost:${SERVER_PORT}` },
     },

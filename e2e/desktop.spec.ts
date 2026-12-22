@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { freePort } from './free-port';
 
 /**
  * The desktop app (Phase 10), launched with Electron on the built app
@@ -17,8 +18,6 @@ test.skip(!process.env.EVORA_DESKTOP_E2E, 'The desktop app has its own configura
 
 const ROOT = resolve(process.cwd());
 const MAIN = join(ROOT, 'dist-electron', 'electron', 'main.js');
-/** The team server's port in these tests (not one of the ports other tests use). */
-const HOST_PORT = 18787;
 
 const folders: string[] = [];
 function tempFolder(): string {
@@ -421,22 +420,23 @@ test('a plugin from plugins/examples runs in its sandboxed frame', async () => {
 });
 
 test('"Host a team server" starts the collaboration server, which answers /api/health, also through the app', async () => {
+  const port = await freePort();
   const { app, page } = await launch(tempFolder());
   await expect(page.getByRole('button', { name: 'New design file' })).toBeVisible();
   try {
     await menuClick(app, settingsMenu, 'Collaboration…');
     const dialog = page.getByRole('dialog', { name: 'Collaboration' });
-    await dialog.getByRole('textbox', { name: 'Port' }).fill(String(HOST_PORT));
+    await dialog.getByRole('textbox', { name: 'Port' }).fill(String(port));
     // "Use it in this app" is on: once the server runs, the window saves and reloads (its security policy names the server).
     const reloaded = page.waitForEvent('load', { timeout: 60_000 });
     await dialog.getByRole('button', { name: 'Start the server' }).click();
     await reloaded;
 
     // Others reach it on the network; here, at this computer's own address.
-    const health = (await (await fetch(`http://127.0.0.1:${HOST_PORT}/api/health`)).json()) as { ok: boolean };
+    const health = (await (await fetch(`http://127.0.0.1:${port}/api/health`)).json()) as { ok: boolean };
     expect(health.ok).toBe(true);
     // It serves the app too, for people with only a browser.
-    expect(await (await fetch(`http://127.0.0.1:${HOST_PORT}/`)).text()).toContain('<div id="root">');
+    expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toContain('<div id="root">');
 
     // The reloaded window's /api reaches that server.
     await expect(page.getByRole('button', { name: 'New design file' })).toBeVisible();
@@ -452,15 +452,15 @@ test('"Host a team server" starts the collaboration server, which answers /api/h
 
     await menuClick(app, settingsMenu, 'Collaboration…');
     // The dialog that started it went with the reload, sometimes before it could say so.
-    await expect(page.getByRole('status', { name: 'Team server' })).toContainText(`Running on port ${HOST_PORT}`);
+    await expect(page.getByRole('status', { name: 'Team server' })).toContainText(`Running on port ${port}`);
     await page.getByRole('dialog', { name: 'Collaboration' }).getByRole('button', { name: 'Stop the server' }).click();
     await expect(page.getByRole('status', { name: 'Team server' })).toContainText('Not running');
-    await expect.poll(async () => fetch(`http://127.0.0.1:${HOST_PORT}/api/health`).then(() => 'up', () => 'down')).toBe('down');
+    await expect.poll(async () => fetch(`http://127.0.0.1:${port}/api/health`).then(() => 'up', () => 'down')).toBe('down');
   } finally {
     await app.close();
   }
   // Quitting stops it in any case.
-  await expect.poll(async () => fetch(`http://127.0.0.1:${HOST_PORT}/api/health`).then(() => 'up', () => 'down')).toBe('down');
+  await expect.poll(async () => fetch(`http://127.0.0.1:${port}/api/health`).then(() => 'up', () => 'down')).toBe('down');
 });
 
 test('the presenter view of a slide show opens in a window of its own, without the bridge, and closes with the show’s window', async () => {

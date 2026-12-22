@@ -58,7 +58,7 @@ function routeTable(): string[] {
   } finally {
     hub.closeAll();
     store.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 
@@ -808,7 +808,7 @@ describe('security headers and static files', () => {
   afterAll(async () => {
     await site?.stop();
     rmSync(join(dist, '..', `secret-${process.pid}.txt`), { force: true });
-    rmSync(dist, { recursive: true, force: true });
+    rmSync(dist, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   it('gives the API its headers on every answer, errors included', async () => {

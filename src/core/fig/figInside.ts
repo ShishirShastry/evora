@@ -1,5 +1,5 @@
-import { isFrame, type Document, type LayerNode } from '../document/schema';
-import { num, obj, str } from './figFields';
+import { isFrame, isLayer, type Document, type LayerNode, type NodeId } from '../document/schema';
+import { guidKey, isNoGuid, list, num, obj, str } from './figFields';
 import type { KiwiObject } from './kiwi';
 
 /**
@@ -60,6 +60,80 @@ export function figSizingOut(doc: Document, node: LayerNode): KiwiObject {
     out.stackChildAlignSelf = stretched || (across ? node.layoutSizingVertical : node.layoutSizingHorizontal) === 'FILL' ? 'STRETCH' : 'AUTO';
   }
   return out;
+}
+
+/**
+ * A frame that hugs across its layout while everything in it fills it has nothing to hug: Figma leaves it the size it
+ * has, where hugging here asks for what is further in. Such a frame gets that size for good. An instance that is
+ * swapped somewhere for another component goes on hugging, as Figma measures what the new component holds.
+ */
+export function figHugsKept(doc: Document): Document {
+  type Changes = Partial<Record<string, unknown>> & { overrides?: Record<NodeId, Changes> };
+  const swapped = new Set<NodeId>();
+  const look = (overrides: Record<NodeId, Changes>): void => {
+    for (const id in overrides) {
+      const change = overrides[id] as Changes;
+      if (change.componentId !== undefined) swapped.add(id);
+      if (change.overrides) look(change.overrides);
+    }
+  };
+  const inside = new Map<NodeId, LayerNode[]>();
+  for (const id in doc.nodes) {
+    const node = doc.nodes[id];
+    if (!isLayer(node)) continue;
+    if (node.propRefs.componentId) swapped.add(id);
+    if (node.type === 'FRAME') look(node.overrides as Record<NodeId, Changes>);
+    const beside = inside.get(node.parentId);
+    if (beside) beside.push(node);
+    else inside.set(node.parentId, [node]);
+  }
+  const nodes = { ...doc.nodes };
+  for (const id in doc.nodes) {
+    const node = doc.nodes[id];
+    if (!isFrame(node) || (node.layoutMode !== 'HORIZONTAL' && node.layoutMode !== 'VERTICAL') || node.layoutWrap === 'WRAP' || swapped.has(id)) continue;
+    const horizontal = node.layoutMode === 'VERTICAL';
+    const key = horizontal ? 'layoutSizingHorizontal' : 'layoutSizingVertical';
+    if (node[key] !== 'HUG') continue;
+    const instance = node.kind === 'INSTANCE' && node.componentId !== null;
+    const flow = (inside.get(instance ? (node.componentId as NodeId) : id) ?? [])
+      .map((child): LayerNode => (instance ? ({ ...child, ...(node.overrides as Record<NodeId, Changes>)[child.id] } as LayerNode) : child))
+      .filter((child) => child.visible && child.layoutPositioning !== 'ABSOLUTE');
+    const fills = (child: LayerNode): boolean => child[key] === 'FILL' && !(child.type === 'TEXT' && (child.textAutoResize === 'WIDTH_AND_HEIGHT' || (!horizontal && child.textAutoResize === 'HEIGHT')));
+    if (flow.length > 0 && flow.every(fills)) nodes[id] = { ...node, [key]: 'FIXED' };
+  }
+  return { ...doc, nodes };
+}
+
+/**
+ * The turned layers of a file that fill the frame they are in, by their GUIDs.
+ * Figma stretches those along their own sides; here a turned layer is a box of
+ * a given size to the layout. Kits use them to keep the proportions of a frame.
+ */
+export function figTurnedFills(changes: readonly KiwiObject[]): Set<string> {
+  const out = new Set<string>();
+  for (const change of changes) {
+    const at = obj(change.transform);
+    if (Math.abs(num(at.m01)) + Math.abs(num(at.m10)) > 1e-6 && (num(change.stackChildPrimaryGrow) > 0 || str(change.stackChildAlignSelf) === 'STRETCH')) out.add(guidKey(change.guid));
+  }
+  return out;
+}
+
+/** The sizes Figma worked out for those layers in the instances of a file, by the GUIDs from an instance to the layer. */
+export function figTurnedSizes(worked: readonly KiwiObject[], turned: ReadonlySet<string>, changes: readonly KiwiObject[]): { path: string[]; width: number; height: number }[] {
+  const byOverrideKey = new Map<string, string>();
+  for (const change of changes) if (change.overrideKey && !isNoGuid(change.overrideKey)) byOverrideKey.set(guidKey(change.overrideKey), guidKey(change.guid));
+  const out: { path: string[]; width: number; height: number }[] = [];
+  for (const change of worked) {
+    for (const entry of list(change.derivedSymbolData).map(obj)) {
+      if (!entry.size) continue;
+      const steps = list(obj(entry.guidPath).guids).map(guidKey);
+      const path = steps.map((key) => byOverrideKey.get(key) ?? key);
+      if (!turned.has(path[path.length - 1] ?? '')) continue;
+      out.push({ path: [guidKey(change.guid), ...path], width: Math.max(0.01, num(obj(entry.size).x)), height: Math.max(0.01, num(obj(entry.size).y)) });
+    }
+  }
+  // From the outside in: a layer's size moves what is in it.
+  return out.sort((a, b) => a.path.length - b.path.length);
 }
 
 /** An ellipse's arc. `flipped`: the ellipse is mirrored in the file. */

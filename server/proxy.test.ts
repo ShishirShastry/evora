@@ -112,7 +112,7 @@ describe('the settings', () => {
     return path;
   };
   afterAll(() => {
-    for (const path of made) rmSync(path, { recursive: true, force: true });
+    for (const path of made) rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   const read = (args: string[], env: Record<string, string> = {}) => readConfig(args, env);
 
