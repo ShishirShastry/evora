@@ -1,3 +1,4 @@
+import { startOf } from '../document/changes';
 import { changedIdsInOrder } from '../document/changes';
 import { factsOf } from '../scene/facts';
 import { patchNodes, setNodes } from '../document/mutate';
@@ -369,7 +370,9 @@ function slotSources(doc: Document, componentId: NodeId): Map<string, FrameNode>
 let slotsSeen: { nodes: Document['nodes']; any: boolean } | null = null;
 /** Whether a document has any slot property at all (most do not; then slots cost nothing). */
 export function documentHasSlots(doc: Document): boolean {
-  if (slotsSeen?.nodes !== doc.nodes) slotsSeen = { nodes: doc.nodes, any: factsOf(doc.nodes).slots > 0 };
+  // While instances are brought into step their layers come and go, but those with slots are copies of a component's.
+  const nodes = startOf(doc.nodes);
+  if (slotsSeen?.nodes !== nodes) slotsSeen = { nodes, any: factsOf(nodes).slots > 0 };
   return slotsSeen.any;
 }
 

@@ -66,6 +66,11 @@ export function setNodes(doc: Document, changes: Readonly<Record<NodeId, DesignN
 
 /** Merges property patches into existing nodes. Unknown IDs are ignored. */
 export function patchNodes(doc: Document, patches: Readonly<Record<NodeId, NodePatch>>): Document {
+  return setNodes(doc, patched(doc, patches));
+}
+
+/** The nodes that patches make different, as they are with them. */
+export function patched(doc: Document, patches: Readonly<Record<NodeId, NodePatch>>): Record<NodeId, DesignNode> {
   const changes: Record<NodeId, DesignNode> = {};
   for (const id in patches) {
     const node = doc.nodes[id];
@@ -81,7 +86,7 @@ export function patchNodes(doc: Document, patches: Readonly<Record<NodeId, NodeP
     }
     if (differs) changes[id] = { ...node, ...patch } as DesignNode;
   }
-  return setNodes(doc, changes);
+  return changes;
 }
 
 type TableName = 'styles' | 'variables' | 'variableCollections';

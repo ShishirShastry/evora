@@ -51,11 +51,30 @@ const versions = new WeakMap<NodeMap, Version>();
 /** A history is cut off once it is this long, so that old versions do not pile up. */
 const KEPT = 256;
 
+/**
+ * Maps being changed in place (document/draft.ts). They are no version of anything yet, so nothing is remembered about
+ * them: a question about one is worked out from the whole of it, each time.
+ */
+const drafts = new WeakMap<NodeMap, NodeMap>();
+
+export function beginDraft(nodes: NodeMap, start: NodeMap): void {
+  drafts.set(nodes, start);
+}
+
+/** The map a draft was begun from; for any other map, itself. */
+export function startOf(nodes: NodeMap): NodeMap {
+  return drafts.get(nodes) ?? nodes;
+}
+
+export function endDraft(nodes: NodeMap): void {
+  drafts.delete(nodes);
+}
+
 function versionOf(nodes: NodeMap): Version {
   let version = versions.get(nodes);
   if (!version) {
     version = { parent: null, step: 0, ids: [], deep: [], left: [], settled: null, family: {} };
-    versions.set(nodes, version);
+    if (!drafts.has(nodes)) versions.set(nodes, version);
   }
   return version;
 }
@@ -158,6 +177,11 @@ export function carryOrder(prev: NodeMap, next: NodeMap, added: readonly NodeId[
   if (added.some((id) => NUMBER_LIKE.test(id))) return;
   const gone = new Set(removed);
   orders.set(next, [...(gone.size > 0 ? known.filter((id) => !gone.has(id)) : known), ...added]);
+}
+
+/** Forgets the list of a map that was changed in place (document/draft.ts). */
+export function forgetOrder(nodes: NodeMap): void {
+  orders.delete(nodes);
 }
 
 function placesOf(nodes: NodeMap): ReadonlyMap<NodeId, number> {

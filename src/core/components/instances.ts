@@ -1,3 +1,4 @@
+import { Draft } from '../document/draft';
 import { changedIds, changedIdsInOrder, idsOf, settle, touchedSince } from '../document/changes';
 import { factsOf, withInside } from '../scene/facts';
 import { applyConstraints } from '../ops/transform';
@@ -784,6 +785,7 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
   // The instances at one depth are brought into step together, against the document as it was before them: they
   // are not inside one another, so none changes what another reads. The tree is indexed once for each depth, not
   // once for each instance, which matters in a file with a thousand instances.
+  const draft = new Draft(next);
   let pending = queue;
   const done = new Set<NodeId>();
   for (let wave = 0; pending.length > 0 && wave < 200; wave++) {
@@ -800,8 +802,9 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
       inner.push(...out.inner);
       if (out.resized) resized.push({ id, ...out.resized });
     }
-    next = setNodes(next, changes);
-    if (resized.length > 0) next = setNodes(next, constrained(next, resized));
+    draft.set(changes);
+    if (resized.length > 0) draft.set(constrained(draft.doc, resized));
+    next = draft.doc;
     // An instance inside an instance that was made or changed is brought into step in its turn, even if it was before.
     const again = new Set(inner);
     for (const id of again) {
@@ -810,5 +813,5 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
     }
     pending = [...later.filter((id) => !again.has(id)), ...inner];
   }
-  return withComponentCopyAssets(next);
+  return withComponentCopyAssets(draft.done());
 }

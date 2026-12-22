@@ -1,6 +1,7 @@
+import { Draft } from '../document/draft';
 import { lockedHeightFor, lockedWidthFor } from './aspectLock';
 import { changedIds, idsOf, settle, touchedSince } from '../document/changes';
-import { patchNodes, setNodes } from '../document/mutate';
+import { patchNodes } from '../document/mutate';
 import {
   isFrame,
   isLayer,
@@ -165,6 +166,10 @@ function allowedSizing(doc: Document, node: LayerNode, axis: Axis): LayoutSizing
  * on itself and on what it is in.
  */
 export function settleSizing(doc: Document, changed?: Iterable<NodeId>): Document {
+  return patchNodes(doc, sizingPatches(doc, changed));
+}
+
+function sizingPatches(doc: Document, changed?: Iterable<NodeId>): Record<NodeId, LayerPatch> {
   const patches: Record<NodeId, LayerPatch> = {};
   const look = (id: NodeId): void => {
     const node = doc.nodes[id];
@@ -183,7 +188,7 @@ export function settleSizing(doc: Document, changed?: Iterable<NodeId>): Documen
       for (const childId of getChildIds(doc, id)) look(childId);
     }
   } else for (const id of idsOf(doc.nodes)) look(id);
-  return patchNodes(doc, patches);
+  return patches;
 }
 
 /** The room a layer takes up in a row or a column: its box, or the box round it when it is rotated. */
@@ -782,7 +787,12 @@ function startsPass(doc: Document, node: DesignNode | undefined): node is FrameN
  * where one starts depends on a frame and the one it is in.
  */
 function layoutAll(doc: Document, measurer: TextMeasurer, changed: ReadonlySet<NodeId> | null): Document {
-  let next = settleSizing(doc, changed ?? undefined);
+  // In a large document, and after a few passes in any (an edit changes one or two frames; opening a file, or fonts
+  // arriving, may change thousands), a pass is done on a small document of one frame's layers, and what it changed is
+  // written into the one copy of the document's map that is made for all of them.
+  const draft = new Draft(doc);
+  const sized = draft.patch(sizingPatches(doc, changed ?? undefined));
+  let next = draft.doc;
   const roots: Roots = new Map();
   const seen = new Set<NodeId>();
   const consider = (id: NodeId, above = Infinity): void => {
@@ -803,38 +813,30 @@ function layoutAll(doc: Document, measurer: TextMeasurer, changed: ReadonlySet<N
   };
   if (changed) {
     for (const id of changed) reach(id);
-    if (next !== doc) for (const id of changedIds(doc.nodes, next.nodes)) reach(id);
+    for (const id of sized) reach(id);
   } else for (const id of idsOf(next.nodes)) consider(id);
 
   const pass = (from: Document, id: NodeId): Document => ((from.nodes[id] as FrameNode).layoutMode === 'GRID' ? layoutGridFrame(from, id, measurer) : layoutTree(from, id, measurer));
-  // A pass that changes something copies the document's map. In a large document, and after a few passes in any (an
-  // edit changes one or two frames; opening a file, or fonts arriving, may change thousands), they are done on small
-  // documents of one frame's layers each, and the whole document is changed once for all the frames of a depth: none
-  // of those is inside another.
-  let copies = factsOf(next.nodes).size > LARGE ? MAX_WHOLE_PASSES : 0;
+  let whole = factsOf(doc.nodes).size > LARGE ? 0 : MAX_WHOLE_PASSES;
   while (roots.size > 0) {
     const depth = Math.max(...roots.keys());
     const ids = (roots.get(depth) as NodeId[]).sort((a, b) => (a < b ? -1 : 1));
     roots.delete(depth);
-    const start = next;
+    // (None of the frames of a depth is inside another.)
     const changes: Record<NodeId, DesignNode> = {};
     for (const id of ids) {
-      if (copies < MAX_WHOLE_PASSES) {
-        const after = pass(next, id);
-        if (after !== next) copies++;
-        next = after;
-        continue;
-      }
-      const part = partOf(next, id);
+      const part = whole > 0 ? next : partOf(next, id);
       const after = pass(part, id);
       if (after === part) continue;
+      whole--;
       for (const each of changedIds(part.nodes, after.nodes)) changes[each] = after.nodes[each] as DesignNode;
     }
-    next = setNodes(next, changes);
+    draft.set(changes);
+    next = draft.doc;
     // What this depth changed bears on the frames round it, which are still to come.
-    if (changed && next !== start) for (const id of changedIds(start.nodes, next.nodes)) reach(id, depth);
+    if (changed) for (const id in changes) reach(id, depth);
   }
-  return next;
+  return draft.done();
 }
 
 /** From this many nodes, copying the document's map costs more than making a small document for each frame. */
