@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { readZip } from '../src/core/files/zip';
+import { freePort } from './free-port';
 import { button, canvas, click, drag, draw, layer, set } from './v11-helpers';
 
 /**
@@ -16,8 +17,6 @@ import { button, canvas, click, drag, draw, layer, set } from './v11-helpers';
 test.skip(!process.env.EVORA_DESKTOP_E2E, 'The desktop app has its own configuration: npm run e2e:desktop');
 
 const MAIN = join(resolve(process.cwd()), 'dist-electron', 'electron', 'main.js');
-/** The team server's port here (not one of the ports other tests use). */
-const HOST_PORT = 18791;
 
 let folder: string;
 let app: ElectronApplication;
@@ -128,11 +127,12 @@ test('a website is previewed, saved as a ZIP archive, and published on a team se
   // In the app's own menu on a Mac.
   await nativeMenu(process.platform === 'darwin' ? 'Evora' : 'File', 'Collaboration…');
   const hosting = page.getByRole('dialog', { name: 'Collaboration' });
-  await hosting.getByRole('textbox', { name: 'Port' }).fill(String(HOST_PORT));
+  const port = await freePort();
+  await hosting.getByRole('textbox', { name: 'Port' }).fill(String(port));
   const reloaded = page.waitForEvent('load', { timeout: 60_000 });
   await button(hosting, 'Start the server').click();
   await reloaded;
-  const server = `http://127.0.0.1:${HOST_PORT}`;
+  const server = `http://127.0.0.1:${port}`;
   const made = await fetch(`${server}/api/auth/signup`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -156,7 +156,7 @@ test('a website is previewed, saved as a ZIP archive, and published on a team se
   await link.click();
   await expect.poll(opened).toHaveLength(1);
   const [address] = await opened();
-  expect(address).toMatch(new RegExp(`^http://[^/]+:${HOST_PORT}/site/wren/$`));
+  expect(address).toMatch(new RegExp(`^http://[^/]+:${port}/site/wren/$`));
   const site = await fetch(address as string);
   expect(site.status).toBe(200);
   expect(await site.text()).toContain('<title>');

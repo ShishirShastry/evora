@@ -50,7 +50,8 @@ The steps that change files are `scripts/release.ts`.
 
 **When a build fails,** no release was published, but `main` already has the new
 version, and the container image may already be out (the *self-host* job pushes it
-as soon as its own checks pass). If it was a passing problem, re-run the failed jobs. If it needs a fix,
+as soon as its own checks pass). When GitHub had no free Mac, `wait-for-mac.yml` asks again by itself for up to
+five hours. If it was another passing problem, re-run the failed jobs. If it needs a fix,
 merge the fix (with its note under the version's own section of `CHANGELOG.md`),
 then run **Cut a release** with `again`: it deletes the unpublished draft and
 its tag, tags the newest `main` with the same version and builds it. A version
@@ -70,7 +71,9 @@ Setting the version and the changelog yourself, committing and pushing the tag
      builds the installers with electron-builder and uploads them, with the
      update files, into the draft. On macOS one job builds both Apple silicon
      (arm64) and Intel (x64), so one `latest-mac.yml` lists both. Then each
-     job **smoke-tests** what it built on its own system: it installs the
+     job runs the desktop app's tests (`npm run e2e:desktop`) on its own system.
+     Pull requests do not wait for a Mac, so this is where the Mac tests must pass
+     for a release. After that each job **smoke-tests** what it built on its own system: it installs the
      Windows installer silently, opens each Mac disk image (the Intel one
      through Rosetta), installs the `.deb` and runs the AppImage, and starts the
      app with `--smoke-test` (electron/smoke.ts). The app's window must load
@@ -97,7 +100,7 @@ Setting the version and the changelog yourself, committing and pushing the tag
    Download at least one installer and try it.
 3. **Publish the draft** (Edit -> Publish release), **only if every job of the
    Release run is green.** The desktop jobs upload into the draft before their
-   smoke tests run, so a draft can hold installers that failed them. Only now can people and
+   tests run, so a draft can hold installers that failed them. Only now can people and
    installed copies see it. To withdraw a bad release, delete it (or mark it
    as a pre-release) and release a higher version; never re-use a tag.
 

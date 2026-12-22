@@ -28,7 +28,7 @@ export async function testServer(options: Partial<ServerOptions> = {}): Promise<
     dataDir,
     async stop() {
       await server.close();
-      rmSync(dataDir, { recursive: true, force: true });
+      rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     },
   };
 }

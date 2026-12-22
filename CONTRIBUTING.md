@@ -36,9 +36,11 @@ Where things live is in the README's [project layout](README.md#build-with-us), 
 4. Run the checks before you push:
 
    ```bash
-   npm run check      # TypeScript and the unit tests
-   npm run e2e        # browser tests, for changes to the interface (they use Microsoft Edge)
+   npm run check      # TypeScript and the unit tests, while you work
+   npm run verify     # everything GitHub checks: those, the build, the browser tests and the desktop app's tests
    ```
+
+   `npm run verify` uses Microsoft Edge, or Chrome where there is no Edge. On Linux without a screen the desktop tests need `xvfb`.
 
 5. Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
 6. Open the pull request and fill in its template. Screenshots or a short screen recording help a lot for interface changes.

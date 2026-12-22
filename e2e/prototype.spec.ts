@@ -31,6 +31,8 @@ async function set(page: Page, label: string, value: string): Promise<void> {
 
 /** Clicks a point of the prototype, in the prototype's own pixels. */
 async function tap(page: Page, x: number, y: number): Promise<void> {
+  // The canvas gets its size, and so its place, when it is first painted: a click before that lands beside what it is for.
+  await expect.poll(() => stage(page).evaluate((element) => (element as HTMLCanvasElement).style.width)).not.toBe('');
   const box = await stage(page).boundingBox();
   if (!box) throw new Error('prototype not visible');
   await page.mouse.click(box.x + x, box.y + y);
