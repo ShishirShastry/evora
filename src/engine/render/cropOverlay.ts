@@ -1,4 +1,4 @@
-import { applyToPoint, getChildIds, getWorldMatrix, isLayer, multiply, type Document, type Matrix, type NodeId, type Point } from '../../core';
+import { applyToPoint, getWorldMatrix, isLayer, multiply, nodesThat, shownInPaintOrder, type Document, type Matrix, type NodeId, type Point } from '../../core';
 import type { ImageSource } from '../images/imageCache';
 import { CROP_HANDLE_PX, type CropGeometry } from '../input/cropHandles';
 import { worldToScreen, type Viewport } from '../viewport';
@@ -84,17 +84,8 @@ export function drawCropOverlay(ctx: Ctx, geometry: CropGeometry, viewport: View
 
 /** The slices of a page, at any depth, that are shown. */
 export function slicesOf(doc: Document, pageId: NodeId): NodeId[] {
-  const out: NodeId[] = [];
-  const walk = (id: NodeId): void => {
-    for (const child of getChildIds(doc, id)) {
-      const node = doc.nodes[child];
-      if (!isLayer(node) || !node.visible) continue;
-      if (node.type === 'SLICE') out.push(child);
-      else walk(child);
-    }
-  };
-  walk(pageId);
-  return out;
+  const slices = nodesThat(doc.nodes, 'slices', (node) => node.type === 'SLICE');
+  return slices.size === 0 ? [] : shownInPaintOrder(doc, pageId, slices);
 }
 
 /** Slices are drawn on the canvas as dashed outlines (they paint nothing in the design or its exports). */

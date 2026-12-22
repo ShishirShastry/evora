@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ComponentListThumbnail, ComponentPicker } from '../components/ComponentPicker';
 import { COMPONENT_DRAG_TYPE } from '../../state/componentActions';
 import { InstanceOverrides, LinksEditor, PropExtras, SetTools, ShownLinks } from './ComponentExtras';
@@ -37,10 +37,13 @@ import {
   slotOf as slotOfLayer,
   canRestoreComponent,
   canWrapInSlot,
+  changedIds,
+  countInstances,
   deletedMainOf,
   swapInstances,
   variantOptions,
   type ComponentProp,
+  type DesignNode,
   type ComponentPropType,
   type Document,
   type FrameNode,
@@ -55,6 +58,7 @@ import { Row, Section } from './panelParts';
 import { Adorned } from './TokenSections';
 import { MakeSlotButton, SlotControl, SlotLayerSection } from './SlotControls';
 import { DeletedComponentsList } from './DeletedComponents';
+import { visibleRows } from './LayersPanel';
 
 /** Display only: a short caption over a group of fields. */
 const CAPTION = 'text-[11px] font-medium text-dim';
@@ -392,11 +396,7 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
   }
 
   if (only && isComponent(only)) {
-    let count = 0;
-    for (const id in doc.nodes) {
-      const node = doc.nodes[id];
-      if (isInstance(node) && node.componentId === only.id) count++;
-    }
+    const count = countInstances(doc, only.id);
     const set = setOf(doc, only.id);
     return (
       <Section title="Component">
@@ -451,9 +451,6 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
 
   if (instances.length > 0 && instances.length === layers.length) {
     const componentId = instances.every((instance) => instance.componentId === instances[0]?.componentId) ? (instances[0]?.componentId ?? '') : '';
-    // A component cannot be shown inside itself, so the ones these instances are in are left out.
-    const above = new Set(instances.flatMap((instance) => getAncestorIds(doc, instance.id)));
-    const choices = listComponents(doc).filter((component) => !above.has(component.id));
     const single = instances.length === 1 ? (instances[0] as FrameNode) : null;
     return (
       <Section title="Instance">
@@ -461,28 +458,20 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
           <span className="w-20 flex-none text-dim">Component</span>
           {/* Figma's instance swap: the component's mark inside the left end of the field. */}
           <Adorned mark={<span className="flex text-accent"><Icon name="component" size={12} /></span>}>
-          <select
-            aria-label="Component shown"
-            className="ev-field min-w-0 flex-1 !pl-7"
-            value={componentId}
-            onChange={(event) => {
-              const next = event.currentTarget.value;
+          <ShownComponent
+            doc={doc}
+            instances={instances}
+            componentId={componentId}
+            onChange={(next) =>
               apply('Swap instance', (d) =>
                 swapInstances(
                   d,
                   instances.map((instance) => instance.id),
                   next,
                 ),
-              );
-            }}
-          >
-            {componentId === '' && <option value="">Mixed</option>}
-            {choices.map((component) => (
-              <option key={component.id} value={component.id}>
-                {setOf(doc, component.id) ? `${setOf(doc, component.id)?.name} / ${component.name}` : component.name}
-              </option>
-            ))}
-          </select>
+              )
+            }
+          />
           </Adorned>
         </Row>
         <div className={KEYS}>
@@ -600,6 +589,96 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
   return null;
 }
 
+/** Up to this many components, lists of them are simply made in full; longer ones hold what is in view or asked for. */
+const SHORT_LIST = 300;
+
+/**
+ * The field that says which component instances show, and swaps it. In a file
+ * with a great many components its choices are only made once the field is
+ * reached for: ten thousand of them for every layer selected would be slow.
+ */
+function ShownComponent({ doc, instances, componentId, onChange }: { doc: Document; instances: readonly FrameNode[]; componentId: NodeId | ''; onChange: (next: NodeId) => void }) {
+  const [reached, setReached] = useState(false);
+  const all = listComponents(doc);
+  const reach = (): void => setReached(true);
+  // A component cannot be shown inside itself, so the ones these instances are in are left out.
+  const above = new Set(instances.flatMap((instance) => getAncestorIds(doc, instance.id)));
+  const choices = (reached || all.length <= SHORT_LIST ? all : [doc.nodes[componentId]].filter(isComponent)).filter((component) => !above.has(component.id));
+  return (
+    <select
+      aria-label="Component shown"
+      className="ev-field min-w-0 flex-1 !pl-7"
+      value={componentId}
+      onPointerEnter={reach}
+      onFocus={reach}
+      onBlur={() => setReached(false)}
+      onChange={(event) => onChange(event.currentTarget.value)}
+    >
+      {componentId === '' && <option value="">Mixed</option>}
+      {choices.map((component) => (
+        <option key={component.id} value={component.id}>
+          {setOf(doc, component.id) ? `${setOf(doc, component.id)?.name} / ${component.name}` : component.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+interface ListedComponent {
+  component: FrameNode;
+  /** The name it is listed and searched by: a variant's is its set's name and its own. */
+  full: string;
+  /** The name of the library it comes from. */
+  library: string | null;
+}
+
+/** The components a search finds, by the group they are listed under. */
+function groupedComponents(doc: Document, query: string): Map<string, ListedComponent[]> {
+  const wanted = query.trim().toLowerCase();
+  const groups = new Map<string, ListedComponent[]>();
+  for (const component of listComponents(doc)) {
+    const set = setOf(doc, component.id);
+    const library = libraryOf(doc, component.id)?.name ?? null;
+    if (wanted !== '' && !`${library ?? ''}\n${set?.name ?? ''}\n${component.name}\n${component.description}`.toLowerCase().includes(wanted)) continue;
+    const name = set ? `${set.name}/${component.name}` : component.name;
+    // A component from a library is listed under the library's name.
+    const full = library !== null ? `${library}/${name}` : name;
+    const slash = full.lastIndexOf('/');
+    const group = slash > 0 ? full.slice(0, slash).trim() : '';
+    const members = groups.get(group);
+    if (members) members.push({ component, full, library });
+    else groups.set(group, [{ component, full, library }]);
+  }
+  return groups;
+}
+
+/** `groupedComponents`, made again only when a change has to do with a component, a set or a page. */
+function useGroupedComponents(doc: Document, query: string): Map<string, ListedComponent[]> {
+  const last = useRef<{ doc: Document; query: string; groups: Map<string, ListedComponent[]> } | null>(null);
+  return useMemo(() => {
+    const before = last.current;
+    const matters = (node: DesignNode | undefined): boolean => node?.type === 'PAGE' || (node?.type === 'FRAME' && (node.kind === 'COMPONENT' || node.kind === 'COMPONENT_SET'));
+    // (A component can also be moved to another page with what it is in.)
+    const moved = (before: DesignNode | undefined, after: DesignNode | undefined): boolean => before !== undefined && after !== undefined && before.parentId !== after.parentId;
+    const groups =
+      before && before.query === query && !changedIds(before.doc.nodes, doc.nodes).some((id) => matters(before.doc.nodes[id]) || matters(doc.nodes[id]) || moved(before.doc.nodes[id], doc.nodes[id]))
+        ? before.groups
+        : groupedComponents(doc, query);
+    last.current = { doc, query, groups };
+    return groups;
+  }, [doc, query]);
+}
+
+/** Heights in the list, in pixels: of a row (`h-7`) and of a group's heading. */
+const ROW_HEIGHT = 28;
+const HEADING_HEIGHT = 28;
+
+/** How far outside the view, in pixels, a group is still made. */
+const NEAR = 300;
+
+/** Empty room in a list, in place of rows that are not in view. */
+const Room = ({ height }: { height: number }) => <li role="presentation" className="list-none" style={{ height }} />;
+
 /**
  * The components of the file, to find one and place an instance of it. A
  * name with slashes in it ("Buttons/Primary") is filed under what comes
@@ -609,29 +688,27 @@ export function ComponentsPanel() {
   const { store } = useEditorContext();
   const doc = useEditor((s) => s.doc);
   const [query, setQuery] = useState('');
-  const components = useMemo(() => listComponents(doc), [doc]);
+  const groups = useGroupedComponents(doc, query);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [view, setView] = useState({ top: 0, height: 1200 });
+  const count = listComponents(doc).length;
   // With no component left, only the deleted ones are listed (to restore them).
-  if (components.length === 0) return <DeletedComponentsOnly />;
-  const wanted = query.trim().toLowerCase();
-  const found = components.filter((component) => {
-    const set = setOf(doc, component.id);
-    return wanted === '' || `${libraryOf(doc, component.id)?.name ?? ''}\n${set?.name ?? ''}\n${component.name}\n${component.description}`.toLowerCase().includes(wanted);
-  });
-  const groups = new Map<string, FrameNode[]>();
-  /** The name a component is listed and searched by: a variant's is its set's name and its own. */
-  const full = (component: FrameNode): string => {
-    const set = setOf(doc, component.id);
-    const name = set ? `${set.name}/${component.name}` : component.name;
-    // A component from a library is listed under the library's name.
-    const library = libraryOf(doc, component.id);
-    return library ? `${library.name}/${name}` : name;
+  if (count === 0) return <DeletedComponentsOnly />;
+  const measure = (): void => {
+    const list = listRef.current;
+    if (list) setView({ top: list.scrollTop, height: list.clientHeight });
   };
-  for (const component of found) {
-    const name = full(component);
-    const slash = name.lastIndexOf('/');
-    const group = slash > 0 ? name.slice(0, slash).trim() : '';
-    groups.set(group, [...(groups.get(group) ?? []), component]);
-  }
+  // In a long list only the rows in view, and a few either side, are made; the rest is empty room of the same height.
+  const long = count > SHORT_LIST;
+  let below = 0;
+  const parts = [...groups.entries()].map(([group, members]) => {
+    const heading = group === '' ? 0 : HEADING_HEIGHT;
+    const top = below + heading;
+    below = top + members.length * ROW_HEIGHT;
+    const { start, end } = long ? visibleRows(members.length, view.top - top, view.height, ROW_HEIGHT) : { start: 0, end: members.length };
+    const near = !long || (below > view.top - NEAR && top - heading < view.top + view.height + NEAR);
+    return { group, members, start, end, near };
+  });
   const goTo = (id: NodeId): void => {
     // A component from a library is in the library's file.
     if (libraryOf(doc, id)) return;
@@ -665,13 +742,14 @@ export function ComponentsPanel() {
         </Adorned>
       </div>
       {/* Rows like Figma's assets: inset from the panel's edge, rounded, each with the component's mark. */}
-      <ul aria-label="Components" className="m-0 min-h-0 list-none overflow-y-auto p-0 pb-2">
-        {found.length === 0 && <li className="mx-1.5 px-2 py-1.5 text-[11px] text-faint">No component matches</li>}
-        {[...groups.entries()].map(([group, members]) => (
+      <ul ref={listRef} aria-label="Components" className="m-0 min-h-0 list-none overflow-y-auto p-0 pb-2" onScroll={long ? measure : undefined}>
+        {groups.size === 0 && <li className="mx-1.5 px-2 py-1.5 text-[11px] text-faint">No component matches</li>}
+        {parts.map(({ group, members, start, end, near }) => !near ? <Room key={group} height={members.length * ROW_HEIGHT + (group === '' ? 0 : HEADING_HEIGHT)} /> : (
           <li key={group} className="list-none">
-            {group !== '' && <div className="truncate px-3.5 pb-1 pt-2 text-[11px] font-medium text-dim">{group}</div>}
+            {group !== '' && <div className="truncate px-3.5 pb-1 pt-2 text-[11px] font-medium text-dim" style={long ? { height: HEADING_HEIGHT } : undefined}>{group}</div>}
             <ul aria-label={group === '' ? 'Ungrouped components' : group} className="m-0 list-none p-0">
-              {members.map((component) => (
+              {start > 0 && <Room height={start * ROW_HEIGHT} />}
+              {members.slice(start, end).map(({ component, full, library }) => (
                 <li
                   key={component.id}
                   draggable
@@ -681,21 +759,21 @@ export function ComponentsPanel() {
                     event.dataTransfer.effectAllowed = 'copy';
                   }}
                   className="ev-row mx-1.5 flex h-7 items-center gap-1 rounded-md pl-2 pr-0.5 hover:bg-hover"
-                  title={[component.description, libraryOf(doc, component.id) ? `From the library “${libraryOf(doc, component.id)?.name}”. It is edited in that file.` : ''].filter(Boolean).join('\n') || undefined}
+                  title={[component.description, library !== null ? `From the library “${library}”. It is edited in that file.` : ''].filter(Boolean).join('\n') || undefined}
                 >
                   <button
                     type="button"
                     className="flex h-full min-w-0 flex-1 cursor-default items-center gap-2 rounded-[4px] border-0 bg-transparent p-0 text-left"
-                    aria-label={`Go to component ${full(component)}`}
+                    aria-label={`Go to component ${full}`}
                     onClick={() => goTo(component.id)}
                   >
                     <ComponentListThumbnail doc={doc} id={component.id} />
-                    <span className="min-w-0 truncate">{group === '' ? component.name : full(component).slice(full(component).lastIndexOf('/') + 1).trim()}</span>
+                    <span className="min-w-0 truncate">{group === '' ? component.name : full.slice(full.lastIndexOf('/') + 1).trim()}</span>
                   </button>
                   <button
                     type="button"
                     className="ev-icon-button !h-6 !w-6"
-                    aria-label={`Insert an instance of ${full(component)}`}
+                    aria-label={`Insert an instance of ${full}`}
                     title="Insert an instance in the middle of the view"
                     onClick={() => insertInstance(store, component.id)}
                   >
@@ -703,6 +781,7 @@ export function ComponentsPanel() {
                   </button>
                 </li>
               ))}
+              {end < members.length && <Room height={(members.length - end) * ROW_HEIGHT} />}
             </ul>
           </li>
         ))}
@@ -714,7 +793,7 @@ export function ComponentsPanel() {
 
 function DeletedComponentsOnly() {
   const doc = useEditor((s) => s.doc);
-  if (!doc || Object.values(doc.nodes).every((node) => node.type !== 'PAGE' || !node.deletedComponents?.length)) return null;
+  if (!doc || !getChildIds(doc, null).some((id) => { const node = doc.nodes[id]; return node?.type === 'PAGE' && !!node.deletedComponents?.length; })) return null;
   return (
     <section aria-label="Components" className="flex max-h-[34%] flex-none flex-col border-b border-line">
       <DeletedComponentsList />

@@ -1,3 +1,4 @@
+import { factsOf } from '../scene/facts';
 import { patchNodes } from '../document/mutate';
 import { isFrame, isLayer, type Document, type FrameNode, type InstanceOverrides, type LayerNode, type LayerPatch, type NodeId } from '../document/schema';
 import { getAncestorIds, getChildIds, getDescendantIds } from '../scene/tree';
@@ -231,9 +232,12 @@ export function instancesOf(doc: Document, componentOrSetId: NodeId): NodeId[] {
   const wanted = new Set<NodeId>([componentOrSetId]);
   if (isFrame(target) && target.kind === 'COMPONENT_SET') for (const id of getChildIds(doc, componentOrSetId)) wanted.add(id);
   const out: NodeId[] = [];
-  for (const id in doc.nodes) {
-    const node = doc.nodes[id];
-    if (isInstance(node) && node.componentId !== null && wanted.has(node.componentId) && !libraryOf(doc, id)) out.push(id);
+  const facts = factsOf(doc.nodes);
+  for (const componentId of wanted) {
+    for (const id of facts.usersOf(componentId)) {
+      const node = doc.nodes[id];
+      if (isInstance(node) && node.componentId === componentId && !libraryOf(doc, id)) out.push(id);
+    }
   }
   return out.sort();
 }

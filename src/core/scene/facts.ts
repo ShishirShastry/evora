@@ -1,6 +1,6 @@
-import { changedIds, familyOf, type Touched } from '../document/changes';
+import { changedIds, familyOf, idsOf, type Family, type Touched } from '../document/changes';
 import { isFrame, isLayer, type DesignNode, type Document, type FrameNode, type InstanceOverrides, type NodeId, type NodeMap } from '../document/schema';
-import { getChildIds } from './tree';
+import { compareSiblings, getAncestorIds, getChildIds } from './tree';
 
 const isInstance = (node: DesignNode | undefined): node is FrameNode => isFrame(node) && node.kind === 'INSTANCE';
 
@@ -129,4 +129,51 @@ export function withInside(doc: Document, touched: Touched): Set<NodeId> {
     for (const childId of getChildIds(doc, id)) stack.push(childId);
   }
   return out;
+}
+
+/** For each document, sets of layers that have something in common, by its name, each as of the version it was last asked about. */
+const found = new WeakMap<Family, Map<string, { nodes: NodeMap; ids: Set<NodeId> }>>();
+
+/**
+ * The nodes a test holds for, in no particular order. `name` says which test
+ * it is: the set is kept under it and brought from version to version by what
+ * changed. The test may look at nothing but the node. The set holds until the
+ * next question under that name.
+ */
+export function nodesThat(nodes: NodeMap, name: string, test: (node: DesignNode) => boolean): ReadonlySet<NodeId> {
+  const family = familyOf(nodes);
+  let kept = found.get(family);
+  if (!kept) found.set(family, (kept = new Map()));
+  let entry = kept.get(name);
+  if (!entry) {
+    entry = { nodes, ids: new Set(idsOf(nodes).filter((id) => test(nodes[id] as DesignNode))) };
+    kept.set(name, entry);
+  } else if (entry.nodes !== nodes) {
+    for (const id of changedIds(entry.nodes, nodes)) {
+      const node = nodes[id];
+      if (node && test(node)) entry.ids.add(id);
+      else entry.ids.delete(id);
+    }
+    entry.nodes = nodes;
+  }
+  return entry.ids;
+}
+
+/**
+ * Those of some layers that are on a page and shown (each layer they are in
+ * as well), in the order they are painted in, a layer before what is in it.
+ */
+export function shownInPaintOrder(doc: Document, pageId: NodeId, ids: Iterable<NodeId>, hidden = false): NodeId[] {
+  const paths: DesignNode[][] = [];
+  for (const id of ids) {
+    const path = [id, ...getAncestorIds(doc, id)].map((each) => doc.nodes[each]);
+    if (path[path.length - 1]?.id !== pageId || path.length < 2) continue;
+    const nodes = path.filter((node): node is DesignNode => node !== undefined).reverse();
+    if (hidden || nodes.every((node) => !isLayer(node) || node.visible)) paths.push(nodes);
+  }
+  paths.sort((a, b) => {
+    for (let i = 0; i < a.length && i < b.length; i++) if (a[i] !== b[i]) return compareSiblings(a[i] as DesignNode, b[i] as DesignNode);
+    return a.length - b.length;
+  });
+  return paths.map((path) => (path[path.length - 1] as DesignNode).id);
 }

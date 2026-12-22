@@ -15,7 +15,6 @@ import {
   isLayer,
   isPage,
   multiply,
-  referencedAssetHashes,
   unionRects,
   type Document,
   type ExportSetting,
@@ -174,8 +173,7 @@ async function assetsFor(doc: Document, ids: readonly NodeId[], env: ExportEnvir
   }
   const svg: Record<string, SvgImage> = {};
   const pdf: Record<string, PdfImage> = {};
-  for (const hash of referencedAssetHashes(doc)) {
-    if (!wanted.has(hash)) continue;
+  for (const hash of wanted) {
     const info = doc.assets[hash];
     const asset = await env.loadAsset(hash);
     if (!info || !asset) continue;

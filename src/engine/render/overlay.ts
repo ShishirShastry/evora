@@ -14,7 +14,11 @@ import {
   flowsOf,
   getWorldBounds,
   frameGuides,
+  getAncestorIds,
   getChildIds,
+  nodesThat,
+  shownInPaintOrder,
+  textLayoutEpoch,
   getTangent,
   handleVertex,
   isVector,
@@ -437,16 +441,9 @@ function framesWithGrids(doc: Document, pageId: NodeId): NodeId[] {
   }
   const cached = perPage.get(pageId);
   if (cached) return cached;
-  const out: NodeId[] = [];
-  const walk = (parentId: NodeId): void => {
-    for (const id of getChildIds(doc, parentId)) {
-      const node = doc.nodes[id];
-      if (!isLayer(node) || !node.visible) continue;
-      if (node.type === 'FRAME' && node.layoutGrids.some((grid) => grid.visible)) out.push(id);
-      if (node.type === 'FRAME' || node.type === 'GROUP') walk(id);
-    }
-  };
-  walk(pageId);
+  const framed = nodesThat(doc.nodes, 'framesWithGrids', (node) => node.type === 'FRAME' && node.layoutGrids.some((grid) => grid.visible));
+  // (Frames are in frames and groups alone; what is in a boolean group is drawn as one shape.)
+  const out = shownInPaintOrder(doc, pageId, framed).filter((id) => getAncestorIds(doc, id).every((above) => doc.nodes[above]?.type !== 'BOOLEAN_OPERATION'));
   perPage.set(pageId, out);
   return out;
 }
@@ -462,11 +459,28 @@ function polygon(ctx: Ctx, points: readonly Point[]): void {
   ctx.closePath();
 }
 
+/** Names cut to a width, by font, width and name: a page can show thousands of them, each measured many times to cut it. */
+const fitted = new Map<string, string>();
+let fittedEpoch = -1;
+const FITTED_MAX = 20_000;
+
 function fitText(ctx: Ctx, text: string, maxWidth: number): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let cut = text;
-  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1);
-  return `${cut}…`;
+  // Fonts that arrived measure differently.
+  if (fittedEpoch !== textLayoutEpoch() || fitted.size > FITTED_MAX) {
+    fitted.clear();
+    fittedEpoch = textLayoutEpoch();
+  }
+  const key = `${ctx.font}|${maxWidth}|${text}`;
+  const known = fitted.get(key);
+  if (known !== undefined) return known;
+  let out = text;
+  if (ctx.measureText(text).width > maxWidth) {
+    let cut = text;
+    while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1);
+    out = `${cut}…`;
+  }
+  fitted.set(key, out);
+  return out;
 }
 
 /**
