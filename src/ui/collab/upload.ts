@@ -1,4 +1,4 @@
-import { createDocument, type Document } from '../../core';
+import { createDocument, type Document, type FileKind } from '../../core';
 import type { EvoraApi } from '../../collab/api';
 import { makeClock, newClientId, type ClockState } from '../../collab/protocol';
 import { registersFromDocument } from '../../collab/registers';
@@ -24,6 +24,6 @@ export async function uploadDocument(api: EvoraApi, storage: DocumentStorage | n
 }
 
 /** A new, empty shared document in a workspace (one empty page, as a new file on this device has). */
-export function newSharedDocument(api: EvoraApi, workspaceId: string, name = 'Untitled'): Promise<string> {
-  return uploadDocument(api, null, createDocument(name), workspaceId);
+export function newSharedDocument(api: EvoraApi, workspaceId: string, name?: string, kind: FileKind = 'DESIGN'): Promise<string> {
+  return uploadDocument(api, null, createDocument(name, kind), workspaceId);
 }

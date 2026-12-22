@@ -8,6 +8,7 @@ export * from './math/geometry';
 export * from './math/matrix';
 export * from './document/schema';
 export * from './document/factory';
+export * from './document/pageKind';
 export * from './document/mutate';
 export * from './document/validate';
 export * from './document/serialize';

@@ -9,6 +9,7 @@ import { freshKeys } from '../order';
 import { createLayer, createPage, DEFAULT_PAGE_BACKGROUND, textLayoutSizing } from './factory';
 import { normalizeLayoutExtras } from './layoutExtras';
 import {
+  PAGE_KINDS,
   ARROW_TYPES,
   BLEND_MODES,
   BOOLEAN_OPERATIONS,
@@ -98,6 +99,7 @@ import {
   type LayerType,
   type LayoutGrid,
   type NodeId,
+  type PageKind,
   type PageNode,
   type Paint,
   type RGB,
@@ -1003,6 +1005,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
       prototypeDevice: oneOf(raw.prototypeDevice, PROTOTYPE_DEVICES, 'NONE'),
       exportSettings: exportSettings(raw.exportSettings),
     };
+    if ((PAGE_KINDS as readonly unknown[]).includes(raw.pageKind)) page.pageKind = raw.pageKind as PageKind;
     const settings = prototypeSettingsOf(raw.prototypeSettings);
     if (settings) page.prototypeSettings = settings;
     const measurements = measurementsOf(raw.measurements);
