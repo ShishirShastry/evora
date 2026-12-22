@@ -1,0 +1,22 @@
+{
+  "id": "org.evora.checklist",
+  "name": "Checklist",
+  "version": "1.0.0",
+  "description": "A to-do list for the canvas, with a progress bar. Click a box to tick it, and Edit to change the words.",
+  "author": "Evora",
+  "kind": "widget",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "ui"
+  ],
+  "widgets": [
+    {
+      "id": "checklist",
+      "name": "Checklist"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

@@ -1,0 +1,22 @@
+{
+  "id": "org.evora.progress-tracker",
+  "name": "Progress tracker",
+  "version": "1.0.0",
+  "description": "Shows how far along something is: click a step to set it, and Edit to change the title.",
+  "author": "Evora",
+  "kind": "widget",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "ui"
+  ],
+  "widgets": [
+    {
+      "id": "progress",
+      "name": "Progress tracker"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

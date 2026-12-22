@@ -1,0 +1,51 @@
+<!-- include ../window.css -->
+<style>
+  #kinds { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  #kinds button { height: 26px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: var(--evora-field); color: var(--evora-dim); font: inherit; cursor: pointer; }
+  #kinds button[aria-pressed="true"] { border-color: var(--evora-accent); color: var(--evora-text); }
+</style>
+<main class="window">
+  <div class="preview" style="flex: 0 0 178px"><img id="preview" alt="Preview of the pattern"></div>
+  <div id="kinds" role="group" aria-label="Pattern"></div>
+  <div class="row">
+    <label>Spacing <input type="range" id="step" min="8" max="96" value="24"></label>
+    <label>Thickness <input type="range" id="weight" min="1" max="20" value="3"></label>
+  </div>
+  <div class="row">
+    <label>Pattern<input type="color" id="colour" value="#5b5bd6"></label>
+    <label>Background<input type="color" id="background" value="#eef0ff"></label>
+    <label class="check fixed" style="flex: none; align-self: flex-end; height: 28px"><input type="checkbox" id="clear">None</label>
+  </div>
+  <div class="actions">
+    <p class="note" id="size"></p>
+    <button class="button primary" id="add">Add pattern</button>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const KINDS = { dots: 'Dots', grid: 'Grid', stripes: 'Stripes', chequers: 'Chequers', zigzag: 'Zigzag', waves: 'Waves', crosses: 'Crosses', triangles: 'Triangles' };
+  let kind = 'dots';
+  const send = (type) => parent.postMessage({ pluginMessage: { type, kind, step: Number($('step').value), weight: Number($('weight').value), colour: $('colour').value, background: $('clear').checked ? null : $('background').value } }, '*');
+  const update = () => {
+    for (const button of $('kinds').children) button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
+    $('weight').disabled = kind === 'chequers' || kind === 'triangles';
+    $('background').disabled = $('clear').checked;
+    send('preview');
+  };
+  for (const id in KINDS) {
+    const button = document.createElement('button');
+    button.textContent = KINDS[id];
+    button.dataset.kind = id;
+    button.onclick = () => { kind = id; update(); };
+    $('kinds').append(button);
+  }
+  for (const id of ['step', 'weight', 'colour', 'background', 'clear']) $(id).oninput = update;
+  $('add').onclick = () => send('add');
+  window.onmessage = (event) => {
+    const message = event.data && event.data.pluginMessage;
+    if (!message) return;
+    if (message.type === 'preview') $('preview').src = `data:image/svg+xml,${encodeURIComponent(message.svg)}`;
+    if (message.type === 'size') $('size').textContent = message.name ? `${message.width} × ${message.height}, like “${message.name}”` : `${message.width} × ${message.height}`;
+  };
+  update();
+</script>

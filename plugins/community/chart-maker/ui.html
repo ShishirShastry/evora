@@ -1,0 +1,42 @@
+<!-- include ../window.css -->
+<form class="window" id="form">
+  <div class="tabs" role="group" aria-label="Kind of chart">
+    <button type="button" data-kind="column" aria-pressed="true">Columns</button>
+    <button type="button" data-kind="line" aria-pressed="false">Lines</button>
+    <button type="button" data-kind="donut" aria-pressed="false">Donut</button>
+  </div>
+  <div class="row">
+    <label>Title<input id="title" value="Visitors by month"></label>
+    <label class="fixed" style="flex: 0 0 90px">Background<select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </div>
+  <label style="flex: 1; min-height: 0">Data<textarea id="data" spellcheck="false" style="flex: 1; font-variant-numeric: tabular-nums">Month, 2025, 2026
+January, 320, 410
+February, 280, 455
+March, 390, 520
+April, 430, 610
+May, 510, 590
+June, 480, 720</textarea></label>
+  <p class="note" id="note"></p>
+  <div class="actions"><button type="submit" class="button primary">Add chart</button></div>
+</form>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let kind = 'column';
+  const NOTES = {
+    column: 'A label and its numbers on each line, or cells pasted from a spreadsheet. The first line may name the series.',
+    donut: 'A label and a number on each line. A donut shows the first column of numbers as parts of a whole.',
+  };
+  const note = () => { $('note').textContent = NOTES[kind] ?? NOTES.column; };
+  for (const tab of document.querySelectorAll('[data-kind]')) {
+    tab.onclick = () => {
+      kind = tab.dataset.kind;
+      for (const other of document.querySelectorAll('[data-kind]')) other.setAttribute('aria-pressed', String(other === tab));
+      note();
+    };
+  }
+  $('form').onsubmit = (event) => {
+    event.preventDefault();
+    parent.postMessage({ pluginMessage: { type: 'draw', kind, title: $('title').value, theme: $('theme').value, data: $('data').value } }, '*');
+  };
+  note();
+</script>

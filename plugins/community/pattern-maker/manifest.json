@@ -1,0 +1,22 @@
+{
+  "id": "org.evora.pattern-maker",
+  "name": "Pattern maker",
+  "version": "1.0.0",
+  "description": "Makes repeating patterns (dots, grid, stripes, chequers, zigzag, waves, crosses and triangles) as editable vectors, in your colours and at the size of the selected layer.",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "ui"
+  ],
+  "commands": [
+    {
+      "id": "pattern",
+      "name": "Make a pattern…"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

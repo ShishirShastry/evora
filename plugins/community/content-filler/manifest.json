@@ -1,0 +1,26 @@
+{
+  "id": "org.evora.content-filler",
+  "name": "Content filler",
+  "version": "1.0.0",
+  "description": "Fills text layers with believable names, emails, prices, dates and more, by hand or by what each layer is called, and makes whole tables of them. Everything is made up.",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "ui"
+  ],
+  "commands": [
+    {
+      "id": "fill",
+      "name": "Fill text layers…"
+    },
+    {
+      "id": "table",
+      "name": "Make a table…"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

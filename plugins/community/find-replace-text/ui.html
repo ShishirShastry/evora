@@ -1,0 +1,68 @@
+<!-- include ../window.css -->
+<style>
+  .hit { display: block; width: 100%; padding: 8px 10px; border: 0; background: none; color: var(--evora-text); font: inherit; text-align: left; cursor: pointer; }
+  .hit:hover { background: var(--evora-field); }
+  .hit span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hit .name { color: var(--evora-dim); }
+  mark { border-radius: 3px; background: color-mix(in srgb, var(--evora-accent) 28%, transparent); color: inherit; }
+</style>
+<form class="window" id="form">
+  <div class="row">
+    <label>Find<input id="find" autocomplete="off"></label>
+    <label>Replace with<input id="with" autocomplete="off"></label>
+  </div>
+  <div class="tabs" role="group" aria-label="Where to look">
+    <button type="button" data-scope="selection" aria-pressed="false">Selection</button>
+    <button type="button" data-scope="page" aria-pressed="true">Page</button>
+    <button type="button" data-scope="file" aria-pressed="false">Whole file</button>
+  </div>
+  <div class="row" style="gap: 20px">
+    <label class="check" style="flex: none"><input type="checkbox" id="case">Match case</label>
+    <label class="check" style="flex: none"><input type="checkbox" id="word">Whole words</label>
+  </div>
+  <ul class="list" id="list" aria-label="Matches"><li class="empty">Type a word to find.</li></ul>
+  <div class="actions">
+    <p class="note" id="count" aria-live="polite"></p>
+    <button type="submit" class="button primary" id="replace" disabled>Replace all</button>
+  </div>
+</form>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let scope = 'page';
+  const send = (type, more) => parent.postMessage({ pluginMessage: { type, query: { find: $('find').value, replace: $('with').value, scope, matchCase: $('case').checked, wholeWord: $('word').checked }, ...more } }, '*');
+  for (const id of ['find', 'case', 'word']) $(id).oninput = () => send('search');
+  for (const tab of document.querySelectorAll('[data-scope]')) {
+    tab.onclick = () => {
+      scope = tab.dataset.scope;
+      for (const other of document.querySelectorAll('[data-scope]')) other.setAttribute('aria-pressed', String(other === tab));
+      send('search');
+    };
+  }
+  $('form').onsubmit = (event) => { event.preventDefault(); if (!$('replace').disabled) send('replace'); };
+  const span = (className, ...parts) => { const el = document.createElement('span'); el.className = className; el.append(...parts); return el; };
+  window.onmessage = (event) => {
+    const message = event.data && event.data.pluginMessage;
+    if (!message || message.type !== 'results') return;
+    $('replace').disabled = message.total === 0;
+    $('count').textContent = message.total === 0 ? '' : `${message.total} in ${message.layers} text${message.layers === 1 ? '' : 's'}`;
+    const items = message.items.map((item) => {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'hit';
+      const mark = document.createElement('mark');
+      mark.textContent = item.match;
+      button.append(span('', item.before, mark, item.after), span('name', item.count > 1 ? `${item.name}, ${item.count} times` : item.name));
+      button.onclick = () => send('show', { id: item.id, pageId: item.pageId });
+      li.append(button);
+      return li;
+    });
+    if (items.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = message.query ? 'No text says that.' : 'Type a word to find.';
+      items.push(li);
+    }
+    $('list').replaceChildren(...items);
+  };
+</script>

@@ -1,0 +1,67 @@
+{
+  "format": "evora-plugin",
+  "formatVersion": 1,
+  "manifest": {
+    "id": "org.evora.jsx-codegen",
+    "name": "JSX and HTML code",
+    "version": "1.0.0",
+    "description": "A sample codegen plugin: adds React (JSX) and HTML to Dev Mode's Inspect, with lengths in pixels or rem and a choice of style objects or class names.",
+    "author": "Evora",
+    "kind": "plugin",
+    "api": 1,
+    "permissions": [
+      "read"
+    ],
+    "commands": [],
+    "widgets": [],
+    "main": "main.js",
+    "ui": null,
+    "capabilities": [
+      "codegen"
+    ],
+    "codegenLanguages": [
+      {
+        "label": "React (JSX, sample plugin)",
+        "value": "react"
+      },
+      {
+        "label": "HTML (sample plugin)",
+        "value": "html"
+      }
+    ],
+    "codegenPreferences": [
+      {
+        "itemType": "unit",
+        "scaledUnit": "rem",
+        "defaultScaleFactor": 16,
+        "default": false,
+        "includedLanguages": [
+          "react",
+          "html"
+        ]
+      },
+      {
+        "itemType": "select",
+        "propertyName": "styling",
+        "label": "Styles",
+        "includedLanguages": [
+          "react"
+        ],
+        "options": [
+          {
+            "label": "Inline style object",
+            "value": "inline",
+            "isDefault": true
+          },
+          {
+            "label": "Class names and a stylesheet",
+            "value": "classes",
+            "isDefault": false
+          }
+        ]
+      }
+    ]
+  },
+  "code": "// A sample codegen plugin: Dev Mode's Inspect lists \"React (JSX, sample plugin)\"\n// and \"HTML (sample plugin)\" beside its own languages. When one is chosen,\n// Evora calls the \"generate\" callback with the selected layer (its\n// properties, its CSS and the layers in it) and shows the sections it returns.\n\nconst LENGTH = /(-?\\d*\\.?\\d+)px/g;\n\n// Pixels as the chosen unit: px, or rem of the scale factor.\nfunction units(value) {\n  const prefs = evora.codegen.preferences;\n  if (prefs.unit !== 'SCALED') return value;\n  return value.replace(LENGTH, (_, n) => `${Math.round((Number(n) / prefs.scaleFactor) * 1000) / 1000}rem`);\n}\n\nfunction camel(name) {\n  return name.replace(/-([a-z])/g, (_, c) => c.toUpperCase());\n}\n\nfunction className(node) {\n  const base = node.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');\n  return base || node.type.toLowerCase();\n}\n\nfunction escape(text) {\n  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/{/g, '&#123;').replace(/}/g, '&#125;');\n}\n\nfunction cssBlock(node, out) {\n  const lines = Object.entries(node.css).map(([key, value]) => `  ${key}: ${units(value)};`);\n  out.push(`.${className(node)} {\\n${lines.join('\\n')}\\n}`);\n  node.childNodes.forEach((child) => cssBlock(child, out));\n}\n\nfunction jsx(node, depth, inline) {\n  const pad = '  '.repeat(depth);\n  const tag = node.type === 'TEXT' ? 'p' : 'div';\n  const style = Object.entries(node.css).map(([key, value]) => `${camel(key)}: ${JSON.stringify(units(value))}`);\n  const attrs = inline ? (style.length ? ` style={{ ${style.join(', ')} }}` : '') : ` className=\"${className(node)}\"`;\n  if (node.type === 'TEXT') return `${pad}<${tag}${attrs}>${escape(node.characters || '')}</${tag}>`;\n  if (node.childNodes.length === 0) return `${pad}<${tag}${attrs} />`;\n  return [`${pad}<${tag}${attrs}>`, ...node.childNodes.map((child) => jsx(child, depth + 1, inline)), `${pad}</${tag}>`].join('\\n');\n}\n\nfunction html(node, depth) {\n  const pad = '  '.repeat(depth);\n  const tag = node.type === 'TEXT' ? 'p' : 'div';\n  const open = `${pad}<${tag} class=\"${className(node)}\">`;\n  if (node.type === 'TEXT') return `${open}${escape(node.characters || '')}</${tag}>`;\n  if (node.childNodes.length === 0) return `${open}</${tag}>`;\n  return [open, ...node.childNodes.map((child) => html(child, depth + 1)), `${pad}</${tag}>`].join('\\n');\n}\n\nfunction component(name) {\n  const words = name.replace(/[^A-Za-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);\n  const joined = words.map((w) => w[0].toUpperCase() + w.slice(1)).join('');\n  return /^[A-Z]/.test(joined) ? joined : `Layer${joined}`;\n}\n\nevora.codegen.on('generate', ({ node, language }) => {\n  const css = [];\n  cssBlock(node, css);\n  if (language === 'html') {\n    return [\n      { title: 'HTML', language: 'HTML', code: html(node, 0) },\n      { title: 'CSS', language: 'CSS', code: css.join('\\n\\n') },\n    ];\n  }\n  const inline = evora.codegen.preferences.customSettings.styling !== 'classes';\n  const body = jsx(node, 2, inline);\n  const code = `export function ${component(node.name)}() {\\n  return (\\n${body}\\n  );\\n}`;\n  const sections = [{ title: 'Component', language: 'TYPESCRIPT', code }];\n  if (!inline) sections.push({ title: 'Stylesheet', language: 'CSS', code: css.join('\\n\\n') });\n  return sections;\n});\n",
+  "ui": null
+}

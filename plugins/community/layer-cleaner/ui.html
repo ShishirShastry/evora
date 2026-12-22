@@ -1,0 +1,44 @@
+<!-- include ../window.css -->
+<style>
+  .list { flex: none; }
+  .list label { padding: 9px 10px; gap: 10px; }
+  .list .what { flex: 1; }
+  .list .what span { display: block; color: var(--evora-dim); }
+  .list .number { color: var(--evora-dim); font-variant-numeric: tabular-nums; }
+</style>
+<main class="window">
+  <div class="tabs" role="group" aria-label="Where to look">
+    <button data-scope="page" aria-pressed="true">Page</button>
+    <button data-scope="selection" aria-pressed="false">Selection</button>
+  </div>
+  <ul class="list">
+    <li><label class="check"><input type="checkbox" id="names" checked><span class="what">Name layers<span>“Frame 12” after what is in it</span></span><span class="number" id="names-count"></span></label></li>
+    <li><label class="check"><input type="checkbox" id="pixels" checked><span class="what">Round positions<span>To whole pixels</span></span><span class="number" id="pixels-count"></span></label></li>
+    <li><label class="check"><input type="checkbox" id="empty" checked><span class="what">Delete empty layers<span>Frames, groups and texts with nothing in them</span></span><span class="number" id="empty-count"></span></label></li>
+    <li><label class="check"><input type="checkbox" id="hidden"><span class="what">Delete hidden layers<span>And what is inside them</span></span><span class="number" id="hidden-count"></span></label></li>
+  </ul>
+  <div class="actions"><button class="button primary" id="clean" disabled>Clean up</button></div>
+</main>
+<script>
+  const KINDS = ['names', 'pixels', 'empty', 'hidden'];
+  const $ = (id) => document.getElementById(id);
+  const send = (message) => parent.postMessage({ pluginMessage: message }, '*');
+  let counts = {};
+  const chosen = () => KINDS.filter((kind) => $(kind).checked && counts[kind] > 0);
+  const update = () => {
+    for (const kind of KINDS) $(`${kind}-count`).textContent = counts[kind] ?? '';
+    $('clean').disabled = chosen().length === 0;
+  };
+  for (const kind of KINDS) $(kind).onchange = update;
+  for (const tab of document.querySelectorAll('[data-scope]')) {
+    tab.onclick = () => {
+      for (const other of document.querySelectorAll('[data-scope]')) other.setAttribute('aria-pressed', String(other === tab));
+      send({ type: 'scope', scope: tab.dataset.scope });
+    };
+  }
+  $('clean').onclick = () => send({ type: 'clean', kinds: chosen() });
+  window.onmessage = (event) => {
+    const message = event.data && event.data.pluginMessage;
+    if (message && message.type === 'found') { counts = message.counts; update(); }
+  };
+</script>

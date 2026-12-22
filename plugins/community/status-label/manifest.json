@@ -1,0 +1,17 @@
+{
+  "id": "org.evora.status-label",
+  "name": "Status label",
+  "version": "1.0.0",
+  "description": "A label that says how a design is doing: draft, in progress, in review, approved or blocked. Click it for the next status.",
+  "author": "Evora",
+  "kind": "widget",
+  "api": 1,
+  "permissions": [],
+  "widgets": [
+    {
+      "id": "status",
+      "name": "Status label"
+    }
+  ],
+  "main": "main.js"
+}
