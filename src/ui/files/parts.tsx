@@ -1,11 +1,13 @@
-import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { localFavorites, localFilesVersion, localRecents, subscribeLocalFiles, type SortKey } from '../../collab/files';
+import { deviceFoldersText, parseDeviceFolders, subscribeDeviceFolders, type DeviceFolders } from '../../persistence/deviceFolders';
 import { timeAgo } from '../collab/hooks';
 import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { BranchIcon } from '../versions/icons';
+import { translateMessage } from '../../i18n/translate';
 
 /**
  * The parts the file browser's lists share (Phase 9, advanced file
@@ -75,6 +77,48 @@ export const useFilesStore = create<FilesState>((set) => ({
 export function useLocalFileMarks(): { favorites: string[]; recents: { id: string; openedAt: string }[] } {
   useSyncExternalStore(subscribeLocalFiles, localFilesVersion, localFilesVersion);
   return { favorites: localFavorites(), recents: localRecents() };
+}
+
+/** The folders and the trash of the files on this device, kept up to date. */
+export function useDeviceFolders(): DeviceFolders {
+  const text = useSyncExternalStore(subscribeDeviceFolders, deviceFoldersText, deviceFoldersText);
+  return useMemo(() => parseDeviceFolders(text || null), [text]);
+}
+
+/** Where a file on this device is, in words: with its folder's name when it is in one. */
+export function devicePlace(folders: DeviceFolders, fileId: string): string {
+  const folder = folders.folders.find((candidate) => candidate.id === folders.places[fileId]);
+  return folder ? `${translateMessage('This device')} / ${folder.name}` : translateMessage('This device');
+}
+
+// ------------------------------------------------------------------ choosing several files
+
+/** The files chosen in a list, and how a click on one's box changes that. */
+export interface FileSelection {
+  has: (id: string) => boolean;
+  any: boolean;
+  /** With `range` (Shift), everything from the last one clicked to this one is chosen. */
+  toggle: (id: string, range: boolean) => void;
+}
+
+/** The box that chooses a file: seen when the pointer is on the file, when the box has the keyboard, and while any file is chosen. */
+export function SelectBox({ id, name, selection, className = '' }: { id: string; name: string; selection: FileSelection; className?: string }) {
+  const checked = selection.has(id);
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={`Select ${name}`}
+      className={`flex h-[18px] w-[18px] flex-none items-center justify-center rounded-[5px] border-0 shadow-[0_0_0_1.5px_rgba(127,127,140,0.7)] focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ${checked ? 'bg-accent text-accent-ink' : 'bg-elevated text-transparent'} ${selection.any ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} ${className}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        selection.toggle(id, event.shiftKey);
+      }}
+    >
+      {checked && <span className="flex text-accent-ink"><Icon name="check" size={13} /></span>}
+    </button>
+  );
 }
 
 // ------------------------------------------------------------------ list preferences
@@ -267,7 +311,7 @@ export interface FileRow {
 }
 
 /** Files as rows of a table: name, where, last edited, created, and each one's menu; a main file's branches under it. */
-export function FileTable({ rows, label }: { rows: FileRow[]; label: string }) {
+export function FileTable({ rows, label, selection }: { rows: FileRow[]; label: string; selection?: FileSelection }) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [isOpen, toggle, prefix] = useOpenBranches();
   const now = Date.now();
@@ -300,10 +344,12 @@ export function FileTable({ rows, label }: { rows: FileRow[]; label: string }) {
                 setMenu({ x: event.clientX, y: event.clientY, items: row.menu() });
               }}
             >
-              <td className="border-b border-line/60 py-1.5 pl-3">
+              <td className={`border-b border-line/60 py-1.5 pl-3 ${selection?.has(row.id) ? 'bg-selected' : ''}`}>
+                <div className="flex min-w-0 items-center gap-2">
+                {selection && <SelectBox id={row.id} name={row.name} selection={selection} />}
                 <button type="button" className="flex min-w-0 max-w-full items-center gap-2 border-0 bg-transparent p-0 pr-2 text-left text-ink" aria-label={`Open ${row.name}`} onClick={row.onOpen}>
                   <span aria-hidden="true" className="flex h-6 w-6 flex-none items-center justify-center rounded-[6px] bg-field text-dim shadow-[var(--ev-sunk)]">
-                    <Glyph name={row.shared ? 'globe' : 'folder'} size={13} />
+                    {row.shared ? <Glyph name="globe" size={13} /> : <Icon name="device" size={13} />}
                   </span>
                   <span className="truncate text-[12.5px] font-medium">{row.name}</span>
                   {row.favorite && (
@@ -313,6 +359,7 @@ export function FileTable({ rows, label }: { rows: FileRow[]; label: string }) {
                     </span>
                   )}
                 </button>
+                </div>
                 {branches.length > 0 && <BranchToggle className="mt-1" fileName={row.name} count={branches.length} open={expanded} controls={listId} onToggle={() => toggle(row.id)} />}
               </td>
               <td className="hidden truncate border-b border-line/60 py-1.5 pr-2 text-[11.5px] text-dim sm:table-cell">{row.location}</td>

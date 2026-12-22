@@ -9,6 +9,7 @@ import { openLanguageDialog, savedLanguage } from '../../i18n/language';
 import { translateMessage } from '../../i18n/translate';
 import type { DocumentStorage } from '../../persistence/storage';
 import { Dialog } from '../components/Dialog';
+import { COLLABORATION_SETTINGS_EVENT } from '../home/TeamStart';
 import { askPdfPassword } from '../components/PdfPasswordPrompt';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
 import { currentDesktopEditor, currentMcpHandler, placeWhenOpened, setDesktopNotifier } from './useDesktopEditor';
@@ -56,6 +57,12 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
   const [message, setMessage] = useState<{ title: string; lines: string[] } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const busy = useRef(false);
+
+  useEffect(() => {
+    const open = (): void => setSettingsOpen(true);
+    window.addEventListener(COLLABORATION_SETTINGS_EVENT, open);
+    return () => window.removeEventListener(COLLABORATION_SETTINGS_EVENT, open);
+  }, []);
 
   useEffect(() => {
     setDesktopNotifier((title, lines = []) => setMessage({ title, lines }));
