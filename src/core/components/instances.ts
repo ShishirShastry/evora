@@ -1,3 +1,5 @@
+import { changedIds, changedIdsInOrder, idsOf, settle, touchedSince } from '../document/changes';
+import { factsOf, withInside } from '../scene/facts';
 import { applyConstraints } from '../ops/transform';
 import { setNodes } from '../document/mutate';
 import { isFrame, isLayer, type ComponentProp, type DesignNode, type Document, type FrameNode, type InstanceOverrides, type LayerNode, type NodeId } from '../document/schema';
@@ -317,20 +319,21 @@ function subtreeIds(doc: Document, id: NodeId, into: Set<NodeId>): void {
  */
 function captureOverrides(previous: Document, doc: Document): Document {
   const changed: { id: NodeId; depth: number }[] = [];
-  for (const id in doc.nodes) {
+  for (const id of changedIdsInOrder(previous.nodes, doc.nodes)) {
     const node = doc.nodes[id];
     const before = previous.nodes[id];
-    if (!isLayer(node) || !isLayer(before) || node === before) continue;
+    if (!isLayer(node) || !isLayer(before)) continue;
     if (node.sourceId !== null && node.sourceId === before.sourceId) changed.push({ id, depth: getAncestorIds(doc, id).length });
     else if (isInstance(node) && isInstance(before) && node.componentId === before.componentId) changed.push({ id, depth: getAncestorIds(doc, id).length });
   }
   if (changed.length === 0) return doc;
   // Innermost first: what is recorded on an instance inside an instance is in turn a change to that instance.
   changed.sort((a, b) => b.depth - a.depth);
-  const nodes: Record<NodeId, DesignNode> = { ...doc.nodes };
-  const working = (): Document => ({ ...doc, nodes });
+  // Only what an instance keeps is written here, never what it is in, so the document itself says which instance a layer is part of.
+  const nodes: Record<NodeId, DesignNode> = {};
+  const now = (id: NodeId): DesignNode => (nodes[id] ?? doc.nodes[id]) as DesignNode;
   const record = (ownerId: NodeId, sourceId: NodeId, props: Props): void => {
-    const owner = nodes[ownerId] as FrameNode;
+    const owner = now(ownerId) as FrameNode;
     nodes[ownerId] = { ...owner, overrides: { ...owner.overrides, [sourceId]: { ...(owner.overrides[sourceId] ?? {}), ...props } } };
     // An instance inside an instance has now changed too, and is looked at in its turn (it is further out, so later).
     if (owner.sourceId !== null && isLayer(previous.nodes[ownerId]) && !changed.some((entry) => entry.id === ownerId)) {
@@ -339,9 +342,9 @@ function captureOverrides(previous: Document, doc: Document): Document {
   };
   for (let i = 0; i < changed.length; i++) {
     const { id } = changed[i] as { id: NodeId };
-    const node = nodes[id] as LayerNode;
+    const node = now(id) as LayerNode;
     const before = previous.nodes[id] as LayerNode;
-    const now = node as unknown as Props;
+    const is = node as unknown as Props;
     const was = before as unknown as Props;
     // Its own look, as an instance, when it differs from the component's, is recorded on itself.
     const own = isInstance(node) && isInstance(before) && node.componentId !== null && node.componentId === before.componentId;
@@ -349,12 +352,12 @@ function captureOverrides(previous: Document, doc: Document): Document {
     const controlled = tokenControlled(node.styleRefs, node.boundVariables);
     if (own) {
       const props: Props = {};
-      for (const key of ROOT_OVERRIDABLE) if (!controlled.has(key) && !same(now[key], was[key])) props[key] = now[key];
-      for (const key of ['styleRefs', 'boundVariables']) if (!same(now[key], was[key])) props[key] = now[key];
+      for (const key of ROOT_OVERRIDABLE) if (!controlled.has(key) && !same(is[key], was[key])) props[key] = is[key];
+      for (const key of ['styleRefs', 'boundVariables']) if (!same(is[key], was[key])) props[key] = is[key];
       if (Object.keys(props).length > 0) record(id, node.componentId as NodeId, props);
     }
     if (node.sourceId === null) continue;
-    const owner = instanceOf(working(), id);
+    const owner = instanceOf(doc, id);
     if (!owner) continue;
     // What a component property decides about this layer is recorded as the instance's value for that property.
     const source = doc.nodes[node.sourceId];
@@ -363,28 +366,45 @@ function captureOverrides(previous: Document, doc: Document): Document {
     if (isLayer(source)) {
       for (const [key, type] of BOUND) {
         const ref = source.propRefs[key];
-        const value = (nodes[id] as unknown as Props)[key];
+        const value = (now(id) as unknown as Props)[key];
         if (!ref || same(value, was[key]) || !defined.some((prop) => prop.id === ref && prop.type === type)) continue;
-        const current = nodes[owner.id] as FrameNode;
+        const current = now(owner.id) as FrameNode;
         nodes[owner.id] = { ...current, propValues: { ...current.propValues, [ref]: value as boolean | string } };
         viaProperty.add(key);
       }
     }
     // For an instance inside an instance, that record is what the outer one keeps (as part of `overrides`).
-    const current = nodes[id] as unknown as Props;
+    const current = now(id) as unknown as Props;
     const props: Props = {};
     for (const key of OVERRIDABLE) {
       if ((own && (ROOT_OVERRIDABLE.includes(key) || key === 'styleRefs' || key === 'boundVariables')) || viaProperty.has(key) || controlled.has(key)) continue;
-      const now = current;
-      if (!(key in now) || same(now[key], was[key])) continue;
+      if (!(key in current) || same(current[key], was[key])) continue;
       if (key === 'overrides') {
         const source = doc.nodes[node.sourceId];
-        props[key] = overridesBeyond(now[key] as InstanceOverrides, isFrame(source) ? source.overrides : {});
-      } else props[key] = now[key];
+        props[key] = overridesBeyond(current[key] as InstanceOverrides, isFrame(source) ? source.overrides : {});
+      } else props[key] = current[key];
     }
     if (Object.keys(props).length > 0) record(owner.id, node.sourceId, props);
   }
   return setNodes(doc, nodes);
+}
+
+/** Whether a component holds an instance of itself, by way of the components of the instances in it. */
+function holdsItself(doc: Document, componentId: NodeId): boolean {
+  const seen = new Set<NodeId>();
+  const stack: NodeId[] = [componentId];
+  while (stack.length > 0) {
+    for (const childId of getChildIds(doc, stack.pop() as NodeId)) {
+      stack.push(childId);
+      const child = doc.nodes[childId];
+      if (!isInstance(child) || child.componentId === null) continue;
+      if (child.componentId === componentId) return true;
+      if (seen.has(child.componentId)) continue;
+      seen.add(child.componentId);
+      stack.push(child.componentId);
+    }
+  }
+  return false;
 }
 
 /** What brings one instance into step with its component, and the instances inside it that it makes or changes. */
@@ -404,8 +424,13 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
     return { changes, inner: [] };
   }
   // A component cannot hold an instance of itself, however indirectly: there would be no end to it.
-  if (getAncestorIds(doc, instanceId).some((id) => id === component.id || doc.nodes[id]?.id === instance.componentId)) return { changes: {}, inner: [] };
-  if (getAncestorIds(doc, instanceId).length > 60) return { changes: {}, inner: [] };
+  const above = getAncestorIds(doc, instanceId);
+  if (above.includes(component.id)) return { changes: {}, inner: [] };
+  // Nor is there where two components hold instances of each other: in an instance of one, the second time it comes
+  // round is where it stops. (Inside a slot an instance may well hold another of the same component.)
+  const within = above.some((id) => isInstance(doc.nodes[id]) && (doc.nodes[id] as FrameNode).componentId === component.id);
+  if (within && holdsItself(doc, component.id)) return { changes: {}, inner: [] };
+  if (above.length > 60) return { changes: {}, inner: [] };
 
   const before = since.nodes[instanceId];
   const fresh = before === undefined ? !mirrorsIn(doc, instanceId).length : !isInstance(before) || before.componentId !== instance.componentId;
@@ -575,6 +600,9 @@ function mirroredParent(doc: Document, instanceId: NodeId, parentId: NodeId): No
   return mirrorId(instanceId, parentId);
 }
 
+/** The name under which it is remembered that every layer that mirrors another is in an instance. */
+const LOOSE_PASS = 'mirrorsInInstances';
+
 /**
  * Keeps every instance in step with its component. With `capture`, what the
  * last edit changed inside instances is first recorded as their overrides
@@ -588,27 +616,24 @@ function mirroredParent(doc: Document, instanceId: NodeId, parentId: NodeId): No
 export function syncInstances(since: Document, doc: Document, capture: boolean): Document {
   // Main components this edit deleted go in their page's deleted components list (deletedComponents.ts).
   if (capture) doc = recordDeletedComponents(since, doc);
-  let any = false;
-  for (const id in doc.nodes) {
-    const node = doc.nodes[id];
-    if (isLayer(node) && (node.sourceId !== null || isInstance(node))) {
-      any = true;
-      break;
-    }
-  }
-  if (!any) return withComponentCopyAssets(doc);
+  if (factsOf(doc.nodes).mirrors === 0) return withComponentCopyAssets(doc);
 
   // Slots first: content an instance holds in a slot is its own, and follows it to another variant (slots.ts).
   const slotted = prepareSlots(since, doc, capture);
   let next = capture ? captureOverrides(since, slotted) : slotted;
 
   // A layer that mirrors another but is in no instance (it was copied out of one) is an ordinary layer.
+  // Once that holds, it can only stop holding for a layer that changed, or that is in something that was moved or is no
+  // longer an instance.
   const loose: Record<NodeId, DesignNode> = {};
-  for (const id in next.nodes) {
+  const touchedMirrors = touchedSince(LOOSE_PASS, next.nodes);
+  for (const id of touchedMirrors ? withInside(next, touchedMirrors) : idsOf(next.nodes)) {
     const node = next.nodes[id];
     if (isLayer(node) && node.sourceId !== null && !instanceOf(next, id)) loose[id] = { ...node, sourceId: null };
   }
-  next = setNodes(next, loose);
+  const tight = setNodes(next, loose);
+  settle(LOOSE_PASS, next.nodes, tight.nodes);
+  next = tight;
 
   // Only the instances a change can reach need bringing into step: those that changed, or have something in them
   // that changed, and those whose component (or the set it is a variant in) changed. Everything above each layer
@@ -622,40 +647,28 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
     }
   };
   // Where a changed layer is now, and where it was: a layer moved out of an instance changes that instance too.
-  for (const id in next.nodes) {
-    if (next.nodes[id] === since.nodes[id]) continue;
-    mark(next, id);
+  const changedNow = changedIds(since.nodes, next.nodes);
+  for (const id of changedNow) {
+    if (next.nodes[id]) mark(next, id);
     if (since.nodes[id]) mark(since, id);
   }
-  for (const id in since.nodes) if (!(id in next.nodes)) mark(since, id);
-  const reached = (id: NodeId): boolean => {
-    const instance = next.nodes[id];
-    if (!isInstance(instance)) return false;
-    if (touched.has(id)) return true;
-    const componentId = instance.componentId;
-    if (componentId === null || !next.nodes[componentId]) return true;
-    if (touched.has(componentId)) return true;
-    const set = setOf(next, componentId);
-    if (set !== null && next.nodes[set.id] !== since.nodes[set.id]) return true;
-    // A component it swaps in, by a property's value or by a change inside it, at any depth: changed or gone.
-    const changed = (target: unknown): boolean => typeof target === 'string' && (touched.has(target) || (since.nodes[target] !== undefined && next.nodes[target] === undefined));
-    for (const key in instance.propValues) if (changed(instance.propValues[key])) return true;
-    const within = (overrides: InstanceOverrides | undefined, level: number): boolean => {
-      if (!overrides || level > 12) return false;
-      for (const key in overrides) {
-        const props = overrides[key] as Props;
-        if (changed(props.componentId)) return true;
-        for (const prop in (props.propValues as Record<string, unknown> | undefined) ?? {}) if (changed((props.propValues as Record<string, unknown>)[prop])) return true;
-        if (within(props.overrides as InstanceOverrides | undefined, level + 1)) return true;
-      }
-      return false;
-    };
-    return within(instance.overrides, 0);
-  };
+  // An instance is reached when it is marked itself, when anything it refers to is (its component; a component it swaps
+  // in, by a property's value or by a change inside it, at any depth), or when it shows no component that is there.
+  const facts = factsOf(next.nodes);
+  const reached = new Set<NodeId>(facts.detached);
+  for (const id of touched) {
+    if (isInstance(next.nodes[id])) reached.add(id);
+    for (const user of facts.usersOf(id)) reached.add(user);
+  }
+  // A change to a component set itself (not to what is in it) reaches the instances of all its variants.
+  for (const id of changedNow) {
+    const set = next.nodes[id];
+    if (!isFrame(set) || set.kind !== 'COMPONENT_SET') continue;
+    for (const variantId of getChildIds(next, id)) for (const user of facts.usersOf(variantId)) if ((next.nodes[user] as FrameNode).componentId === variantId) reached.add(user);
+  }
 
   // Outermost first: an instance inside another exists only once the outer one has been given its layers.
-  const queue: NodeId[] = [];
-  for (const id in next.nodes) if (reached(id)) queue.push(id);
+  const queue: NodeId[] = [...reached];
   const depth = new Map<NodeId, number>();
   for (const id of queue) depth.set(id, getAncestorIds(next, id).length);
   queue.sort((a, b) => (depth.get(a) ?? 0) - (depth.get(b) ?? 0) || (a < b ? -1 : 1));

@@ -1,5 +1,6 @@
 import { carryIndexes } from '../scene/spatial';
-import { shareStructure } from '../scene/tree';
+import { shareStructure, updateStructure } from '../scene/tree';
+import { carryOrder, changesInside, copyNodes, recordChange } from './changes';
 import type { DesignNode, Document, NodeId, NodePatch } from './schema';
 
 /**
@@ -22,8 +23,12 @@ export function setNodes(doc: Document, changes: Readonly<Record<NodeId, DesignN
   if (!any) return doc;
   let changed = false;
   let structural = false;
+  const added: NodeId[] = [];
+  const removed: NodeId[] = [];
   const touched: NodeId[] = [];
-  const next: Record<NodeId, DesignNode> = { ...doc.nodes };
+  const deep: NodeId[] = [];
+  const left: NodeId[] = [];
+  const next: Record<NodeId, DesignNode> = copyNodes(doc.nodes);
   for (const id in changes) {
     const value = changes[id] as DesignNode | null;
     const prev = doc.nodes[id];
@@ -32,17 +37,27 @@ export function setNodes(doc: Document, changes: Readonly<Record<NodeId, DesignN
         delete next[id];
         changed = true;
         structural = true;
+        removed.push(id);
+        touched.push(id);
+        deep.push(id);
+        if (prev.parentId !== null) left.push(prev.parentId);
       }
       continue;
     }
     if (value === prev) continue;
     if (!prev || prev.parentId !== value.parentId || prev.order !== value.order) structural = true;
+    if (!prev) added.push(id);
+    if (!prev || changesInside(prev, value)) deep.push(id);
+    if (prev && prev.parentId !== null && prev.parentId !== value.parentId) left.push(prev.parentId);
     next[id] = value;
     touched.push(id);
     changed = true;
   }
   if (!changed) return doc;
-  if (!structural) {
+  recordChange(doc.nodes, next, touched, deep, left);
+  carryOrder(doc.nodes, next, added, removed);
+  if (structural) updateStructure(doc.nodes, next, touched);
+  else {
     shareStructure(doc.nodes, next);
     carryIndexes(doc.nodes, next, touched);
   }

@@ -1,3 +1,4 @@
+import { changedIds } from '../document/changes';
 import { createLayer, nextLayerName } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import {
@@ -30,9 +31,9 @@ import { insertionKeys } from './ordering';
 export function fitVectors(previous: Document, doc: Document): Document {
   if (previous.nodes === doc.nodes) return doc;
   const changes: Record<NodeId, DesignNode | null> = {};
-  for (const id in doc.nodes) {
+  for (const id of changedIds(previous.nodes, doc.nodes)) {
     const node = doc.nodes[id];
-    if (!node || node.type !== 'VECTOR' || node === previous.nodes[id]) continue;
+    if (!node || node.type !== 'VECTOR') continue;
     if (node.network.vertices.length === 0) {
       changes[id] = null;
       continue;

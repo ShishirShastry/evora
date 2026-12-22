@@ -1,3 +1,4 @@
+import { changedIds } from '../document/changes';
 import { patchNodes } from '../document/mutate';
 import type { Document, LayerPatch, NodeId, TextDirection, TextListType, TextNode, TextWrapStyle } from '../document/schema';
 import { rotatePoint } from '../math/geometry';
@@ -297,6 +298,13 @@ let layoutCache = new WeakMap<TextMeasurer, WeakMap<TextNode, TextLayout>>();
  */
 export function clearTextLayoutCache(): void {
   layoutCache = new WeakMap();
+  layoutsEpoch++;
+}
+
+let layoutsEpoch = 0;
+/** Goes up each time the layouts are forgotten: what was worked out from text under another number may no longer hold. */
+export function textLayoutEpoch(): number {
+  return layoutsEpoch;
 }
 
 /**
@@ -562,9 +570,9 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
 export function fitTextLayers(previous: Document, doc: Document, measurer: TextMeasurer): Document {
   if (previous.nodes === doc.nodes) return doc;
   const patches: Record<NodeId, LayerPatch> = {};
-  for (const id in doc.nodes) {
+  for (const id of changedIds(previous.nodes, doc.nodes)) {
     const node = doc.nodes[id];
-    if (!node || node.type !== 'TEXT' || node === previous.nodes[id] || node.textAutoResize === 'NONE') continue;
+    if (!node || node.type !== 'TEXT' || node.textAutoResize === 'NONE') continue;
     const layout = layoutText(node, measurer);
     const width = node.textAutoResize === 'WIDTH_AND_HEIGHT' ? Math.max(1, Math.ceil(layout.width)) : node.width;
     const height = Math.max(1, layout.height);

@@ -1,3 +1,5 @@
+import { idsOf, inOrderOf, settle, touchedSince } from '../document/changes';
+import { withInside } from '../scene/facts';
 import { modeFitsCollection, variableValueIn } from './extended';
 import { patchNodes } from '../document/mutate';
 import {
@@ -332,24 +334,15 @@ export function splitModeReference(reference: string): { name: string; mode: str
  * fit, is dropped. Returns the same document when nothing needs doing.
  */
 export function applyTokens(previous: Document, doc: Document, capture: boolean): Document {
-  let any = false;
-  for (const id in doc.nodes) {
-    const node = doc.nodes[id];
-    if (isLayer(node) && (Object.keys(node.styleRefs).length > 0 || Object.keys(node.boundVariables).length > 0)) {
-      any = true;
-      break;
-    }
-  }
-  if (!any) return doc;
+  const basis = [doc.styles, doc.variables, doc.variableCollections];
+  const users = tokenUsers(PASS, doc, basis, (node) => isLayer(node) && (hasKeys(node.styleRefs) || hasKeys(node.boundVariables)));
 
   const patches: Record<NodeId, LayerPatch> = {};
   const sizes: [NodeId, { width?: number; height?: number }][] = [];
-  for (const id in doc.nodes) {
-    const node = doc.nodes[id];
-    if (!isLayer(node)) continue;
+  for (const id of users) {
+    const node = doc.nodes[id] as LayerNode;
     const refs = Object.keys(node.styleRefs) as (keyof StyleRefs)[];
     const bound = Object.keys(node.boundVariables);
-    if (refs.length === 0 && bound.length === 0) continue;
     const before = previous.nodes[id];
     const was = capture && isLayer(before) ? before : null;
     const patch: Props = {};
@@ -417,5 +410,30 @@ export function applyTokens(previous: Document, doc: Document, capture: boolean)
   let next = patchNodes(doc, patches);
   // A size goes through the operation that keeps what is in a layer in step with its box.
   for (const [id, size] of sizes) next = setLayerBox(next, id, size);
+  settle(PASS, doc.nodes, next.nodes, basis);
   return next;
+}
+
+/** The name under which it is remembered that a document's layers have the values of their styles and variables. */
+const PASS = 'tokens';
+
+function hasKeys(of: object): boolean {
+  for (const _ in of) return true;
+  return false;
+}
+
+/**
+ * The layers a pass that writes the values of styles and variables has to
+ * look at: all that use any, or, when the pass held before and no style or
+ * variable has changed since (`basis`), those that changed or are in
+ * something whose modes may be others now.
+ */
+export function tokenUsers(pass: string, doc: Document, basis: readonly unknown[], uses: (node: DesignNode) => boolean): NodeId[] {
+  const usesAny = (id: NodeId): boolean => {
+    const node = doc.nodes[id];
+    return node !== undefined && uses(node);
+  };
+  const touched = touchedSince(pass, doc.nodes, basis);
+  if (!touched) return idsOf(doc.nodes).filter(usesAny);
+  return inOrderOf(doc.nodes, [...withInside(doc, touched)].filter(usesAny));
 }

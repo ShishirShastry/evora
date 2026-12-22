@@ -1,3 +1,4 @@
+import { idsOf, settle, touchedSince } from '../document/changes';
 import { createLayer, nextLayerName } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import {
@@ -133,14 +134,35 @@ function fitGroup(doc: Document, id: NodeId): Document {
  * with no children is removed, every group's box is its children's bounding
  * box, and every boolean group shows the combination of its children as they
  * now are. Runs innermost first. Returns the same document when nothing
- * needs doing.
+ * needs doing. A group follows from what is in it, so once a document's
+ * groups were put right only those are looked at that changed since or hold
+ * something that did.
  */
 export function normalizeGroups(doc: Document): Document {
-  let groups: NodeId[] = [];
-  for (const id in doc.nodes) {
+  const next = normalized(doc, groupsToCheck(doc));
+  settle(PASS, doc.nodes, next.nodes);
+  return next;
+}
+
+/** The name under which it is remembered that a document's groups are right. */
+const PASS = 'groups';
+
+function groupsToCheck(doc: Document): NodeId[] {
+  const isGroupOfAnyKind = (id: NodeId): boolean => {
     const type = doc.nodes[id]?.type;
-    if (type === 'GROUP' || type === 'BOOLEAN_OPERATION') groups.push(id);
+    return type === 'GROUP' || type === 'BOOLEAN_OPERATION';
+  };
+  const touched = touchedSince(PASS, doc.nodes);
+  if (!touched) return idsOf(doc.nodes).filter(isGroupOfAnyKind);
+  const within = new Set<NodeId>();
+  for (const id of [...touched.ids, ...touched.left]) {
+    for (let current: NodeId | null | undefined = id; current != null && !within.has(current); current = doc.nodes[current]?.parentId) within.add(current);
   }
+  return [...within].filter(isGroupOfAnyKind);
+}
+
+function normalized(doc: Document, all: NodeId[]): Document {
+  let groups = all;
   if (groups.length === 0) return doc;
 
   let next = doc;

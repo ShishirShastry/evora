@@ -1,5 +1,7 @@
+import { changedIds } from '../document/changes';
 import { patchNodes, setNodes } from '../document/mutate';
 import { isFrame, type DesignNode, type Document, type FrameNode, type LayerPatch, type NodeId } from '../document/schema';
+import { factsOf } from '../scene/facts';
 
 /** The four sides of a box. */
 export interface Insets {
@@ -35,7 +37,7 @@ export function strokeInsets(frame: FrameNode): Insets {
 export function withStrokeInsets(doc: Document, run: (doc: Document) => Document): Document {
   const inflated: Record<NodeId, LayerPatch> = {};
   const original: Record<NodeId, LayerPatch> = {};
-  for (const id in doc.nodes) {
+  for (const id of factsOf(doc.nodes).strokeFrames) {
     const node = doc.nodes[id];
     if (!isFrame(node) || !node.strokesIncludedInLayout) continue;
     const inset = strokeInsets(node);
@@ -47,12 +49,12 @@ export function withStrokeInsets(doc: Document, run: (doc: Document) => Document
   const padded = patchNodes(doc, inflated);
   const result = run(padded);
   if (result === padded) return doc;
-  // A frame the layout did not touch is given back as the very node it was, so that nothing looks changed.
-  const restore: Record<NodeId, DesignNode> = {};
-  for (const id in original) {
+  // What the layout changed is written into the document as it was, with the padding its frames were set to. A frame
+  // it did not touch is left as the very node it was, so that nothing looks changed.
+  const changes: Record<NodeId, DesignNode> = {};
+  for (const id of changedIds(padded.nodes, result.nodes)) {
     const node = result.nodes[id];
-    if (!node) continue;
-    restore[id] = node === padded.nodes[id] ? (doc.nodes[id] as DesignNode) : ({ ...node, ...original[id] } as DesignNode);
+    if (node) changes[id] = id in original ? ({ ...node, ...original[id] } as DesignNode) : node;
   }
-  return setNodes(result, restore);
+  return setNodes(doc, changes);
 }

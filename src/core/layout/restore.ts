@@ -1,3 +1,4 @@
+import { idsOf } from '../document/changes';
 import type { Document } from '../document/schema';
 import { normalizeGroups } from '../ops/groups';
 import { fitVectors } from '../ops/vector';
@@ -27,8 +28,10 @@ export function restoreLayout(previous: Document, next: Document, measurer: Text
   // Text styles and variables on parts of texts are written into those parts the same way.
   let synced = applyRangeTokens(previous, applyTokens(previous, syncInstances(previous, applyTokens(previous, next, true), true), false));
   let doc = normalizeGroups(fitVectors(previous, fitTextLayers(previous, fitTextRanges(previous, synced), measurer)));
+  // With nothing before it (a file just opened, or fonts that arrived and changed how all text measures) every frame is laid out.
+  const everything = idsOf(previous.nodes).length === 0;
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const laid = applyAutoLayout(doc, measurer);
+    const laid = applyAutoLayout(doc, measurer, everything && round === 0);
     // A component that fitting or the layout resized is taken to its instances, which are then fitted and laid out too.
     const again = applyRangeTokens(laid, applyTokens(laid, syncInstances(synced, laid, false), false));
     if (again === doc) break;
