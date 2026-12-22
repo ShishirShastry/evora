@@ -125,7 +125,8 @@ test('a website is previewed, saved as a ZIP archive, and published on a team se
   await button(page, 'Back to home').click();
 
   // The team server, and an account on it.
-  await nativeMenu('File', 'Collaboration…');
+  // In the app's own menu on a Mac.
+  await nativeMenu(process.platform === 'darwin' ? 'Evora' : 'File', 'Collaboration…');
   const hosting = page.getByRole('dialog', { name: 'Collaboration' });
   await hosting.getByRole('textbox', { name: 'Port' }).fill(String(HOST_PORT));
   const reloaded = page.waitForEvent('load', { timeout: 60_000 });
