@@ -255,6 +255,22 @@ jobs:
           # shellcheck disable=SC2086 # EXTRA_BUILDER_ARGS holds several arguments
           npm run dist:desktop -- --publish never ${{ matrix.args }} $EXTRA_BUILDER_ARGS
 
+      # The same tests as desktop.yml, on the code of this release. On macOS this
+      # is where they must pass: pull requests do not wait for a Mac. Not when
+      # adding builds to an older version, which has that version's tests.
+      - name: Desktop tests
+        if: needs.prepare.outputs.existing != 'true'
+        shell: bash
+        timeout-minutes: 25
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            command -v xvfb-run || { sudo apt-get update -qq; sudo apt-get install -y -qq xvfb; }
+            xvfb-run -a npm run e2e:desktop
+          else
+            npm run e2e:desktop
+          fi
+
       # Smoke tests: each installer is installed or opened on its own system and
       # the app is started with --smoke-test (electron/smoke.ts). Its window
       # must load the app and reach the desktop bridge, and the team server
@@ -326,7 +342,7 @@ jobs:
           fi
           # The .deb, installed as a person installs it.
           sudo apt-get install -y -qq "./release/evora_${VERSION}_amd64.deb" > /dev/null
-          exe=$(dpkg -L evora | grep -m1 -E '^/opt/[^/]+/[Ee]vora$')
+          exe=$(grep -m1 -E '^/opt/[^/]+/[Ee]vora$' <<< "$(dpkg -L evora)")
           xvfb-run -a "$exe" --smoke-test
           # The AppImage. These runners have no FUSE to mount it, so it unpacks itself and runs.
           appimage="release/Evora-$VERSION-x86_64.AppImage"
