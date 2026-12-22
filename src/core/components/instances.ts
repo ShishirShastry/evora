@@ -540,6 +540,28 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
 }
 
 /**
+ * The layers of instances that move by their constraints, as each instance is
+ * another size than its component (`width` and `height`). Each is worked on by
+ * itself, a few layers at a time, and not against the whole document.
+ */
+function constrained(doc: Document, resized: readonly { id: NodeId; width: number; height: number }[]): Record<NodeId, DesignNode> {
+  const out: Record<NodeId, DesignNode> = {};
+  for (const { id, width, height } of resized) {
+    const instance = doc.nodes[id];
+    if (!isLayer(instance)) continue;
+    const nodes: Record<NodeId, DesignNode> = {};
+    const walk = (nodeId: NodeId): void => {
+      nodes[nodeId] = doc.nodes[nodeId] as DesignNode;
+      for (const childId of getChildIds(doc, nodeId)) walk(childId);
+    };
+    walk(id);
+    const placed = applyConstraints({ ...doc, nodes }, id, width, height, instance.width, instance.height);
+    for (const key in placed.nodes) if (placed.nodes[key] !== nodes[key]) out[key] = placed.nodes[key] as DesignNode;
+  }
+  return out;
+}
+
+/**
  * Where a mirror goes in an instance: the mirror of its source's parent; for
  * what an instance inside the component holds in a slot (its parent is that
  * instance's slot frame), the same slot frame in the copy of that instance.
@@ -657,10 +679,7 @@ export function syncInstances(since: Document, doc: Document, capture: boolean):
       if (out.resized) resized.push({ id, ...out.resized });
     }
     next = setNodes(next, changes);
-    for (const { id, width, height } of resized) {
-      const instance = next.nodes[id];
-      if (isLayer(instance)) next = applyConstraints(next, id, width, height, instance.width, instance.height);
-    }
+    if (resized.length > 0) next = setNodes(next, constrained(next, resized));
     // An instance inside an instance that was made or changed is brought into step in its turn, even if it was before.
     for (const id of inner) {
       done.delete(id);

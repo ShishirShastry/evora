@@ -31,6 +31,8 @@ them together with Phase 10.
 - A hidden layer in an Auto Layout frame keeps its size when the frame is resized.
 - An instance keeps what its component changed two or more instances deep when the instance changes something else there; before, the component's changes at that depth were lost in it.
 - Swapping an instance that hugged its content gives it the size of the new component.
+- An instance resized inside a component holds its layers in the right places wherever that component is used, and after a swap that keeps its size; before, they were placed as if it had never been resized.
+- An instance swapped for another component keeps its size when the layer it replaced is resized in the main component.
 - A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
 - Granting a request for access lists the person under **People with access** at once.

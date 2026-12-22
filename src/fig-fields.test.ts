@@ -599,6 +599,49 @@ describe('links to variables in .fig files', () => {
     expect(pads[0]).toMatchObject({ paddingRight: 0, layoutMode: 'HORIZONTAL' });
   });
 
+  it('places what a resized instance in a component holds by its constraints, in every use and after a swap', async () => {
+    const e = editor('Resized');
+    const button = (name: string, x: number, width: number): NodeId => {
+      const frame = e.add('FRAME', e.page, { name, x, width, height: 40 });
+      e.add('RECTANGLE', frame, { name: 'Edge', x: width - 20, y: 0, width: 10, height: 10, constraints: { horizontal: 'MAX', vertical: 'MIN' } });
+      return e.component(frame);
+    };
+    const wide = button('Wide', 0, 100);
+    const small = button('Small', 200, 50);
+    const holder = e.add('FRAME', e.page, { name: 'Holder', y: 100, width: 400, height: 100 });
+    const inHolder = e.instance(wide, holder);
+    e.act((doc) => setLayerBox(doc, inHolder, { width: 200 }));
+    const use = e.instance(e.component(holder), e.page, { x: 0, y: 300 });
+    const edgeIn = (instance: NodeId): LayerNode => e.doc().nodes[getChildIds(e.doc(), instance)[0] as NodeId] as LayerNode;
+    expect(edgeIn(inHolder).x).toBe(180);
+    expect(edgeIn(mirrorId(use, inHolder)).x).toBe(180);
+    const alone = e.instance(wide, e.page, { x: 0, y: 500 });
+    e.act((doc) => setLayerBox(doc, alone, { width: 200 }));
+    e.act((doc) => swapInstances(doc, [alone], small));
+    expect(edgeIn(alone).x).toBe(180);
+    // One swapped inside the use keeps its size when the layer it replaced changes in the component.
+    e.act((doc) => swapInstances(doc, [mirrorId(use, inHolder)], small));
+    const { width } = e.doc().nodes[mirrorId(use, inHolder)] as LayerNode;
+    e.act((doc) => setLayerBox(doc, inHolder, { width: 300 }));
+    expect((e.doc().nodes[mirrorId(use, inHolder)] as LayerNode).width).toBe(width);
+    await trip(e.doc());
+  });
+
+  it('keeps the place of a text made wider in an instance before it was centred', async () => {
+    const e = editor('Grown');
+    const frame = e.add('FRAME', e.page, { name: 'Tag', width: 200, height: 40 });
+    const text = e.add('TEXT', frame, { name: 'Text', x: 50, y: 4, characters: 'Hi' });
+    const tag = e.component(frame);
+    const first = e.instance(tag, e.page, { x: 0, y: 100 });
+    e.act((doc) => patchNode(doc, mirrorId(first, text), { characters: 'Much longer' } as LayerPatch));
+    e.act((doc) => patchNode(doc, mirrorId(first, text), { textAlign: 'CENTER' } as LayerPatch));
+    const second = e.instance(tag, e.page, { x: 0, y: 200 });
+    e.act((doc) => patchNode(doc, mirrorId(second, text), { textAlign: 'CENTER' } as LayerPatch));
+    e.act((doc) => patchNode(doc, mirrorId(second, text), { characters: 'Much longer' } as LayerPatch));
+    expect((e.doc().nodes[mirrorId(first, text)] as LayerNode).x).not.toBe((e.doc().nodes[mirrorId(second, text)] as LayerNode).x);
+    await trip(e.doc());
+  });
+
   it('keeps constraints, guides and smoothed corners', async () => {
     const e = editor('Rest');
     const frame = e.add('FRAME', e.page, { name: 'Frame', width: 200, height: 200, guides: [{ axis: 'X', position: 20 }, { axis: 'Y', position: 40 }], cornerRadius: 20, cornerSmoothing: 0.6 } as LayerPatch);
