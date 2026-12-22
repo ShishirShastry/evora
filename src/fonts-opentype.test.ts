@@ -32,7 +32,7 @@ import {
 } from './core/text/opentype';
 import { clearFontData, ensureFontEngine, facesFor, fontFor, registerFontBytes } from './engine/text/fontData';
 import { axesOfFont, featuresOfFont, outlineToSvgPath, runOutline, shapeWith, styleNeedsShaping, type ShapeStyle } from './engine/text/shaping';
-import { buildTrueType, contoursOf } from './engine/text/sfnt';
+import { buildTrueType, contoursOf } from './core/text/sfnt';
 import { createCanvasMeasurer } from './engine/text/measure';
 import { drawShapedRun } from './engine/render/shapedText';
 import { exportShaper, subsetFont, svgFontFaces, textEmbeddable, textStylesOf } from './engine/export/fontExport';

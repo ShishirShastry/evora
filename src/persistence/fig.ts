@@ -1,5 +1,5 @@
 import { approximateMeasurer, createId, isVideoMimeType, readFig, referencedAssetHashes, sha256Hex, toFile, writeFig, type Document, type FigEnvironment, type FigIconFont, type TextMeasurer } from '../core';
-import { buildTrueType, type OutlineCommand, type SubsetGlyph } from '../engine/text/sfnt';
+import { buildTrueType, type OutlineCommand, type SubsetGlyph } from '../core/text/sfnt';
 import { deflateRaw, inflateRaw } from './compression';
 import { hideLayoutGridsAtFirst } from './session';
 import type { DocumentStorage } from './storage';
