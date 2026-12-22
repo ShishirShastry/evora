@@ -24,6 +24,7 @@ them together with Phase 10.
 - **Resize to fit** (Ctrl+Alt+Shift+R): fits the selected frames to their visible children; Auto Layout frames are set to hug, and sections keep their padding.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
+- **Interface languages**: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese beside English. Choose one with View ▸ **Language…** or the button in the file browser; the desktop app's menus and dialogs follow. The translations have not been checked by native speakers yet; corrections are welcome (`i18n/README.md`).
 - **Arrow** tool (Shift+L), and an end of its own for each end of a line: an arrowhead (a reversed triangle is new), or a flat, round or square end.
 - **Line style** for strokes: dashed, dotted, or a dash pattern of your own, with a choice of dash ends; and a **Miter angle** for pointed corners.
 - **Paint bucket** (Shift+B): click or drag over the areas of a shape to give each a colour of its own.

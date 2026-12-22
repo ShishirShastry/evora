@@ -1,3 +1,4 @@
+import { dateLocale } from '../../i18n/translate';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { changeSitePage, framesOfSitePage, isLanguageTag, makeHomePage, patchNodes, placeFrame, siteFrames, siteOf, sitePageFile, writeZip, type SiteSettings } from '../../core';
 import { errorMessage } from '../../collab/api';
@@ -409,7 +410,7 @@ function ServerSection({ ready, readOnly, busy, act, archive, onShare }: ServerS
                 {siteUrl(site.name)}
               </a>
               <span className="text-[11px] text-faint">
-                Published {new Date(site.publishedAt).toLocaleString()}
+                Published {new Date(site.publishedAt).toLocaleString(dateLocale())}
                 {site.publishedBy ? ` by ${site.publishedBy.name}` : ''}
               </span>
             </p>

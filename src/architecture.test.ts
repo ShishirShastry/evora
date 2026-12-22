@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
  *   state       may import core, engine and persistence
  *   collab      may import core, persistence and state
  *   plugins     may import core, state and collab (no React: the sandbox host is plain TypeScript)
+ *   i18n        imports nothing outside itself; state, collab and ui may look words up in it
  *   nothing     imports ui
  */
 const sources = import.meta.glob('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -40,12 +41,13 @@ const ALLOWED: Record<string, string[]> = {
   core: ['core'],
   engine: ['core', 'engine', 'state'],
   persistence: ['core', 'persistence', 'state'],
-  state: ['core', 'engine', 'persistence', 'state'],
+  state: ['core', 'engine', 'persistence', 'state', 'i18n'],
   // Collaboration (Phase 8): the sync engine works on the document, the editor store and the device's storage.
-  collab: ['core', 'persistence', 'state', 'collab'],
+  collab: ['core', 'persistence', 'state', 'collab', 'i18n'],
   // Plugins and widgets (Phase 9): the sandbox host and the plugin API work on the document and the editor store.
   plugins: ['core', 'state', 'collab', 'plugins'],
-  ui: ['core', 'engine', 'persistence', 'state', 'collab', 'plugins', 'ui'],
+  ui: ['core', 'engine', 'persistence', 'state', 'collab', 'plugins', 'ui', 'i18n'],
+  i18n: ['i18n'],
 };
 
 describe('module boundaries', () => {

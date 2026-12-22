@@ -91,6 +91,8 @@ export interface DesktopSettings {
   hostPort: number;
   /** Whether to check for updates when the app starts. */
   checkUpdates: boolean;
+  /** The interface's language (src/i18n/languages.ts), for the native menus and dialogs. The app's pages keep their own copy and say when it changes. */
+  language: string;
 }
 
 export interface HostStatus {

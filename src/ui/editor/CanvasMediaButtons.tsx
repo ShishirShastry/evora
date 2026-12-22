@@ -35,15 +35,15 @@ export function CanvasMediaButtons({ memory }: { memory: MemoryLevel }) {
         if (Math.abs(b.x - a.x) < SIZE + 8 || Math.abs(b.y - a.y) < SIZE + 8) return null;
         const node = doc.nodes[id];
         const playing = playsOnCanvas(doc, pageId, id, media, paused);
-        const kind = node && node.type !== 'PAGE' && videoOf(node) ? 'video' : 'GIF';
+        const isVideo = node !== undefined && node.type !== 'PAGE' && Boolean(videoOf(node));
         return (
           <button
             key={id}
             type="button"
             data-canvas-media={id}
-            aria-label={`${playing ? 'Pause' : 'Play'} ${kind} on canvas`}
+            aria-label={`${playing ? 'Pause' : 'Play'} ${isVideo ? 'video' : 'GIF'} on canvas`}
             aria-pressed={playing}
-            title={paused ? 'Paused while memory is very high' : playing ? `Pause this ${kind}` : `Play this ${kind} on the canvas`}
+            title={paused ? 'Paused while memory is very high' : playing ? `Pause this ${isVideo ? 'video' : 'GIF'}` : `Play this ${isVideo ? 'video' : 'GIF'} on the canvas`}
             className="absolute flex items-center justify-center rounded-full bg-black/55 text-[13px] text-white shadow hover:bg-black/70"
             style={{ left: (a.x + b.x) / 2 - SIZE / 2, top: (a.y + b.y) / 2 - SIZE / 2, width: SIZE, height: SIZE }}
             onPointerDown={(event) => event.stopPropagation()}

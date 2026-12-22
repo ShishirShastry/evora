@@ -65,14 +65,14 @@ export function GuidesList() {
           </button>
         </Row>
       ))}
-      <Row>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <button type="button" className="ev-button flex-1 !h-7 text-[11px]" onClick={() => add('X')}>
           Add vertical guide
         </button>
         <button type="button" className="ev-button flex-1 !h-7 text-[11px]" onClick={() => add('Y')}>
           Add horizontal guide
         </button>
-      </Row>
+      </div>
     </div>
   );
 }

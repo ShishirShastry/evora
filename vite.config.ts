@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { translateTexts } from './i18n/plugin.ts';
 import { embedBase64 } from './mcp/embed';
 
 /**
@@ -11,7 +12,7 @@ import { embedBase64 } from './mcp/embed';
 const COLLAB = process.env.EVORA_SERVER ?? 'http://localhost:8787';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), embedBase64()],
+  plugins: [translateTexts(), react(), tailwindcss(), embedBase64()],
   server: {
     port: 5173,
     strictPort: true,
@@ -26,7 +27,7 @@ export default defineConfig({
     // Core tests run in Node. Tests that need a DOM opt in per file with
     // a "@vitest-environment jsdom" comment on their first line.
     environment: 'node',
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'server/**/*.test.ts', 'mcp/**/*.test.ts', 'vscode/src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'server/**/*.test.ts', 'mcp/**/*.test.ts', 'i18n/**/*.test.ts', 'vscode/src/**/*.test.ts'],
     restoreMocks: true,
     // At most 4 test workers at once (or EVORA_TEST_WORKERS): one per CPU core, the default, ran a
     // 16 GB computer out of memory on 2026-11-18, since each worker with a DOM takes a few hundred MB.

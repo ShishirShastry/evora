@@ -26,6 +26,7 @@ import {
   type ServerMessage,
 } from './protocol';
 import { applyRegisters, buildDocument, diffForSync, isRegular, opsFromPatch, RegisterMap, type Fix, type SyncPatch } from './registers';
+import { translateMessage } from '../i18n/translate';
 
 /**
  * The live connection to a shared document: it keeps the editor's document
@@ -96,7 +97,7 @@ function authHeaders(auth: LiveAuth, extra: Record<string, string> = {}): Record
 async function errorText(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as { error?: unknown };
-    if (typeof body.error === 'string') return body.error;
+    if (typeof body.error === 'string') return translateMessage(body.error);
   } catch {
     // Not JSON: the status says enough.
   }
