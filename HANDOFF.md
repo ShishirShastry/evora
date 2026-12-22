@@ -20,6 +20,15 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
+## Code layers (unreleased, no schema change)
+
+- **Data**: optional `RectangleNode.code` (`{html, css, js}`), validated by `layerCode`, read with `codeOf` (which checks again, since instance overrides are not checked on reading). In `OVERRIDABLE` for instances; written to `.fig` as Evora plugin data (`figExtras.ts`).
+- **Sandbox**: `src/core/code/codeLayer.ts` (`CODE_SANDBOX`, `CODE_CSP`, `codeDocument`). Every frame that runs code uses these, in the app and on websites (`codeTag` in `core/site/html.ts`).
+- **Picture**: `src/ui/code/capture.ts` runs the code in an unseen frame whose helper (`helper.ts`) draws the page through an SVG `foreignObject` into a PNG; the PNG becomes the layer's image fill. Eight seconds at most; without a picture the code is still saved.
+- **Running**: `src/state/codeLayers.ts` (`codeRuns`, per window, never in the document), `CanvasCodeLayers.tsx` over the canvas and `PrototypeCode.tsx` over a prototype, both placed by `placeOf` (`src/ui/code/CodeFrames.tsx`). The window is `CodeLayerDialog.tsx`.
+- Tests: `src/code-layers.test.ts`, `e2e/code-layers.spec.ts`, and a published one in `e2e/website-publish.spec.ts`.
+- Limits: no React or packages; running layers are above everything else and cut off only by frames' boxes, not by round corners or masks; not tried in Safari, where the picture may be refused. Chrome ignores clicks in a frame for half a second after it appears.
+
 ## Websites (unreleased, no schema change)
 
 - **Settings**: optional `PageNode.website` (`src/core/site/settings.ts`: validator `siteSettingsOf`, `defaultSite`, `siteOf`, and the edits `placeFrame`, `changeSitePage`, `makeHomePage`). Not copied with a duplicated page.
@@ -27,7 +36,7 @@ How to run and check the project: [README.md](README.md).
 - **Dialog**: `src/ui/editor/WebsiteDialog.tsx` (`file.website`, opened by `src/state/website.ts`). The preview is `sitePreview` in an iframe with an empty `sandbox`.
 - **Server**: `server/sites.ts` (tables `sites` and `site_files`, routes, and `serveSite` for `/site/<name>/`, called from `app.ts`); client `src/collab/sites.ts`. `Cross-Origin-Opener-Policy` is removed on these pages, since Chrome refuses a sandboxed page that has one.
 - Tests: `src/website.test.ts`, `server/sites.test.ts`, `e2e/websites.spec.ts` (pages compared with the canvas pixel by pixel, also resized) and `e2e/website-publish.spec.ts`. `EVORA_KEEP_PICTURES=1` keeps the compared pictures in `test-results/websites/`.
-- Limits: no animations, hover states, overlays or variable changes (listed in the dialog); lines of text land on whole pixels, up to 1 px from the canvas; a file has one published website; no custom domains (point a web host at the ZIP's files instead).
+- Limits: no animations, hover states, overlays or variable changes (listed in the dialog); a code layer with a blur or in a mask is its picture; lines of text land on whole pixels, up to 1 px from the canvas; a file has one published website; no custom domains (point a web host at the ZIP's files instead).
 
 ## Layout shortcuts and nudge amount (unreleased, no schema change)
 

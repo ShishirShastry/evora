@@ -29,6 +29,8 @@ export const OVERRIDABLE: readonly string[] = [
   'visible',
   'opacity',
   'fills',
+  // The code of a code layer, with its picture (an image fill).
+  'code',
   'strokes',
   'strokeWeight',
   'strokeSides',

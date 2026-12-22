@@ -13,6 +13,7 @@ them together with Phase 10.
 
 ### Added
 
+- **Code layers** (**File ▸ Add code layer…**): layers made of your own HTML, CSS and JavaScript. They show a picture of what the code draws and run on the canvas, in prototypes when you press **Run**, and on websites. The code runs apart from Evora: it cannot reach your files, account or the internet.
 - **File ▸ Publish as website…** makes a website from the frames of a page: real text, links and images, pages that fit phones and computers when frames of different widths are put together, and prototype links between pages. **Download ZIP** gives files for any web host; a shared file can also be published on your own Evora server at `/site/<name>/`, updated and taken down. Published pages run apart from the app and cannot reach accounts or files. `EVORA_SITES=off` turns publishing off on a server.
 - **Frame selection** (Ctrl+Alt+G): puts the selected layers in a new frame of exactly their bounds, without moving them.
 - **Resize to fit** (Ctrl+Alt+Shift+R): fits the selected frames to their visible children; Auto Layout frames are set to hug, and sections keep their padding.
