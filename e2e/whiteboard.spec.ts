@@ -135,7 +135,7 @@ test('two people on one whiteboard', async ({ browser }) => {
   await signUp(ben);
   // Leaves Ada in her workspace, where a new file is a shared one.
   await inviteToWorkspace(ada, [ben]);
-  await button(ada.page, 'New shared file of another kind').click();
+  await button(ada.page, 'Shared file of another kind').click();
   await ada.page.getByRole('menuitem', { name: 'Whiteboard' }).click();
   await expect(status(ada.page)).toHaveText('Synced');
   await expect(tool(ada.page, 'Sticky note')).toBeVisible();
