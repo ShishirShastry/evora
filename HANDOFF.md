@@ -31,3 +31,16 @@ How to run and check the project: [README.md](README.md).
 - **Benchmarks.** `npm run bench` (`bench/`, run by `scripts/bench.mjs`) times these on made-up documents of 10,000 and 50,000 layers, built as the app is. `npm run bench -- marquee` runs matching rows, `-- --json` prints JSON, `EVORA_BENCH_SIZES=1000` changes the sizes. Painting goes to a canvas that does nothing. Not measured: a browser, a real GPU, or a real large file.
 - **Next slowest**, not changed: work on every layer after each edit (copying the `nodes` map in `setNodes`, `expandRepeats`, the comparison and `padOf` in `tiles.ts`); sorting the children lists again after adding or deleting a layer (`buildChildren`); a frame with thousands of children that is turned, or has a mask, is still walked in full.
 - Tests: `src/spatial.test.ts` compares every function with a copy of the old walk, and the renderer with the index off, on random documents through runs of edits.
+
+## Vector tools (unreleased, no schema change)
+
+New optional fields are listed in DOCUMENT_SCHEMA.md ("Draw fields"). Where things are:
+
+- **Strokes.** `vector/strokeStyle.ts` answers how a stroke's corners, ends and dashes are drawn (`miterLimitOf`, `strokeCapOf`, `endCapOf`); the canvas, exporters and Outline stroke all ask it. A canvas, SVG or PDF line has the same ends everywhere, so a stroke whose ends differ is painted as filled polygons (`strokePolygons`).
+- **Areas with their own colours.** `vector/regions.ts`. A region is known by the *segments* that bound it, not by a point or a number, so its colour survives moved points, rounded corners and flips. When segments come or go, `carryRegionFills` (called by `fitVectors` and `setNetwork`) hands colours on by position: code that replaces a network should go through those. Formats with one fill per shape write `splitRegionFills(doc)` (`ops/regionLayers.ts`), which turns such a vector into a group.
+- **Tools.** `engine/input/shapeTools.ts` holds the Paint bucket, Eraser and Knife, called by `VectorTool`; what they do to the document is in `ops/paintBucket.ts` and `ops/cutting.ts` (on `vector/cutting.ts`). They leave out locked layers, layers of an instance, and connectors.
+- **Booleans.** `ops/booleans.ts`. `includeStrokes` and `includeText` are off in older files, so those look the same. The core has no fonts: the editor hands it the letters through `setTextOutliner` (`state/textOutliner.ts`). Where there is no outliner or the font is missing (the MCP server, another computer), the group keeps its stored result and catches up when the font arrives.
+- **`booleanNetworks`** tries other probe distances when the outline it found does not close, and compares only curves whose boxes touch.
+- **`.fig`.** `fig/figVectors.ts`: the regions and point styles in a vector's blob and `styleOverrideTable`. Checked against a file Figma made (`circle-text.fig`). Dash ends have no field in Figma and are kept as Evora's data.
+- **Not done:** Selection colours does not list the colours of areas; areas take solid colours and gradients, not images; Figma's variable-width strokes are still not mapped; text along a path counts in a boolean as straight text.
+- Tests: `strokeStyle`, `regions`, `cutting`, `vector-tools`, `fig-vectors` (`src/*.test.ts`) and `e2e/vector-tools.spec.ts`.

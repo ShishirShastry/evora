@@ -56,6 +56,23 @@ const paints = (doc: Document, id: NodeId, x: number, y: number): boolean => {
 const erase = (doc: Document, pageId: NodeId, path: Point[], width = 20, selection: NodeId[] = []) => eraseAlong(doc, pageId, selection, path, width);
 
 describe('the eraser', () => {
+  it('leaves the parts on both sides of any band, and nothing else', () => {
+    // Bands of straight pieces once came out with handles thousands of units long, which lost whole parts.
+    let seed = 1;
+    const random = (from: number, to: number): number => from + ((seed = (seed * 16807) % 2147483647) / 2147483647) * (to - from);
+    for (let t = 0; t < 150; t++) {
+      const corners = [{ x: -10, y: random(20, 40) }, { x: random(90, 150), y: random(120, 140) }, { x: 250, y: random(5, 50) }];
+      const steps = 1 + (t % 9);
+      const path = corners.flatMap((b, k) => {
+        const a = corners[k - 1];
+        return a ? Array.from({ length: steps }, (_, i) => ({ x: a.x + ((b.x - a.x) * (i + 1)) / steps, y: a.y + ((b.y - a.y) * (i + 1)) / steps })) : [b];
+      });
+      const { doc, page, id } = one('RECTANGLE', { width: 230, height: 160 });
+      const out = erase(doc, page, path, 30)!;
+      expect(regionsOf(vector(out.doc, id)), `band ${t}`).toHaveLength(2);
+    }
+  });
+
   it('covers a round dot for a press and a band for a drag', () => {
     const dot = networkBounds(eraserSwath([{ x: 10, y: 10 }], 20)!)!;
     expect([dot.x, dot.y, dot.width, dot.height].map((n) => Math.round(n) + 0)).toEqual([0, 0, 20, 20]);

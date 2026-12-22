@@ -357,7 +357,7 @@ interface Shape {
   rule: WindingRule;
 }
 
-function shapeOf(operand: BooleanOperand): Shape {
+function shapeOf(operand: BooleanOperand, flatness: number): Shape {
   const { network } = operand;
   const geometry = networkGeometry(network);
   const outline: Cubic[] = network.segments.map((_, index) => stepCubic(network, { segment: index, reversed: false }));
@@ -367,7 +367,7 @@ function shapeOf(operand: BooleanOperand): Shape {
     loop.forEach((step, i) => {
       const c = stepCubic(network, step);
       if (i === 0) points.push(c.p0);
-      flattenCubic(c, 0.002, points);
+      flattenCubic(c, flatness, points);
     });
     polygons.push(points);
     // A path that is filled as if a straight line closed it is bounded by that line too.
@@ -385,8 +385,13 @@ function departure(c: Cubic): number {
   return Math.atan2(p.y - c.p0.y, p.x - c.p0.x);
 }
 
-/** How far the inside of the result is probed on either side of a piece of outline. */
-const PROBE = 0.01;
+/**
+ * How far the inside of the result is probed on either side of a piece of
+ * outline. Where two outlines run closer together than that, a probe lands
+ * beyond the other one and the pieces kept do not close: then the next
+ * distance is tried.
+ */
+const PROBES = [0.01, 0.001, 0.0001, 0.03] as const;
 
 /**
  * Combines shapes. `UNION` is everything inside any of them, `INTERSECT`
@@ -396,7 +401,19 @@ const PROBE = 0.01;
  * that an outline inside another is a hole under either fill rule.
  */
 export function booleanNetworks(operands: readonly BooleanOperand[], operation: BooleanOperation): VectorNetwork {
-  const shapes = operands.map(shapeOf);
+  let best: { network: VectorNetwork; loose: number } | null = null;
+  for (const probe of PROBES) {
+    const result = combine(operands, operation, probe);
+    if (result.loose === 0) return result.network;
+    if (!best || result.loose < best.loose) best = result;
+  }
+  return (best as { network: VectorNetwork }).network;
+}
+
+/** `loose` is how many pieces of outline the result was left with that lead nowhere. */
+function combine(operands: readonly BooleanOperand[], operation: BooleanOperation, probe: number): { network: VectorNetwork; loose: number } {
+  // The polygons must follow the curves more closely than the probes stand off them.
+  const shapes = operands.map((operand) => shapeOf(operand, probe / 5));
   const within = (p: Point): boolean => {
     const flags = shapes.map((shape) => inside(shape.polygons.filter((_, i) => rectContainsPoint(shape.boxes[i] as Rect, p)), p, shape.rule));
     switch (operation) {
@@ -439,7 +456,7 @@ export function booleanNetworks(operands: readonly BooleanOperand[], operation: 
     if (direction.x === 0 && direction.y === 0) direction = sub(part.p3, part.p0);
     const length = Math.hypot(direction.x, direction.y);
     if (length === 0) continue;
-    const normal = { x: (-direction.y / length) * PROBE, y: (direction.x / length) * PROBE };
+    const normal = { x: (-direction.y / length) * probe, y: (direction.x / length) * probe };
     const left = within({ x: middle.x + normal.x, y: middle.y + normal.y });
     const right = within({ x: middle.x - normal.x, y: middle.y - normal.y });
     if (left === right) continue;
@@ -490,6 +507,14 @@ export function booleanNetworks(operands: readonly BooleanOperand[], operation: 
     else leaving.set(edge.from, [edge]);
   }
 
+  let loose = 0;
+  const balance = new Map<number, number>();
+  for (const edge of edges) {
+    balance.set(edge.from, (balance.get(edge.from) ?? 0) + 1);
+    balance.set(edge.to, (balance.get(edge.to) ?? 0) - 1);
+  }
+  for (const count of balance.values()) loose += Math.abs(count);
+
   // 4. String the pieces into closed outlines. Where several pieces leave a
   // point, the one to follow is the first round from the piece just arrived
   // by, on the side the inside is on: that keeps to the outline of one region.
@@ -534,5 +559,5 @@ export function booleanNetworks(operands: readonly BooleanOperand[], operation: 
       });
     });
   }
-  return { vertices, segments };
+  return { network: { vertices, segments }, loose };
 }

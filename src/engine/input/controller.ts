@@ -1471,7 +1471,7 @@ export class InteractionController {
       width: 0,
       height: 0,
       // An arrow is a line with a head at the end it is dragged to.
-      ...(arrow ? { name: nextLayerName(state.doc, 'LINE').replace(TYPE_LABELS.LINE, 'Arrow'), endArrow: 'LINE' as const } : {}),
+      ...(arrow ? { name: nextLayerName(state.doc, 'LINE', 'Arrow'), endArrow: 'LINE' as const } : {}),
     });
     // Drawn into a frame that lays out its children, the shape takes the place in the row or column it is drawn over.
     const created = { id: added.id, doc: placeInFlow(added.doc, [added.id], startWorld) };

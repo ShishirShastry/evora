@@ -107,7 +107,7 @@ export function DashFields({ layers }: { layers: readonly LayerNode[] }) {
   return (
     <>
       <Row>
-        <SelectField<Style> label="Stroke style" value={style} options={STYLES} onChange={(next) => setEach('Change stroke style', (layer) => strokeStylePatch(layer, next))} />
+        <SelectField<Style> label="Line style" value={style} options={STYLES} onChange={(next) => setEach('Change stroke style', (layer) => strokeStylePatch(layer, next))} />
         {style !== 'SOLID' && (
           <SelectField<StrokeCap> label="Dash ends" value={shared(layers, strokeCapOf)} options={CAPS} onChange={(dashCap) => setEach('Change dash ends', (layer) => (layer.dashPattern.length > 0 ? { dashCap } : {}))} />
         )}
