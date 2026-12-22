@@ -8,9 +8,15 @@ export interface TimelineState {
   /** Milliseconds. */
   time: number;
   playing: boolean;
+  /** The playhead is being dragged: the canvas shows the moment under it. */
+  scrubbing: boolean;
+  /** Changes to layers of the frame are recorded as keyframes at the playhead (see `motionPose.ts`). */
+  autoKey: boolean;
+  /** The frame the panel shows, kept while nothing is selected. */
+  frameId: string | null;
 }
 
-let state: TimelineState = { open: false, time: 0, playing: false };
+let state: TimelineState = { open: false, time: 0, playing: false, scrubbing: false, autoKey: false, frameId: null };
 const listeners = new Set<() => void>();
 
 export function getTimeline(): TimelineState {
@@ -19,7 +25,9 @@ export function getTimeline(): TimelineState {
 
 export function setTimeline(patch: Partial<TimelineState>): void {
   const next = { ...state, ...patch };
-  if (next.open === state.open && next.time === state.time && next.playing === state.playing) return;
+  // A closed timeline neither plays nor records.
+  if (!next.open) Object.assign(next, { playing: false, scrubbing: false, autoKey: false });
+  if ((Object.keys(next) as (keyof TimelineState)[]).every((key) => next[key] === state[key])) return;
   state = next;
   for (const listener of listeners) listener();
 }

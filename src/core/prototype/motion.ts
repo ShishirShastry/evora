@@ -224,9 +224,12 @@ export function pruneMotion(doc: Document, frameId: NodeId, motion: Motion): Mot
 
 // ------------------------------------------------------------------- CSS
 
-const cssName = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'layer';
+export const cssName = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'layer';
 const cssNumber = (n: number): string => String(Math.round(n * 1000) / 1000);
 const cssColor = (c: RGB): string => `rgb(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)})`;
+
+/** An animated colour as CSS and Motion write it. */
+export const motionColor = cssColor;
 
 /** A keyframe's easing as a CSS timing function; a spring is written as the curve nearest it (CSS has no springs). */
 export function cssTiming(frame: Pick<Keyframe, 'easing' | 'bezier' | 'spring'>): string {
@@ -252,7 +255,7 @@ function cssDeclarations(node: LayerNode, values: Partial<Record<MotionProperty,
   if (typeof values.width === 'number') out.push(`width: ${cssNumber(values.width)}px;`);
   if (typeof values.height === 'number') out.push(`height: ${cssNumber(values.height)}px;`);
   if (typeof values.cornerRadius === 'number') out.push(`border-radius: ${cssNumber(values.cornerRadius)}px;`);
-  if (values.fill && typeof values.fill === 'object') out.push(`background-color: ${cssColor(values.fill)};`);
+  if (values.fill && typeof values.fill === 'object') out.push(`${node.type === 'TEXT' ? 'color' : 'background-color'}: ${cssColor(values.fill)};`);
   return out;
 }
 
@@ -276,6 +279,8 @@ export function motionCss(doc: Document, frameId: NodeId, motion: Motion): strin
     let name = `${cssName(doc.nodes[frameId]?.name ?? 'frame')}-${cssName(node.name)}`;
     const count = used.get(name) ?? 0;
     used.set(name, count + 1);
+    // Layers of the same name each get a class of their own.
+    const className = count > 0 ? `${cssName(node.name)}-${count + 1}` : cssName(node.name);
     if (count > 0) name = `${name}-${count + 1}`;
     const stops = times.map((time) => {
       const values: Partial<Record<MotionProperty, number | RGB>> = {};
@@ -289,7 +294,7 @@ export function motionCss(doc: Document, frameId: NodeId, motion: Motion): strin
       return [`  ${pct}% {`, ...cssDeclarations(node, values).map((line) => `    ${line}`), ...timing, '  }'].join('\n');
     });
     const origin = tracks.some((track) => track.property === 'rotation' || track.property === 'scale') ? '\n  transform-origin: center;' : '';
-    blocks.push(`@keyframes ${name} {\n${stops.join('\n')}\n}\n.${cssName(node.name)} {\n  animation: ${name} ${cssNumber(motion.duration)}ms${motion.trigger === 'AFTER_DELAY' && motion.delay > 0 ? ` ${cssNumber(motion.delay)}ms` : ''} ${motion.loop ? 'infinite' : '1 forwards'};${origin}\n}`);
+    blocks.push(`@keyframes ${name} {\n${stops.join('\n')}\n}\n.${className} {\n  animation: ${name} ${cssNumber(motion.duration)}ms${motion.trigger === 'AFTER_DELAY' && motion.delay > 0 ? ` ${cssNumber(motion.delay)}ms` : ''} ${motion.loop ? 'infinite' : '1 forwards'};${origin}\n}`);
   }
   return blocks.join('\n\n');
 }

@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import {
   buildStage,
   deleteKeyframe,
-  getAncestorIds,
   getPageIdOf,
   isLayer,
+  keyframeWithStart,
   isPage,
   moveKeyframe,
   patchNodes,
@@ -12,6 +12,7 @@ import {
   setKeyframe,
   setSegmentEasing,
   STAGE_ID,
+  valueAt,
   EASING_TYPES,
   MOTION_PROPERTIES,
   type Document,
@@ -32,6 +33,8 @@ import { ColorField } from '../components/ColorField';
 import { NumberField } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
+import { activeTimelineFrame } from '../../state/motionPose';
+import { PresetBar } from './PresetBar';
 import { getTimeline, setTimeline, subscribeTimeline, type TimelineState } from '../../state/timeline';
 
 /** The Timeline panel's state, kept up to date. */
@@ -46,7 +49,10 @@ function useTimeline(): TimelineState {
  * layer, drag one to move it, select one to change its value and the easing
  * of the segment that starts at it, or delete it. The playhead scrubs and
  * plays a preview of the frame beside the tracks; duration, loop and when
- * the animation starts in a prototype are set at the top.
+ * the animation starts in a prototype are set at the top. Playing and
+ * scrubbing show on the canvas too. Presets add ready-made keyframes, and
+ * auto-keyframing records what is changed on the canvas or in the Design
+ * panel at the playhead (see `state/motionPose.ts`).
  */
 
 const EASING_LABELS: Partial<Record<EasingType, string>> = {
@@ -64,31 +70,27 @@ const EASING_LABELS: Partial<Record<EasingType, string>> = {
 };
 const TRIGGER_LABELS: Record<MotionTrigger, string> = { NONE: 'On "Play animation"', ON_LOAD: 'On load', AFTER_DELAY: 'After delay' };
 
-/** The frame whose timeline the selection shows: the outermost frame on the page that holds it. */
-export function timelineFrameOf(doc: Document, selection: readonly NodeId[]): FrameNode | null {
-  const id = selection[0];
-  if (id === undefined) return null;
-  const chain = [id, ...getAncestorIds(doc, id)].filter((entry) => {
-    const node = doc.nodes[entry];
-    return isLayer(node) && node.type === 'FRAME';
-  });
-  const top = chain.find((entry) => isPage(doc.nodes[doc.nodes[entry]?.parentId ?? '']));
-  const frame = doc.nodes[top ?? chain[chain.length - 1] ?? ''];
-  return isLayer(frame) && frame.type === 'FRAME' ? frame : null;
-}
-
 type Selected = { nodeId: NodeId; property: MotionProperty; time: number } | null;
 
 export function TimelinePanel() {
   const { store } = useEditorContext();
   const doc = useEditor((s) => s.doc);
   const selection = useEditor((s) => s.selection);
-  const { time, playing } = useTimeline();
-  const frame = timelineFrameOf(doc, selection);
+  const pageId = useEditor((s) => s.pageId);
+  const readOnly = useEditor((s) => s.readOnly);
+  const { time, playing, autoKey } = useTimeline();
+  const active = activeTimelineFrame(doc, selection);
+  const frame = active && getPageIdOf(doc, active.id) === pageId ? active : null;
   const motion: Motion = frame?.motion ?? { ...DEFAULT_MOTION, tracks: [] };
   const [property, setProperty] = useState<MotionProperty>('x');
   const [selected, setSelected] = useState<Selected>(null);
   const lane = useRef<HTMLDivElement>(null);
+  const [presets, setPresets] = useState(false);
+
+  // The panel stays on its frame while nothing is selected; without the panel nothing plays or records.
+  const frameId = frame?.id ?? null;
+  useEffect(() => setTimeline({ frameId }), [frameId]);
+  useEffect(() => () => setTimeline({ playing: false, scrubbing: false, autoKey: false }), []);
 
   const write = (title: string, next: Motion | undefined): void => {
     if (!frame) return;
@@ -139,17 +141,30 @@ export function TimelinePanel() {
   };
   const addKeyframe = (): void => {
     if (!isLayer(layer)) return;
-    write('Add keyframe', setKeyframe(frame.motion, layerId, property, time, currentValue(layer, property)));
+    // While recording the canvas shows the animated value, so that is the one kept; otherwise the design's is.
+    const value = autoKey ? valueAt(doc, frame.id, layerId, property, time) : currentValue(layer, property);
+    if (value === undefined) return;
+    write('Add keyframe', autoKey ? keyframeWithStart(frame.motion, layerId, property, time, value, currentValue(layer, property)) : setKeyframe(frame.motion, layerId, property, time, value));
     setSelected({ nodeId: layerId, property, time: Math.round(time) });
   };
   const chosen = selected ? motion.tracks.find((track) => track.nodeId === selected.nodeId && track.property === selected.property)?.keyframes.find((frameAt) => frameAt.time === selected.time) : undefined;
 
   return (
-    <section aria-label="Timeline" className="ev-panel flex h-[240px] flex-none flex-col overflow-hidden">
+    <section aria-label="Timeline" data-recording={autoKey || undefined} className={`ev-panel flex ${presets ? 'h-[310px]' : 'h-[240px]'} flex-none flex-col overflow-hidden ${autoKey ? '!border-t-2 !border-t-[#e5484d]' : ''}`}>
       <header className="flex flex-none flex-wrap items-center gap-2 border-b border-line px-3 py-1.5">
         <strong className="truncate">Timeline · {frame.name}</strong>
         <button type="button" className="ev-button !h-7 !px-2.5" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setTimeline({ playing: !playing, time: !playing && time >= motion.duration ? 0 : time })}>
           {playing ? 'Pause' : 'Play'}
+        </button>
+        <button
+          type="button"
+          className={`ev-button !h-7 !px-2.5 ${autoKey ? '!border-[#e5484d] !text-[#e5484d]' : ''}`}
+          aria-pressed={autoKey}
+          disabled={readOnly}
+          title="Record changes to layers as keyframes at the playhead"
+          onClick={() => setTimeline({ autoKey: !autoKey, time: Math.round(time) })}
+        >
+          Auto-keyframe
         </button>
         <span role="status" aria-label="Playhead time" className="w-16 tabular-nums text-dim">
           {Math.round(time)} ms
@@ -174,6 +189,9 @@ export function TimelinePanel() {
           </div>
         )}
         <span className="flex-1" />
+        <button type="button" className="ev-button !h-7 !px-2.5" aria-expanded={presets} onClick={() => setPresets(!presets)}>
+          Presets
+        </button>
         <select aria-label="Keyframe property" className="ev-field !w-32" value={property} onChange={(event) => setProperty(event.currentTarget.value as MotionProperty)}>
           {MOTION_PROPERTIES.map((entry) => (
             <option key={entry} value={entry}>
@@ -193,6 +211,7 @@ export function TimelinePanel() {
           <Icon name="close" />
         </button>
       </header>
+      {presets && <PresetBar doc={doc} frame={frame} selection={selection} time={time} disabled={readOnly} onApply={(next, title) => write(title, next)} />}
       <div className="flex min-h-0 flex-1">
         <MotionPreview doc={doc} frame={frame} time={time} />
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
@@ -207,10 +226,13 @@ export function TimelinePanel() {
               max={motion.duration}
               step={1}
               value={Math.min(time, motion.duration)}
+              onPointerDown={() => setTimeline({ scrubbing: true, playing: false })}
+              onPointerUp={() => setTimeline({ scrubbing: false })}
+              onPointerCancel={() => setTimeline({ scrubbing: false })}
               onChange={(event) => setTimeline({ time: Number(event.currentTarget.value), playing: false })}
             />
           </div>
-          {motion.tracks.length === 0 && <p className="px-3 py-2 text-dim">No keyframes yet. Select a layer, choose a property and move the playhead, then “Add keyframe”; change the layer and add another.</p>}
+          {motion.tracks.length === 0 && <p className="px-3 py-2 text-dim">No keyframes yet. Select a layer, choose a property and move the playhead, then “Add keyframe”; change the layer and add another. Or turn on Auto-keyframe and change the layer, or use a preset.</p>}
           <ul className="m-0 list-none p-0">
             {motion.tracks.map((track) => (
               <li key={`${track.nodeId}/${track.property}`} className="flex h-7 items-center gap-2 px-3" aria-label={`Track ${doc.nodes[track.nodeId]?.name ?? track.nodeId} ${MOTION_PROPERTY_LABELS[track.property]}`}>
