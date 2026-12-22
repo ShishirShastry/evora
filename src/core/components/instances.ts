@@ -89,6 +89,14 @@ export const OVERRIDABLE: readonly string[] = [
   'paddingBottom',
   'primaryAxisAlignItems',
   'counterAxisAlignItems',
+  // How it is sized in Auto Layout (fixed, hugging, filling), whether it is locked, how its corners are smoothed, and an ellipse's arc.
+  'layoutSizingHorizontal',
+  'layoutSizingVertical',
+  'locked',
+  'cornerSmoothing',
+  'arcStart',
+  'arcSweep',
+  'arcRatio',
 ];
 
 /** What a component property can decide about a layer, and the type of property that decides it. */

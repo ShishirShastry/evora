@@ -6,6 +6,7 @@ import { DEFAULT_MITER_ANGLE, miterLimitOfAngle } from '../vector/strokeStyle';
 import { figBindingFields, isInnerBinding } from './figBindings';
 import { NO_GUID, obj } from './figFields';
 import { figFontName } from './figText';
+import { figArcOut, figSizingOut } from './figInside';
 import type { KiwiObject } from './kiwi';
 
 /**
@@ -49,6 +50,10 @@ function fieldsOf(node: LayerNode, changed: ReadonlySet<string>, owner: string, 
   if (any('name')) out.name = node.name;
   if (any('visible')) out.visible = node.visible;
   if (any('opacity')) out.opacity = node.opacity;
+  if (any('locked')) out.locked = node.locked;
+  if (any('cornerSmoothing')) out.cornerSmoothing = typeof node.cornerSmoothing === 'number' ? node.cornerSmoothing : 0;
+  if (any('layoutSizingHorizontal', 'layoutSizingVertical', 'layoutPositioning')) Object.assign(out, figSizingOut(ctx.doc, node));
+  if (node.type === 'ELLIPSE' && any('arcStart', 'arcSweep', 'arcRatio')) out.arcData = figArcOut(node);
   if (any('blendMode')) out.blendMode = node.blendMode === 'NORMAL' && (node.type === 'GROUP' || node.type === 'FRAME') ? 'PASS_THROUGH' : node.blendMode;
   if (any('fills')) out.fillPaints = ctx.paints(node, 'fills');
   if (any('strokes')) out.strokePaints = ctx.paints(node, 'strokes');
@@ -203,10 +208,12 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
       const { overrides: deeper, propValues, ownedSlots, ...own } = props;
       if (Array.isArray(ownedSlots) && ownedSlots.length > 0) ctx.miss('Slots changed in instances inside instances');
       const here = [...path, sourceId];
-      const before = { ...source, ...kept, ...links(source, kept) } as LayerNode;
+      const nested = isFrame(source) && source.kind === 'INSTANCE' ? shownIn(source, { ...kept, ...own }, componentId, path, depth) : null;
+      const inner = nested === null ? undefined : doc.nodes[nested];
+      // One swapped for another component lays out as that one does.
+      const before = { ...source, ...(isFrame(inner) ? { layoutMode: inner.layoutMode } : {}), ...kept, ...links(source, kept) } as LayerNode;
       write(here, before, own);
       if (!isFrame(source) || source.kind !== 'INSTANCE') continue;
-      const nested = shownIn(source, { ...kept, ...own }, componentId, path, depth);
       if (propValues && nested) {
         const changes = Object.fromEntries(Object.entries(propValues as Props).filter(([key, value]) => (kept.propValues as Props | undefined)?.[key] !== value && source.propValues[key] !== value));
         const assignments = ctx.assignments(changes, nested);
@@ -250,7 +257,9 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
         return isLayer(child) && (!child.visible || child.layoutPositioning === 'ABSOLUTE');
       });
       const hugs = isFrame(node) && (node.layoutMode === 'NONE' || empty) ? ['FIXED', 'HUG'] : ['FIXED'];
-      const free = hugs.includes(node.layoutSizingHorizontal) && hugs.includes(node.layoutSizingVertical) && node.type !== 'GROUP' && node.type !== 'BOOLEAN_OPERATION' && (node.type !== 'TEXT' || node.textAutoResize === 'NONE') && !(inFlow && isFrame(parent) && parent.counterAxisAlignItems === 'STRETCH');
+      // Filling a frame that hugs, a layer has a size of its own that the frame follows.
+      const own = (axis: 'layoutSizingHorizontal' | 'layoutSizingVertical'): boolean => hugs.includes(node[axis]) || (node[axis] === 'FILL' && inFlow && isFrame(parent) && parent[axis] === 'HUG');
+      const free = own('layoutSizingHorizontal') && own('layoutSizingVertical') && node.type !== 'GROUP' && node.type !== 'BOOLEAN_OPERATION' && (node.type !== 'TEXT' || node.textAutoResize === 'NONE') && !(inFlow && isFrame(parent) && parent.counterAxisAlignItems === 'STRETCH');
       // An instance shown as another component has that one's size, which is given to be sure of it.
       const swapped = from !== source && (node.width !== source.width || node.height !== source.height);
       if ((!same || swapped) && free && (settled || inFlow)) entry(here).size = { x: node.width, y: node.height };

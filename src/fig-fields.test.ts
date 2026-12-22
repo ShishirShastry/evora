@@ -671,4 +671,35 @@ describe('links to variables in .fig files', () => {
     const { changes } = await trip(e.doc());
     expect(objects(named(changes, 'Frame').guides)).toMatchObject([{ axis: 'X', offset: 20 }, { axis: 'Y', offset: 40 }]);
   });
+
+  it('keeps how layers inside instances are sized, locked, smoothed and swept', async () => {
+    const e = editor('Sized inside');
+    const icon = e.add('FRAME', e.page, { name: 'Tag', x: 400, width: 40, height: 20, layoutMode: 'VERTICAL', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' });
+    e.add('RECTANGLE', icon, { name: 'Dot', width: 30, height: 10 });
+    const tag = e.component(icon);
+    const row = e.add('FRAME', e.page, { name: 'Row', width: 300, height: 60, layoutMode: 'HORIZONTAL', itemSpacing: 4, counterAxisSpacing: 4 });
+    const nested = e.instance(tag, row, { x: 0, y: 0 });
+    const box = e.add('FRAME', row, { name: 'Box', width: 50, height: 30, layoutMode: 'VERTICAL', layoutSizingHorizontal: 'FILL', layoutSizingVertical: 'HUG', cornerRadius: 8, locked: true });
+    e.add('RECTANGLE', box, { name: 'In', width: 20, height: 20 });
+    const gauge = e.add('ELLIPSE', row, { name: 'Gauge', width: 40, height: 40, arcStart: 0, arcSweep: 90, arcRatio: 0.8 } as LayerPatch);
+    const use = e.instance(e.component(row), e.page, { x: 0, y: 200 });
+    const at = (id: NodeId): LayerNode => e.doc().nodes[mirrorId(use, id)] as LayerNode;
+    e.act((doc) => patchNode(doc, mirrorId(use, box), { layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FILL', locked: false, cornerSmoothing: 0.6 } as LayerPatch));
+    e.act((doc) => patchNode(doc, mirrorId(use, nested), { layoutSizingHorizontal: 'FILL', layoutSizingVertical: 'FIXED' } as LayerPatch));
+    e.act((doc) => patchNode(doc, mirrorId(use, gauge), { arcSweep: 200 } as LayerPatch));
+    expect(at(box)).toMatchObject({ layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FILL', height: 60, locked: false });
+    // A change to the component leaves them as they are.
+    e.act((doc) => patchNode(doc, box, { opacity: 0.5 } as LayerPatch));
+    expect(at(box)).toMatchObject({ layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FILL', locked: false, opacity: 0.5 });
+    expect(at(gauge)).toMatchObject({ arcSweep: 200 });
+    await trip(e.doc());
+  });
+
+  it('reads an arc that runs backwards as what is between its ends', async () => {
+    const { figArcIn } = await import('./core/fig/figInside');
+    // From a kit of Figma's community: a gauge from 180° back to 135°, which Figma draws as an eighth of a ring.
+    const arc = figArcIn({ arcData: { startingAngle: Math.PI, endingAngle: (Math.PI * 3) / 4, innerRadius: 0.9 } }, false);
+    expect(arc.arcStart).toBeCloseTo(135);
+    expect(arc.arcSweep).toBeCloseTo(45);
+  });
 });
