@@ -20,6 +20,8 @@ export interface ImageSource {
    * (`src/engine/media/playback.ts`).
    */
   frame?(paint: ImagePaint, nodeId?: NodeId): DecodedImage | null;
+  /** Optional: the image once it has loaded, or null when it cannot be shown; for what is drawn once and cannot be drawn again when it arrives. */
+  whenLoaded?(hash: string): Promise<DecodedImage | null>;
 }
 
 export interface AssetBytes {
@@ -74,6 +76,21 @@ export class ImageCache implements ImageSource {
   /** True once it is known that the image cannot be shown: its bytes are gone or cannot be decoded. */
   isMissing(hash: string): boolean {
     return this.entries.get(hash)?.status === 'missing';
+  }
+
+  whenLoaded(hash: string): Promise<DecodedImage | null> {
+    return new Promise((resolve) => {
+      const settle = (): boolean => {
+        const decoded = this.get(hash);
+        if (!decoded && !this.isMissing(hash)) return false;
+        resolve(decoded);
+        return true;
+      };
+      if (settle()) return;
+      const stop = this.onChange(() => {
+        if (settle()) stop();
+      });
+    });
   }
 
   /** Decodes freshly imported bytes and keeps the result. Rejects if they are not an image. */
