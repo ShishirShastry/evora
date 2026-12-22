@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Evora: the free, open-source design tool</title>
-  <meta name="description" content="Evora is a free, open-source design tool: a real desktop app for Windows, macOS and Linux that works offline, with free real-time teamwork, prototypes and developer handoff. It opens Figma files, and AI agents can design in it.">
+  <meta name="description" content="Evora is a free, open-source design tool: a real desktop app for Windows, macOS and Linux that works offline, with free real-time teamwork, prototypes, whiteboards, slides, websites and developer handoff. It opens Figma files, and AI agents can design in it.">
   <meta name="theme-color" content="#07060d">
   <meta name="color-scheme" content="dark">
   <link rel="canonical" href="https://shishirshastry.github.io/evora/">
@@ -79,6 +79,9 @@
       <symbol id="i-os-linux" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 10 3 2.5L7 15M12.5 15H17"/></symbol>
       <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
       <symbol id="i-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19 7-7 3 3-7 7z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18z"/><path d="m2 2 7.6 7.6"/><circle cx="11" cy="11" r="2"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2c3 3 4 6.5 4 10s-1 7-4 10c-3-3-4-6.5-4-10s1-7 4-10z"/></symbol>
+      <symbol id="i-speed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19a10 10 0 1 1 16 0"/><path d="m12 14 4-5"/></symbol>
+      <symbol id="i-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6V4h16v2M12 4v16M9 20h6"/></symbol>
       <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></symbol>
     </defs>
   </svg>
@@ -93,6 +96,7 @@
       </a>
       <nav class="nav" id="site-nav" aria-label="Main">
         <a href="#why">Why Evora</a>
+        <a href="#new">What&rsquo;s new</a>
         <a href="#features">Features</a>
         <a href="#compare">Compare</a>
         <a href="#teams">For teams</a>
@@ -114,9 +118,9 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container">
         <div class="hero-copy">
-          <a class="pill" href="https://github.com/ShishirShastry/evora/releases/tag/v1.3.0"><b>Evora 1.3</b><span>Figma plugins, Google Fonts, tabs, animation export and Sketch, Photoshop, After Effects files</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="pill" href="#new"><b>Evora 1.4.1</b><span>Whiteboards, slides, websites and motion on the canvas</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <h1 id="hero-title">Design without limits.<br><span class="gradient-text">Free, open and yours.</span></h1>
-          <p class="hero-lede">Evora is a real desktop app for Windows, macOS and Linux that works offline, with free real-time teamwork, interactive prototypes and developer handoff. It opens your Figma files, and your AI agent can design in it too. <strong>Every feature is free for everyone</strong>, your files stay on your computer, and the code is open source.</p>
+          <p class="hero-lede">Evora is a real desktop app for Windows, macOS and Linux that works offline, with free real-time teamwork. Design, prototype, brainstorm, present and publish websites in one place. It opens your Figma files, and your AI agent can design in it too. <strong>Every feature is free for everyone</strong>, your files stay on your computer, and the code is open source.</p>
           <div class="cta-row">
             <a class="btn btn-primary btn-lg" href="#download" data-primary-download>
               <svg aria-hidden="true"><use href="#i-download"/></svg>
@@ -153,7 +157,7 @@
           <div class="stat"><strong class="gradient-text">$0</strong><span>for every feature and every seat</span></div>
           <div class="stat"><strong class="gradient-text">&infin;</strong><span>collaborators on every file</span></div>
           <div class="stat"><strong class="gradient-text" data-count="100" data-suffix="%">100%</strong><span>open source, MIT licence</span></div>
-          <div class="stat"><strong class="gradient-text" data-count="1500" data-suffix="+">1,500+</strong><span>automated tests</span></div>
+          <div class="stat"><strong class="gradient-text" data-count="2500" data-suffix="+">2,500+</strong><span>automated tests</span></div>
         </div>
       </div>
     </section>
@@ -198,6 +202,101 @@
             <h3>Bring your work with you</h3>
             <p>Open Figma <code>.fig</code> files and SVGs as editable layers, and export PNG, JPG, SVG and PDF. Switching to Evora doesn't mean starting over.</p>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= New in 1.4.1 ================= -->
+    <section class="section" id="new" aria-labelledby="new-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow">New in 1.4.1</div>
+          <h2 id="new-title">Beyond the design file. <span class="gradient-text">Still one app.</span></h2>
+          <p>Brainstorm, present, animate and publish with the tools you already design with. All of it free, like the rest of Evora.</p>
+        </div>
+
+        <div class="feature warm">
+          <div class="feature-copy reveal">
+            <div class="eyebrow">Whiteboards</div>
+            <h3>Think it through together</h3>
+            <p>Start a whiteboard for ideas, plans and diagrams, on your own or with your whole team on it at once.</p>
+            <ul class="ticks">
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Sticky notes that grow with what you write</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Shapes with text: rectangles, ellipses and diamonds</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Connectors that follow the layers they join</li>
+            </ul>
+          </div>
+          <div class="feature-media reveal">
+            <div class="window">
+              <img src="assets/screenshots/whiteboard.jpg" width="2880" height="1800" alt="An Evora whiteboard with coloured sticky notes and a flow of shapes joined by connectors" loading="lazy" decoding="async">
+            </div>
+          </div>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-copy reveal">
+            <div class="eyebrow">Slides</div>
+            <h3>Present without leaving Evora</h3>
+            <p>Build a deck with the same tools and fonts as your designs, then give the talk from it.</p>
+            <ul class="ticks">
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Eight layouts to start a slide from</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Presenter view with your notes, the next slide and a timer</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Links, videos and animations work on slides, and a deck exports as a PDF</li>
+            </ul>
+          </div>
+          <div class="feature-media reveal">
+            <div class="window">
+              <img src="assets/screenshots/slides.jpg" width="2880" height="1800" alt="A slide deck in Evora: the list of slides on the left, the title slide on the canvas and speaker notes under it" loading="lazy" decoding="async">
+            </div>
+          </div>
+        </div>
+
+        <div class="feature warm">
+          <div class="feature-copy reveal">
+            <div class="eyebrow">Websites</div>
+            <h3>From frame to live website</h3>
+            <p>Turn the frames of a page into a website with real text, links and images. Put a computer frame and a phone frame together and the page fits both.</p>
+            <ul class="ticks">
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Prototype links become links between pages</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Download a ZIP for any web host</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Or publish on your own Evora server, and update it when the design changes</li>
+            </ul>
+          </div>
+          <div class="feature-media reveal">
+            <div class="window">
+              <img src="assets/screenshots/websites.jpg" width="2880" height="1800" alt="Evora&rsquo;s Publish as website dialog, with a preview of a travel site made from a computer frame and a phone frame" loading="lazy" decoding="async">
+            </div>
+          </div>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-copy reveal">
+            <div class="eyebrow">Motion</div>
+            <h3>Animate right on the canvas</h3>
+            <p>Play the timeline in your design, and turn on Auto-keyframe to record what you change as keyframes.</p>
+            <ul class="ticks">
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Presets such as fade, pop, shake and bounce, with a stagger between layers</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Your own curves, springs and animation styles</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>React and JavaScript code, or an animated SVG that plays by itself</li>
+            </ul>
+          </div>
+          <div class="feature-media reveal">
+            <div class="window">
+              <img src="assets/screenshots/motion.jpg" width="2880" height="1800" alt="Evora&rsquo;s Timeline under two app screens, with keyframes for the sun, the mountains and a button" loading="lazy" decoding="async">
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-grid">
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-code"/></svg><h4>Code layers</h4><p>Put your own HTML, CSS and JavaScript on the canvas. It runs apart from your files and account.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-pen"/></svg><h4>More drawing tools</h4><p>Arrow, paint bucket, eraser and knife, with dashed and dotted lines.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-globe"/></svg><h4>Eight more languages</h4><p>German, Spanish, French, Italian, Portuguese, Japanese, Korean and Chinese. Corrections are welcome.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-text"/></svg><h4>Right-to-left text</h4><p>Arabic and Hebrew mixed with other text read in the right order, on the canvas and in exports.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-import"/></svg><h4>More of your Figma files</h4><p>Changes inside instances, slots, links and animations come in from <code>.fig</code> files.</p></div>
+          <!-- Measured 22 December 2026: Fluent icons from Figma Community, 19,845 components, production build in Chrome on 4 cores. First opening 24 s (22 s in the desktop app), one arrow-key move 0.04 to 0.07 s. -->
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-speed"/></svg><h4>Quicker with large files</h4><p>Work in files with over 10,000 components. In our test, an icon library with 19,845 opened in under 30 seconds, and nudging a layer took under 0.1 seconds.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-grid"/></svg><h4>Tidy up</h4><p>Arrange layers in an even row, column or grid, and fit frames to what is in them.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-history"/></svg><h4>And more</h4><p>Dozens of fixes and smaller improvements. <a href="https://github.com/ShishirShastry/evora/blob/main/CHANGELOG.md">Read the changelog</a>.</p></div>
         </div>
       </div>
     </section>
@@ -260,7 +359,7 @@
           </div>
           <div class="feature-media reveal">
             <div class="window">
-              <img src="assets/screenshots/devmode.jpg" width="2880" height="1800" alt="Evora's Inspect panel showing colours, effects and CSS for a selected card, with screens marked Ready for dev" loading="lazy" decoding="async">
+              <img src="assets/screenshots/devmode.jpg" width="2880" height="1800" alt="Evora's Inspect panel showing the CSS and export buttons for a selected card, with screens marked Ready for dev" loading="lazy" decoding="async">
             </div>
           </div>
         </div>
@@ -288,7 +387,7 @@
           <div class="feature-copy reveal">
             <div class="eyebrow">GPU effects</div>
             <h3>Glass, grain and shaders, on the GPU</h3>
-            <p>The newest effects from Figma, in Evora for free: turn a card into liquid glass, fade a blur across a header, add film grain or fill a shape with a living shader. The canvas now redraws only what changed, so big files pan and edit smoothly.</p>
+            <p>The newest effects from Figma, in Evora for free: turn a card into liquid glass, fade a blur across a header, add film grain or fill a shape with a living shader. The canvas now redraws only what changed, so big files pan smoothly.</p>
             <ul class="ticks">
               <li><svg aria-hidden="true"><use href="#i-check"/></svg>Liquid glass with frost, refraction, depth and light</li>
               <li><svg aria-hidden="true"><use href="#i-check"/></svg>Progressive blur, noise and texture effects</li>
@@ -597,6 +696,14 @@
             <div class="answer"><p>Yes. Open a <code>.fig</code> file and its layers, components, styles, variables, auto layout and prototype interactions come in as editable Evora layers. It was checked against a real Figma file with more than 7,600 layers, and every layer came through. SVG files open as editable layers too. If something in your file doesn't come through as expected, please <a href="https://github.com/ShishirShastry/evora/issues">tell us on GitHub</a>.</p></div>
           </details>
           <details class="reveal">
+            <summary>Can I publish a website I design in Evora?</summary>
+            <div class="answer"><p>Yes. Choose <strong>File</strong> &rarr; <strong>Publish as website&hellip;</strong> and pick the frames for each page. <strong>Download ZIP</strong> gives you ordinary files that work on any web host. If your team runs an Evora server, a shared file can also be published there, updated and taken down.</p></div>
+          </details>
+          <details class="reveal">
+            <summary>Which languages does Evora speak?</summary>
+            <div class="answer"><p>English, German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese: choose one under <strong>View</strong> &rarr; <strong>Language&hellip;</strong>. The translations haven&rsquo;t been checked by native speakers yet, and anything not translated shows in English, so please <a href="https://github.com/ShishirShastry/evora/blob/main/i18n/README.md">send corrections</a>.</p></div>
+          </details>
+          <details class="reveal">
             <summary>Why does my computer warn me when I install it?</summary>
             <div class="answer"><p>Evora's installers aren't code-signed yet, so Windows and macOS don't recognise who made them. On Windows, SmartScreen shows &ldquo;Windows protected your PC&rdquo;: choose <strong>More info</strong>, then <strong>Run anyway</strong>. On a Mac, the first time you open Evora macOS says it can&rsquo;t verify the app: choose <strong>Done</strong>, open <strong>System Settings</strong> &rarr; <strong>Privacy &amp; Security</strong>, and choose <strong>Open Anyway</strong> next to the message about Evora. You only need to do this once. The installers are built by GitHub Actions straight from the public source code, and you can check how in the repository.</p></div>
           </details>
@@ -610,7 +717,7 @@
           </details>
           <details class="reveal">
             <summary>Can I contribute or build plugins?</summary>
-            <div class="answer"><p>Please do. Bug reports, ideas and code are welcome on <a href="https://github.com/ShishirShastry/evora">GitHub</a>, and the <a href="https://github.com/ShishirShastry/evora/blob/main/plugins/PLUGINS.md">plugin guide</a> shows how to build sandboxed plugins and widgets, with four examples to start from.</p></div>
+            <div class="answer"><p>Please do. Bug reports, ideas and code are welcome on <a href="https://github.com/ShishirShastry/evora">GitHub</a>, and the <a href="https://github.com/ShishirShastry/evora/blob/main/plugins/PLUGINS.md">plugin guide</a> shows how to build sandboxed plugins and widgets, with five examples to start from.</p></div>
           </details>
         </div>
       </div>
@@ -627,6 +734,7 @@
         <div>
           <h4>Product</h4>
           <ul>
+            <li><a href="#new">What&rsquo;s new</a></li>
             <li><a href="#features">Features</a></li>
             <li><a href="#compare">Compare</a></li>
             <li><a href="#teams">For teams</a></li>
