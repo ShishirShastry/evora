@@ -1,6 +1,6 @@
 import { carryIndexes } from '../scene/spatial';
 import { shareStructure, updateStructure } from '../scene/tree';
-import { carryOrder, changesInside, copyNodes, recordChange } from './changes';
+import { carryOrder, changesInside, copyNodes, overLayers, recordChange, wholeOf } from './changes';
 import type { DesignNode, Document, NodeId, NodePatch } from './schema';
 
 /**
@@ -13,11 +13,12 @@ import type { DesignNode, Document, NodeId, NodePatch } from './schema';
 export function setNodes(doc: Document, changes: Readonly<Record<NodeId, DesignNode | null>>): Document {
   // Nothing is copied unless something changes: copying a large document's map is what costs, and many calls change nothing.
   let any = false;
+  let removes = false;
   for (const id in changes) {
     const value = changes[id] as DesignNode | null;
     if (value === null ? doc.nodes[id] !== undefined : value !== doc.nodes[id]) {
       any = true;
-      break;
+      if (value === null) removes = true;
     }
   }
   if (!any) return doc;
@@ -28,7 +29,7 @@ export function setNodes(doc: Document, changes: Readonly<Record<NodeId, DesignN
   const touched: NodeId[] = [];
   const deep: NodeId[] = [];
   const left: NodeId[] = [];
-  const next: Record<NodeId, DesignNode> = copyNodes(doc.nodes);
+  const next: Record<NodeId, DesignNode> = copyNodes(doc.nodes, removes);
   for (const id in changes) {
     const value = changes[id] as DesignNode | null;
     const prev = doc.nodes[id];
@@ -62,6 +63,19 @@ export function setNodes(doc: Document, changes: Readonly<Record<NodeId, DesignN
     carryIndexes(doc.nodes, next, touched);
   }
   return { ...doc, nodes: next };
+}
+
+/**
+ * Runs a pass that takes a document through many versions, of which only the last is kept: those between are laid over
+ * the document it began with instead of copying the map of all nodes each time (see `overLayers`).
+ */
+export function throughVersions(pass: () => Document): Document {
+  const doc = overLayers(pass);
+  const nodes = wholeOf(doc.nodes);
+  if (nodes === doc.nodes) return doc;
+  shareStructure(doc.nodes, nodes);
+  carryIndexes(doc.nodes, nodes, []);
+  return { ...doc, nodes };
 }
 
 /** Merges property patches into existing nodes. Unknown IDs are ignored. */

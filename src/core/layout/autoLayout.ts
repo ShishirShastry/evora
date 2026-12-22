@@ -757,7 +757,7 @@ export function applyAutoLayout(doc: Document, measurer: TextMeasurer, everythin
   const touched = everything ? null : touchedSince(PASS, doc.nodes, basis);
   let changed: Set<NodeId> | null = null;
   if (touched) {
-    changed = new Set([...touched.ids, ...touched.left]);
+    changed = new Set([...touched.ids, ...touched.left, ...touched.owed]);
     if (changed.size === 0) return doc;
     for (const id of besides(doc, changed, touched.resting)) changed.add(id);
   } else if (!hasLayout(doc)) {
@@ -790,6 +790,16 @@ export function restAt(doc: Document, laid: Document, measurer: TextMeasurer): v
   const basis = [measurer, textLayoutEpoch()];
   const known = touchedSince(PASS, doc.nodes, basis)?.resting ?? [];
   settle(PASS, doc.nodes, doc.nodes, basis, [...new Set([...known, ...changedIds(doc.nodes, laid.nodes)])]);
+}
+
+/** Whether it is known which frames of a document are in order, so that a layout after an edit looks only at what the edit bears on. */
+export function knownInOrder(doc: Document, measurer: TextMeasurer): boolean {
+  return touchedSince(PASS, doc.nodes, [measurer, textLayoutEpoch()]) !== null;
+}
+
+/** Remembers what a layout would change in a document (`laid` is what it gives), for a document that is kept as it is: every layout of a later version makes these changes too. */
+export function oweLayout(doc: Document, laid: Document, measurer: TextMeasurer): void {
+  settle(PASS, doc.nodes, doc.nodes, [measurer, textLayoutEpoch()], [], changedIds(doc.nodes, laid.nodes));
 }
 
 /** The nodes at rest that share the outermost layer they are in with something that changed: a layout reads nothing further away. */

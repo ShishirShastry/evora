@@ -1,7 +1,7 @@
 import { sameValue } from '../history/diff';
 import { changedIds, idsOf } from '../document/changes';
 import type { Document, NodeId } from '../document/schema';
-import { setNodes } from '../document/mutate';
+import { setNodes, throughVersions } from '../document/mutate';
 import { normalizeGroups } from '../ops/groups';
 import { fitVectors } from '../ops/vector';
 import { fitTextLayers, type TextMeasurer } from '../text/layout';
@@ -11,7 +11,7 @@ import { syncInstances } from '../components/instances';
 import { applyMotionTokens } from '../prototype/motionTokens';
 import { applyTokens } from '../tokens/tokens';
 import { settleConnectors } from '../board/connectors';
-import { applyAutoLayout, restAt } from './autoLayout';
+import { applyAutoLayout, knownInOrder, oweLayout, restAt } from './autoLayout';
 
 /** More rounds than any real nesting needs; a document that has not settled by then is left as it is. */
 const MAX_ROUNDS = 8;
@@ -26,6 +26,39 @@ const MAX_ROUNDS = 8;
  * what is typed, removed or resized in the same undo step.
  */
 export function restoreLayout(previous: Document, next: Document, measurer: TextMeasurer, all = false): Document {
+  return throughVersions(() => {
+    if (!all && previous !== next && idsOf(previous.nodes).length >= LARGE) lookOver(previous, measurer);
+    return restore(previous, next, measurer, all);
+  });
+}
+
+/** From this many nodes, a document is looked over before the first edit of it is laid out. */
+const LARGE = 2000;
+
+/**
+ * Lays out a document once to find what is out of order in it, and remembers that, without changing anything. In a
+ * file just opened nothing is known, so the first edit has every frame laid out. That is once for most edits, but a
+ * drag makes each of its steps from the document it began with. After this, each lays out what is out of order and
+ * what the step bears on, which gives the same.
+ */
+function lookOver(doc: Document, measurer: TextMeasurer): void {
+  if (knownInOrder(doc, measurer)) return;
+  const laid = applyAutoLayout(doc, measurer);
+  if (laid === doc) return;
+  if (sameContent(doc, followed(doc, laid, doc, measurer).doc)) restAt(doc, laid, measurer);
+  else oweLayout(doc, laid, measurer);
+}
+
+/** What follows a layout that took `doc` to `laid`: components are taken to their instances, and texts, vectors and groups are fitted. */
+function followed(doc: Document, laid: Document, synced: Document, measurer: TextMeasurer): { synced: Document; doc: Document } {
+  // A component that fitting or the layout resized is taken to its instances, which are then fitted and laid out too.
+  const again = applyRangeTokens(laid, applyTokens(laid, syncInstances(synced, laid, false), false));
+  if (again === doc) return { synced: again, doc };
+  // What the layout resized may need fitting again: a text whose width a constraint changed, a group that was stretched.
+  return { synced: again, doc: normalizeGroups(fitVectors(doc, fitTextLayers(doc, again, measurer))) };
+}
+
+function restore(previous: Document, next: Document, measurer: TextMeasurer, all: boolean): Document {
   // Instances first: what was changed in one becomes its override, and every instance gets its component's layers.
   // Styles and variables before that: their values are written into the layers that use them, and a layer whose
   // styled or bound property the edit changed is taken off the style or variable.
@@ -36,12 +69,10 @@ export function restoreLayout(previous: Document, next: Document, measurer: Text
   const everything = all || idsOf(previous.nodes).length === 0;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const laid = applyAutoLayout(doc, measurer, everything && round === 0);
-    // A component that fitting or the layout resized is taken to its instances, which are then fitted and laid out too.
-    const again = applyRangeTokens(laid, applyTokens(laid, syncInstances(synced, laid, false), false));
-    if (again === doc) break;
-    synced = again;
-    // What the layout resized may need fitting again: a text whose width a constraint changed, a group that was stretched.
-    const fitted = normalizeGroups(fitVectors(doc, fitTextLayers(doc, again, measurer)));
+    const after = followed(doc, laid, synced, measurer);
+    if (after.synced === doc) break;
+    synced = after.synced;
+    const fitted = after.doc;
     // Some documents never come to rest: an instance says that a layer fills its frame where there is no room to fill, so
     // the layout takes that away and the instance puts it back. A round that ends in what it started from would only be
     // followed by more of the same.
