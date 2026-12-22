@@ -10,8 +10,8 @@ import { applyRangeTokens } from '../text/rangeTokens';
 import { syncInstances } from '../components/instances';
 import { applyMotionTokens } from '../prototype/motionTokens';
 import { applyTokens } from '../tokens/tokens';
-import { applyAutoLayout, restAt } from './autoLayout';
 import { settleConnectors } from '../board/connectors';
+import { applyAutoLayout, restAt } from './autoLayout';
 
 /** More rounds than any real nesting needs; a document that has not settled by then is left as it is. */
 const MAX_ROUNDS = 8;

@@ -17,6 +17,7 @@ This guide walks through the app as it is today. Where a feature stops short of 
 - [Layout](#layout)
 - [Design systems](#design-systems)
 - [Prototyping](#prototyping)
+- [Slides](#slides)
 - [Handoff](#handoff)
 - [Pages, sections and thumbnails](#pages-sections-and-thumbnails)
 - [Working together](#working-together)
@@ -435,7 +436,7 @@ Line breaking keeps emoji and Indic conjuncts whole and breaks Chinese and Japan
 
 **Right-to-left text.** Arabic, Hebrew and other right-to-left scripts are drawn, wrapped, edited and exported in the order they are read, also when a line mixes them with English or numbers. Each paragraph takes its direction from its first letter; **Text direction** under **Type details** sets it for the whole layer. Text on a path runs right to left too, with Arabic letters joined.
 
-**Language.** **Type details ▸ Language** says what language a layer is in: pick a name or type a code such as `pt-BR`. Fonts with letterforms of their own for a language use them, capitals follow its rules (Turkish İ), the browser can check spelling in it, and it is written to SVG and to HTML code. `.fig` and `.sketch` files do not keep it yet.
+**Language.** **Type details ▸ Language** says what language a layer is in: pick a name or type a code such as `pt-BR`. Fonts with letterforms of their own for a language use them, capitals follow its rules (Turkish İ), the browser can check spelling in it, and it is written to SVG and to HTML code. An instance of a component can have a language and a direction of its own, for a translated text. Both are kept in `.fig` and `.sketch` files you save and open again here; Figma and Sketch do not show the language.
 
 Limits: an Arabic word that is styled in parts (one letter in another colour, say) is drawn unjoined where the style changes. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
 
@@ -801,7 +802,47 @@ A frame can animate its layers on a timeline, as in Figma Motion. Open the **Tim
 - In a prototype, **Play animation** (an action of any interaction, such as on click) starts the animation of the frame you choose, or of the frame the layer is in.
 - In Inspect (Dev Mode), the **Motion** section gives the frame's animation as CSS `@keyframes` with the `animation` that plays them, as a **React** component or **JavaScript** for the [Motion](https://motion.dev) library, or as **JSON**. The Motion code moves layers from where your own CSS puts them, and its springs are the same as Evora's.
 
+**Figma files.** A `.fig` file opens with its animation: keyframes, Figma's presets on layers (as ordinary keyframes), and easing and timing variables. Saving as `.fig` writes yours the same way. Figma has one timeline for each outermost frame, so in Figma the animation of a frame inside another plays on the outer frame's timeline, and layers using an animation style have ordinary keyframes; Evora reads both back as they were. Animated strokes, effects, path trims and 3D turns are listed and shown at rest. This hasn't been tried in Figma itself yet.
+
 Limits: scale changes a layer's box about its centre (its children and text size are not scaled); the frame itself animates its look, not its place on the screen; CSS has no springs, so a spring is written there as the nearest curve; Motion blends colours its own way, so the colours between two keyframes can differ a little; and a frame duplicated elsewhere keeps tracks only for its own layers.
+
+---
+
+## Slides
+
+A slides file is for making and giving a presentation. On the file browser, choose the arrow beside **New design file**, then **Slides**. The file opens on a title slide of 1920 × 1080.
+
+### Making slides
+
+- **The Slides panel** on the left lists the slides in order. Choose one to go to it. **+** adds a slide after it, with the same size and background; the arrow beside it offers layouts: title, title and text, section heading, two columns, text and picture, quote, big number and blank. What a layout puts on a slide is ordinary text and shapes: edit, move or delete it like anything else.
+- **Order:** drag slides in the list (or on the canvas), press **Alt+↑** or **Alt+↓** in the list, or right-click ▸ **Move up** or **Move down**. The slides on the canvas lie in the order of the deck, five in a row.
+- Right-click a slide in the list for **Duplicate**, **Rename** (or **F2**), **Skip in slide show**, **Present from here** and **Delete slide**. Choose several with **Shift** or **Ctrl**.
+- **Speaker notes** are under the canvas, for the slide you are on. Anyone who can open the file can read them; people whose link opens the prototype only do not get them.
+- **Transition to the next slide** is at the top of the Design panel while a slide is selected, with **Apply to all slides**.
+
+### Giving the presentation
+
+**Present** starts at the slide you are on; **Slides ▸ Present from the beginning**, in the main menu, at the first. Each slide fills the window. A click goes to the next slide, unless what you click has an interaction of its own: links, overlays, videos and animations on slides work as in [prototypes](#prototyping).
+
+| Key | What it does |
+|---|---|
+| **→**, **↓**, **Space**, **Enter**, **Page Down**, **N** | Next slide |
+| **←**, **↑**, **Backspace**, **Page Up**, **P** | Previous slide |
+| **Home**, **End** | First slide, last slide |
+| A number, then **Enter** | That slide |
+| **B** or **.** | Black screen, and back |
+| **F** | Full screen |
+| **Esc** | Leave the slide show |
+
+Move the pointer to see the controls. **Presenter view** opens a second window with your notes, the slide showing, the next one, a timer and every slide to jump to: keep it on your own screen, and put the slide show on the projector. Either window steers the show. If nothing opens, allow the site to open windows in your browser.
+
+**Copy link** gives a link that opens the slide show, once the file is shared (see [Sharing and links](#sharing-and-links)).
+
+### Slides as a PDF
+
+**Slides ▸ Export slides as PDF** in the main menu saves a page for each slide of the slide show, in order. Skipped slides are left out.
+
+Not there yet: PowerPoint and Figma Slides files, slide numbers, and themes to choose from.
 
 ---
 

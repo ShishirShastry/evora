@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   applyPatch,
+  arrangeSlides,
   approximateMeasurer,
   carryPatches,
   diffDocuments,
@@ -9,9 +10,10 @@ import {
   isGradient,
   isLayer,
   markChanged,
-  refitDocument,
   pageKindOf,
+  refitDocument,
   restoreLayout,
+  settleSlides,
   type AssetInfo,
   type AnnotationCategory,
   type Document,
@@ -90,6 +92,8 @@ export interface HistoryMark {
 export interface SessionState {
   pageId: NodeId;
   viewports: Record<NodeId, Viewport>;
+  /** Set for a file imported from Figma until layout guides are switched: they are hidden in it at first, as Figma opens files. */
+  layoutGridsHidden?: boolean;
 }
 
 export interface EditorState {
@@ -126,6 +130,8 @@ export interface EditorState {
   pixelSnap: boolean;
   /** Whether frames' layout grids are drawn (and snapped to). A user preference. */
   showLayoutGrids: boolean;
+  /** Whether this file hides its layout guides whatever the preference says (see `SessionState`). */
+  layoutGridsHidden: boolean;
   /** Whether the rulers, and with them the page's guides, are shown. A user preference. */
   showRulers: boolean;
   /** Developer Mode: draw the pins of notes on the canvas. */
@@ -366,6 +372,8 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
   /** Restores what follows from content: text sizes, vector boxes, group bounds and every Auto Layout frame. */
   // After layout, a layer that was handed to developers and has been edited since is marked as changed.
   const normalize = (previous: Document, next: Document): Document => markChanged(previous, restoreLayout(previous, next, measurer));
+  /** As `normalize`, for a finished edit: the slides of a slides page also lie where the deck's order puts them. */
+  const settle = (previous: Document, next: Document): Document => arrangeSlides(normalize(previous, next));
 
   return createStore<EditorState & EditorActions>()((set, get) => {
     /** Switches page (if needed) and selection after a history step or page change. */
@@ -419,7 +427,8 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       paintEdit: null,
       snapping: options.snapping ?? true,
       pixelSnap: options.pixelSnap ?? true,
-      showLayoutGrids: options.showLayoutGrids ?? true,
+      showLayoutGrids: session?.layoutGridsHidden === true ? false : (options.showLayoutGrids ?? true),
+      layoutGridsHidden: session?.layoutGridsHidden === true,
       showRulers: options.showRulers ?? false,
       showAnnotations: true,
       annotationCategories: null,
@@ -441,7 +450,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         if (get().readOnly) return;
         if (get().gesture) get().commitGesture('Edit');
         const state = get();
-        const next = normalize(state.doc, editPosed(state.doc, state.selection, fn));
+        const next = settle(state.doc, editPosed(state.doc, state.selection, fn));
         const patch = diffDocuments(state.doc, next);
         if (!patch) {
           const selection = sanitizeSelection(state.doc, state.pageId, options?.select ?? state.selection);
@@ -483,13 +492,16 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       commitGesture(label) {
         const state = get();
         if (!state.gesture) return;
-        const patch = diffDocuments(state.gesture.doc, state.doc);
+        // A slide dragged on the canvas takes the place in the deck it was dropped at.
+        const next = settleSlides(state.gesture.doc, state.doc);
+        const patch = diffDocuments(state.gesture.doc, next);
         if (!patch) {
-          set({ gesture: null });
+          set({ gesture: null, doc: next });
           return;
         }
         set({
           gesture: null,
+          doc: next,
           ...push(state, {
             label,
             patch,
@@ -628,7 +640,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       },
 
       setShowLayoutGrids(show) {
-        if (get().showLayoutGrids !== show) set({ showLayoutGrids: show });
+        if (get().showLayoutGrids !== show) set({ showLayoutGrids: show, layoutGridsHidden: false });
       },
 
       setShowRulers(show) {
@@ -829,5 +841,5 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
 }
 
 export function getSession(state: EditorState): SessionState {
-  return { pageId: state.pageId, viewports: { ...state.viewports, [state.pageId]: state.viewport } };
+  return { pageId: state.pageId, viewports: { ...state.viewports, [state.pageId]: state.viewport }, ...(state.layoutGridsHidden ? { layoutGridsHidden: true } : {}) };
 }

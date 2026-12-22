@@ -4,7 +4,7 @@ import type { Direction } from '../../core/text/bidi';
 import { rangeCharacterStyle } from '../../core/text/ranges';
 import { needsShaping } from '../../core/text/opentype';
 import { fontFor, prepareFontData } from '../text/fontData';
-import { buildTrueType, type SubsetGlyph } from '../text/sfnt';
+import { buildTrueType, type SubsetGlyph } from '../../core/text/sfnt';
 import { glyphCommands, instanceFor, shapeWith, type ShapeStyle, type ShapedRun } from '../text/shaping';
 
 /**

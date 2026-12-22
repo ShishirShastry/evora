@@ -18,6 +18,7 @@
 import type { Store, Identity, DocRow, UserRow } from './store.ts';
 import { DocumentLockedError, IN_TRASH_MESSAGE, invalidRegisters, personId } from './store.ts';
 import { hashToken } from './auth.ts';
+import { isNotes, scopeOf, withoutNotes } from './sharing.ts';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, type WebSocketConnection } from './websocket.ts';
 import {
   SOCKET_CLOSE,
@@ -173,7 +174,15 @@ export class Hub {
     const room = this.rooms.get(docId);
     if (!room) return;
     const text = JSON.stringify(message);
-    for (const client of room.values()) if (client !== except) client.conn.send(text);
+    // Changed speaker notes do not go to those who may watch only the slide show.
+    const quiet = message.t === 'ops' && message.ops.some(isNotes) ? JSON.stringify({ ...message, ops: withoutNotes(message.ops) }) : null;
+    for (const client of room.values()) if (client !== except) client.conn.send(quiet !== null && this.audienceOnly(client) ? quiet : text);
+  }
+
+  /** Whether someone connected may open only the file's prototype (server/sharing.ts). */
+  private audienceOnly(client: Client): boolean {
+    const doc = client.docId ? this.store.docById(client.docId) : undefined;
+    return !!doc && client.role === 'viewer' && client.identity !== null && scopeOf(this.store, doc, client.identity) === 'prototype';
   }
 
   private refuse(client: Client, code: 'unauthorized' | 'forbidden' | 'not-found' | 'bad-request', message: string, closeCode: number): void {
@@ -309,7 +318,8 @@ export class Hub {
     // Everything after `since`; everything when the client has nothing, or a number this document never reached.
     const requested = typeof since === 'number' && Number.isFinite(since) ? Math.floor(since) : 0;
     const full = requested <= 0 || requested > doc.seq;
-    const registers = this.store.registersSince(doc.id, full ? 0 : requested);
+    const held = this.store.registersSince(doc.id, full ? 0 : requested);
+    const registers = this.audienceOnly(client) ? withoutNotes(held) : held;
     this.send(client, { t: 'welcome', seq: doc.seq, full, registers, you: this.peer(client), peers, doc: this.store.docDto(doc, role) });
     this.broadcast(doc.id, { t: 'presence', peer: this.peer(client) }, client);
   }

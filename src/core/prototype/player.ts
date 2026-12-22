@@ -652,12 +652,13 @@ export class Player {
 
   /**
    * Goes straight to a frame, as the presentation's next and previous keys do:
-   * no transition, with a step back. Returns whether it went.
+   * no transition unless given one (the slide show's), with a step back.
+   * Returns whether it went.
    */
-  goTo(frameId: NodeId): boolean {
+  goTo(frameId: NodeId, transition: Transition = INSTANT): boolean {
     const frame = this.doc.nodes[frameId];
     if (!isLayer(frame) || frame.type !== 'FRAME' || (frameId === this.scene.screenId && this.scene.overlays.length === 0)) return false;
-    this.navigate(frameId, { type: 'NAVIGATE', destinationId: frameId, transition: INSTANT, variableId: null, expression: '', then: [], otherwise: [] }, this.snapshot(), true);
+    this.navigate(frameId, { type: 'NAVIGATE', destinationId: frameId, transition, variableId: null, expression: '', then: [], otherwise: [] }, this.snapshot(), true);
     return true;
   }
 

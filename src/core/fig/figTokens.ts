@@ -1,6 +1,8 @@
 import type { Document, LayerNode, LayoutGrid, Paint, Effect, Variable, VariableValue } from '../document/schema';
+import { isEasing } from '../tokens/paths';
 import { figBindingFields, figConsumption, figInnerBindingsOut, isInnerBinding } from './figBindings';
 import { FIG_SCHEMA } from './figSchema';
+import { figEasingOut } from './figMotion';
 import { figFontName } from './figText';
 import type { KiwiObject } from './kiwi';
 
@@ -61,6 +63,9 @@ export function figVariableData(value: VariableValue, type: Variable['type'], ct
   if (type === 'COLOR' && typeof value === 'object' && 'r' in value) return { value: { colorValue: { r: value.r, g: value.g, b: value.b, a: value.a ?? 1 } }, dataType: 'COLOR', resolvedDataType: 'COLOR' };
   if (type === 'FLOAT') return { value: { floatValue: typeof value === 'number' ? value : 0 }, dataType: 'FLOAT', resolvedDataType: 'FLOAT' };
   if (type === 'STRING') return { value: { textValue: typeof value === 'string' ? value : String(value) }, dataType: 'STRING', resolvedDataType: 'STRING' };
+  if (type === 'EASING') return { value: { easingValue: figEasingOut(isEasing(value) ? value : { easing: 'LINEAR' }) }, dataType: 'EASING', resolvedDataType: 'EASING' };
+  // Milliseconds here, seconds there.
+  if (type === 'TIMING') return { value: { floatValue: typeof value === 'number' ? value / 1000 : 0 }, dataType: 'TIMING', resolvedDataType: 'TIMING' };
   return { value: { boolValue: value === true }, dataType: 'BOOLEAN', resolvedDataType: 'BOOLEAN' };
 }
 
@@ -73,10 +78,8 @@ export function figTokenNodes(parent: KiwiObject, ctx: TokenContext): KiwiObject
   let index = 0;
   const base = (id: string, name: string, type: string): KiwiObject => ({ guid: ctx.guid(id), phase: 'CREATED', parentIndex: { guid: parent, position: ctx.position(index++) }, type, name, visible: false, opacity: 1, size: { x: 100, y: 100 }, transform: identity });
   for (const style of Object.values(ctx.doc.styles)) {
-    if (style.type === 'MOTION') {
-      ctx.miss('Animation styles');
-      continue;
-    }
+    // Evora's own, kept as its data (figMotion.ts).
+    if (style.type === 'MOTION') continue;
     if (style.boundVariables && Object.keys(style.boundVariables).length > 0) ctx.miss('Variables bound inside styles (the styles keep their values)');
     if (style.type === 'PAINT') out.push({ ...base(style.id, style.name, 'ROUNDED_RECTANGLE'), styleType: 'FILL', styleDescription: style.description, fillPaints: ctx.paintsOut(style.paints) });
     else if (style.type === 'EFFECT') out.push({ ...base(style.id, style.name, 'ROUNDED_RECTANGLE'), styleType: 'EFFECT', styleDescription: style.description, effects: ctx.effectsOut(style.effects) });
@@ -104,10 +107,6 @@ export function figTokenNodes(parent: KiwiObject, ctx: TokenContext): KiwiObject
   for (const variable of Object.values(ctx.doc.variables)) {
     const collection = ctx.doc.variableCollections[variable.collectionId];
     if (!collection) continue;
-    if (variable.type === 'EASING' || variable.type === 'TIMING') {
-      ctx.miss('Easing and timing variables');
-      continue;
-    }
     const entries = collection.modes.filter((mode) => variable.valuesByMode[mode.id] !== undefined).map((mode) => ({ modeID: ctx.guid(`mode:${mode.id}`), variableData: figVariableData(variable.valuesByMode[mode.id] as VariableValue, variable.type, ctx) }));
     const scopes = variable.scopes.filter((scope) => SCOPES.has(scope));
     if (variable.codeSyntax && Object.keys(variable.codeSyntax).length > 0) ctx.miss('Code syntax of variables');

@@ -4,6 +4,7 @@ import { installedFonts } from '../engine/text/localFonts';
 import { importFigBytes } from './fig';
 import type { FigWorkerReply, FigWorkerRequest } from './fig.worker';
 import { IndexedDbStorage } from './indexedDbStorage';
+import { hideLayoutGridsAtFirst } from './session';
 import type { DocumentStorage } from './storage';
 
 /** From this size on, in bytes, a `.fig` file is read in a worker: it can take a minute, and the window would not answer meanwhile. */
@@ -27,6 +28,8 @@ function importInWorker(database: string, bytes: Uint8Array, fileName: string): 
         return;
       }
       worker.terminate();
+      // Whether a file's layout grids are shown is kept where a worker cannot write.
+      if (reply.type === 'done' && reply.hasGrids) hideLayoutGridsAtFirst(reply.id);
       if (reply.type === 'done') resolve({ id: reply.id, notConverted: reply.notConverted });
       else reject(reply.fig ? new FigError(reply.message) : new Error(reply.message));
     };

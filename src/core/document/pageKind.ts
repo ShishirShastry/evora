@@ -1,4 +1,5 @@
 import { getPages } from '../scene/tree';
+import { starterSlides } from '../slides/slides';
 import { isPage, type Document, type LayerNode, type NodeId, type PageKind, type PageNode, type RGB } from './schema';
 
 /**
@@ -23,6 +24,7 @@ interface KindInfo {
 export const FILE_KINDS: Readonly<Record<FileKind, KindInfo>> = {
   DESIGN: { label: 'Design file', fileName: 'Untitled' },
   WHITEBOARD: { label: 'Whiteboard', fileName: 'Untitled whiteboard', background: { r: 0.961, g: 0.961, b: 0.961 } },
+  SLIDES: { label: 'Slides', fileName: 'Untitled slides', starter: (page) => starterSlides(page) },
 };
 
 export function pageKindOf(page: PageNode | undefined): FileKind {

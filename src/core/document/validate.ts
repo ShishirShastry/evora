@@ -481,6 +481,8 @@ function exportSettings(value: unknown): ExportSetting[] {
   return out;
 }
 
+/** The most characters the speaker notes of one slide may have. */
+export const SLIDE_NOTES_LIMIT = 20_000;
 /** The most text plugin data on one layer may hold, all of it together. */
 export const PLUGIN_DATA_LIMIT = 100_000;
 /** The most a frame keeps of its deleted main component, for "Restore component". */
@@ -1091,6 +1093,12 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.overlayCloseOutside = raw.overlayCloseOutside !== false;
     const motion = motionOf(raw.motion);
     if (motion) layer.motion = motion;
+    if (typeof raw.slideNotes === 'string' && raw.slideNotes) layer.slideNotes = raw.slideNotes.slice(0, SLIDE_NOTES_LIMIT);
+    if (isObject(raw.slideTransition)) {
+      const next = transition(raw.slideTransition);
+      if (next.type !== 'INSTANT') layer.slideTransition = next;
+    }
+    if (raw.slideSkipped === true) layer.slideSkipped = true;
     layer.overlayBackground = isObject(raw.overlayBackground) ? { color: rgb(raw.overlayBackground.color, BLACK_RGB), opacity: finite(raw.overlayBackground.opacity, 0.5, 0, 1), ...(typeof raw.overlayBackground.blur === 'number' && finite(raw.overlayBackground.blur, 0, 0, 200) > 0 ? { blur: finite(raw.overlayBackground.blur, 0, 0, 200) } : {}) } : null;
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);
@@ -1192,6 +1200,18 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
   return layer;
 }
 
+/** Whether two values are written the same as JSON, but for the order of the keys in objects, which says nothing. */
+function alike(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  // (Piece by piece first: in a large file that is much quicker than writing every value out.)
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length === b.length && a.every((value, i) => alike(value, b[i]))) return true;
+  } else if (isObject(a) && isObject(b)) {
+    if (Object.keys(a).every((key) => alike(a[key], b[key])) && Object.keys(b).every((key) => key in a || b[key] === undefined)) return true;
+  }
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 /**
  * Validates untrusted document data against the schema and repairs it where
  * that can be done without guessing: the result always satisfies every
@@ -1207,19 +1227,6 @@ export function repairDocument(input: unknown): RepairResult {
 
 /** How many nodes are looked at between two pauses of `repairSteps`. */
 const STEP = 500;
-
-/** Whether two values are written the same in a file. Comparing them piece by piece is much quicker than writing them. */
-function writtenSame(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length === b.length && a.every((each, index) => writtenSame(each, b[index]))) return true;
-  } else if (isObject(a) && isObject(b)) {
-    const keys = Object.keys(a);
-    const others = Object.keys(b);
-    if (keys.length === others.length && keys.every((key, index) => key === others[index] && writtenSame(a[key], b[key]))) return true;
-  }
-  return JSON.stringify(a) === JSON.stringify(b);
-}
 
 /** `repairDocument`, pausing now and then, so that a very large document can be done without holding the window up. */
 export function* repairSteps(input: unknown): Generator<void, RepairResult> {
@@ -1270,7 +1277,7 @@ export function* repairSteps(input: unknown): Generator<void, RepairResult> {
     const node = nodes[key] as unknown as Raw;
     for (const prop in node) {
       if (prop === 'id' || prop === 'parentId' || prop === 'order') continue;
-      if (!writtenSame(node[prop], raw[prop])) {
+      if (node[prop] !== raw[prop] && !alike(node[prop], raw[prop])) {
         adjusted++;
         break;
       }

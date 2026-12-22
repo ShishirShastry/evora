@@ -23,6 +23,7 @@ import {
   type TextNode,
   type VectorNode,
 } from './core';
+import { evoraTextIn } from './core/import/sketchEvora';
 import { inflateRaw } from './persistence/compression';
 import { exportSketchBytes, importSketchBytes, looksLikeSketch } from './persistence/sketch';
 import { MemoryStorage } from './persistence/storage';
@@ -469,5 +470,22 @@ describe('writing .sketch files', () => {
     expect(parts[0]?.network.segments).toHaveLength(3);
     expect(parts[1]?.network.segments).toHaveLength(2);
     expect(parts[1]?.network.segments[0]?.tangentStart.x).toBeCloseTo(5);
+  });
+
+  it('keeps the direction a text is set to and its language', async () => {
+    const start = createDocument('Languages');
+    const pageId = (pagesOf(start)[0] as PageNode).id;
+    const one = addLayer(start, 'TEXT', pageId, { name: 'Arabic', characters: 'مرحبا', direction: 'RTL', language: 'ar' });
+    const two = addLayer(one.doc, 'TEXT', pageId, { name: 'Plain', characters: 'Plain', direction: 'AUTO' });
+    const out = writeSketch(two.doc, {});
+    const files = await unpack(out.bytes);
+    const written = [...files].filter(([name]) => name.startsWith('pages/')).flatMap(([, value]) => (value as { layers: J[] }).layers);
+    expect(written.map((item) => item.userInfo)).toEqual([{ evora: { textDirection: 'RTL', textLanguage: 'ar' } }, undefined]);
+    const back = (await readSketch(out.bytes, 'Back', env)).doc;
+    expect(named(back, 'Arabic')).toMatchObject({ direction: 'RTL', language: 'ar' });
+    expect(named(back, 'Plain')).not.toHaveProperty('language');
+    // What another program left there is not taken for a language.
+    expect(evoraTextIn({ userInfo: { evora: { textDirection: 'UP', textLanguage: 7 } } })).toEqual({});
+    expect(evoraTextIn({ userInfo: 'x' })).toEqual({});
   });
 });

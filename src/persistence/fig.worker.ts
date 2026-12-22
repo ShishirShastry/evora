@@ -26,7 +26,7 @@ export interface FigWorkerRequest {
 
 export type FigWorkerReply =
   | { type: 'started' }
-  | { type: 'done'; id: string; notConverted: string[] }
+  | { type: 'done'; id: string; notConverted: string[]; hasGrids: boolean }
   | { type: 'error'; message: string; fig: boolean };
 
 const reply = (message: FigWorkerReply): void => self.postMessage(message);
@@ -44,7 +44,7 @@ self.onmessage = async (event: MessageEvent<FigWorkerRequest>) => {
     }
     const ctx = new OffscreenCanvas(1, 1).getContext('2d');
     const storage = new IndexedDbStorage(indexedDB, database);
-    const { id, notConverted } = await importFigBytes(storage, bytes, fileName, ctx ? createCanvasMeasurer(ctx) : undefined, async (doc) => {
+    const { id, notConverted, hasGrids } = await importFigBytes(storage, bytes, fileName, ctx ? createCanvasMeasurer(ctx) : undefined, async (doc) => {
       // Its fonts are here before its text is measured, so that the file need not be laid out again when it is open.
       let added: Document['assets'] = {};
       const prepare = async (): Promise<void> => {
@@ -55,7 +55,7 @@ self.onmessage = async (event: MessageEvent<FigWorkerRequest>) => {
       await soon(prepare(), 20_000);
       return added;
     });
-    reply({ type: 'done', id, notConverted });
+    reply({ type: 'done', id, notConverted, hasGrids });
   } catch (error) {
     reply({ type: 'error', message: error instanceof Error ? error.message : String(error), fig: error instanceof FigError });
   }

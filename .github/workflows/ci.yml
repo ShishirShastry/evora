@@ -1,4 +1,5 @@
-# Continuous integration: every push to main and every pull request into it.
+# Continuous integration: every push to main and every pull request into it, and
+# by hand (Actions -> CI -> Run workflow).
 #
 # - "app" (Windows): type-check, unit tests, production build and the browser
 #   acceptance tests in the Microsoft Edge that GitHub's Windows runners have
@@ -16,6 +17,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # For commits the release workflows make, which start no checks by themselves.
+  workflow_dispatch:
 
 # Read-only: nothing here writes to the repository, releases or packages.
 permissions:
