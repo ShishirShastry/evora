@@ -217,7 +217,8 @@ export function TabBar({ storage }: { storage: DocumentStorage }) {
           aria-selected={active === null}
           aria-label="Home"
           title="Home (Ctrl+1)"
-          className={`flex h-[30px] w-9 flex-none items-center justify-center rounded-t-md border-0 ${active === null ? 'bg-panel text-ink' : 'bg-transparent text-dim hover:bg-hover'}`}
+          // White in the dark theme and dark in the light one: a way home, not a part of the header below it.
+          className="flex h-[30px] w-11 flex-none items-center justify-center rounded-t-md border-0 bg-ink transition-opacity hover:opacity-85"
           onClick={() => activateTab(null)}
         >
           <Logo size={16} />

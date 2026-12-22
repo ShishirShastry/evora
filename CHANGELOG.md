@@ -24,6 +24,7 @@ them together with Phase 10.
 - Several files can be chosen at once in the file browser, to duplicate, favourite, move or delete them, and several dropped files are all imported.
 - **Timer** and **Voting** on whiteboards. The timer shows everyone in the file the same time left and ends with a soft sound that each person can mute. In a voting, everyone who can comment puts a set number of votes on layers; others' votes stay hidden until it ends, then the totals show on the layers and in a ranked list, kept for later. Both also work in a file on this device.
 - **The Community's public list.** Offer a file or a plugin to everyone who uses Evora, free, with no server: **Publish to Community…** saves one .zip and opens a form on GitHub to drop it on. A person looks at it before it is listed. Entries show who made them and can be reported, and plugins say before installing that someone else wrote them. The list is read from GitHub only when you open the Community or the plugins' **Browse** tab; turn it off there, or for a whole server with `EVORA_PUBLIC_LIST=off`.
+- **Account settings**: your name, picture, email, password, access tokens, signing out and deleting the account in one place. Choose your name at the top of the account menu.
 - **A way back on every screen.** The Community, folders, the trash, recent and favourite files, shared files, projects and search results have a back button at the top left, and so do comparing versions and files that take long to open.
 
 ### Changed
@@ -31,6 +32,7 @@ them together with Phase 10.
 - After signing out of an open shared file, **Sign in** comes first. A file that is not open to its link is no longer offered to guests, and guests who are refused are told that they are guests and can sign in there.
 - The Windows installer takes a whole drive, such as `D:\`, and puts Evora in a folder of its own there. Before, **Install** went grey without a reason.
 - The Community keeps its tab, search and filters when you go to a file and back. Without a server it starts in the recommended order, and **Newest** is an order of its own.
+- The home tab before the open files has a colour of its own, so that it stands out from the header.
 - A file's picture in the file browser shows the whole design, and a duplicated file has its picture at once.
 
 ### Fixed
