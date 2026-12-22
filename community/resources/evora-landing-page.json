@@ -1,0 +1,16 @@
+{
+  "slug": "evora-landing-page",
+  "kind": "template",
+  "title": "Landing page: Solbruk",
+  "description": "A landing page for a made-up home solar monitor, at desktop and phone width. Every section is in auto layout; colours are variables, type is in text styles, and buttons and cards are components on their own page.",
+  "tags": [
+    "landing page",
+    "website",
+    "marketing",
+    "responsive",
+    "template"
+  ],
+  "license": "MIT",
+  "createdAt": "2026-12-22",
+  "updatedAt": "2026-12-22"
+}

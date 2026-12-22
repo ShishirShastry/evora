@@ -1,0 +1,16 @@
+{
+  "slug": "evora-retrospective",
+  "kind": "template",
+  "title": "Team retrospective board",
+  "description": "A whiteboard for looking back on a piece of work in 45 minutes: a warm-up, three columns of notes, dots to vote with and a list of what you will do. The notes are examples to write over.",
+  "tags": [
+    "whiteboard",
+    "retrospective",
+    "team",
+    "workshop",
+    "template"
+  ],
+  "license": "MIT",
+  "createdAt": "2026-12-22",
+  "updatedAt": "2026-12-22"
+}
