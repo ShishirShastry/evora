@@ -338,7 +338,7 @@ export function PluginsMount() {
         </div>
       )}
       {managerOpen && <PluginManager />}
-      {pending && <InstallDialog bundle={pending.bundle} source={pending.source} />}
+      {pending && <InstallDialog bundle={pending.bundle} source={pending.source} listed={pending.listed} />}
     </>
   );
 }

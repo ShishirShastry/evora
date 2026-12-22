@@ -51,23 +51,30 @@ const TYPES: Record<string, string> = {
  * - Google Fonts (src/engine/text/googleFonts.ts): exactly
  *   https://fonts.googleapis.com (the CSS API) and https://fonts.gstatic.com
  *   (the font files), for styles, fonts and fetching; nothing broader.
+ * - The Community's public list (src/ui/community/publicList.ts): exactly
+ *   https://raw.githubusercontent.com, for fetching and its cover pictures;
+ *   not at all when the owner turned the list off (EVORA_PUBLIC_LIST).
  * - Never framed by another site (`frame-ancestors 'none'`), no plugins
  *   (`object-src 'none'`), no `<base>` elsewhere, forms only to this site.
  */
 /** The two Google Fonts hosts the app may reach. */
 export const GOOGLE_FONTS_ORIGINS = 'https://fonts.googleapis.com https://fonts.gstatic.com';
 
-export function appCsp(host: string | undefined, frameAncestors = "'none'"): string {
+/** The host of the Community's public list. */
+export const PUBLIC_LIST_ORIGIN = 'https://raw.githubusercontent.com';
+
+export function appCsp(host: string | undefined, frameAncestors = "'none'", publicList = true): string {
+  const list = publicList ? ` ${PUBLIC_LIST_ORIGIN}` : '';
   const safeHost = host && /^[A-Za-z0-9.\-:[\]]+$/.test(host) ? host : null;
   const sockets = safeHost ? ` ws://${safeHost} wss://${safeHost}` : '';
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     `style-src 'self' 'unsafe-inline' ${GOOGLE_FONTS_ORIGINS}`,
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob:${list}`,
     `font-src 'self' data: ${GOOGLE_FONTS_ORIGINS}`,
     "media-src 'self' data: blob:",
-    `connect-src 'self'${sockets} ${GOOGLE_FONTS_ORIGINS}`,
+    `connect-src 'self'${sockets} ${GOOGLE_FONTS_ORIGINS}${list}`,
     "worker-src 'self' blob:",
     "frame-src 'self' blob: data:",
     "child-src 'self' blob: data:",
@@ -91,10 +98,11 @@ function fileAt(path: string): { size: number } | null {
  * Answers a request for the built app from `root`. `frameAncestors` is for an
  * embed (`/embed/<id>`, server/sharing.ts): the sites that may show it in a
  * frame, as the file's embed setting allows; never framed otherwise.
+ * `publicList` is whether the app may reach the Community's public list.
  */
-export function serveStatic(root: string, req: IncomingMessage, res: ServerResponse, frameAncestors?: string): void {
+export function serveStatic(root: string, req: IncomingMessage, res: ServerResponse, frameAncestors?: string, publicList = true): void {
   securityHeaders(req, res);
-  res.setHeader('Content-Security-Policy', appCsp(req.headers.host, frameAncestors));
+  res.setHeader('Content-Security-Policy', appCsp(req.headers.host, frameAncestors, publicList));
   if (frameAncestors && frameAncestors !== "'none'") res.removeHeader('X-Frame-Options');
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });

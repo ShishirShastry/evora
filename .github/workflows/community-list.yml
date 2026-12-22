@@ -1,0 +1,160 @@
+# The Community's public list: the branch `community-list`, which the app reads.
+#
+# Someone sends an entry in as an issue with a .zip on it (made by Evora's
+# Publish to Community…). Opening or editing the issue only checks the .zip and
+# comments. A maintainer who adds the label `community-approved` puts that same
+# .zip on the list; `community-removed` takes it off. See community/README.md.
+#
+# Everything in the issue and the .zip was written by a stranger:
+# - no text of the issue is put into a command or an expression that runs; the
+#   script reads it from the event file, and the names used here are numbers
+#   and names GitHub made, given through the environment;
+# - the step that opens the .zip has no token, and nothing in it is run;
+# - the jobs run the code of the default branch, never what was sent.
+name: Community list
+
+on:
+  issues:
+    types: [opened, edited, labeled]
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+env:
+  EVENT: ${{ github.event_path }}
+  ISSUE: ${{ github.event.issue.number }}
+
+jobs:
+  check:
+    name: Check what was sent in
+    if: github.event.action != 'labeled' && !github.event.issue.pull_request && (contains(github.event.issue.labels.*.name, 'community-entry') || startsWith(github.event.issue.title, 'Community:'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: community-check-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write # comment on the issue
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Build the script
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx vite build -c community/vite.config.ts
+
+      - name: Read the comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" > "$RUNNER_TEMP/comments.json"
+
+      - name: Check the .zip
+        run: node dist-community/submission.mjs check "$EVENT" "$RUNNER_TEMP/comments.json" "$RUNNER_TEMP/out"
+
+      - name: Say what it found
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -s "$RUNNER_TEMP/out/comment.md" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -F "body=@$RUNNER_TEMP/out/comment.md" --silent
+          fi
+
+  list:
+    name: Change the list
+    if: github.event.action == 'labeled' && !github.event.issue.pull_request && (github.event.label.name == 'community-approved' || github.event.label.name == 'community-removed')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: community-list-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: write # push to community-list
+      issues: write # comment, and take the label off when it is refused
+    env:
+      SENDER: ${{ github.event.sender.login }}
+      STEP: ${{ github.event.label.name == 'community-approved' && 'approve' || 'remove' }}
+      LABEL: ${{ github.event.label.name == 'community-approved' && 'community-approved' || 'community-removed' }}
+    steps:
+      # People who only sort issues can add labels too.
+      - name: Check that the label is from someone who may change the repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission)
+          case "$permission" in
+            admin | write) ;;
+            *)
+              echo "::error::The label must come from someone with write access."
+              exit 1
+              ;;
+          esac
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Build the script
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx vite build -c community/vite.config.ts
+
+      - name: Read the comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments?per_page=100" > "$RUNNER_TEMP/comments.json"
+
+      # The token is given only to the one command that pushes, never to the script.
+      - name: Change the list
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          list="$RUNNER_TEMP/list"
+          remote="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          token=$TOKEN
+          unset TOKEN
+          # Done again from the newest list when another entry went on it meanwhile.
+          for _ in 1 2 3 4 5; do
+            rm -rf "$list"
+            # 0: the branch is there; 2: it is not, and is made; anything else: GitHub cannot be reached.
+            found=0
+            git ls-remote --exit-code --heads "$remote" community-list > /dev/null || found=$?
+            case "$found" in
+              0) git clone --quiet --depth 1 --single-branch --branch community-list "$remote" "$list" ;;
+              2) git init --quiet --initial-branch community-list "$list" ;;
+              *) exit 1 ;;
+            esac
+            node dist-community/submission.mjs "$STEP" "$EVENT" "$RUNNER_TEMP/comments.json" "$RUNNER_TEMP/out" "$list" public/community/index.json
+            if [ "$(cat "$RUNNER_TEMP/out/result")" != ok ]; then exit 0; fi
+            git -C "$list" add --all
+            if git -C "$list" diff --cached --quiet; then exit 0; fi
+            git -C "$list" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --quiet -m "$STEP #$ISSUE"
+            if AUTH="Authorization: Basic $(printf 'x-access-token:%s' "$token" | base64 -w0)" git -C "$list" --config-env="http.$GITHUB_SERVER_URL/.extraheader=AUTH" push --quiet "$remote" HEAD:refs/heads/community-list; then exit 0; fi
+          done
+          echo "::error::Could not push to community-list."
+          exit 1
+
+      - name: Say what was done
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" -F "body=@$RUNNER_TEMP/out/comment.md" --silent
+          if [ "$(cat "$RUNNER_TEMP/out/result")" != ok ]; then
+            # Off again, so that it can be added again once that is put right.
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/$LABEL" --silent
+            exit 1
+          fi

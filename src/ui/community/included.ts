@@ -3,11 +3,14 @@
  * come with Evora (`public/community/`, listed by `community/build-index.ts`),
  * read from the app's own address. In the desktop app that is the installed
  * app itself, so they are there offline. With a server, what people published
- * there comes first and these follow.
+ * there comes first and these follow. After them comes the public list, what
+ * people offer to everyone on GitHub (publicList.ts).
  */
 import type { DirectoryEntry as PluginEntry } from '../../plugins/directory';
 import { parseBundle, type PluginBundle } from '../../plugins/manifest';
 import type { BrowseQuery, CommunityApi, ResourceDetail, ResourceKind, ResourceSummary } from '../../collab/community';
+import { isListed, type ListedEntryPlugin, type ListedResource } from './listFormat';
+import { publicList, withPublicList, type PublicList } from './publicList';
 
 export interface IncludedResource {
   /** Starts with `evora-`, which no server gives a resource. */
@@ -43,7 +46,9 @@ export interface Included {
   index(): Promise<IncludedIndex>;
   file(resourceId: string): Promise<Uint8Array>;
   bundle(pluginId: string): Promise<PluginBundle>;
-  coverUrl(resourceId: string): string;
+  coverUrl(resourceId: string): string | null;
+  /** The public list, where it is part of this. */
+  list?: PublicList;
 }
 
 const PREFIX = 'evora-';
@@ -52,6 +57,12 @@ const EMPTY: IncludedIndex = { resources: [], plugins: [] };
 export function isIncluded(resourceId: string): boolean {
   return resourceId.startsWith(PREFIX);
 }
+
+/** Whether a resource is read without a server: it comes with Evora, or is on the public list. */
+export const needsNoServer = (resourceId: string): boolean => isIncluded(resourceId) || isListed(resourceId);
+
+/** A resource of the public list, with who sent it in; null for what comes with Evora. */
+export const asListed = (resource: IncludedResource | undefined): ListedResource | null => (resource && 'by' in resource ? (resource as ListedResource) : null);
 
 export function createIncluded(options: { fetch?: (url: string) => Promise<Response>; base?: string } = {}): Included {
   const address = (path: string): string => new URL(path, options.base ?? new URL('community/', document.baseURI)).toString();
@@ -84,8 +95,8 @@ export function createIncluded(options: { fetch?: (url: string) => Promise<Respo
   };
 }
 
-/** What comes with this copy of Evora. */
-export const included: Included = createIncluded();
+/** What comes with this copy of Evora, and the public list. */
+export const included: Included = withPublicList(createIncluded(), publicList);
 
 // ------------------------------------------------------------------ with the server's
 
@@ -126,7 +137,10 @@ function matches(words: string, texts: readonly string[]): boolean {
 const newestFirst = (a: { updatedAt: string }, b: { updatedAt: string }): number => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
 
 export function summaryOf(resource: IncludedResource): ResourceSummary {
-  return { ...resource, author: { id: 'evora', name: 'Evora', color: '#0d99ff' }, coverAt: resource.updatedAt, version: 1, duplicates: 0 };
+  const by = asListed(resource)?.by;
+  const author = by ? { id: `github:${by.id}`, name: by.name, color: '#7a7a7a' } : { id: 'evora', name: 'Evora', color: '#0d99ff' };
+  const { id, kind, title, description, tags, license, createdAt, updatedAt } = resource;
+  return { id, kind, title, description, tags, license, createdAt, updatedAt, author, coverAt: resource.updatedAt, version: 1, duplicates: 0 };
 }
 
 export function detailOf(resource: IncludedResource): ResourceDetail {
@@ -150,7 +164,7 @@ export async function browseCommunity(community: CommunityApi, source: Included,
     (resource) =>
       (!query.kind || resource.kind === query.kind) &&
       (!query.tag || resource.tags.includes(query.tag)) &&
-      (!query.q?.trim() || matches(query.q.trim(), [resource.title, resource.description, kindLabel(resource.kind), ...resource.tags])),
+      (!query.q?.trim() || matches(query.q.trim(), [resource.title, resource.description, kindLabel(resource.kind), asListed(resource)?.by.name ?? '', ...resource.tags])),
   );
   if (query.sort !== 'popular') own.sort(newestFirst);
   const served = answer.value ?? { items: [], total: 0 };
@@ -175,8 +189,8 @@ export async function communityTags(community: CommunityApi, source: Included, l
     .slice(0, limit);
 }
 
-/** A plugin or widget in a list, with whether it comes with Evora. */
-export type ListedPlugin = PluginEntry & { included?: boolean };
+/** A plugin or widget in a list, with whether it is read without a server: it comes with Evora, or (`listed`) is on the public list. */
+export type ListedPlugin = PluginEntry & { included?: boolean; listed?: Pick<ListedEntryPlugin, 'by' | 'issue' | 'license'> };
 
 export interface PluginQuery {
   q?: string;
@@ -191,7 +205,13 @@ export async function listPlugins(directory: Promise<readonly PluginEntry[] | nu
   const own = index.plugins
     .filter((plugin) => !served.some((entry) => entry.id === plugin.id))
     .filter((plugin) => (!query.kind || plugin.kind === query.kind) && (!query.q?.trim() || matches(query.q.trim(), [plugin.name, plugin.description, plugin.author, plugin.kind])))
-    .map(({ file: _file, author, ...plugin }): ListedPlugin => ({ ...plugin, author: { id: 'evora', name: author }, installs: 0, included: true }));
+    .map((plugin): ListedPlugin => {
+      const { id, name, description, version, kind, author, updatedAt } = plugin;
+      const entry: ListedPlugin = { id, name, description, version, kind, updatedAt, author: { id: 'evora', name: author }, installs: 0, included: true };
+      if (!('by' in plugin)) return entry;
+      const { by, issue, license } = plugin as ListedEntryPlugin;
+      return { ...entry, author: { id: `github:${by.id}`, name: by.name }, listed: { by, issue, license } };
+    });
   if (query.sort === 'popular') served.sort((a, b) => b.installs - a.installs);
   else if (query.sort === 'newest') for (const list of [served, own]) list.sort(newestFirst);
   return { entries: [...served, ...own], server: answer.server, error: answer.error };

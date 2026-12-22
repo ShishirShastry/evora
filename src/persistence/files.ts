@@ -130,7 +130,7 @@ export async function exportFileText(storage: DocumentStorage, doc: Document, me
 export const MAX_FILE_DEPTH = 200;
 
 /** Whether a parsed JSON value nests more than `limit` deep, walked without recursion. */
-function nestedDeeperThan(value: unknown, limit: number): boolean {
+export function nestedDeeperThan(value: unknown, limit = MAX_FILE_DEPTH): boolean {
   if (!value || typeof value !== 'object') return false;
   const stack: [object, number][] = [[value, 1]];
   while (stack.length > 0) {

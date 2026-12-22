@@ -11,7 +11,7 @@ import {
   type ResourceSummary,
 } from '../../collab/community';
 import { filesApi as defaultFiles, type FilesApi, type Project } from '../../collab/files';
-import { browseCommunity, communityTags, detailOf, included as defaultIncluded, isIncluded, listPlugins, type Included, type ListedPlugin, type ServerState } from './included';
+import { asListed, browseCommunity, communityTags, detailOf, included as defaultIncluded, isIncluded, listPlugins, needsNoServer, type Included, type ListedPlugin, type ServerState } from './included';
 import type { Workspace } from '../../collab/protocol';
 import { translateMessage } from '../../i18n/translate';
 import { desktopBridge } from '../../persistence/desktop';
@@ -26,6 +26,8 @@ import { openCollaborationSettings } from '../desktop/DesktopMount';
 import { Confirm, Glyph } from '../files/parts';
 import { InstallButton, installListed, PluginInstaller } from '../plugins/PluginManager';
 import { copyIncluded, shareIncluded } from './includedCopy';
+import { isListed, type ListedResource } from './listFormat';
+import { PublicListSetting, ReportLink, usePublicList } from './PublicListParts';
 
 interface CommunityScreenProps {
   storage: DocumentStorage | null;
@@ -45,7 +47,8 @@ interface CommunityScreenProps {
  * duplicate it into a workspace or keep a copy on this device; find and
  * install plugins and widgets; and, signed in, your own published resources.
  * The files, plugins and widgets that come with Evora are there without a
- * server too (src/ui/community/included.ts).
+ * server too (src/ui/community/included.ts), and so is the public list, what
+ * people offer to everyone on GitHub (src/ui/community/publicList.ts).
  */
 export function CommunityScreen({ storage, resourceId = null, onNavigate, api = defaultApi, community = defaultCommunity, files = defaultFiles, included = defaultIncluded }: CommunityScreenProps) {
   return (
@@ -131,8 +134,8 @@ function ServerNote({ server, error, hasItems }: { server: ServerState | null; e
   if (server !== 'none') return null;
   return (
     <p className="m-0 mt-5 text-[11.5px] leading-relaxed text-dim">
-      {hasItems ? 'These come with Evora and are free to use. ' : ''}
-      Publishing your own, and seeing what other people publish, needs a team server.{' '}
+      {hasItems ? 'All of these are free to use. ' : ''}
+      To publish a file, choose Publish to Community… in its menu in your files. Publishing only to your own team needs a team server.{' '}
       {desktopBridge() && (
         <button type="button" className="border-0 bg-transparent p-0 underline hover:no-underline" onClick={openCollaborationSettings}>
           Choose a server…
@@ -160,6 +163,7 @@ function ResourcesTab({ community, included, onNavigate }: { community: Communit
   const [loadingMore, setLoadingMore] = useState(false);
   /** Which question the list answers: more of an older one is not added to it. */
   const asked = useRef(0);
+  const listVersion = usePublicList(included.list);
 
   // What is typed is searched for once typing pauses.
   useEffect(() => {
@@ -179,7 +183,7 @@ function ResourcesTab({ community, included, onNavigate }: { community: Communit
     return () => {
       asked.current++;
     };
-  }, [community, included, query, kind, tag, sort]);
+  }, [community, included, query, kind, tag, sort, listVersion]);
 
   useEffect(() => {
     let current = true;
@@ -187,7 +191,7 @@ function ResourcesTab({ community, included, onNavigate }: { community: Communit
     return () => {
       current = false;
     };
-  }, [community, included]);
+  }, [community, included, listVersion]);
 
   const more = (): void => {
     if (!items || loadingMore) return;
@@ -279,6 +283,7 @@ function ResourcesTab({ community, included, onNavigate }: { community: Communit
         </>
       )}
       {server === 'none' && <ServerNote server={server} error={null} hasItems={(items?.length ?? 0) > 0} />}
+      <PublicListSetting list={included.list} />
     </section>
   );
 }
@@ -288,7 +293,7 @@ export function ResourceGrid({ items, community, included = defaultIncluded, onO
   return (
     <ul aria-label="Resources" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(232px,1fr))] gap-4 p-0">
       {items.map((resource) => {
-        const ours = isIncluded(resource.id);
+        const ours = needsNoServer(resource.id);
         const cover = ours ? included.coverUrl(resource.id) : community.coverUrl(resource);
         return (
           <li key={resource.id} className="group relative flex flex-col rounded-[12px] bg-panel shadow-[var(--ev-shadow-panel)] transition-[translate,box-shadow] duration-150 ease-[var(--ev-ease)] hover:-translate-y-0.5 hover:shadow-[var(--ev-shadow-pop)]">
@@ -311,7 +316,7 @@ export function ResourceGrid({ items, community, included = defaultIncluded, onO
                 <span className="flex-none">{KIND_LABELS[resource.kind]}</span>
               </span>
               {ours ? (
-                <span className="text-[11px] text-faint">Included with Evora</span>
+                <span className="text-[11px] text-faint">{isIncluded(resource.id) ? 'Included with Evora' : 'Public list'}</span>
               ) : (
                 <span className="flex items-center gap-1 text-[11px] text-faint">
                   <Glyph name="copy" size={11} />
@@ -335,6 +340,7 @@ function PluginsTab({ community, included }: { community: CommunityApi; included
   const [server, setServer] = useState<ServerState | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const listVersion = usePublicList(included.list);
   useEffect(() => {
     let current = true;
     const timer = setTimeout(() => {
@@ -349,7 +355,7 @@ function PluginsTab({ community, included }: { community: CommunityApi; included
       current = false;
       clearTimeout(timer);
     };
-  }, [community, included, text, kind, sort]);
+  }, [community, included, text, kind, sort, listVersion]);
 
   const install = (entry: ListedPlugin): void => {
     setBusy(entry.id);
@@ -397,7 +403,8 @@ function PluginsTab({ community, included }: { community: CommunityApi; included
                 <span className="truncate text-[12.5px] font-medium text-ink">{entry.name}</span>
                 <span className="line-clamp-2 text-[11.5px] leading-snug text-dim">{entry.description}</span>
                 <span className="text-[11px] text-faint">
-                  {entry.kind === 'widget' ? 'Widget' : 'Plugin'} · {entry.included ? 'Included with Evora' : entry.author.name} · v{entry.version}
+                  {entry.kind === 'widget' ? 'Widget' : 'Plugin'} · {entry.included && !entry.listed ? 'Included with Evora' : entry.author.name} · v{entry.version}
+                  {entry.listed && ' · Public list'}
                   {!entry.included && ` · ${entry.installs === 1 ? '1 install' : `${entry.installs} installs`}`}
                 </span>
               </div>
@@ -408,6 +415,7 @@ function PluginsTab({ community, included }: { community: CommunityApi; included
       )}
       <p className="m-0 mt-4 text-[11.5px] text-dim">Once installed, they are in every file, under Plugins in the main menu.</p>
       {server === 'none' && <ServerNote server={server} error={null} hasItems={(entries?.length ?? 0) > 0} />}
+      <PublicListSetting list={included.list} />
     </section>
   );
 }
@@ -488,13 +496,23 @@ export function ResourcePage({ id, storage, onNavigate, api, community, files, i
   const [unpublishing, setUnpublishing] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const ours = isIncluded(id);
+  const ours = needsNoServer(id);
+  /** Who sent it in and how to report it, when it is on the public list. */
+  const [listed, setListed] = useState<ListedResource | null>(null);
 
   const load = useCallback(() => {
     const read = async (): Promise<ResourceDetail> => {
-      if (!isIncluded(id)) return community.resource(id);
-      const found = (await included.index()).resources.find((resource) => resource.id === id);
+      if (!needsNoServer(id)) return community.resource(id);
+      const find = async () => (await included.index()).resources.find((resource) => resource.id === id);
+      let found = await find();
+      if (!found && isListed(id)) {
+        // Opened by its address, before the list was read.
+        await included.list?.refresh();
+        found = await find();
+        if (!found) throw new Error('This file is not on the public list, or the list cannot be reached now.');
+      }
       if (!found) throw new Error('This file does not come with this version of Evora.');
+      setListed(asListed(found));
       return detailOf(found);
     };
     read()
@@ -582,6 +600,7 @@ export function ResourcePage({ id, storage, onNavigate, api, community, files, i
             <span className="flex items-center gap-2 text-dim">
               <Avatar name={resource.author.name} color={resource.author.color} picture={resource.author.picture} size={20} />
               {resource.author.name}
+              {listed && <span className="truncate text-[11px] text-faint">@{listed.by.login} on GitHub</span>}
             </span>
             <dl className="m-0 grid grid-cols-2 gap-2 text-[11.5px]">
               {ours ? (
@@ -629,7 +648,12 @@ export function ResourcePage({ id, storage, onNavigate, api, community, files, i
                 {error}
               </p>
             )}
-            <p className="m-0 text-[11px] leading-relaxed text-dim">{ours && !account ? 'Free to use. The copy is yours: change it as you like.' : 'Free to use. Duplicate it into a workspace to edit with others, or keep a copy on this device without an account.'}</p>
+            <p className="m-0 text-[11px] leading-relaxed text-dim">{listed ? 'Free to use, under the license above.' : ours && !account ? 'Free to use. The copy is yours: change it as you like.' : 'Free to use. Duplicate it into a workspace to edit with others, or keep a copy on this device without an account.'}</p>
+            {listed && (
+              <p className="m-0 text-[11px] leading-relaxed text-dim">
+                From the public list: made by someone else, and looked at by a person before it was listed. <ReportLink entry={listed} />
+              </p>
+            )}
             {mine && (
               <button type="button" className="ev-button ev-button-danger" onClick={() => setUnpublishing(true)}>
                 Unpublish…

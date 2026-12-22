@@ -1184,11 +1184,25 @@ Limits: a plugin stuck in an endless loop can freeze its tab. A plugin's errors 
 
 The Community is a library of free files, templates, UI kits, component libraries, icon libraries, plugins and widgets. Open it from the file browser (**Community**).
 
-A collection comes with Evora, marked **Included with Evora**. It needs no server and no account, and in the desktop app no internet connection. When a collaboration server is set, what people publish there comes first and the collection follows. Publishing needs a server; without one, **Publish to Community…** offers to save the file instead, so that you can send it to someone.
+A collection comes with Evora, marked **Included with Evora**. It needs no server and no account, and in the desktop app no internet connection. When a collaboration server is set, what people publish there comes first and the collection follows. After it comes the **public list**: what people offer to everyone who uses Evora.
+
+### The public list
+
+Entries marked **Public list** were made by other people and sent in on GitHub, where a person looks at each before it is listed. Each shows the name its maker chose; its page also shows their GitHub name and **Report on GitHub…**. Before a plugin from the list is installed, Evora says that someone else wrote it, and what it asks for: install it only if you trust it with that.
+
+Evora reads the list from GitHub (`raw.githubusercontent.com`) only when you open the Community or **Manage plugins…** ▸ **Browse**. GitHub then sees your internet address, as any website does; Evora sends nothing about you or your files. The list is kept for when you are offline. Turn it off, on this device, with the checkbox at the bottom of the Community. The owner of a server can turn it off for everyone there.
 
 ### Publishing
 
-From a file's menu in the file browser, choose **Publish to Community…**. Publishing needs a free account. Fill in:
+**To everyone, on the public list.** From a file's menu in the file browser, choose **Publish to Community…**; with a server, then **Everyone, on the public list…**. For a plugin, use **Publish to Community…** in its settings in **Manage plugins…** ▸ **Installed**. You need a free GitHub account, and no server.
+
+1. Fill in the title, type, description, tags, the name to show and the licence, and confirm that anyone may see and use it.
+2. Choose **Save .zip and open GitHub**. Evora saves one .zip and opens a form in your browser. It sends nothing itself.
+3. Drop the .zip on the form and submit it.
+
+A check says on that page what is in the .zip, and then a person looks at it. The page and the .zip on it are public from the moment you submit them, also if the entry is not listed. The whole file goes along: every page, hidden layers, images and embedded fonts. Comments and earlier versions do not. To change an entry, publish again and put the new .zip in place of the old one on the same page; to take it off, ask there. A file you want to share only with some people is better sent to them: **Save file to share…**.
+
+**On your server.** Choose **Publish to Community…** in the file's menu. Publishing needs a free account. Fill in:
 
 - **Title**, **Type** (Design file, Template, UI kit, Component library or Icon library), **Description** and **Tags**.
 - A cover is drawn from the file's first page.

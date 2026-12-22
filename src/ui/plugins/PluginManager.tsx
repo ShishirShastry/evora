@@ -3,6 +3,9 @@ import { useStore } from 'zustand';
 import { getAccount } from '../../collab/account';
 import type { JsonValue } from '../../core';
 import { included, listPlugins, type Included, type ListedPlugin } from '../community/included';
+import { isEvoraPluginId } from '../community/listFormat';
+import { PublicListSetting, ReportLink, usePublicList } from '../community/PublicListParts';
+import { PublishToListDialog } from '../community/PublishToListDialog';
 import { createDirectory } from '../../plugins/directory';
 import { compareVersions, parseBundle, PERMISSION_LABELS, BUNDLE_EXTENSION, type PluginBundle } from '../../plugins/manifest';
 import { bundleFromFiles, manifestOf, type PluginFile } from './pluginFiles';
@@ -54,14 +57,14 @@ function chooseFiles(accept: string, multiple: boolean): Promise<File[]> {
 }
 
 /** Asks to install a bundle: shows what it is and what it asks for, and installs it only when the person agrees. */
-export function askToInstall(bundle: PluginBundle, source: PluginSource): void {
-  pluginsStore.setState({ pendingInstall: { bundle, source } });
+export function askToInstall(bundle: PluginBundle, source: PluginSource, listed?: ListedPlugin['listed']): void {
+  pluginsStore.setState({ pendingInstall: { bundle, source, ...(listed ? { listed } : {}) } });
 }
 
 /** Fetches a plugin found in the directory, or among those that come with Evora, and asks to install it. */
 export function installListed(entry: ListedPlugin, source: Included = included): Promise<void> {
   return (entry.included ? source.bundle(entry.id) : createDirectory().install(entry.id))
-    .then((bundle) => askToInstall(bundle, 'directory'))
+    .then((bundle) => askToInstall(bundle, 'directory', entry.listed))
     .catch((error) => toast(errorText(error), true, 6000));
 }
 
@@ -96,7 +99,7 @@ export function PluginInstaller() {
           <ToastList toasts={toasts} />
         </div>
       )}
-      {pending && <InstallDialog bundle={pending.bundle} source={pending.source} />}
+      {pending && <InstallDialog bundle={pending.bundle} source={pending.source} listed={pending.listed} />}
     </>
   );
 }
@@ -118,7 +121,7 @@ export function ToastList({ toasts }: { toasts: readonly Toast[] }) {
  * replaces one installed, and each permission it asks for in words. Nothing is
  * installed unless the person chooses Install.
  */
-export function InstallDialog({ bundle, source }: { bundle: PluginBundle; source: PluginSource }) {
+export function InstallDialog({ bundle, source, listed }: { bundle: PluginBundle; source: PluginSource; listed?: ListedPlugin['listed'] }) {
   const installed = useStore(pluginsStore, (s) => s.installed.find((record) => record.id === bundle.manifest.id));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -169,6 +172,11 @@ export function InstallDialog({ bundle, source }: { bundle: PluginBundle; source
             {manifest.figma && <p className="m-0 mt-1.5 leading-[1.5] text-dim">Written for Figma: it runs with Figma’s plugin API, under the permissions below.</p>}
           </div>
         </div>
+        {listed && (
+          <p role="note" className="m-0 rounded-[10px] bg-field px-3 py-2 leading-[1.5] text-ink shadow-[var(--ev-sunk)]">
+            Written by someone else, not by Evora: {listed.by.name} (@{listed.by.login} on GitHub) sent it to the public list. Install it only if you trust it with what it asks for below. <ReportLink entry={{ title: manifest.name, issue: listed.issue }} />
+          </p>
+        )}
         <section aria-label="Permissions" className="flex flex-col gap-2">
           <h3 className="ev-section-title">{manifest.permissions.length > 0 ? `This ${manifest.kind === 'widget' ? 'widget' : 'plugin'} asks to` : 'Permissions'}</h3>
           {manifest.permissions.length === 0 ? (
@@ -307,6 +315,7 @@ function InstalledRow({ record }: { record: InstalledPlugin }) {
   const manifest = record.bundle.manifest;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [toEveryone, setToEveryone] = useState(false);
   const actions = useStore(pluginsStore, (s) => s.actions);
   const signedIn = getAccount() !== null;
   const publish = (): void => {
@@ -359,6 +368,11 @@ function InstalledRow({ record }: { record: InstalledPlugin }) {
                 Publish to directory
               </button>
             )}
+            {!isEvoraPluginId(record.id) && (
+              <button type="button" className="ev-button !h-7 !px-3" onClick={() => setToEveryone(true)}>
+                Publish to Community…
+              </button>
+            )}
             <button
               type="button"
               className="ev-button ev-button-danger !h-7 !px-3"
@@ -375,6 +389,7 @@ function InstalledRow({ record }: { record: InstalledPlugin }) {
           </div>
         </div>
       )}
+      {toEveryone && <PublishToListDialog what={{ type: 'plugin', bundle: record.bundle }} onClose={() => setToEveryone(false)} />}
     </li>
   );
 }
@@ -444,6 +459,7 @@ function BrowseTab() {
   const [results, setResults] = useState<ListedPlugin[] | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const listVersion = usePublicList(included.list);
 
   useEffect(() => {
     let cancelled = false;
@@ -464,7 +480,7 @@ function BrowseTab() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, kind]);
+  }, [query, kind, listVersion]);
 
   const install = (entry: ListedPlugin): void => {
     setBusy(entry.id);
@@ -502,7 +518,7 @@ function BrowseTab() {
                   {entry.kind === 'widget' && <span className={CHIP}>Widget</span>}
                 </div>
                 <div className="text-[11px] leading-[1.45] text-dim">
-                  {entry.author.name} · {entry.version} · {entry.included ? 'Included with Evora' : entry.installs === 1 ? '1 install' : `${entry.installs} installs`}
+                  {entry.author.name} · {entry.version} · {entry.listed ? 'Public list' : entry.included ? 'Included with Evora' : entry.installs === 1 ? '1 install' : `${entry.installs} installs`}
                 </div>
                 {entry.description && <p className="m-0 mt-1 line-clamp-2 leading-[1.45] text-dim">{entry.description}</p>}
               </div>
@@ -511,6 +527,7 @@ function BrowseTab() {
           ))}
         </ul>
       )}
+      <PublicListSetting list={included.list} />
     </div>
   );
 }

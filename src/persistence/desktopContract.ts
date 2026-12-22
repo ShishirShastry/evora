@@ -321,6 +321,9 @@ export function socketUrlFor(origin: string): string {
 /** The only Google Fonts hosts the app's pages may reach: the CSS API and the font files. */
 export const GOOGLE_FONTS_ORIGINS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'] as const;
 
+/** The host of the Community's public list (src/ui/community/publicList.ts), for fetching it and showing its covers. */
+export const PUBLIC_LIST_ORIGIN = 'https://raw.githubusercontent.com';
+
 /**
  * The Content-Security-Policy of the app's pages in the desktop app.
  * `server` adds the collaboration server (its HTTP and WebSocket origins).
@@ -334,7 +337,8 @@ export const GOOGLE_FONTS_ORIGINS = ['https://fonts.googleapis.com', 'https://fo
  * no HTML from strings; eval, object, other origins' scripts, <base> and form
  * submissions stay blocked. Google Fonts: exactly https://fonts.googleapis.com
  * and https://fonts.gstatic.com, for styles, fonts and fetching (the files are
- * fetched and cached by src/engine/text/googleFonts.ts).
+ * fetched and cached by src/engine/text/googleFonts.ts). The Community's public
+ * list: exactly https://raw.githubusercontent.com, for fetching and pictures.
  */
 export function desktopCsp(server: string | null, devOrigin: string | null = null): string {
   const connect = ["'self'", 'blob:', 'data:'];
@@ -345,12 +349,12 @@ export function desktopCsp(server: string | null, devOrigin: string | null = nul
     connect.push(devOrigin, devOrigin.replace(/^http/, 'ws'));
     script.push(devOrigin);
   }
-  connect.push(...GOOGLE_FONTS_ORIGINS);
+  connect.push(...GOOGLE_FONTS_ORIGINS, PUBLIC_LIST_ORIGIN);
   return [
     "default-src 'self'",
     `script-src ${script.join(' ')}`,
     `style-src 'self' 'unsafe-inline' ${GOOGLE_FONTS_ORIGINS.join(' ')}`,
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob: ${PUBLIC_LIST_ORIGIN}`,
     `font-src 'self' data: ${GOOGLE_FONTS_ORIGINS.join(' ')}`,
     "media-src 'self' data: blob:",
     `connect-src ${connect.join(' ')}`,

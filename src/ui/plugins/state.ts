@@ -4,6 +4,7 @@
  * notifications, and the actions the mount carries out (it alone has the
  * editor). A small zustand store, outside React so the menu can read it.
  */
+import type { ListedPlugin } from '../community/included';
 import { createStore } from 'zustand/vanilla';
 import type { ConsoleLevel } from '../../plugins/session';
 import type { UiOptions } from '../../plugins/api';
@@ -54,7 +55,7 @@ export interface PluginsState {
   managerOpen: boolean;
   managerTab: ManagerTab;
   /** A bundle waiting for the person to agree to what it asks for. */
-  pendingInstall: { bundle: PluginBundle; source: PluginSource } | null;
+  pendingInstall: { bundle: PluginBundle; source: PluginSource; /** Who sent it in, for one from the public list. */ listed?: ListedPlugin['listed'] } | null;
   running: RunningPlugin[];
   consoles: Record<string, ConsoleLine[]>;
   lastRun: { pluginId: string; commandId: string | null } | null;

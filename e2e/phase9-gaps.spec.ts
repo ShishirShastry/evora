@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { emptyPublicList } from './list-helpers';
 
 /**
  * The gaps left by Phase 9, closed, in the real browser against the real
@@ -65,6 +66,7 @@ async function rename(page: Page, name: string): Promise<void> {
 
 async function arrive(browser: Browser, name: string): Promise<Person> {
   const context = await browser.newContext();
+  await emptyPublicList(context);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

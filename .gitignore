@@ -36,3 +36,4 @@ Thumbs.db
 dist-electron/
 release/
 dist-mcp/
+dist-community/

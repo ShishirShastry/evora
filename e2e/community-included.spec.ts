@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { IncludedIndex } from '../src/ui/community/included';
+import { LIST_URL } from '../src/ui/community/listFormat';
 
 /**
  * The Community on a fresh install with no server, as the desktop app
@@ -11,7 +12,8 @@ import type { IncludedIndex } from '../src/ui/community/included';
 
 const index = JSON.parse(readFileSync('public/community/index.json', 'utf8')) as IncludedIndex;
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, context }) => {
+  await context.route(`${LIST_URL}**`, (route) => route.abort());
   await page.route('**/api/**', (route) => route.fulfill({ status: 503, json: { error: 'No collaboration server is set. Choose one in File ▸ Collaboration… to share files; files on this computer work without one.' } }));
   await page.goto('/');
   await page.getByRole('button', { name: 'Community', exact: true }).click();
@@ -32,6 +34,8 @@ test('files are there without a server: search, types, tags, sorting, and a copy
   await expect(page.getByRole('status')).toHaveText(`${recommended.length} ${recommended.length === 1 ? 'resource' : 'resources'}`);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText('needs a team server')).toBeVisible();
+  // The public list cannot be reached here, and nothing is said about it.
+  await expect(page.getByRole('checkbox', { name: /Show the public list/ })).toBeChecked();
 
   await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Recommended' });
   await expect.poll(() => names(page)).toEqual(recommended.slice(0, 24));
