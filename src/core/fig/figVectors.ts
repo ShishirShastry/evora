@@ -1,5 +1,6 @@
 import type { ArrowType, LayerPatch, LayerType, LineNode, Paint, RegionFill, StrokeCap, VectorNetwork, VectorNode, WindingRule } from '../document/schema';
 import { openRuns } from '../vector/arrows';
+import { networkGeometry } from '../vector/network';
 import { networkRegions, regionFillsOf, fillsOfRegion } from '../vector/regions';
 import { endCapOf, miterAngleOfLimit, miterLimitOfAngle } from '../vector/strokeStyle';
 import { evoraEntry } from './figEvoraData';
@@ -283,6 +284,11 @@ export function figVectorOut(node: LineNode | VectorNode, paints: (list: readonl
       });
       regions.push({ style: own ? styleFor({ fillPaints: paints(own) }) : 0, rule: node.windingRule, loops });
     }
+  }
+  // The even-odd rule is told by regions alone: one with every outline in it paints the same as the rule does here.
+  if (node.type === 'VECTOR' && regions.length === 0 && gaps.length === 0 && node.windingRule === 'EVENODD') {
+    const loops = networkGeometry(network).loops.map((loop) => loop.map((step) => step.segment));
+    if (loops.length > 0) regions.push({ style: 0, rule: 'EVENODD', loops });
   }
   if (gaps.length > 0) plugin.push(evoraEntry('regionsWithGaps', gaps));
   const needed = node.type === 'VECTOR' || points.size > 0;

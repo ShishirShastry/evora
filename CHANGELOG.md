@@ -42,6 +42,9 @@ them together with Phase 10.
 
 ### Fixed
 
+- How a layer inside an instance is sized in Auto Layout (fixed, hug, fill), whether it is locked, its corner smoothing and an ellipse's arc can be changed in that instance and stay, also in `.fig` files. Links on texts changed inside instances are read from `.fig` files too.
+- Arcs that run backwards in a `.fig` file (gauges swept to the left) show their whole arc, and not a thin sliver.
+- What is in a layer that fills its frame inside an instance is no longer scaled twice when the component's layer starts to fill its frame.
 - **Outline stroke** could give a nearly straight stretch of outline handles thousands of pixels long, which spoiled the shape or anything combined with it.
 - A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.

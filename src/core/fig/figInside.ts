@@ -22,6 +22,7 @@ const LAID_OUT = ['HORIZONTAL', 'VERTICAL', 'GRID'];
  * The sizing a change gives a layer, in the directions it is about.
  * `merged` is the layer's node with the change laid over it, `mode` the
  * direction of its own layout, `parentMode` that of the frame it is in.
+ * A text that does not fill hugs in the directions its box follows it.
  */
 export function figSizingIn(change: KiwiObject, merged: KiwiObject, mode: string, parentMode: string): { layoutSizingHorizontal?: Sizing; layoutSizingVertical?: Sizing } {
   const own = LAID_OUT.includes(mode);
@@ -32,6 +33,7 @@ export function figSizingIn(change: KiwiObject, merged: KiwiObject, mode: string
     const parentField = IN_PARENT[(parentMode !== 'VERTICAL') === horizontal ? 0 : 1];
     if (!(own && change[ownField] !== undefined) && !(inParent && change[parentField] !== undefined)) return undefined;
     if (inParent && (parentField === 'stackChildPrimaryGrow' ? num(merged[parentField]) > 0 : str(merged[parentField]) === 'STRETCH')) return 'FILL';
+    if (merged.type === 'TEXT') return str(merged.textAutoResize) === 'WIDTH_AND_HEIGHT' || (!horizontal && str(merged.textAutoResize) === 'HEIGHT') ? 'HUG' : 'FIXED';
     if (!own) return 'FIXED';
     // Along its layout a frame hugs unless the file says otherwise; across, only when it says so (as in fig.ts).
     return ownField === 'stackPrimarySizing' ? (str(merged[ownField], 'RESIZE_TO_FIT') !== 'FIXED' ? 'HUG' : 'FIXED') : str(merged[ownField]).startsWith('RESIZE_TO_FIT') ? 'HUG' : 'FIXED';

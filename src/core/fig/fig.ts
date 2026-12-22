@@ -940,7 +940,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
             duration: Math.round(num(action.transitionDuration, 0.3) * 1000),
             delay: 0,
             easing,
-            bezier: curve.length === 4 ? (curve as [number, number, number, number]) : [0.42, 0, 0.58, 1],
+            bezier: easing === 'CUSTOM' && curve.length === 4 ? (curve as [number, number, number, number]) : [0.42, 0, 0.58, 1],
             ...spring,
             ...(directional && action.transitionShouldSmartAnimate === true ? { matchLayers: true } : {}),
           },

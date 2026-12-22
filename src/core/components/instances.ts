@@ -480,6 +480,10 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
     const next: Props = made ? {} : { ...(existing as unknown as Props) };
     const from = source as unknown as Props;
     const swappedHere = !made && isInstance(source) && isInstance(existing) && existing.componentId !== source.componentId;
+    const sizing = (key: string): unknown => override[key] ?? from[key];
+    const around = doc.nodes[source.parentId];
+    const inFlow = isFrame(around) && around.layoutMode !== 'NONE' && sizing('layoutPositioning') !== 'ABSOLUTE';
+    const filling = (key: string): boolean => inFlow && ((key === 'width' && sizing('layoutSizingHorizontal') === 'FILL') || (key === 'height' && sizing('layoutSizingVertical') === 'FILL'));
     for (const key in from) {
       if (NOT_COPIED.has(key)) continue;
       if (GEOMETRY.includes(key)) {
@@ -487,6 +491,8 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
         // Compared with nothing (a document laid out again from scratch), an existing layer keeps the instance's layout.
         // (The size of what it was swapped for is not the component's to change.)
         if (swappedHere && (key === 'width' || key === 'height')) continue;
+        // (Nor is the size of one that fills its frame here: the layout gives it that, and scales what is in it only once.)
+        if (!made && filling(key)) continue;
         if (made || (isLayer(sourceBefore) && (sourceBefore as unknown as Props)[key] !== from[key])) next[key] = from[key];
         continue;
       }
