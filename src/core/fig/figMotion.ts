@@ -31,9 +31,11 @@ import type { KiwiObject, KiwiValue } from './kiwi';
  * - Only the outermost frame has a timeline: `timelineDuration` (2 seconds
  *   when left out) and `videoPlayback`.
  *
- * Guessed, from the names in the schema: the variable a keyframe's easing
- * follows (`EASING_DATA` on the keyframe) and the one of a timeline's length
- * (`TIMELINE_DURATION` on the frame).
+ * - The variable a keyframe's easing follows is `EASING_DATA` on the keyframe,
+ *   and that of a timeline's length `TIMELINE_DURATION` on the frame.
+ *
+ * Checked in Figma on 2026-12-22: files written this way were opened there and
+ * read with its plugin API, and keyframes made there were decoded.
  *
  * What Figma has no field for is kept as Evora's plugin data: a timeline's
  * trigger and delay, which frame's timeline moves a layer when it is not the
@@ -90,7 +92,8 @@ export function figMotionSchema(schema: string): string {
 
 // ------------------------------------------------------------------ easings
 
-const EASINGS: Record<EasingType, string> = { LINEAR: 'LINEAR', EASE_IN: 'IN_CUBIC', EASE_OUT: 'OUT_CUBIC', EASE_IN_OUT: 'INOUT_CUBIC', EASE_IN_BACK: 'IN_BACK_CUBIC', EASE_OUT_BACK: 'OUT_BACK_CUBIC', EASE_IN_OUT_BACK: 'INOUT_BACK_CUBIC', CUSTOM: 'CUSTOM_CUBIC', GENTLE: 'GENTLE_SPRING', QUICK: 'SPRING_PRESET_ONE', BOUNCY: 'SPRING_PRESET_TWO', SLOW: 'SPRING_PRESET_THREE', CUSTOM_SPRING: 'CUSTOM_SPRING' };
+/** Ease in is `EASE_IN`: Figma shows a keyframe with its older `IN_CUBIC` as its default curve. */
+const EASINGS: Record<EasingType, string> = { LINEAR: 'LINEAR', EASE_IN: 'EASE_IN', EASE_OUT: 'OUT_CUBIC', EASE_IN_OUT: 'INOUT_CUBIC', EASE_IN_BACK: 'IN_BACK_CUBIC', EASE_OUT_BACK: 'OUT_BACK_CUBIC', EASE_IN_OUT_BACK: 'INOUT_BACK_CUBIC', CUSTOM: 'CUSTOM_CUBIC', GENTLE: 'GENTLE_SPRING', QUICK: 'SPRING_PRESET_ONE', BOUNCY: 'SPRING_PRESET_TWO', SLOW: 'SPRING_PRESET_THREE', CUSTOM_SPRING: 'CUSTOM_SPRING' };
 const EASINGS_IN = new Map(Object.entries(EASINGS).map(([own, theirs]) => [theirs, own as EasingType]));
 
 /** A number of 32 bits as the decimal it was written from. */
@@ -124,7 +127,8 @@ export function figEasingIn(data: KiwiValue | undefined): EasingValue {
     const curve = obj(value.bezierEasing);
     return { easing: 'CUSTOM', bezier: value.bezierEasing ? [decimal(num(curve.p1x)), decimal(num(curve.p1y)), decimal(num(curve.p2x)), decimal(num(curve.p2y))] : [0.5, 0, 0.5, 1] };
   }
-  if (type === 'EASE_IN') return { easing: 'EASE_IN' };
+  // What Evora wrote for ease in before.
+  if (type === 'IN_CUBIC') return { easing: 'EASE_IN' };
   if (type === 'SPRING' || type === 'CUSTOM_SPRING') return { easing: 'GENTLE' };
   return { easing: EASINGS_IN.get(type) ?? 'LINEAR' };
 }
