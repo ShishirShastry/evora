@@ -17,7 +17,18 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      '/api': { target: COLLAB, changeOrigin: true },
+      '/api': {
+        target: COLLAB,
+        changeOrigin: true,
+        // No server running is said as such (the app then works without one), not as an error of the server.
+        configure: (proxy) => {
+          proxy.on('error', (_error, _request, response) => {
+            if (!('writeHead' in response) || response.headersSent) return;
+            response.writeHead(502, { 'Content-Type': 'application/json' });
+            response.end(JSON.stringify({ error: 'The collaboration server could not be reached. Check that it is running and that you are online.' }));
+          });
+        },
+      },
       // Published websites, which the server serves under /site/ (server/sites.ts).
       '^/site/': { target: COLLAB, changeOrigin: true },
       '/ws': { target: COLLAB.replace(/^http/, 'ws'), ws: true, changeOrigin: true },

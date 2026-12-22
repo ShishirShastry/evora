@@ -1144,7 +1144,9 @@ Limits: a plugin stuck in an endless loop can freeze its tab. A plugin's errors 
 
 ## Community
 
-The Community is a library of free files, templates, UI kits, component libraries, icon libraries, plugins and widgets, kept on your collaboration server. Open it from the file browser (**Community**).
+The Community is a library of free files, templates, UI kits, component libraries, icon libraries, plugins and widgets. Open it from the file browser (**Community**).
+
+A collection comes with Evora, marked **Included with Evora**. It needs no server and no account, and in the desktop app no internet connection. When a collaboration server is set, what people publish there comes first and the collection follows. Publishing needs a server; without one, **Publish to Community…** offers to save the file instead, so that you can send it to someone.
 
 ### Publishing
 
@@ -1157,13 +1159,13 @@ A copy of the file as it is now is published. Later edits change nothing until y
 
 ### Finding
 
-The **Files & templates** tab has search, a **Type** filter, tags, and sorting by **Newest** or **Most duplicated**. The **Plugins & widgets** tab shows the plugin directory. Plugins are installed from the editor, under **Plugins**.
+The **Files & templates** tab has search, a **Type** filter, tags, and sorting by **Newest** or **Most duplicated** (**Recommended**, without a server). The **Plugins & widgets** tab has search, a choice of plugins or widgets, sorting, and **Install**, which first shows what the plugin asks to do. Once installed, it is in every file, under **Plugins** in the main menu. The same list is in **Manage plugins…** ▸ **Browse**.
 
 ### Duplicating
 
 On a resource's page:
 
-- **Duplicate** copies it into a workspace (you need an account).
+- **Duplicate** copies it into a workspace (you need an account, and for the files that come with Evora it shows once you are signed in).
 - **Open a copy on this device** works without an account.
 
 **Your resources** lists what you have published, with **Unpublish…**. Copies people already made stay theirs.

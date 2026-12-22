@@ -36,6 +36,8 @@ export interface ResourceSummary {
   duplicates: number;
   createdAt: string;
   updatedAt: string;
+  /** For one that comes with Evora (src/ui/community/included.ts): what it may be used under. */
+  license?: string;
   /** For the author only: the file it is published from (`doc:<id>` or `local:<id>`). */
   sourceKey?: string;
 }
@@ -89,7 +91,7 @@ export interface DirectoryEntry {
   name: string;
   description: string;
   version: string;
-  kind: string;
+  kind: 'plugin' | 'widget';
   author: { id: string; name: string };
   installs: number;
   updatedAt: string;
