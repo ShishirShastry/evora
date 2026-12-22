@@ -1,4 +1,5 @@
-import { approximateMeasurer, createId, isVideoMimeType, readFig, referencedAssetHashes, sha256Hex, toFile, writeFig, type Document, type FigEnvironment, type TextMeasurer } from '../core';
+import { approximateMeasurer, createId, isVideoMimeType, readFig, referencedAssetHashes, sha256Hex, toFile, writeFig, type Document, type FigEnvironment, type FigIconFont, type TextMeasurer } from '../core';
+import { buildTrueType, type OutlineCommand, type SubsetGlyph } from '../engine/text/sfnt';
 import { deflateRaw, inflateRaw } from './compression';
 import type { DocumentStorage } from './storage';
 
@@ -19,6 +20,33 @@ export function looksLikeFig(name: string, bytes: Uint8Array): boolean {
   return head === 'fig-kiwi' || head === 'fig-jam.';
 }
 
+/** A font with the icons a `.fig` file has of an icon font: each is drawn where a text says its name. */
+export function iconFontFile(font: FigIconFont): Uint8Array {
+  const unitsPerEm = 1000;
+  // What is not the name of an icon shows as empty boxes, as characters without a shape do.
+  const box = (inset: number, turn: boolean): OutlineCommand[] => {
+    const corners: [number, number][] = [[60 + inset, inset], [60 + inset, 700 - inset], [540 - inset, 700 - inset], [540 - inset, inset]];
+    if (turn) corners.reverse();
+    return [...corners.map((args, i): OutlineCommand => ({ command: i === 0 ? 'moveTo' : 'lineTo', args })), { command: 'closePath', args: [] }];
+  };
+  const missing = { commands: [...box(0, false), ...box(50, true)], advanceWidth: 600 };
+  const glyphs: SubsetGlyph[] = [missing];
+  const cmap = new Map<number, number>();
+  const add = (glyph: SubsetGlyph): number => glyphs.push(glyph) - 1;
+  const ligatures: { from: number[]; to: number }[] = [];
+  for (const icon of font.icons) if ([...icon.text].length === 1) cmap.set(icon.text.codePointAt(0) as number, add({ commands: icon.commands, advanceWidth: icon.advance }));
+  for (const icon of font.icons) {
+    const codes = [...icon.text].map((char) => char.codePointAt(0) as number);
+    if (codes.length < 2) continue;
+    const from = codes.map((code) => {
+      if (!cmap.has(code)) cmap.set(code, add(missing));
+      return cmap.get(code) as number;
+    });
+    ligatures.push({ from, to: add({ commands: icon.commands, advanceWidth: icon.advance }) });
+  }
+  return buildTrueType({ familyName: font.family, unitsPerEm, ascent: font.ascent, descent: font.descent, weight: font.weight, italic: font.italic, glyphs, cmap, ligatures });
+}
+
 /** Reads a `.fig` file into a new local file. Returns its ID and what was not converted. Throws a `FigError` when it cannot be read. */
 export async function importFigBytes(storage: DocumentStorage, bytes: Uint8Array, fileName: string, measurer?: TextMeasurer): Promise<{ id: string; notConverted: string[] }> {
   const name = fileName.replace(/\.(fig|jam)$/i, '') || 'Figma file';
@@ -29,8 +57,15 @@ export async function importFigBytes(storage: DocumentStorage, bytes: Uint8Array
     copy.set(image.bytes);
     await storage.saveAsset(hash, { mimeType: image.mimeType, bytes: copy.buffer });
   }
+  const assets = { ...read.doc.assets };
+  for (const font of read.iconFonts) {
+    const file = iconFontFile(font);
+    const hash = await sha256Hex(file);
+    await storage.saveAsset(hash, { mimeType: 'font/ttf', bytes: file.slice().buffer });
+    assets[hash] = { mimeType: 'font/ttf', width: 1, height: 1, name: `${font.family}-${font.weight}${font.italic ? '-italic' : ''}.ttf`, font: { family: font.family, weight: font.weight, italic: font.italic, source: 'figma' } };
+  }
   const now = new Date().toISOString();
-  const doc: Document = { ...read.doc, id: createId() };
+  const doc: Document = { ...read.doc, assets, id: createId() };
   await storage.save(toFile(doc, { createdAt: now, updatedAt: now }));
   return { id: doc.id, notConverted: read.notConverted };
 }

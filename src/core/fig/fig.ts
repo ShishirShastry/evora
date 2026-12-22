@@ -14,6 +14,7 @@ import { cleanProfile } from '../vector/widthProfile';
 import { figVideoFor, figVideoPlayback } from './figVideo';
 import { FIG_LIBRARY, isSoftDeleted, keptComponents, linkAssetRefs } from './figInternal';
 import { mirrorId } from '../components/instances';
+import { FIG_ICON_SKIP, figDrawnTexts, FigIcons, isIconFamily, type FigIconFont } from './figIcons';
 import { slotMirror } from '../components/slots';
 import { applyConstraints, setLayerBox } from '../ops/transform';
 import { patchNodes, setNodes } from '../document/mutate';
@@ -109,6 +110,7 @@ import { isZstd, zstdDecompress, ZstdError } from './zstd';
 
 
 export { keyOf } from './figPrototype';
+export type { FigIcon, FigIconCommand, FigIconFont } from './figIcons';
 
 export class FigError extends Error {}
 
@@ -127,6 +129,8 @@ export interface FigRead {
   doc: Document;
   /** The bytes of each image the document uses, by this application's hash. */
   images: Record<string, { mimeType: string; bytes: Uint8Array }>;
+  /** The icons of the icon fonts it uses, as Figma drew them: for a font to show them with where the real one is not installed. */
+  iconFonts: FigIconFont[];
   /** What the file has that was not converted, each said once, with how many. */
   notConverted: string[];
   /** The version number the file says it is. */
@@ -307,20 +311,25 @@ export async function readFig(bytes: Uint8Array, name: string, env: FigEnvironme
   }
   const { version, parts } = chunks(canvas);
   let message: KiwiObject;
+  let drawn: (() => KiwiObject[]) | undefined;
   try {
     const schema = decodeBinarySchema(await unpack(parts[0] as Uint8Array, env));
     // Figma's own caches (laid-out glyphs, sizes worked out for instances, frozen frames) and its edit history are
     // most of a large file and are worked out again here, so they are moved past without being built.
     const skip = new Set(['derivedTextData', 'derivedSymbolData', 'derivedImmutableFrameData', 'editInfo', 'localUndoStack', 'localRedoStack', 'thumbHash', 'thumbHashBase64', 'fontMetaData', 'glyphs', 'baselines', 'logicalIndexToCharacterOffsetMap', 'derivedLines']);
-    message = compileSchema(schema).decode('Message', await unpack(parts[1] as Uint8Array, env), skip);
+const codec = compileSchema(schema);
+    const data = await unpack(parts[1] as Uint8Array, env);
+    message = codec.decode('Message', data, skip);
+    // (Only a file with icon fonts is read a second time, for the shapes of its icons.)
+    drawn = () => list(codec.decode('Message', data, FIG_ICON_SKIP).nodeChanges).map(obj);
   } catch (error) {
     if (error instanceof KiwiError || error instanceof ZstdError) throw new FigError(`The Figma file's data could not be read: ${error.message}`);
     throw error;
   }
-  return convert(message, zipped, name, version, env);
+  return convert(message, zipped, name, version, env, drawn);
 }
 
-async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, name: string, version: number, env: FigEnvironment): Promise<FigRead> {
+async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, name: string, version: number, env: FigEnvironment, drawn?: () => KiwiObject[]): Promise<FigRead> {
   const missed = new Map<string, number>();
   const miss = (what: string): void => {
     missed.set(what, (missed.get(what) ?? 0) + 1);
@@ -603,7 +612,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   const fontStyle = (value: KiwiValue | undefined): { fontFamily: string; fontWeight: number; italic: boolean } => {
     const font = obj(value);
     const style = str(font.style, 'Regular').toLowerCase();
-    const weights: [string, number][] = [['thin', 100], ['hairline', 100], ['extralight', 200], ['extra light', 200], ['ultralight', 200], ['light', 300], ['medium', 500], ['semibold', 600], ['semi bold', 600], ['demibold', 600], ['extrabold', 800], ['extra bold', 800], ['ultrabold', 800], ['black', 900], ['heavy', 900], ['bold', 700]];
+    const weights: [string, number][] = [['solid', 900], ['thin', 100], ['hairline', 100], ['extralight', 200], ['extra light', 200], ['ultralight', 200], ['light', 300], ['medium', 500], ['semibold', 600], ['semi bold', 600], ['demibold', 600], ['extrabold', 800], ['extra bold', 800], ['ultrabold', 800], ['black', 900], ['heavy', 900], ['bold', 700]];
     return { fontFamily: str(font.family, 'Inter'), fontWeight: weights.find(([word]) => style.includes(word))?.[1] ?? 400, italic: style.includes('italic') || style.includes('oblique') };
   };
 
@@ -1508,7 +1517,14 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   const measurementPlaces = figExtrasIn(changes, { nodes, collections, variables, idOf, miss });
   const repaired = repairDocument({ id: createId(), name, nodes, assets, styles, variables, variableCollections: collections, publication: null }).doc;
   // Instances get their component's layers, groups their boxes and boolean groups their shapes, as after any change.
-  let doc = restoreLayout({ ...repaired, nodes: {} }, repaired, env.measurer);
+  const drawnTexts = drawn && changes.some((change) => isIconFamily(str(obj(change.fontName).family))) ? [...figDrawnTexts(drawn())] : [];
+  const icons = new FigIcons(blobs);
+  for (const { change, path, derived } of drawnTexts) {
+    const text = path.length === 0 ? repaired.nodes[idOf(guidKey(change.guid))] : undefined;
+    if (text?.type === 'TEXT') icons.add(text, text.characters, derived);
+  }
+  const measurer = drawnTexts.length > 0 ? icons.measurer(env.measurer) : env.measurer;
+  let doc = restoreLayout({ ...repaired, nodes: {} }, repaired, measurer);
   // An instance at a size other than its component's (an icon placed smaller, say) has what is in it placed and sized
   // by their constraints, as Figma does when an instance is resized. Its layers are made at the component's size,
   // so each instance is done once, outermost first; one whose layers an outer one already moved is left as it is.
@@ -1685,6 +1701,25 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     walk(id, prefix);
     moved[owner.id] = { ...(nodeOf(owner.id) as LayerNode), overrides } as DesignNode;
   }
+  // The icons that only show inside instances: what each says is known now, and so how wide it is.
+  const byOverrideKey = new Map<string, string>();
+  if (drawnTexts.length > 0) for (const change of changes) if (change.overrideKey && !isNoGuid(change.overrideKey)) byOverrideKey.set(guidKey(change.overrideKey), guidKey(change.guid));
+  for (const { change, path, derived } of drawnTexts) {
+    if (path.length === 0) continue;
+    let id = idOf(guidKey(change.guid));
+    for (const step of path) id = mirrorId(id, idOf(byOverrideKey.get(guidKey(step)) ?? guidKey(step)));
+    const text = nodeOf(id);
+    if (text?.type !== 'TEXT' || !isIconFamily(text.fontFamily) || icons.has(text, text.characters)) continue;
+    icons.add(text, text.characters, derived);
+  }
+  if (drawnTexts.length > 0) {
+    for (const id in before.nodes) {
+      const text = nodeOf(id);
+      if (text?.type !== 'TEXT' || text.textAutoResize !== 'WIDTH_AND_HEIGHT' || !icons.has(text, text.characters)) continue;
+      const width = Math.max(1, Math.ceil(measurer.width(text.characters, text)));
+      if (width !== text.width) moved[id] = { ...text, width };
+    }
+  }
   // Sizes given to layers in instances: now that the instances have their layers, those layers are given them.
   for (const { chain, width, height } of resized) {
     let id = chain[0] as NodeId;
@@ -1716,9 +1751,9 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     }
   }
   // Laid out again, as after any change.
-  if (Object.keys(moved).length > 0) doc = restoreLayout(before, setNodes(before, moved), env.measurer);
+  if (Object.keys(moved).length > 0) doc = restoreLayout(before, setNodes(before, moved), measurer);
   doc = figMeasurementsPlaced(doc, measurementPlaces);
-  return { doc, images, notConverted: [...missed.entries()].map(([what, count]) => `${what}: ${count}`), version };
+  return { doc, images, iconFonts: icons.fonts(), notConverted: [...missed.entries()].map(([what, count]) => `${what}: ${count}`), version };
 }
 
 // ------------------------------------------------------------------ writing

@@ -247,8 +247,11 @@ export interface AssetInfo {
     weightMax?: number;
     /** The characters the file covers, as a CSS unicode-range (optional; absent = all): Google Fonts come in one file per script. */
     unicodeRange?: string;
-    /** Where it came from (optional): 'google' for a Google Fonts file, absent for an uploaded one. */
-    source?: 'google';
+    /**
+     * Where it came from (optional): 'google' for a Google Fonts file, 'figma' for the icons of a `.fig` file (it is used
+     * only where the real font is not installed), absent for an uploaded one.
+     */
+    source?: 'google' | 'figma';
   };
   /** For a video asset (optional): how long it plays, in seconds. */
   duration?: number;

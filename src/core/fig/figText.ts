@@ -40,7 +40,8 @@ const WEIGHT_NAMES: Record<number, string> = { 100: 'Thin', 200: 'Extra Light', 
 
 /** Figma's font name for a family, weight and slant. */
 export function figFontName(family: string, weight: number, italic: boolean): KiwiObject {
-  const name = WEIGHT_NAMES[weight] ?? 'Regular';
+  // (Font Awesome calls its heaviest face "Solid".)
+  const name = weight === 900 && /awesome/i.test(family) ? 'Solid' : (WEIGHT_NAMES[weight] ?? 'Regular');
   return { family, style: italic ? (name === 'Regular' ? 'Italic' : `${name} Italic`) : name, postscript: '' };
 }
 
