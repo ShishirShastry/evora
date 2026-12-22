@@ -23,6 +23,7 @@
     "e2e": "playwright test",
     "bench": "node scripts/bench.mjs",
     "check": "npm run typecheck && npm run test",
+    "verify": "node scripts/verify.ts",
     "server": "node server/main.ts",
     "start": "npm run build && node server/main.ts --serve dist",
     "desktop": "node electron/dev.mjs",

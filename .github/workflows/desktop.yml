@@ -1,14 +1,20 @@
 # Desktop app: the desktop app's own tests (e2e/desktop*.spec.ts) on Windows,
 # macOS and Linux, when a change can affect that app, and by hand (Actions ->
 # Desktop app -> Run workflow). They run the built app with Electron, not the
-# installers: the Release workflow smoke-tests those.
+# installers: the Release workflow smoke-tests those, and runs these tests again
+# before anything can be published.
+#
+# GitHub has few Macs and can take hours to give one, so pull requests do not
+# wait for the Mac tests: they run on main after the merge (wait-for-mac.yml asks
+# again until there is a Mac). For a change to what only macOS does, run this
+# workflow by hand on the branch before merging.
 name: Desktop app
 
 on:
   push:
     branches: [main]
     paths: ['electron/**', 'server/**', 'src/**', 'e2e/desktop*', 'package.json', 'package-lock.json', '.github/workflows/desktop.yml']
-  # Not for every change to src/: GitHub has few Mac runners, and those changes run on main.
+  # Not for every change to src/: those run on main.
   pull_request:
     branches: [main]
     paths: ['electron/**', 'server/**', 'src/persistence/desktop*', 'src/ui/desktop/**', 'e2e/desktop*', 'package.json', 'package-lock.json', '.github/workflows/desktop.yml']
@@ -17,8 +23,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces the checks of the older one. Every commit
+# of main keeps its own, so a merge never leaves the one before it unchecked.
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -27,15 +35,12 @@ env:
 jobs:
   test:
     name: Desktop tests (${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.name == 'Windows' && 'windows-latest' || matrix.name == 'macOS' && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Windows, os: windows-latest }
-          - { name: macOS, os: macos-latest }
-          - { name: Linux, os: ubuntu-latest }
+        name: ${{ fromJSON(github.event_name == 'pull_request' && '["Windows", "Linux"]' || '["Windows", "macOS", "Linux"]') }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
