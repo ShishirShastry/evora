@@ -45,6 +45,8 @@ How to run and check the project: [README.md](README.md).
 - **Grid limits**: a smallest size, or a hugging track's largest, is Figma's minimum or maximum; other largest sizes are kept for Evora (`gridTrackLimits`) and listed.
 - **Large files**: `layoutAll` copied the document's map for each frame it changed. After four it now lays the rest out on small documents, one map copy per depth (`MAX_WHOLE_PASSES`; also faster when fonts arrive). Made-up files in the container: 73,000 layers took 86 s before; now 97,000 take 14 s and 269,000 take 36 s, growing evenly with size. The Zstandard decoder takes the size a frame gives instead of growing and copying. The real large files (Playground, Simple Design System, Nuxt UI) could not be downloaded, so they were not timed again.
 - `applyConstraints` leaves hidden children of an Auto Layout frame as they are (they were squeezed, and came back wrong when shown).
+- **Stress test** (900 random designs, instances nested up to four deep, saved and opened again): every one looks the same but 3, where a text inside an instance was made wider first and centred later. A file holds no order of edits, so such a text opens grown from its middle. Hidden layers can open at another place, until shown.
+- `mergeOverrides`/`overridesBeyond` (`components/instances.ts`) now work at every depth: an instance's changes are laid over its component's, not put in their place.
 - Not done: what Figma keeps of its own work in instances (`derivedSymbolData`) is not written; Figma is expected to work it out again. Motion in `.fig` belongs to the motion work.
 
 ## 1.3 leftovers: .fig extras, Restore component, per-range native code, PDF (unreleased, no schema bump)

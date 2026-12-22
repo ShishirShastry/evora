@@ -1547,7 +1547,11 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           const child = whole.nodes[childId];
           const source = isLayer(child) && child.sourceId ? nodeOf(child.sourceId) : undefined;
           if (isLayer(child) && isLayer(source)) {
-            reset[childId] = { x: source.x, y: source.y, width: source.width, height: source.height, ...given.get(childId), ...(child.type === 'VECTOR' && source.type === 'VECTOR' ? { network: source.network } : {}) };
+            // One swapped for another component has the size it was given with it.
+            const made = doc.nodes[childId];
+            const swapped = child.type === 'FRAME' && source.type === 'FRAME' && child.componentId !== source.componentId && isLayer(made);
+            const size = swapped ? made : source;
+            reset[childId] = { x: source.x, y: source.y, width: size.width, height: size.height, ...given.get(childId), ...(child.type === 'VECTOR' && source.type === 'VECTOR' ? { network: source.network } : {}) };
           }
           back(childId);
         }

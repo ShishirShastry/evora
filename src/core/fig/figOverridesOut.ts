@@ -184,9 +184,10 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
       if (!isLayer(source)) continue;
       const kept = (base[sourceId] ?? {}) as Props;
       if (sourceId === componentId) {
-        // The instance's own look: the outermost is named by its component, one inside by itself.
+        // The instance's own look: the outermost is named by its component, one inside by itself. It lays out as the
+        // component it shows does, which one swapped for another says otherwise of itself.
         const look = Object.fromEntries(Object.entries(props).filter(([key]) => ROOT_OVERRIDABLE.includes(key) || key === 'styleRefs' || key === 'boundVariables'));
-        write(path.length === 0 ? [componentId] : path, { ...(shown ?? source), ...pick(source), ...kept, styleRefs: (kept.styleRefs as StyleRefs | undefined) ?? source.styleRefs, boundVariables: (kept.boundVariables as Record<string, string> | undefined) ?? source.boundVariables } as LayerNode, look);
+        write(path.length === 0 ? [componentId] : path, { ...(shown ?? source), ...pick(source), ...(isFrame(source) ? { layoutMode: source.layoutMode } : {}), ...kept, styleRefs: (kept.styleRefs as StyleRefs | undefined) ?? source.styleRefs, boundVariables: (kept.boundVariables as Record<string, string> | undefined) ?? source.boundVariables } as LayerNode, look);
         continue;
       }
       // Kept for a component shown before, or for a layer that is gone: they change nothing.

@@ -430,6 +430,8 @@ export class FigOverrideReader {
       // An instance's own look is kept by the component it shows; whether it shows, its name and the like by the layer.
       const shown = isFrame(source) && source.kind === 'INSTANCE' ? this.shownBy(instance.key, path, raw) : null;
       const outer = itself ? ctx.nodes[instance.id] : source;
+      // What such an instance's node does not say is as its component has it.
+      if (shown) before = { ...ctx.tree.node(shown), ...before };
       let links: Links = itself || shown ? withLook(isLayer(outer) ? outer : source, itself ? source : ctx.nodes[ctx.idOf(shown as string)], !itself) : { refs: source.styleRefs, bound: { ...source.boundVariables } };
       for (const level of levels) {
         links = this.apply(links, await this.converted(level, before, source)).links;

@@ -555,6 +555,50 @@ describe('links to variables in .fig files', () => {
     expect(entries.find((entry) => entry.textData)).toMatchObject({ textData: { characters: 'Other' }, parameterConsumptionMap: { entries: [{ variableField: 'TEXT_DATA' }] } });
   });
 
+  it('keeps what a component changes two instances deep when an instance changes more there', async () => {
+    const e = editor('Deep');
+    const dot = e.add('FRAME', e.page, { name: 'Dot', width: 40, height: 40 });
+    const mark = e.add('RECTANGLE', dot, { name: 'Mark', width: 20, height: 20 });
+    const inner = e.component(dot);
+    const middleFrame = e.add('FRAME', e.page, { name: 'Middle', x: 100, width: 100, height: 100 });
+    const dotInMiddle = e.instance(inner, middleFrame, { x: 0, y: 0 });
+    const middle = e.component(middleFrame);
+    const outerFrame = e.add('FRAME', e.page, { name: 'Outer', x: 300, width: 200, height: 200 });
+    const middleInOuter = e.instance(middle, outerFrame, { x: 0, y: 0 });
+    const outer = e.component(outerFrame);
+    const use = e.instance(outer, e.page, { x: 0, y: 300 });
+    const markIn = (instance: NodeId): NodeId => mirrorId(mirrorId(instance, dotInMiddle), mark);
+    const markInUse = markIn(mirrorId(use, middleInOuter));
+    // The use changes one thing, and only then the component another: both hold.
+    e.act((doc) => patchNode(doc, markInUse, { opacity: 0.5 }));
+    e.act((doc) => patchNode(doc, markIn(middleInOuter), { cornerRadii: [1, 2, 3, 4] } as LayerPatch));
+    expect(e.doc().nodes[markInUse]).toMatchObject({ opacity: 0.5, cornerRadii: [1, 2, 3, 4] });
+    await trip(e.doc());
+  });
+
+  it('gives an instance that hugged its content the size of what it is swapped for, and keeps changes to its layout', async () => {
+    const e = editor('Swapped');
+    const plain = e.add('FRAME', e.page, { name: 'Plain', width: 200, height: 100 });
+    e.add('RECTANGLE', plain, { name: 'Scaled', x: 50, y: 20, width: 30, height: 30, constraints: { horizontal: 'SCALE', vertical: 'MIN' } });
+    const big = e.component(plain);
+    const row = e.add('FRAME', e.page, { name: 'Row', x: 300, layoutMode: 'HORIZONTAL', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' } as LayerPatch);
+    e.add('RECTANGLE', row, { name: 'Block', width: 30, height: 30 });
+    const small = e.component(row);
+    const holder = e.add('FRAME', e.page, { name: 'Holder', x: 600, width: 400, height: 300 });
+    const a = e.instance(small, holder, { x: 0, y: 0 });
+    const b = e.instance(big, holder, { x: 0, y: 150 });
+    const card = e.component(holder);
+    const use = e.instance(card, e.page, { x: 0, y: 400 });
+    e.act((doc) => swapInstances(doc, [mirrorId(use, a)], big));
+    e.act((doc) => swapInstances(doc, [mirrorId(use, b)], small));
+    e.act((doc) => patchNode(doc, mirrorId(use, b), { paddingLeft: 7 } as LayerPatch));
+    expect(e.doc().nodes[mirrorId(use, a)]).toMatchObject({ width: 200, height: 100 });
+    const { doc: back } = await trip(e.doc());
+    const pads = Object.values(back.nodes).filter((node) => (node as LayerNode).type === 'FRAME' && (node as FrameNode).paddingLeft === 7);
+    expect(pads).toHaveLength(1);
+    expect(pads[0]).toMatchObject({ paddingRight: 0, layoutMode: 'HORIZONTAL' });
+  });
+
   it('keeps constraints, guides and smoothed corners', async () => {
     const e = editor('Rest');
     const frame = e.add('FRAME', e.page, { name: 'Frame', width: 200, height: 200, guides: [{ axis: 'X', position: 20 }, { axis: 'Y', position: 40 }], cornerRadius: 20, cornerSmoothing: 0.6 } as LayerPatch);
