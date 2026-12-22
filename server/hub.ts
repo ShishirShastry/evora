@@ -320,7 +320,17 @@ export class Hub {
     const full = requested <= 0 || requested > doc.seq;
     const held = this.store.registersSince(doc.id, full ? 0 : requested);
     const registers = this.audienceOnly(client) ? withoutNotes(held) : held;
-    this.send(client, { t: 'welcome', seq: doc.seq, full, registers, you: this.peer(client), peers, doc: this.store.docDto(doc, role) });
+    const sent = Array.isArray(message.sent) ? message.sent.filter((clock) => typeof clock === 'string' && clock.length <= 100).slice(0, 1000) : null;
+    this.send(client, {
+      t: 'welcome',
+      seq: doc.seq,
+      full,
+      registers,
+      you: this.peer(client),
+      peers,
+      doc: this.store.docDto(doc, role),
+      ...(sent ? { arrived: this.store.arrivedTexts(doc.id, sent) } : {}),
+    });
     this.broadcast(doc.id, { t: 'presence', peer: this.peer(client) }, client);
   }
 
@@ -337,7 +347,7 @@ export class Hub {
       return;
     }
     const docId = client.docId as string;
-    let result: { seq: number; kept: StoredRegister[] };
+    let result: { seq: number; kept: StoredRegister[]; stale: StoredRegister[] };
     try {
       result = this.store.applyRegisters(docId, message.ops as Register[]);
     } catch (error) {
@@ -348,7 +358,7 @@ export class Hub {
       } else this.send(client, { t: 'rejected', id, reason: 'The document no longer exists' });
       return;
     }
-    this.send(client, { t: 'ack', id, seq: result.seq });
+    this.send(client, { t: 'ack', id, seq: result.seq, ...(result.stale.length > 0 ? { stale: result.stale } : {}) });
     if (result.kept.length > 0) this.broadcast(docId, { t: 'ops', seq: result.seq, ops: result.kept, from: client.clientId }, client);
   }
 

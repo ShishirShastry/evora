@@ -249,6 +249,16 @@ input[type="range"] {
   color: var(--ev-faint);
   box-shadow: none;
 }
+/* Values to read, not to change (src/ui/panels/ViewerFields.tsx): no field to type in, and nothing to press or scrub. */
+.ev-viewer {
+  pointer-events: none;
+}
+.ev-viewer .ev-field,
+.ev-viewer .ev-input-shell,
+.ev-viewer .ev-segmented {
+  background: transparent;
+  box-shadow: none;
+}
 select.ev-field {
   appearance: none;
   padding-right: 24px;

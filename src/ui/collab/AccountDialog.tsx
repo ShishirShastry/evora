@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'rea
 import { setAccount, updateAccountUser } from '../../collab/account';
 import { api as defaultApi, errorMessage, type EvoraApi } from '../../collab/api';
 import { Dialog } from '../components/Dialog';
+import { ForgotPasswordDialog } from './AccountSecurity';
 import { GoogleButton, useGoogleAvailable } from './google';
 import { FREE_NOTE } from './hooks';
 
@@ -32,6 +33,7 @@ export function AccountDialog({ mode: initialMode = 'signin', onClose, onDone, r
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   useFocusSoon(first, mode);
   const google = useGoogleAvailable(api);
@@ -57,6 +59,7 @@ export function AccountDialog({ mode: initialMode = 'signin', onClose, onDone, r
       });
   };
 
+  if (forgot) return <ForgotPasswordDialog api={api} email={email.trim()} onClose={() => setForgot(false)} />;
   const title = mode === 'signup' ? 'Create an account' : 'Sign in';
   return (
     <Dialog title={title} onClose={onClose} width={380}>
@@ -108,6 +111,11 @@ export function AccountDialog({ mode: initialMode = 'signin', onClose, onDone, r
         <button type="submit" className="ev-button ev-button-primary" disabled={busy}>
           {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
         </button>
+        {mode === 'signin' && (
+          <button type="button" className="self-center border-0 bg-transparent p-0 text-dim underline hover:text-ink" onClick={() => setForgot(true)}>
+            Forgot your password?
+          </button>
+        )}
         <p className="m-0 text-center text-[11px] text-dim">{FREE_NOTE}. No plans, no seat limits.</p>
       </form>
     </Dialog>

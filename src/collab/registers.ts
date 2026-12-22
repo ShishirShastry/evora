@@ -330,6 +330,12 @@ export class RegisterMap {
     return this.pending.size;
   }
 
+  /** What the server is known to hold for a register, whatever has been changed here since; undefined when it never had it. */
+  confirmed(key: string): Register | undefined {
+    const entry = this.pending.get(key);
+    return entry ? entry.confirmed : this.get(key);
+  }
+
   isPending(key: string): boolean {
     return this.pending.has(key);
   }

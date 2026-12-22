@@ -73,7 +73,7 @@ export function CommentComposer({ people, label, placeholder, submitLabel, initi
     return () => clearTimeout(timer);
   }, [autoFocus]);
 
-  const typing = mentionQueryAt(text, caret);
+  const typing = mentionQueryAt(text, caret, picked);
   const matches = typing && dismissed !== typing.start ? matchMentions(people, typing.query) : [];
   const listOpen = matches.length > 0;
 

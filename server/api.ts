@@ -75,6 +75,7 @@ import {
   type GoogleConfig,
   type GoogleProfile,
 } from './google.ts';
+import { INVITE_DAYS, accountRoutes, ownerCheck } from './accounts.ts';
 import { EmailService, emailRoutes } from './email.ts';
 import type { Mailer } from './mail.ts';
 
@@ -282,6 +283,9 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
   const uploadLimit = new RateLimiter(limits.uploads, limits.windowMs);
   /** Email: confirming addresses, invitations and mentions (server/email.ts); off without a mailer. */
   const emails = new EmailService({ store, mailer: options.mailer ?? null, publicUrl: options.publicUrl ?? null, limits });
+
+  /** Whether whoever asks is the account's owner (server/accounts.ts); set once the kit is made. */
+  let checkOwner: ReturnType<typeof ownerCheck>;
 
   /** Counts one more of something limited for `key`, refusing it (429) beyond the limit. */
   function limited(limiter: RateLimiter, key: string, message: string): void {
@@ -538,7 +542,7 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
 
     // ---- signing in with Google (the flow is described in server/google.ts)
 
-    route('GET', '/api/auth/providers', () => ({ google: !!options.google })),
+    route('GET', '/api/auth/providers', () => ({ google: !!options.google, resetByEmail: emails.on })),
 
     route('GET', '/api/auth/google/start', (ctx) => {
       const google = options.google;
@@ -680,7 +684,7 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
 
       // Started from an invite link: joined at once, as accepting it does.
       if (found.invite) {
-        const link = store.one<{ workspace_id: string; role: Role }>(`SELECT workspace_id, role FROM invite_links WHERE token_hash = ?`, hashToken(found.invite));
+        const link = store.inviteLink(hashToken(found.invite));
         if (link && store.workspaceById(link.workspace_id)) {
           store.addWorkspaceMember(link.workspace_id, user.id, link.role);
           hub.recheck(workspaceDocIds(link.workspace_id));
@@ -752,11 +756,16 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
       const color = body.color === undefined ? undefined : typeof body.color === 'string' && COLOR.test(body.color) ? body.color.toLowerCase() : null;
       if (color === null) throw new HttpError(400, 'color must be written as #rrggbb');
       const secret = body.password === undefined ? undefined : password(body);
+      // Whoever finds a session left open cannot take the account over with a password of their own.
+      if (secret !== undefined) await checkOwner(ctx, user, body.currentPassword, 'change your password');
       const hashed = secret === undefined ? undefined : await hashPassword(secret);
       store.tx(() => {
         if (name !== undefined) store.run(`UPDATE users SET name = ? WHERE id = ?`, name, user.id);
         if (color !== undefined) store.run(`UPDATE users SET color = ? WHERE id = ?`, color, user.id);
-        if (hashed !== undefined) store.run(`UPDATE users SET password = ? WHERE id = ?`, hashed, user.id);
+        if (hashed !== undefined) {
+          store.run(`UPDATE users SET password = ? WHERE id = ?`, hashed, user.id);
+          store.run(`DELETE FROM password_resets WHERE user_id = ?`, user.id);
+        }
       });
       // A new password ends every other session: whoever knew the old one is signed out.
       if (hashed !== undefined && ctx.who.kind === 'user') endSessions(user.id, ctx.who.sessionHash);
@@ -852,19 +861,25 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
 
     route('POST', '/api/workspaces/:id/invites', async (ctx, params) => {
       const { workspace, role: mine, user } = workspaceOf(ctx, params.id as string, 'editor');
-      const wanted = role(await ctx.json());
+      const body = await ctx.json();
+      const wanted = role(body);
       if (wanted === 'owner' && mine !== 'owner') throw new HttpError(403, 'Only an owner can make owners');
+      const days = body.expiresInDays ?? null;
+      if (days !== null && !INVITE_DAYS.includes(days as number)) throw new HttpError(400, `expiresInDays must be ${INVITE_DAYS.join(', ')} or null`);
+      if (body.replace !== undefined && typeof body.replace !== 'boolean') throw new HttpError(400, 'replace must be true or false');
       limited(inviteLimit, user.id, 'Too many invitations: try again later');
       const token = newToken();
-      store.run(`INSERT INTO invite_links (token_hash, workspace_id, role, created_by, created_at) VALUES (?, ?, ?, ?, ?)`, hashToken(token), workspace.id, wanted, user.id, now());
-      return { token };
+      const expires = days === null ? null : Date.now() + (days as number) * 24 * 60 * 60 * 1000;
+      store.tx(() => {
+        // Links that have expired are not kept; with `replace`, every other link of the workspace stops working.
+        store.run(`DELETE FROM invite_links WHERE workspace_id = ? AND (expires_at <= ? OR ?)`, workspace.id, Date.now(), body.replace ? 1 : 0);
+        store.run(`INSERT INTO invite_links (token_hash, workspace_id, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`, hashToken(token), workspace.id, wanted, user.id, now(), expires);
+      });
+      return { token, expiresAt: expires === null ? null : new Date(expires).toISOString() };
     }),
 
     route('GET', '/api/invites/:token', (_ctx, params) => {
-      const link = store.one<{ workspace_id: string; role: Role; created_by: string }>(
-        `SELECT workspace_id, role, created_by FROM invite_links WHERE token_hash = ?`,
-        hashToken(params.token as string),
-      );
+      const link = store.inviteLink(hashToken(params.token as string));
       const workspace = link ? store.workspaceById(link.workspace_id) : undefined;
       if (!link || !workspace) throw new HttpError(404, 'This invite link is not valid');
       return { workspace: { id: workspace.id, name: workspace.name }, role: link.role, from: store.ref(link.created_by) };
@@ -872,7 +887,7 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
 
     route('POST', '/api/invites/:token/accept', (ctx, params) => {
       const user = requireUser(ctx);
-      const link = store.one<{ workspace_id: string; role: Role }>(`SELECT workspace_id, role FROM invite_links WHERE token_hash = ?`, hashToken(params.token as string));
+      const link = store.inviteLink(hashToken(params.token as string));
       const workspace = link ? store.workspaceById(link.workspace_id) : undefined;
       if (!link || !workspace) throw new HttpError(404, 'This invite link is not valid');
       store.addWorkspaceMember(workspace.id, user.id, link.role);
@@ -1228,9 +1243,14 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
     maxUploadBytes: options.maxUploadBytes,
     guardDocs: (guard) => void docGuards.push(guard),
   };
+  checkOwner = ownerCheck(kit, emails);
   for (const extension of options.extensions ?? []) routes.push(...extension(kit));
   // Email: confirming addresses and the mention setting (server/email.ts); the routes exist with email off too.
   routes.push(...emailRoutes(kit, emails));
+  // Forgotten passwords, deleting an account, and ending invite links (server/accounts.ts).
+  routes.push(
+    ...accountRoutes(kit, { emails, publicUrl: options.publicUrl ?? null, windowMs: limits.windowMs, tokenFailures: limits.emailTokenFailures, endSessions, checkedPassword: password }, checkOwner),
+  );
 
   const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     securityHeaders(req, res);

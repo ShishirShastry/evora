@@ -13,6 +13,10 @@ them together with Phase 10.
 
 ### Added
 
+- Two people can type in the same text at once: both people's letters are kept.
+- **Change password…**, **Sign out everywhere…** and **Delete account…** in the account menu, and a way back in for a forgotten password: by email, or with a link the server's owner makes (`npm run reset-link`).
+- Email invitations can be cancelled, and an invite link can expire or be replaced.
+- The Share dialog names the guests in a file and the people who have access through its workspace, and the editor has the notifications bell.
 - **The Community works without a server.** Files, templates, UI kits, icons, plugins and widgets come with Evora, also offline in the desktop app: search, filter and sort them, open a copy, and install plugins and widgets right there. What people publish on your server comes before them.
 - The file browser has its rail on the left without an account too: recent and favourite files, the files on this device, and the Community. **Work with your team** and **Sign in** say how to set up a team server when there is none, instead of failing.
 - **Folders** for the files on this device, and a **trash** that keeps deleted files for 30 days, with **Undo**, **Restore** and **Delete forever…**.

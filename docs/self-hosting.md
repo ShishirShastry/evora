@@ -16,6 +16,7 @@ Node and systemd, behind HTTPS, with backups and monitoring.
 - [Configuration](#configuration)
 - [HTTPS and reverse proxies](#https-and-reverse-proxies)
 - [Continue with Google](#continue-with-google)
+- [Forgotten passwords](#forgotten-passwords)
 - [Backups and restoring](#backups-and-restoring)
 - [Upgrading](#upgrading)
 - [Monitoring](#monitoring)
@@ -271,6 +272,27 @@ The server prints `Email: on, through smtps://evora%40example.com@smtp.example.c
   and the account keeps its old address until the link is followed, so an
   address nobody has confirmed is never taken from its owner. There is no
   screen for it in the app yet.
+
+## Forgotten passwords
+
+With [email](#sending-email) on, **Forgot your password?** in the app sends a
+one-time link. Without it, you make the link, on the machine the server runs on
+(the server can go on running):
+
+```sh
+npm run reset-link -- --data .evora-server --email ada@example.com --url https://evora.example.com
+# or, without npm:
+node server/reset-link.ts --data /var/lib/evora --email ada@example.com --url https://evora.example.com
+# in Docker Compose:
+docker compose -f deploy/docker-compose.yml exec evora node server/reset-link.ts --data /data --email ada@example.com --url https://evora.example.com
+```
+
+`--data` may come from `EVORA_DATA` and `--url` (the address people open Evora
+at) from `EVORA_PUBLIC_URL`. The link works once, for 24 hours, and replaces any
+earlier one for that account. Using it signs the account out everywhere. Make
+sure it is really that person who asks, and send it over a channel you trust:
+whoever has the link has the account. Run the command as the user the server
+runs as, so that the database files keep their owner.
 
 ## Backups and restoring
 

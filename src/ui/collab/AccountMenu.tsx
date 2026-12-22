@@ -3,6 +3,7 @@ import { clearAccount } from '../../collab/account';
 import { api } from '../../collab/api';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { AccountDialog, ChangeNameDialog, type AccountMode } from './AccountDialog';
+import { ChangePasswordDialog, DeleteAccountDialog, ForgotPasswordDialog, SignOutEverywhereDialog } from './AccountSecurity';
 import { Avatar } from './Avatar';
 import { EmailSettingsDialog } from './Email';
 import { AccessTokensDialog } from './AccessTokens';
@@ -15,7 +16,7 @@ interface AccountMenuProps {
 
 /**
  * The person using the application: their avatar with a menu (their name and
- * address, Change name…, Sign out), or a "Sign in" button when nobody is
+ * address, Change name…, their password, Sign out), or a "Sign in" button when nobody is
  * signed in on this device. A guest sees their guest name and can sign in.
  */
 export function AccountMenu({ compact = false }: AccountMenuProps) {
@@ -23,7 +24,7 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
   const guest = useGuest();
   const button = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [dialog, setDialog] = useState<AccountMode | 'name' | 'email' | 'tokens' | null>(null);
+  const [dialog, setDialog] = useState<AccountMode | 'name' | 'email' | 'tokens' | 'password' | 'forgot' | 'everywhere' | 'delete' | null>(null);
   const size = compact ? 24 : 28;
 
   const openMenu = (): void => {
@@ -48,7 +49,11 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
       { label: 'Change name…', onSelect: () => setDialog('name') },
       { label: 'Email settings…', onSelect: () => setDialog('email') },
       { label: 'Access tokens…', onSelect: () => setDialog('tokens') },
+      { label: 'Change password…', onSelect: () => setDialog('password') },
+      { type: 'separator' },
       { label: 'Sign out', onSelect: signOut },
+      { label: 'Sign out everywhere…', onSelect: () => setDialog('everywhere') },
+      { label: 'Delete account…', onSelect: () => setDialog('delete') },
     ];
   } else if (guest) {
     items = [
@@ -82,6 +87,10 @@ export function AccountMenu({ compact = false }: AccountMenuProps) {
       {(dialog === 'signin' || dialog === 'signup') && <AccountDialog mode={dialog} onClose={() => setDialog(null)} />}
       {dialog === 'name' && account && <ChangeNameDialog current={account.user.name} onClose={() => setDialog(null)} />}
       {dialog === 'email' && account && <EmailSettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'password' && account && <ChangePasswordDialog onClose={() => setDialog(null)} onForgot={() => setDialog('forgot')} />}
+      {dialog === 'forgot' && <ForgotPasswordDialog email={account?.user.email} onClose={() => setDialog(null)} />}
+      {dialog === 'everywhere' && account && <SignOutEverywhereDialog onClose={() => setDialog(null)} />}
+      {dialog === 'delete' && account && <DeleteAccountDialog onClose={() => setDialog(null)} />}
       {dialog === 'tokens' && account && <AccessTokensDialog onClose={() => setDialog(null)} />}
     </>
   );

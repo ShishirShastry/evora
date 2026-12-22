@@ -1,4 +1,4 @@
-import { getAncestorIds, type Document, type NodeId } from '../core';
+import { getAncestorIds, type Document, type NodeId, type TextContent } from '../core';
 import type { DocumentStorage, StoredAsset } from '../persistence/storage';
 import type { EditorStore } from '../state/editorStore';
 import { configuredSocketUrl } from './endpoint';
@@ -13,6 +13,7 @@ import {
   observe,
   parseKey,
   SOCKET_PATH,
+  textNodeOf,
   tick,
   type ClientMessage,
   type ClockState,
@@ -25,6 +26,7 @@ import {
   type Role,
   type ServerMessage,
 } from './protocol';
+import { confirmedBase, confirmedText, keptRegisters, localText, rebaseText, takeKept, textPending } from './texts';
 import { applyRegisters, buildDocument, diffForSync, isRegular, opsFromPatch, RegisterMap, type Fix, type SyncPatch } from './registers';
 import { translateMessage } from '../i18n/translate';
 
@@ -167,12 +169,13 @@ export async function loadSharedDocument(docId: string, auth: LiveAuth, deps: Li
   } else {
     throw new LiveError(0, 'The collaboration server cannot be reached, and this file has not been opened on this device before.');
   }
-  for (const register of kept?.pending ?? []) map.setLocal(register);
+  const clientId = newClientId();
+  takeKept(map, kept?.pending ?? [], { last: map.latestClock ?? makeClock(0, 0, clientId), clientId }, Date.now());
 
   const built = buildDocument(map, { id: docId, name: 'Untitled' });
   const role = kept?.snapshot?.role ?? null;
   handOver(docId, { seq, map, irregular: built.irregular, role, doc: built.doc });
-  if (remote && offline) void offline.save(docId, { seq, registers: map.confirmedRegisters(), role, owner: ownerKey(auth) }, map.pendingRegisters()).catch(() => undefined);
+  if (remote && offline) void offline.save(docId, { seq, registers: map.confirmedRegisters(), role, owner: ownerKey(auth) }, keptRegisters(map)).catch(() => undefined);
   return { doc: built.doc, seq, fromCache: remote === null };
 }
 
@@ -300,6 +303,8 @@ export interface LiveDocument {
   /** Changes made here that the server has not acknowledged yet. */
   pendingCount(): number;
   onPending(callback: (count: number) => void): () => void;
+  /** Changes made here were taken back unsent, because this person may only view now: how many. */
+  onDropped(callback: (count: number) => void): () => void;
   /** The server's sequence number the document is up to. */
   seq(): number;
   /**
@@ -378,12 +383,16 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   let lastSeq: number;
   let irregular: boolean;
   let role: Role | null = options.role ?? null;
+  let handedOver = false;
+  /** Refused because nobody is signed in with this token any more: asking again cannot help. */
+  let refusedForGood = false;
   if (options.registers) {
     map = new RegisterMap(options.registers);
     lastSeq = options.seq;
     irregular = !isRegular(store.getState().doc, map);
   } else if (handed && handed.doc === store.getState().doc && handed.seq >= options.seq) {
     handOvers.delete(docId);
+    handedOver = true;
     map = handed.map;
     lastSeq = handed.seq;
     irregular = handed.irregular;
@@ -412,6 +421,13 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   const queue = new Map<string, Register>();
   /** Batches sent and not yet acknowledged, by ID. */
   const inflight = new Map<string, Register[]>();
+  /**
+   * Texts sent and not yet acknowledged, by layer: what was sent, in which batch. The next change to a text waits
+   * for the answer, since it is made from that version (see texts.ts), and so that two people typing take turns.
+   */
+  const sentTexts = new Map<NodeId, { batch: string; base: string; content: TextContent; clocks: string[] }>();
+  /** The version of a text the server last refused a change to: sent again from the same one, the later clock decides. */
+  const refusedBase = new Map<NodeId, string>();
   let batches = 0;
   /** Acknowledged since the snapshot kept on this device was written: kept with the changes waiting until it is written again. */
   let ackedSinceSnapshot: Register[] = [];
@@ -425,6 +441,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   const accessListeners = listeners<[Role | null, LinkAccess]>();
   const commentListeners = listeners<[CommentEvent]>();
   const pendingListeners = listeners<[number]>();
+  const droppedListeners = listeners<[number]>();
 
   const canEditNow = (): boolean => (roleKnown ? canEdit(role) : role === null || canEdit(role));
   const online = (): boolean => status === 'online' && socket !== null;
@@ -458,7 +475,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
     if (!offline || timers.pending) return;
     timers.pending = setTimeout(() => {
       timers.pending = null;
-      void offline.savePending(docId, [...map.pendingRegisters(), ...ackedSinceSnapshot]).catch(() => undefined);
+      void offline.savePending(docId, [...keptRegisters(map), ...ackedSinceSnapshot]).catch(() => undefined);
     }, PENDING_DELAY);
   };
   let snapshotting = false;
@@ -473,7 +490,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       snapshotting = true;
       const included = new Set(ackedSinceSnapshot);
       void offline
-        .save(docId, { seq: lastSeq, registers: map.confirmedRegisters(), role: roleKnown ? role : null, owner: ownerKey(auth) }, map.pendingRegisters())
+        .save(docId, { seq: lastSeq, registers: map.confirmedRegisters(), role: roleKnown ? role : null, owner: ownerKey(auth) }, keptRegisters(map))
         .then(() => {
           ackedSinceSnapshot = ackedSinceSnapshot.filter((register) => !included.has(register));
         })
@@ -490,16 +507,59 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   let synced = store.getState().doc;
 
   /** Shows what the registers say for these keys in the editor (a remote change), and writes what had to be put right. */
-  const applyKeys = (keys: readonly string[], full = false): void => {
+  const applyKeys = (keys: readonly string[], full = false, ours = false): void => {
     if (keys.length === 0 && !full) return;
     const current = store.getState().doc;
     const result = applyRegisters(current, map, keys, { irregular: irregular || full, docId });
     irregular = result.irregular;
     if (result.doc !== current) {
       synced = result.doc;
-      store.getState().applyRemote(result.doc);
+      store.getState().applyRemote(result.doc, ours);
     }
     writeFixes(result.fixes);
+  };
+
+  /**
+   * Merges registers from the server. A text changed here too, in a change the server does not have yet, is made of
+   * both changes and waits to be sent again. Returns the keys to show, and the texts that were merged.
+   */
+  const takeIn = (registers: readonly Register[], reconnected: { arrived: readonly string[] | null } | null = null): { keys: string[]; texts: NodeId[] } => {
+    const both = new Map<NodeId, { base: TextContent; local: TextContent; version: string }>();
+    for (const register of registers) {
+      const nodeId = typeof register?.k === 'string' ? textNodeOf(register.k) : null;
+      if (!nodeId || both.has(nodeId) || !textPending(map, nodeId)) continue;
+      const base = confirmedText(map, nodeId);
+      const local = localText(map, nodeId);
+      if (base && local) both.set(nodeId, { base, local, version: confirmedBase(map, nodeId) });
+    }
+    const keys = new Set(map.merge(registers, clock));
+    const texts: NodeId[] = [];
+    for (const [nodeId, { base, local, version }] of both) {
+      const current = confirmedBase(map, nodeId);
+      if (current === version) continue;
+      const sent = sentTexts.get(nodeId);
+      // What was sent did arrive, and only its answer was lost: the rest was typed from there.
+      const reached = [...current.split('|'), ...(reconnected?.arrived ?? [])];
+      const arrived = sent !== undefined && reached.some((c) => sent.clocks.includes(c));
+      // A server from before it said which arrived: letters both put in at one place are taken to be the same ones.
+      const unsure = reconnected !== null && reconnected.arrived === null && sent !== undefined && !arrived;
+      for (const key of rebaseText(map, nodeId, arrived ? sent.content : base, local, clock, now(), unsure)) {
+        keys.add(key);
+        const register = map.get(key);
+        if (register && map.isPending(key)) queue.set(key, register);
+        else queue.delete(key);
+      }
+      texts.push(nodeId);
+    }
+    return { keys: [...keys], texts };
+  };
+
+  /** Shows what `takeIn` merged. A text made of two people's changes has a size nobody has measured yet. */
+  const show = ({ keys, texts }: { keys: string[]; texts: NodeId[] }, full = false): void => {
+    applyKeys(keys, full);
+    if (texts.length === 0) return;
+    store.getState().refitText(texts);
+    changed();
   };
 
   const writeFixes = (fixes: readonly Fix[]): void => {
@@ -527,7 +587,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
     if (closed) return;
     const keys = [...toCheck];
     toCheck.clear();
-    applyKeys(keys);
+    applyKeys(keys, false, true);
   };
 
   const onLocalChange = (previous: Document, next: Document): void => {
@@ -578,13 +638,16 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
 
   /** Takes back every change not yet acknowledged (someone who may no longer edit). */
   const revertPending = (): void => {
+    const lost = map.pendingCount;
     const keys = map.dropPending();
     queue.clear();
     inflight.clear();
+    sentTexts.clear();
     ackedSinceSnapshot = [];
     applyKeys(keys);
     emitPending();
     savePending();
+    if (lost > 0) droppedListeners.emit(lost);
   };
 
   // ---------------------------------------------------------------- sending
@@ -592,6 +655,18 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   const flushSoon = (delay = batchDelay): void => {
     if (timers.flush || closed) return;
     timers.flush = setTimeout(flush, delay);
+  };
+
+  /** A register as it is sent: one of a text says which version of the text it was made from. */
+  const outgoing = (register: Register, batch: string): Register => {
+    const nodeId = textNodeOf(register.k);
+    const content = nodeId ? localText(map, nodeId) : null;
+    if (!nodeId || !content) return register;
+    const b = confirmedBase(map, nodeId);
+    const sent = sentTexts.get(nodeId);
+    if (sent) sent.clocks.push(register.c);
+    else sentTexts.set(nodeId, { batch, base: b, content, clocks: [register.c] });
+    return confirmedText(map, nodeId) && refusedBase.get(nodeId) !== b ? { ...register, b } : register;
   };
 
   const flush = (): void => {
@@ -602,7 +677,13 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
     const rest: Register[] = [];
     const created: Register[] = [];
     const deleted: Register[] = [];
+    const waiting: Register[] = [];
     for (const register of queue.values()) {
+      const textId = textNodeOf(register.k);
+      if (textId && sentTexts.has(textId)) {
+        waiting.push(register);
+        continue;
+      }
       const parsed = parseKey(register.k);
       if (parsed.kind === 'node' && parsed.prop === EXISTS) (register.v === true ? created : deleted).push(register);
       else rest.push(register);
@@ -614,11 +695,13 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
     created.sort((a, b) => depth(a) - depth(b));
     const all = [...rest, ...created, ...deleted];
     queue.clear();
+    for (const register of waiting) queue.set(register.k, register);
     for (let start = 0; start < all.length; start += MAX_BATCH) {
       const ops = all.slice(start, start + MAX_BATCH);
       const id = `${clientId}-${++batches}`;
       inflight.set(id, ops);
-      if (!send({ t: 'ops', id, ops })) {
+      if (!send({ t: 'ops', id, ops: ops.map((register) => outgoing(register, id)) })) {
+        for (const [nodeId, sent] of sentTexts) if (sent.batch === id) sentTexts.delete(nodeId);
         // The connection went: everything waiting is sent again after the next welcome.
         inflight.delete(id);
         for (const register of all.slice(start)) if (map.isPending(register.k)) queue.set(register.k, register);
@@ -676,13 +759,24 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
     if (send({ t: 'presence', presence })) lastPresenceAt = Date.now();
   };
 
-  const deny = (): void => {
+  /**
+   * The file may not be opened any more. What was changed and not sent yet stays waiting, and the server is asked
+   * again now and then (`retry`), so that someone given access back carries on without reloading.
+   */
+  const deny = (retry = true): void => {
+    const already = status === 'denied';
     setStatus('denied');
     clearTimeout(timers.reconnect ?? undefined);
+    timers.reconnect = null;
     clearInterval(timers.ping ?? undefined);
     const current = socket;
     socket = null;
     current?.close();
+    refusedForGood = !retry;
+    if (!already) attempt = 0;
+    scheduleReconnect();
+    if (already) return;
+    savePending();
     peers.clear();
     emitPeers();
     role = null;
@@ -701,14 +795,16 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
     peers.clear();
     for (const peer of message.peers) if (peer.clientId !== clientId) peers.set(peer.clientId, peer);
     const wasEmpty = map.size === 0;
-    const keys = map.merge(message.registers, clock);
+    const taken = takeIn(message.registers, { arrived: message.arrived ?? null });
+    const keys = taken.keys;
     lastSeq = message.seq;
-    applyKeys(keys, wasEmpty);
+    show(taken, wasEmpty);
     fetchMissingAssets(keys);
     store.getState().setReadOnly(!canEdit(role));
     if (!canEdit(role)) revertPending();
     // Whatever was sent and not acknowledged before the connection went is sent again (the server keeps a change once).
     inflight.clear();
+    sentTexts.clear();
     for (const register of map.pendingRegisters()) queue.set(register.k, register);
     setStatus('online');
     accessListeners.emit(role, linkAccess);
@@ -733,10 +829,11 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
         break;
       case 'ops': {
         lastSeq = Math.max(lastSeq, message.seq);
-        const keys = map.merge(message.ops, clock);
+        const taken = takeIn(message.ops);
+        const keys = taken.keys;
         // A change waiting to be sent that someone else's later change has replaced is not sent.
         for (const key of keys) if (queue.has(key) && !map.isPending(key)) queue.delete(key);
-        applyKeys(keys);
+        show(taken);
         fetchMissingAssets(keys);
         emitPending();
         saveSnapshot();
@@ -746,8 +843,23 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
         const batch = inflight.get(message.id);
         if (!batch) break;
         inflight.delete(message.id);
-        map.acknowledge(batch);
-        ackedSinceSnapshot.push(...batch);
+        const stale = message.stale ?? [];
+        const outdated = new Set(stale.map((register) => textNodeOf(register.k)));
+        const kept = outdated.size === 0 ? batch : batch.filter((register) => !outdated.has(textNodeOf(register.k)));
+        for (const [nodeId, sent] of sentTexts) {
+          if (sent.batch !== message.id) continue;
+          if (outdated.has(nodeId)) refusedBase.set(nodeId, sent.base);
+          else refusedBase.delete(nodeId);
+          sentTexts.delete(nodeId);
+        }
+        map.acknowledge(kept);
+        ackedSinceSnapshot.push(...kept);
+        if (stale.length > 0) {
+          // Someone else's change to a text came first: theirs is here by now, and the two are merged and sent again.
+          show(takeIn(stale));
+          for (const register of map.pendingRegisters()) if (outdated.has(textNodeOf(register.k))) queue.set(register.k, register);
+        }
+        if (queue.size > 0) flushSoon(0);
         emitPending();
         savePending();
         saveSnapshot();
@@ -758,6 +870,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
         if (!batch) break;
         inflight.delete(message.id);
         // Brought back to what the server holds.
+        for (const [nodeId, sent] of sentTexts) if (sent.batch === message.id) sentTexts.delete(nodeId);
         const keys = map.reject(batch);
         for (const key of keys) queue.delete(key);
         applyKeys(keys);
@@ -792,7 +905,8 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
         flush();
         break;
       case 'error':
-        if (message.code === 'unauthorized' || message.code === 'forbidden' || message.code === 'not-found') deny();
+        if (message.code === 'forbidden' || message.code === 'not-found') deny();
+        else if (message.code === 'unauthorized') deny(false);
         break;
       default:
         break;
@@ -800,8 +914,8 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   };
 
   const scheduleReconnect = (): void => {
-    if (closed || status === 'denied' || timers.reconnect) return;
-    const delay = Math.min(10_000, 500 * 2 ** attempt);
+    if (closed || timers.reconnect || (status === 'denied' && refusedForGood)) return;
+    const delay = status === 'denied' ? Math.min(30_000, 2000 * 2 ** attempt) : Math.min(10_000, 500 * 2 ** attempt);
     attempt++;
     timers.reconnect = setTimeout(() => {
       timers.reconnect = null;
@@ -816,15 +930,15 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       peers.clear();
       emitPeers();
     }
-    if (closed || status === 'denied') return;
-    setStatus('offline');
+    if (closed) return;
+    if (status !== 'denied') setStatus('offline');
     scheduleReconnect();
   };
 
   const connect = (): void => {
-    if (closed || status === 'denied') return;
-    // Trying again after the connection was lost is still being offline.
-    if (status !== 'offline') setStatus('connecting');
+    if (closed) return;
+    // Trying again after the connection was lost is still being offline, and after being refused still that.
+    if (status !== 'offline' && status !== 'denied') setStatus('connecting');
     let next: WebSocket;
     try {
       next = new WebSocketImpl(socketUrl);
@@ -838,6 +952,8 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       const hello: Extract<ClientMessage, { t: 'hello' }> = { t: 'hello', docId, since: lastSeq, clientId };
       if (auth.token) hello.token = auth.token;
       else if (auth.guestToken) hello.guestToken = auth.guestToken;
+      const sent = [...sentTexts.values()].flatMap((text) => text.clocks);
+      if (sent.length > 0) hello.sent = sent;
       send(hello);
     };
     next.onmessage = (event: MessageEvent) => {
@@ -863,7 +979,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
 
   // A browser that comes back online is tried at once rather than at the end of the wait.
   const onBrowserOnline = (): void => {
-    if (status !== 'offline' || !timers.reconnect) return;
+    if ((status !== 'offline' && status !== 'denied') || !timers.reconnect) return;
     clearTimeout(timers.reconnect);
     timers.reconnect = null;
     connect();
@@ -880,6 +996,11 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   const win = options.network !== undefined ? options.network : typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
   win?.addEventListener('online', onBrowserOnline);
   win?.addEventListener('offline', onBrowserOffline);
+  // Coming back to a file one was shut out of asks again at once.
+  const onFocus = (): void => {
+    if (status === 'denied') onBrowserOnline();
+  };
+  win?.addEventListener('focus', onFocus);
 
   // Changes made here before the page was last closed and not yet acknowledged.
   if (offline) {
@@ -887,13 +1008,12 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       .loadPending(docId)
       .then((kept) => {
         if (closed || kept.length === 0) return;
-        const keys: string[] = [];
-        for (const register of kept) {
-          observe(clock, register.c);
-          if (map.setLocal(register)) {
-            queue.set(register.k, register);
-            keys.push(register.k);
-          }
+        for (const register of kept) observe(clock, register.c);
+        // Texts handed over with the document have their changes in them already.
+        const keys = takeKept(map, handedOver ? kept.filter((register) => !textNodeOf(register.k)) : kept, clock, now());
+        for (const key of keys) {
+          const register = map.get(key);
+          if (register && map.isPending(key)) queue.set(key, register);
         }
         if (keys.length === 0) return;
         applyKeys(keys);
@@ -924,6 +1044,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
     onComment: (callback) => commentListeners.add(callback),
     pendingCount: () => map.pendingCount,
     onPending: (callback) => pendingListeners.add(callback),
+    onDropped: (callback) => droppedListeners.add(callback),
     seq: () => lastSeq,
     uploadAssets(hashes) {
       const listed = store.getState().doc.assets;
@@ -935,6 +1056,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       unsubscribe();
       win?.removeEventListener('online', onBrowserOnline);
       win?.removeEventListener('offline', onBrowserOffline);
+      win?.removeEventListener('focus', onFocus);
       for (const timer of [timers.reconnect, timers.flush, timers.presence, timers.pending, timers.snapshot]) if (timer) clearTimeout(timer);
       if (timers.ping) clearInterval(timers.ping);
       const current = socket;
@@ -943,7 +1065,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       // A connection opened again for this editor carries on from here (changes still waiting included).
       if (status !== 'denied') handOver(docId, { seq: lastSeq, map, irregular, role: roleKnown ? role : null, doc: synced });
       // What this device keeps of the document is brought up to date, so it opens as it was left, also offline.
-      if (offline) void offline.save(docId, { seq: lastSeq, registers: map.confirmedRegisters(), role: roleKnown ? role : null, owner: ownerKey(auth) }, map.pendingRegisters()).catch(() => undefined);
+      if (offline) void offline.save(docId, { seq: lastSeq, registers: map.confirmedRegisters(), role: roleKnown ? role : null, owner: ownerKey(auth) }, keptRegisters(map)).catch(() => undefined);
     },
   };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 interface PopoverProps {
   /** The element it hangs from; it opens below it, kept inside the window. */
@@ -45,7 +46,7 @@ export function Popover({ anchor, label, onClose, children, width = 320, alignRi
     };
   }, [anchor]);
 
-  return (
+  const panel = (
     <div
       ref={ref}
       role="dialog"
@@ -56,4 +57,6 @@ export function Popover({ anchor, label, onClose, children, width = 320, alignRi
       {children}
     </div>
   );
+  // In the body: a panel it is opened from neither cuts it off nor holds it under the canvas.
+  return typeof document === 'undefined' ? panel : createPortal(panel, document.body);
 }

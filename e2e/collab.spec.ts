@@ -596,7 +596,7 @@ test.describe.serial('collaboration', () => {
       await home.getByRole('button', { name: 'Members', exact: true }).click();
       const members = home.getByRole('dialog', { name: "Members of Ada's workspace" });
       await members.getByRole('combobox', { name: 'Role given by the invite link' }).selectOption('editor');
-      await members.getByRole('button', { name: 'Copy invite link' }).click();
+      await members.getByRole('button', { name: 'New invite link' }).click();
       const link = await members.getByRole('textbox', { name: 'Invite link' }).inputValue();
       expect(link).toMatch(/#\/invite\/[0-9A-Za-z_-]+$/);
       await home.close();

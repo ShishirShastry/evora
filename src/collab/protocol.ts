@@ -107,6 +107,27 @@ export interface Register {
   /** Any JSON value; null for "removed". */
   v: unknown;
   c: Clock;
+  /**
+   * For a text's characters and the styles of its parts, sent by a client that merges texts: the clocks of
+   * both registers as the change was made from them (see `textBase`). The server keeps the change only if it
+   * still holds those; otherwise it answers with what it holds, and the client merges the two and sends again.
+   * Left out, the later clock wins as for every other register.
+   */
+  b?: string;
+}
+
+/** The properties that make up a text: changed together, and merged rather than replaced. */
+export const TEXT_PROPS = ['characters', 'styleRanges'] as const;
+
+/** The layer whose text a register is part of, or null for any other register. */
+export function textNodeOf(key: string): string | null {
+  const parsed = parseKey(key);
+  return parsed.kind === 'node' && (TEXT_PROPS as readonly string[]).includes(parsed.prop) ? parsed.nodeId : null;
+}
+
+/** Which version of a text a change was made from: the clocks of its registers. */
+export function textBase(clockOf: (key: string) => Clock | undefined, nodeId: string): string {
+  return TEXT_PROPS.map((prop) => clockOf(nodeKey(nodeId, prop)) ?? '').join('|');
 }
 
 /** A register as the server keeps it: with the server's sequence number of the change that set it. */
@@ -335,8 +356,11 @@ export interface Notification {
 // ------------------------------------------------------------------ the live connection (WebSocket at /ws)
 
 export type ClientMessage =
-  /** The first message: which document, and the last server sequence number already held (0 for none). */
-  | { t: 'hello'; docId: string; since: number; clientId: string; token?: string; guestToken?: string }
+  /**
+   * The first message: which document, and the last server sequence number already held (0 for none). `sent`: the
+   * clocks of changes to texts sent before the connection was lost, whose answers never came.
+   */
+  | { t: 'hello'; docId: string; since: number; clientId: string; token?: string; guestToken?: string; sent?: string[] }
   /** Changes made here, with an ID the server acknowledges. */
   | { t: 'ops'; id: string; ops: Register[] }
   | { t: 'presence'; presence: Presence }
@@ -347,11 +371,14 @@ export type ServerMessage =
    * The answer to hello: the registers changed since `since` (all of them when `full`), the server's
    * latest sequence number, who you are and may do, and who else is here.
    */
-  | { t: 'welcome'; seq: number; full: boolean; registers: StoredRegister[]; you: Peer; peers: Peer[]; doc: DocInfo }
+  | { t: 'welcome'; seq: number; full: boolean; registers: StoredRegister[]; you: Peer; peers: Peer[]; doc: DocInfo; arrived?: string[] }
   /** Changes from someone else, already applied on the server. */
   | { t: 'ops'; seq: number; ops: StoredRegister[]; from: string }
-  /** Your changes with this ID were kept, up to this sequence number. */
-  | { t: 'ack'; id: string; seq: number }
+  /**
+   * Your changes with this ID were kept, up to this sequence number. `stale`: except those to these texts, which someone
+   * else had changed since the version yours were made from (`Register.b`); this is what the server holds of them.
+   */
+  | { t: 'ack'; id: string; seq: number; stale?: StoredRegister[] }
   /** Your changes with this ID were not kept (you may not edit, or they were not valid). */
   | { t: 'rejected'; id: string; reason: string }
   | { t: 'presence'; peer: Peer }
@@ -426,6 +453,8 @@ export interface AuthResult {
 /** The other ways of signing in that the server offers. */
 export interface AuthProviders {
   google: boolean;
+  /** Whether a forgotten password can be set anew with a link by email (absent from older servers). */
+  resetByEmail?: boolean;
 }
 
 /** Where the app's Google sign-in comes back to, with `?ticket=` or `?error=`. */

@@ -12,6 +12,7 @@ import { PrototypeScreen } from './prototype/PrototypeScreen';
 import { parseFileLink } from '../state/fileLinks';
 import { parseEmbedPath } from '../collab/sharing';
 import { EmbedScreen } from './collab/EmbedScreen';
+import { ResetPasswordScreen } from './collab/AccountSecurity';
 import { tabs, tabsStore } from '../state/tabs';
 import { TabsHost } from './tabs/TabBar';
 import { useStore } from 'zustand';
@@ -22,6 +23,7 @@ type Route =
   | { screen: 'doc'; id: string; threadId?: string }
   | { screen: 'invite'; token: string }
   | { screen: 'verify-email'; token: string }
+  | { screen: 'reset-password'; token: string }
   | { screen: 'google'; query: string }
   | { screen: 'community'; id: string | null }
   | { screen: 'prototype'; id: string; startId?: string }
@@ -41,7 +43,8 @@ type Route =
  * `#/workspace/<id>` and `#/shared` are the file browser showing a
  * workspace's files or the files shared with you. `#/auth/google?ticket=…`
  * (or `?error=…`) is where signing in with Google comes back to, and
- * `#/verify-email/<token>` is the link in the email that confirms an address.
+ * `#/verify-email/<token>` is the link in the email that confirms an address,
+ * `#/reset-password/<token>` a link that sets a new password.
  *
  * Phase 9: `#/community` is the Community and `#/community/<id>` one of its
  * resources; `#/recents` and `#/favorites` are the file browser showing
@@ -68,6 +71,8 @@ export function parseRoute(full: string): Route {
   const invite = /^#\/invite\/([0-9A-Za-z_-]+)$/.exec(hash);
   if (invite) return { screen: 'invite', token: invite[1] as string };
   // The link in the email that confirms an address (server/email.ts).
+  const reset = /^#\/reset-password\/([0-9A-Za-z_-]+)$/.exec(hash);
+  if (reset) return { screen: 'reset-password', token: reset[1] as string };
   const verify = /^#\/verify-email\/([0-9A-Za-z_-]+)$/.exec(hash);
   if (verify) return { screen: 'verify-email', token: verify[1] as string };
   const google = /^#\/auth\/google(?:\?(.*))?$/.exec(hash);
@@ -155,6 +160,7 @@ function renderScreen(route: Route, storage: DocumentStorage, go: (hash: string)
     // The page takes the token out of the address and the history once it has it.
     return <VerifyEmailScreen key={route.token} token={route.token} onHome={() => go('#/')} />;
   }
+  if (route.screen === 'reset-password') return <ResetPasswordScreen key={route.token} token={route.token} onHome={() => go('#/')} />;
   if (route.screen === 'invite') {
     return <InviteScreen key={route.token} token={route.token} onAccepted={(workspace) => go(`#/workspace/${workspace.id}`)} onHome={() => go('#/')} />;
   }

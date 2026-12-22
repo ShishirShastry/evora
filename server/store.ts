@@ -35,6 +35,10 @@ import {
   type User,
   type UserRef,
   type Workspace,
+  TEXT_PROPS,
+  nodeKey,
+  textBase,
+  textNodeOf,
 } from '../src/collab/protocol.ts';
 
 // ------------------------------------------------------------------ rows
@@ -576,7 +580,26 @@ export class Store {
       created_at INTEGER NOT NULL,
       expires_at INTEGER NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens(user_id);`);
+    CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens(user_id);
+    -- The changes to texts that were kept lately, by clock: someone whose connection was lost before the answer asks which
+    -- arrived, since a text changed again by others does not show it.
+    CREATE TABLE IF NOT EXISTS text_changes (
+      doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+      clock TEXT NOT NULL,
+      PRIMARY KEY (doc_id, clock)
+    ) WITHOUT ROWID;
+    -- Links that set a new password (server/accounts.ts); mailed: sent to the address, not made on the command line.
+    CREATE TABLE IF NOT EXISTS password_resets (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      mailed INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id);`);
+    // When an invite link stops working (milliseconds); links from before this last until they are replaced.
+    const links = (this.db.prepare(`PRAGMA table_info(invite_links)`).all() as { name: string }[]).map((column) => column.name);
+    if (!links.includes('expires_at')) this.db.exec(`ALTER TABLE invite_links ADD COLUMN expires_at INTEGER`);
   }
 
   close(): void {
@@ -727,6 +750,11 @@ export class Store {
   }
 
   // -------------------------------------------------------------- workspaces
+
+  /** The workspace and role an invite link gives, by its token's hash; undefined for one that is wrong, ended or expired. */
+  inviteLink(tokenHash: string): { workspace_id: string; role: Role; created_by: string } | undefined {
+    return this.one(`SELECT workspace_id, role, created_by FROM invite_links WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)`, tokenHash, Date.now());
+  }
 
   workspaceById(id: string): WorkspaceRow | undefined {
     return this.one<WorkspaceRow>(`SELECT * FROM workspaces WHERE id = ?`, id);
@@ -986,6 +1014,12 @@ export class Store {
     ).map((row) => ({ k: row.key, v: JSON.parse(row.value) as unknown, c: row.clock, s: Number(row.seq) }));
   }
 
+  /** Which of these changes to texts, by clock, were kept. Those older than a week are forgotten here. */
+  arrivedTexts(docId: string, clocks: readonly string[]): string[] {
+    this.run(`DELETE FROM text_changes WHERE doc_id = ? AND clock < ?`, docId, makeClock(Date.now() - 7 * 24 * 60 * 60 * 1000, 0, '0'));
+    return clocks.filter((clock) => this.one(`SELECT 1 FROM text_changes WHERE doc_id = ? AND clock = ?`, docId, clock) !== undefined);
+  }
+
   /**
    * Merges changes into a document by their clocks: each one that is later
    * than what is held is kept with the next sequence number. All in one
@@ -994,7 +1028,7 @@ export class Store {
    * changes that were kept (the last for each key) and the document's
    * sequence number afterwards.
    */
-  applyRegisters(docId: string, ops: Register[]): { seq: number; kept: StoredRegister[] } {
+  applyRegisters(docId: string, ops: Register[]): { seq: number; kept: StoredRegister[]; stale: StoredRegister[] } {
     return this.tx(() => {
       const found = this.one<{ seq: number }>(`SELECT seq FROM documents WHERE id = ?`, docId);
       if (!found) throw new Error(`No document ${docId}`);
@@ -1005,11 +1039,20 @@ export class Store {
       const doc = this.one<{ seq: number }>(`SELECT seq FROM documents WHERE id = ?`, docId) as { seq: number };
       let seq = Number(doc.seq);
       const kept = new Map<string, StoredRegister>();
+      // Texts changed by someone else since the version these changes were made from: left as they are, for the client to merge.
+      const outdated = new Set<string>();
+      for (const op of ops) {
+        const node = typeof op.b === 'string' ? textNodeOf(op.k) : null;
+        if (node && !outdated.has(node) && textBase((key) => this.register(docId, key)?.c, node) !== op.b) outdated.add(node);
+      }
+      const stale = [...outdated].flatMap((node) => TEXT_PROPS.map((prop) => this.register(docId, nodeKey(node, prop))).filter((held) => held !== undefined));
       for (const op of ops) {
         observe(this.clock, op.c);
+        if (outdated.size > 0 && op.b !== undefined && outdated.has(textNodeOf(op.k) ?? '')) continue;
         const held = kept.get(op.k) ?? this.register(docId, op.k);
         if (!wins(op, held)) continue;
         seq++;
+        if (textNodeOf(op.k)) this.run(`INSERT OR IGNORE INTO text_changes (doc_id, clock) VALUES (?, ?)`, docId, op.c);
         const stored: StoredRegister = { k: op.k, v: op.v === undefined ? null : op.v, c: op.c, s: seq };
         this.run(
           `INSERT INTO registers (doc_id, key, value, clock, seq) VALUES (?, ?, ?, ?, ?)
@@ -1030,7 +1073,7 @@ export class Store {
         for (const hook of this.hooks) hook.afterApply?.(docId, [...kept.values()]);
         this.emit({ type: 'change', docId, keys: [...kept.keys()], seq });
       }
-      return { seq, kept: [...kept.values()].sort((a, b) => a.s - b.s) };
+      return { seq, kept: [...kept.values()].sort((a, b) => a.s - b.s), stale };
     });
   }
 

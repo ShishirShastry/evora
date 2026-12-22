@@ -196,13 +196,16 @@ function keepTreeSound(before: Document, after: Document, changes: Readonly<Reco
  * and a property or table entry that `doc` still holds at its old value.
  * Wherever the gesture itself has changed the same thing, its value stays; a
  * step that was already worked out from the changed document is left as it is.
+ * `typing` is a text being typed in: that is always worked out from the text as
+ * it is now, so it already has every change.
  */
-export function carryPatches(doc: Document, patches: readonly DocumentPatch[]): Document {
+export function carryPatches(doc: Document, patches: readonly DocumentPatch[], typing: NodeId | null = null): Document {
   let out = doc;
   for (const patch of patches) {
     const nodes: Record<NodeId, NodeChange> = {};
     let any = false;
     for (const id in patch.nodes) {
+      if (id === typing) continue;
       const change = patch.nodes[id] as NodeChange;
       const current = out.nodes[id] as unknown as Props | undefined;
       if (change.before === null || change.after === null) {
