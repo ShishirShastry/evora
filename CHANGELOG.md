@@ -18,6 +18,9 @@ them together with Phase 10.
 - The Timeline's animation plays on the canvas, and shows there while the playhead is dragged.
 - **Auto-keyframe** in the Timeline: while it is on, what you change on the selected layers (on the canvas, in the Design panel or with a shortcut) becomes keyframes at the playhead, and the design itself stays as it was.
 - **Presets** in the Timeline: fade, move, scale, pop, spin, pulse, shake and bounce, added to the selected layers as ordinary keyframes, with a length, direction, distance and a stagger between layers.
+- Your own **animation styles**: save a layer's animation as a style and use it on others, which follow it when it changes. They are kept, copied and published with the file's other styles.
+- **Easing** and **Timing** variables, with a value for each mode, for the length, delay and easing of animations and animation styles. They are written to CSS, SCSS, Tailwind, Swift, Kotlin and design token files.
+- The easing between two keyframes can be a curve or a spring of your own.
 - Inspect gives a frame's animation as React or JavaScript code for the Motion library (motion.dev) and as JSON, beside CSS.
 - **Export animation…** writes a frame's timeline as an animated SVG that plays by itself.
 - **Frame selection** (Ctrl+Alt+G): puts the selected layers in a new frame of exactly their bounds, without moving them.
@@ -38,6 +41,7 @@ them together with Phase 10.
 
 ### Changed
 
+- A `duration` in an imported design token file becomes a Timing variable (it was a number), and a `cubicBezier` an Easing variable (it was skipped).
 - Large files are much quicker to work in: pointing at, clicking and dragging a selection box over pages with thousands of layers, and panning them, no longer slow down with every layer on the page.
 - Large files open much faster: laying out many Auto Layout frames at once no longer slows down with the size of the whole file.
 - `.fig` files with thousands of icons made of combined shapes (union, subtract and so on) open. Before, opening a kit like that did not finish.
@@ -61,6 +65,7 @@ them together with Phase 10.
 - A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
 - Granting a request for access lists the person under **People with access** at once.
+- The tools over the canvas no longer cover the lower part of a dialog, such as **Edit variables** with the Timeline open.
 - An animation's CSS colours text with `color` (not `background-color`), and gives layers of the same name a class each.
 - Variable links in files saved by current versions of Figma were lost on opening.
 - A hidden layer in an Auto Layout frame keeps its size when the frame is resized.

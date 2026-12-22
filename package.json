@@ -84,6 +84,7 @@
       "!server/testing.ts",
       "src/collab/protocol.ts",
       "src/plugins/manifest.ts",
+      "src/core/files/zip.ts",
       "src/i18n/locales/*.json",
       "build/icon.png",
       "LICENSE",
