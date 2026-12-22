@@ -29,6 +29,13 @@ export function DesktopMount({ storage }: { storage: DocumentStorage }) {
   return <DesktopShell bridge={bridge} storage={storage} />;
 }
 
+const OPEN_COLLABORATION = 'evora:open-collaboration';
+
+/** Opens File ▸ Collaboration…, from anywhere in the desktop app's window. */
+export function openCollaborationSettings(): void {
+  window.dispatchEvent(new Event(OPEN_COLLABORATION));
+}
+
 /** Edit commands that act on a text field when one has the keyboard. */
 const TEXT_EDITS: Record<string, NativeEdit> = {
   'edit.undo': 'undo',
@@ -199,7 +206,10 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       })();
     };
 
+    const openSettings = (): void => setSettingsOpen(true);
+    window.addEventListener(OPEN_COLLABORATION, openSettings);
     const stops = [
+      () => window.removeEventListener(OPEN_COLLABORATION, openSettings),
       bridge.onOpenFile((file) => void open(file)),
       bridge.onMenu(onMenu),
       bridge.onPrepareClose(async (action) => {

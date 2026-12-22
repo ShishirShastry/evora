@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { getAccount } from '../../collab/account';
 import type { JsonValue } from '../../core';
-import { createDirectory, type DirectoryEntry } from '../../plugins/directory';
+import { included, listPlugins, type Included, type ListedPlugin } from '../community/included';
+import { createDirectory } from '../../plugins/directory';
 import { compareVersions, parseBundle, PERMISSION_LABELS, BUNDLE_EXTENSION, type PluginBundle } from '../../plugins/manifest';
 import { bundleFromFiles, manifestOf, type PluginFile } from './pluginFiles';
 import type { InstalledPlugin, PluginSource } from '../../plugins/storage';
 import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
-import { clearConsole, log, pluginRegistry, pluginsStore, refreshInstalled, toast, type ManagerTab } from './state';
+import { clearConsole, log, pluginRegistry, pluginsStore, refreshInstalled, toast, type ManagerTab, type Toast } from './state';
 import { dateLocale } from '../../i18n/translate';
 
 /** A rounded well pressed into the dialog, which lists sit in. */
@@ -55,6 +56,61 @@ function chooseFiles(accept: string, multiple: boolean): Promise<File[]> {
 /** Asks to install a bundle: shows what it is and what it asks for, and installs it only when the person agrees. */
 export function askToInstall(bundle: PluginBundle, source: PluginSource): void {
   pluginsStore.setState({ pendingInstall: { bundle, source } });
+}
+
+/** Fetches a plugin found in the directory, or among those that come with Evora, and asks to install it. */
+export function installListed(entry: ListedPlugin, source: Included = included): Promise<void> {
+  return (entry.included ? source.bundle(entry.id) : createDirectory().install(entry.id))
+    .then((bundle) => askToInstall(bundle, 'directory'))
+    .catch((error) => toast(errorText(error), true, 6000));
+}
+
+/** Install, Update or Installed, for a plugin in a list. */
+export function InstallButton({ entry, busy, onInstall }: { entry: ListedPlugin; busy: boolean; onInstall: (entry: ListedPlugin) => void }) {
+  const have = useStore(pluginsStore, (s) => s.installed.find((record) => record.id === entry.id));
+  const newer = have ? compareVersions(entry.version, have.bundle.manifest.version) > 0 : false;
+  return (
+    <button
+      type="button"
+      className={`ev-button !h-7 flex-none !px-3 ${have && !newer ? '' : 'ev-button-primary'}`}
+      aria-label={`${have ? (newer ? 'Update' : 'Installed:') : 'Install'} ${entry.name}`}
+      disabled={busy || (have !== undefined && !newer)}
+      onClick={() => onInstall(entry)}
+    >
+      {have ? (newer ? 'Update' : 'Installed') : 'Install'}
+    </button>
+  );
+}
+
+/** The notifications, and the dialog that asks before installing: for a screen without the editor (the Community). */
+export function PluginInstaller() {
+  const pending = useStore(pluginsStore, (s) => s.pendingInstall);
+  const toasts = useStore(pluginsStore, (s) => s.toasts);
+  useEffect(() => {
+    void refreshInstalled();
+  }, []);
+  return (
+    <>
+      {toasts.length > 0 && (
+        <div className="pointer-events-none fixed bottom-6 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
+          <ToastList toasts={toasts} />
+        </div>
+      )}
+      {pending && <InstallDialog bundle={pending.bundle} source={pending.source} />}
+    </>
+  );
+}
+
+export function ToastList({ toasts }: { toasts: readonly Toast[] }) {
+  return toasts.map((item) => (
+    <div
+      key={item.id}
+      role={item.error ? 'alert' : 'status'}
+      className={`ev-popover pointer-events-auto w-max max-w-[min(520px,calc(100vw-24px))] !rounded-full px-4 py-2 text-[12px] ${item.error ? 'text-danger' : 'text-ink'}`}
+    >
+      {item.message}
+    </div>
+  ));
 }
 
 /**
@@ -383,22 +439,20 @@ function InstalledTab() {
 }
 
 function BrowseTab() {
-  const installed = useStore(pluginsStore, (s) => s.installed);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<'' | 'plugin' | 'widget'>('');
-  const [results, setResults] = useState<DirectoryEntry[] | null>(null);
+  const [results, setResults] = useState<ListedPlugin[] | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
-      createDirectory()
-        .search(query, kind)
-        .then((list) => {
+      listPlugins(createDirectory().search(query, kind), included, { q: query, kind })
+        .then(({ entries, server, error }) => {
           if (cancelled) return;
-          setResults(list);
-          setProblem('');
+          setResults(entries);
+          setProblem(server === 'failed' ? errorText(error) : '');
         })
         .catch((error) => {
           if (cancelled) return;
@@ -412,13 +466,9 @@ function BrowseTab() {
     };
   }, [query, kind]);
 
-  const install = (entry: DirectoryEntry): void => {
+  const install = (entry: ListedPlugin): void => {
     setBusy(entry.id);
-    createDirectory()
-      .install(entry.id)
-      .then((bundle) => askToInstall(bundle, 'directory'))
-      .catch((error) => toast(errorText(error), true, 6000))
-      .finally(() => setBusy(null));
+    void installListed(entry).finally(() => setBusy(null));
   };
 
   return (
@@ -443,34 +493,22 @@ function BrowseTab() {
       {results && results.length === 0 && <p className={EMPTY}>{query ? `Nothing found for “${query}”.` : 'Nothing has been published yet.'}</p>}
       {results && results.length > 0 && (
         <ul className={LIST} aria-label="Directory">
-          {results.map((entry) => {
-            const have = installed.find((record) => record.id === entry.id);
-            const newer = have ? compareVersions(entry.version, have.bundle.manifest.version) > 0 : false;
-            return (
-              <li key={entry.id} className="flex items-start gap-2.5 px-2 py-2.5">
-                <PluginTile name={entry.name} kind={entry.kind} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate font-medium text-ink">{entry.name}</span>
-                    {entry.kind === 'widget' && <span className={CHIP}>Widget</span>}
-                  </div>
-                  <div className="text-[11px] leading-[1.45] text-dim">
-                    {entry.author.name} · {entry.version} · {entry.installs === 1 ? '1 install' : `${entry.installs} installs`}
-                  </div>
-                  {entry.description && <p className="m-0 mt-1 line-clamp-2 leading-[1.45] text-dim">{entry.description}</p>}
+          {results.map((entry) => (
+            <li key={entry.id} className="flex items-start gap-2.5 px-2 py-2.5">
+              <PluginTile name={entry.name} kind={entry.kind} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate font-medium text-ink">{entry.name}</span>
+                  {entry.kind === 'widget' && <span className={CHIP}>Widget</span>}
                 </div>
-                <button
-                  type="button"
-                  className={`ev-button !h-7 flex-none !px-3 ${have && !newer ? '' : 'ev-button-primary'}`}
-                  aria-label={`${have ? (newer ? 'Update' : 'Installed:') : 'Install'} ${entry.name}`}
-                  disabled={busy === entry.id || (have !== undefined && !newer)}
-                  onClick={() => install(entry)}
-                >
-                  {have ? (newer ? 'Update' : 'Installed') : 'Install'}
-                </button>
-              </li>
-            );
-          })}
+                <div className="text-[11px] leading-[1.45] text-dim">
+                  {entry.author.name} · {entry.version} · {entry.included ? 'Included with Evora' : entry.installs === 1 ? '1 install' : `${entry.installs} installs`}
+                </div>
+                {entry.description && <p className="m-0 mt-1 line-clamp-2 leading-[1.45] text-dim">{entry.description}</p>}
+              </div>
+              <InstallButton entry={entry} busy={busy === entry.id} onInstall={install} />
+            </li>
+          ))}
         </ul>
       )}
     </div>

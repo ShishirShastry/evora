@@ -14,11 +14,16 @@ import {
   type ResourceSummary,
 } from '../../collab/community';
 import { documentFromRegisters } from '../../collab/registers';
-import { openFile } from '../../persistence/files';
+import { configuredServerOrigin } from '../../collab/endpoint';
+import { isNoServer } from './included';
+import { desktopBridge } from '../../persistence/desktop';
+import { saveTextToDisk } from '../../persistence/diskIO';
+import { exportFileName, exportFileText, openFile } from '../../persistence/files';
 import type { DocumentStorage } from '../../persistence/storage';
 import { AccountDialog } from '../collab/AccountDialog';
 import { useAccount } from '../collab/hooks';
 import { Dialog } from '../components/Dialog';
+import { openCollaborationSettings } from '../desktop/DesktopMount';
 import { renderCover } from './cover';
 
 /** What is published: a file on this device, or a shared file. */
@@ -72,7 +77,21 @@ export function PublishDialog({ source, storage, onClose, onNavigate, api = defa
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ id: string; version: number } | null>(null);
+  /** Whether there is a server to publish on; null until it has answered. */
+  const [server, setServer] = useState<boolean | null>(null);
+  const [saved, setSaved] = useState(false);
   const sourceKey = source.kind === 'local' ? localSourceKey(source.fileId) : docSourceKey(source.docId);
+
+  useEffect(() => {
+    let current = true;
+    community
+      .tags()
+      .then(() => current && setServer(true))
+      .catch((cause: unknown) => current && setServer(!isNoServer(cause)));
+    return () => {
+      current = false;
+    };
+  }, [community]);
 
   // Whether this file was published before: then this is a new version of it.
   useEffect(() => {
@@ -122,6 +141,64 @@ export function PublishDialog({ source, storage, onClose, onNavigate, api = defa
   }, [account]);
 
   useEffect(() => () => void (coverUrl && URL.revokeObjectURL(coverUrl)), [coverUrl]);
+
+  if (server === false && source.kind === 'local') {
+    const save = async (): Promise<void> => {
+      setError(null);
+      try {
+        const opened = storage && (await openFile(storage, source.fileId));
+        if (!storage || !opened) throw new Error('That file is no longer on this device.');
+        if (await saveTextToDisk(exportFileName(opened.doc.name), await exportFileText(storage, opened.doc, opened.meta))) setSaved(true);
+      } catch (cause) {
+        setError(errorMessage(cause));
+      }
+    };
+    return (
+      <Dialog
+        title="Publish to Community"
+        onClose={onClose}
+        footer={
+          <>
+            <button type="button" className="ev-button" onClick={onClose}>
+              {saved ? 'Done' : 'Cancel'}
+            </button>
+            {desktopBridge() && (
+              <button
+                type="button"
+                className="ev-button"
+                onClick={() => {
+                  onClose();
+                  openCollaborationSettings();
+                }}
+              >
+                Choose a server…
+              </button>
+            )}
+            <button type="button" data-autofocus className="ev-button ev-button-primary" onClick={() => void save()}>
+              Save file to share…
+            </button>
+          </>
+        }
+      >
+        <p className="m-0 mb-3 leading-relaxed text-dim">
+          Publishing puts the file on a team server, where others can find it. {desktopBridge() && configuredServerOrigin() === null
+            ? 'None is set: choose one in File ▸ Collaboration…, or host one from this computer there.'
+            : 'There is none here, or it cannot be reached now.'}
+        </p>
+        <p className="m-0 leading-relaxed text-dim">Without one, save the file and send it however you like. Whoever gets it opens it in Evora with Import file….</p>
+        {saved && (
+          <p role="status" className="m-0 mt-3 text-ink">
+            The file is saved. It has everything in it, pictures included.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="m-0 mt-3 text-danger">
+            {error}
+          </p>
+        )}
+      </Dialog>
+    );
+  }
 
   if (!account) {
     return signIn ? (

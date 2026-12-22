@@ -111,10 +111,10 @@ describe('the Community page', () => {
     expect(went).toEqual(['#/community/r1']);
   });
 
-  it('says so when the server has no plugin directory, or nothing in it, and lists what it has', async () => {
+  it('copes with a server that has no plugin directory, or nothing in it, and lists what it has', async () => {
     renderScreen(server({ directory: 'missing' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Plugins & widgets' }));
-    expect(await screen.findByText('This server has no plugin directory yet.')).toBeTruthy();
+    expect(await screen.findByText('No plugins or widgets have been published yet.')).toBeTruthy();
     cleanup();
 
     renderScreen(server({ directory: 'empty' }));

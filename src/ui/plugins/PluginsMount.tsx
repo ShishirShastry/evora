@@ -17,7 +17,7 @@ import { widgetClickAt } from '../../plugins/widgets';
 import type { InstalledPlugin } from '../../plugins/storage';
 import { useEditorContext } from '../editor/EditorContext';
 import { exportEnvironment } from '../editor/exporting';
-import { InstallDialog, PluginManager } from './PluginManager';
+import { InstallDialog, PluginManager, ToastList } from './PluginManager';
 import { PluginWindow, type UiFrameHandle } from './PluginWindow';
 import { ParameterPrompt, type ParameterAnswer } from './ParameterPrompt';
 import { FONT_CANDIDATES, isFontAvailable } from '../../engine/text/measure';
@@ -334,15 +334,7 @@ export function PluginsMount() {
                 </button>
               </div>
             ))}
-          {toasts.map((item) => (
-            <div
-              key={item.id}
-              role={item.error ? 'alert' : 'status'}
-              className={`ev-popover pointer-events-auto w-max max-w-[min(520px,calc(100vw-24px))] !rounded-full px-4 py-2 text-[12px] ${item.error ? 'text-danger' : 'text-ink'}`}
-            >
-              {item.message}
-            </div>
-          ))}
+          <ToastList toasts={toasts} />
         </div>
       )}
       {managerOpen && <PluginManager />}
