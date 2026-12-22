@@ -1,6 +1,7 @@
 import { approximateMeasurer, createId, isVideoMimeType, readFig, referencedAssetHashes, sha256Hex, toFile, writeFig, type Document, type FigEnvironment, type FigIconFont, type TextMeasurer } from '../core';
 import { buildTrueType, type OutlineCommand, type SubsetGlyph } from '../engine/text/sfnt';
 import { deflateRaw, inflateRaw } from './compression';
+import { hideLayoutGridsAtFirst } from './session';
 import type { DocumentStorage } from './storage';
 
 /**
@@ -67,6 +68,8 @@ export async function importFigBytes(storage: DocumentStorage, bytes: Uint8Array
   const now = new Date().toISOString();
   const doc: Document = { ...read.doc, assets, id: createId() };
   await storage.save(toFile(doc, { createdAt: now, updatedAt: now }));
+  // Figma opens a file with its layout guides hidden.
+  if (Object.values(doc.nodes).some((node) => node.type === 'FRAME' && node.layoutGrids.length > 0)) hideLayoutGridsAtFirst(doc.id);
   return { id: doc.id, notConverted: read.notConverted };
 }
 

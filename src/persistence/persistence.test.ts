@@ -13,7 +13,7 @@ import {
   type NodeId,
   type EvoraFile,
 } from '../core';
-import { createEditorStore } from '../state/editorStore';
+import { createEditorStore, getSession } from '../state/editorStore';
 import { createAutosaver } from './autosave';
 import {
   createFile,
@@ -27,7 +27,7 @@ import {
   saveDocument,
 } from './files';
 import { IndexedDbStorage } from './indexedDbStorage';
-import { loadSession, saveSession } from './session';
+import { hideLayoutGridsAtFirst, loadSession, saveSession } from './session';
 import { MemoryStorage, type DocumentStorage } from './storage';
 
 let dbCounter = 0;
@@ -314,6 +314,19 @@ describe('session memory', () => {
     // The view of a file kept before the application was renamed Evora is still found.
     storage.setItem('open-design:session:older', JSON.stringify({ pageId: 'p2', viewports: {} }));
     expect(loadSession('older', storage)).toEqual({ pageId: 'p2', viewports: {} });
+  });
+
+  it('hides layout guides in an imported file until they are switched on in it', () => {
+    const storage = fakeStorage();
+    hideLayoutGridsAtFirst('doc', storage);
+    const open = () => createEditorStore(createDocument('Imported'), loadSession('doc', storage), { showLayoutGrids: true });
+    const store = open();
+    expect(store.getState().showLayoutGrids).toBe(false);
+    saveSession('doc', getSession(store.getState()), storage);
+    expect(open().getState().showLayoutGrids).toBe(false);
+    store.getState().setShowLayoutGrids(true);
+    saveSession('doc', getSession(store.getState()), storage);
+    expect(open().getState().showLayoutGrids).toBe(true);
   });
 
   it('an editor store starts on the remembered page and view', () => {
