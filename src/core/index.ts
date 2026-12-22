@@ -102,6 +102,7 @@ export * from './prototype/player';
 export * from './prototype/motion';
 export * from './prototype/autoKeyframe';
 export * from './prototype/motionPresets';
+export * from './prototype/motionTokens';
 export * from './prototype/motionCode';
 export * from './prototype/devices';
 export * from './document/motionTypes';

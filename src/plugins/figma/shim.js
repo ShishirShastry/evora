@@ -2377,7 +2377,7 @@ var TEXT_MEMBERS = {
   setRangeHyperlink: rangeSetter('hyperlink', function (value) { return { hyperlink: hyperlinkText(value) }; }, false),
   setRangeListOptions: rangeSetter('listOptions', function (value) {
     if (!isObject(value)) throw new TypeError('Expected listOptions to be { type: "ORDERED" | "UNORDERED" | "NONE" }.');
-    var type = oneOf(value.type, ['ORDERED', 'UNORDERED', 'NONE'], 'listOptions.type');
+    oneOf(value.type, ['ORDERED', 'UNORDERED', 'NONE'], 'listOptions.type');
     return { listType: type === 'ORDERED' ? 'NUMBERED' : type === 'UNORDERED' ? 'BULLETED' : 'NONE' };
   }, true),
   setRangeIndentation: rangeSetter('indentation', function (value) { return { indentLevel: Math.max(0, Math.min(4, finite(value, 'indentation'))) }; }, true),
@@ -3044,7 +3044,8 @@ Object.defineProperty(ROOT, '__id', { value: ROOT_ID });
 // ------------------------------------------------------------------ styles
 
 function styleObject(id) {
-  if (!S.styles[id]) return null;
+  // Animation styles are left out: Figma's are made of parts that Evora's do not have.
+  if (!S.styles[id] || S.styles[id].type === 'MOTION') return null;
   return wrapStyle(id);
 }
 
@@ -3247,9 +3248,43 @@ function collectionData(self) {
   return collection;
 }
 
+var MOTION_EASINGS = { EASE_IN_OUT: 'EASE_IN_AND_OUT', EASE_IN_OUT_BACK: 'EASE_IN_AND_OUT_BACK', CUSTOM: 'CUSTOM_CUBIC_BEZIER' };
+
+/** An easing as Figma's MotionEasing. A spring's bounce is what its damping leaves of the critical one. */
+function toFigmaEasing(value) {
+  var out = { type: MOTION_EASINGS[value.easing] || value.easing };
+  if (value.easing === 'CUSTOM') {
+    var b = value.bezier || [0.42, 0, 0.58, 1];
+    out.easingFunctionCubicBezier = { x1: b[0], y1: b[1], x2: b[2], y2: b[3] };
+  }
+  if (value.easing === 'CUSTOM_SPRING') {
+    var s = value.spring || { mass: 1, stiffness: 100, damping: 15 };
+    out.easingFunctionSpring = { bounce: Math.min(1, Math.max(0, 1 - s.damping / (2 * Math.sqrt(s.stiffness * s.mass)))) };
+  }
+  return out;
+}
+
+function fromFigmaEasing(value) {
+  if (!value || typeof value !== 'object') throw new TypeError('An EASING variable\'s value is an easing, such as { type: \'EASE_OUT\' }.');
+  var type = oneOf(value.type, ['LINEAR', 'EASE_IN', 'EASE_OUT', 'EASE_IN_AND_OUT', 'EASE_IN_BACK', 'EASE_OUT_BACK', 'EASE_IN_AND_OUT_BACK', 'CUSTOM_CUBIC_BEZIER', 'GENTLE', 'QUICK', 'BOUNCY', 'SLOW', 'CUSTOM_SPRING'], 'type');
+  var easing = Object.keys(MOTION_EASINGS).filter(function (key) { return MOTION_EASINGS[key] === value.type; })[0] || value.type;
+  if (easing === 'CUSTOM') {
+    var b = value.easingFunctionCubicBezier || {};
+    return { easing: easing, bezier: [finite(b.x1, 'x1'), finite(b.y1, 'y1'), finite(b.x2, 'x2'), finite(b.y2, 'y2')] };
+  }
+  if (easing === 'CUSTOM_SPRING') {
+    var bounce = finite((value.easingFunctionSpring || {}).bounce, 'bounce');
+    return { easing: easing, spring: { mass: 1, stiffness: 100, damping: 20 * (1 - Math.min(1, Math.max(0, bounce))) } };
+  }
+  return { easing: easing };
+}
+
 function toFigmaValue(value, type) {
   if (value && typeof value === 'object' && typeof value.alias === 'string') return alias(value.alias);
   if (type === 'COLOR' && value && typeof value === 'object') return { r: value.r, g: value.g, b: value.b, a: value.a === undefined ? 1 : value.a };
+  // Figma counts time in seconds.
+  if (type === 'TIMING') return value / 1000;
+  if (type === 'EASING' && value) return toFigmaEasing(value);
   return value;
 }
 
@@ -3263,6 +3298,11 @@ function fromFigmaValue(value, type) {
     return { r: c.r, g: c.g, b: c.b, a: c.a };
   }
   if (type === 'FLOAT') return finite(value, 'value');
+  if (type === 'TIMING') {
+    if (finite(value, 'value') < 0) throw new TypeError('A TIMING variable\'s value is a number of seconds, not below 0.');
+    return value * 1000;
+  }
+  if (type === 'EASING') return fromFigmaEasing(value);
   if (type === 'STRING') {
     if (typeof value !== 'string') throw new TypeError('A STRING variable\'s value is a string.');
     return value;
@@ -3457,7 +3497,7 @@ function wrapCollection(id) {
   return made;
 }
 
-var DEFAULT_VALUES = { COLOR: { r: 0, g: 0, b: 0, a: 1 }, FLOAT: 0, STRING: '', BOOLEAN: false };
+var DEFAULT_VALUES = { COLOR: { r: 0, g: 0, b: 0, a: 1 }, FLOAT: 0, STRING: '', BOOLEAN: false, EASING: { easing: 'EASE_IN_OUT' }, TIMING: 300 };
 
 var variables = {
   getVariableById: function (id) { needRead('figma.variables'); return wrapVariable(id); },
@@ -3489,7 +3529,7 @@ var variables = {
     var target = S.collections[collectionId];
     if (!target) throw new Error('There is no variable collection with the id "' + collectionId + '".');
     if (target.remote) throw new Error('"' + target.name + '" comes from a library: variables are added to it there.');
-    oneOf(resolvedType, ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN'], 'resolvedType');
+    oneOf(resolvedType, ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN', 'EASING', 'TIMING'], 'resolvedType');
     if (typeof name !== 'string' || !name.trim()) throw new TypeError('A variable needs a name.');
     var id = newId();
     var values = {};

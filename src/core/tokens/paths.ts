@@ -1,4 +1,4 @@
-import type { LayerNode, LayerPatch, RGB, VariableType } from '../document/schema';
+import type { EasingValue, LayerNode, LayerPatch, RGB, VariableType, VariableValue } from '../document/schema';
 
 /**
  * Binding keys as paths into a layer, so that a variable can be bound to any
@@ -17,7 +17,10 @@ import type { LayerNode, LayerPatch, RGB, VariableType } from '../document/schem
 export interface RGBA extends RGB {
   a?: number;
 }
-export type Resolved = RGBA | number | string | boolean;
+export type Resolved = RGBA | number | string | boolean | EasingValue;
+
+/** Whether a variable's value is an easing. */
+export const isEasing = (value: VariableValue | null | undefined): value is EasingValue => typeof value === 'object' && value !== null && 'easing' in value;
 
 type Props = Record<string, unknown>;
 const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -56,7 +59,7 @@ export function readPath(node: LayerNode, key: string): unknown {
 }
 
 function colorOf(value: Resolved): RGBA | null {
-  return typeof value === 'object' && value !== null && Number.isFinite(value.r) ? value : null;
+  return typeof value === 'object' && value !== null && 'r' in value && Number.isFinite(value.r) ? value : null;
 }
 const rgbOnly = (c: RGBA): RGB => ({ r: c.r, g: c.g, b: c.b });
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));

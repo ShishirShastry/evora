@@ -766,7 +766,7 @@ export class FigmaHost {
         }
         let out = setTable(doc, 'styles', { [style.id]: next });
         // Layers that use the style follow it.
-        const ref = ({ PAINT: null, TEXT: 'text', EFFECT: 'effects', GRID: 'grids' } as const)[style.type];
+        const ref = ({ PAINT: null, MOTION: null, TEXT: 'text', EFFECT: 'effects', GRID: 'grids' } as const)[style.type];
         const users = (key: keyof StyleRefs) => Object.keys(out.nodes).filter((id) => (out.nodes[id] as LayerNode).styleRefs?.[key] === style.id);
         if (ref) out = applyStyle(out, users(ref), ref, style.id);
         else {
