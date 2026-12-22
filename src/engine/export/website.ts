@@ -2,7 +2,6 @@ import { buildSite, bytesToBase64, getWorldRotation, getWorldBounds, isLayer, ty
 import { fontFamilyCss } from '../../core/site/css';
 import { getRenderBounds } from '../render/scene';
 import { BUNDLED_FONT_FAMILY } from '../text/fonts';
-import { bundledFontFiles, rangeCovers } from '../text/bundledFont';
 import { draw, exportArea, ExportError, type ExportEnvironment } from './export';
 import { exportSvg } from './svg';
 import { buildVectorScene } from './vector';
@@ -148,6 +147,8 @@ const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b
  * only installed on this computer is not given away with the site.
  */
 async function siteFonts(doc: Document, fonts: readonly SiteFont[], codes: ReadonlySet<number>, env: ExportEnvironment): Promise<{ css: string; files: SiteFile[]; missing: string[] }> {
+  // Loaded only now: its list of font files is of no use until a site is made.
+  const { bundledFontFiles, rangeCovers } = await import('../text/bundledFont');
   const rules: string[] = [];
   const files = new Map<string, SiteFile>();
   const missing = new Set<string>();
