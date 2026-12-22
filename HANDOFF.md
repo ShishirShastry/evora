@@ -20,6 +20,15 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
+## Websites (unreleased, no schema change)
+
+- **Settings**: optional `PageNode.website` (`src/core/site/settings.ts`: validator `siteSettingsOf`, `defaultSite`, `siteOf`, and the edits `placeFrame`, `changeSitePage`, `makeHomePage`). Not copied with a duplicated page.
+- **Writer**: `src/core/site/html.ts` (`buildSite`) writes the pages and one stylesheet and says which pictures and fonts are needed; `text.ts` and `css.ts` are its parts. `src/engine/export/website.ts` (`exportWebsite`) makes the files with the editor's renderer, waiting for images still loading (`ImageCache.whenLoaded`), and embeds the file's fonts and Inter. What CSS draws the same is CSS; shapes are SVG; the rest is a PNG at 2x of the layer (`WHOLE`) or of its box under real children (`LOOK`). Page breakpoints are halfway between the widths of a page's frames.
+- **Dialog**: `src/ui/editor/WebsiteDialog.tsx` (`file.website`, opened by `src/state/website.ts`). The preview is `sitePreview` in an iframe with an empty `sandbox`.
+- **Server**: `server/sites.ts` (tables `sites` and `site_files`, routes, and `serveSite` for `/site/<name>/`, called from `app.ts`); client `src/collab/sites.ts`. `Cross-Origin-Opener-Policy` is removed on these pages, since Chrome refuses a sandboxed page that has one.
+- Tests: `src/website.test.ts`, `server/sites.test.ts`, `e2e/websites.spec.ts` (pages compared with the canvas pixel by pixel, also resized) and `e2e/website-publish.spec.ts`. `EVORA_KEEP_PICTURES=1` keeps the compared pictures in `test-results/websites/`.
+- Limits: no animations, hover states, overlays or variable changes (listed in the dialog); lines of text land on whole pixels, up to 1 px from the canvas; a file has one published website; no custom domains (point a web host at the ZIP's files instead).
+
 ## Layout shortcuts and nudge amount (unreleased, no schema change)
 
 - **Frame selection, Resize to fit, Tidy up**: document ops in `src/core/ops/layoutShortcuts.ts` (`frameNodes`, `resizeToFit`, `tidyUp`, each with a `can…` check used by `enabled`), run on the selection as one undo step each by `src/state/layoutShortcuts.ts`. Commands `object.frameSelection` (Ctrl+Alt+G), `object.resizeToFit` (Ctrl+Alt+Shift+R) and `arrange.tidyUp` (Ctrl+Alt+Shift+T), in the main menu and the layer context menu.

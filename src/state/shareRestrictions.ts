@@ -19,6 +19,7 @@ export const RESTRICTED_COMMANDS: ReadonlySet<string> = new Set([
   'file.save',
   'file.saveAs',
   'file.tokens',
+  'file.website',
   'view.inspectTab',
 ]);
 
