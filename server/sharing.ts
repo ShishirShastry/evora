@@ -226,6 +226,14 @@ export function scopeOf(store: Store, doc: DocRow, who: Identity, role: Role | n
   return 'prototype';
 }
 
+/** Whether a register holds the speaker notes of a slide. */
+export const isNotes = (register: { k: string }): boolean => register.k.endsWith(':slideNotes');
+
+/** A file's registers as someone who may open only its prototype (its slide show) gets them: without the speaker notes. */
+export function withoutNotes<R extends { k: string }>(registers: readonly R[]): R[] {
+  return registers.filter((register) => !isNotes(register));
+}
+
 function settingsDto(row: SettingsRow | undefined): SharingSettings {
   return {
     linkScope: row?.link_scope ?? 'file',

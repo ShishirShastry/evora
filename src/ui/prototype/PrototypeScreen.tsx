@@ -13,10 +13,14 @@ import { sharingApi } from '../../collab/sharing';
 import { DeviceFrame } from './DeviceFrame';
 import { deviceArtwork, devicePreset, presentationScale, rgbCss, screenSize } from '../../core/prototype/devices';
 import type { PrototypeSettings } from '../../core/document/motionTypes';
-import { copyPrototypeLink, planPrototypeLink, presentOptions, refusalNotice, SHARE_FIRST_REASON } from './links';
+import { copyPrototypeLink, planPrototypeLink, presentOptions, refusalNotice, SHARE_FIRST_REASON, type LinkTarget } from './links';
+import { PresenterView } from '../slides/PresenterView';
+import { presenterSession } from '../slides/showControl';
+import { SlideShow } from '../slides/SlideShow';
 import {
   adjacentFrame,
   approximateMeasurer,
+  deckToPresent,
   DEVICE_SIZES,
   FileFormatError,
   flowsOf,
@@ -178,7 +182,7 @@ function LocalPrototypeScreen({ storage, fileId, startId, onExit, onShare }: Pro
   }, [storage, fileId]);
 
   const loadAsset = useCallback((hash: string) => storage.loadAsset(hash), [storage]);
-  if (load.status === 'ready') return <Viewer loadAsset={loadAsset} doc={load.doc} startId={startId} onExit={onExit} target={{ kind: 'local', onShare }} />;
+  if (load.status === 'ready') return <Presentation loadAsset={loadAsset} doc={load.doc} startId={startId} onExit={onExit} target={{ kind: 'local', onShare }} />;
   return (
     <Backdrop pulse={load.status === 'loading'}>
       {load.status === 'loading' && <p className="m-0 text-dim">Opening prototype…</p>}
@@ -277,7 +281,7 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
   const home = onHome ?? onExit;
 
   if (load.status === 'identify') return <GuestPrompt api={api} onReady={() => setAttempt((count) => count + 1)} onBack={home} />;
-  if (load.status === 'ready') return <Viewer loadAsset={loadAsset} doc={load.doc} startId={startId} onExit={prototypeOnly && !exitLabel ? home : onExit} exitLabel={exitLabel ?? (prototypeOnly ? 'Back to files' : undefined)} target={{ kind: 'shared', docId, linkAccess }} offline={load.fromCache} />;
+  if (load.status === 'ready') return <Presentation loadAsset={loadAsset} doc={load.doc} startId={startId} onExit={prototypeOnly && !exitLabel ? home : onExit} exitLabel={exitLabel ?? (prototypeOnly ? 'Back to files' : undefined)} target={{ kind: 'shared', docId, linkAccess }} offline={load.fromCache} />;
   const notice = load.status === 'refused' ? refusalNotice(load.code, { signedIn: account !== null, name: account?.user.name ?? null }, load.code === 401 || load.code === 403 || load.code === 404 ? '' : load.message) : null;
   return (
     <Backdrop pulse={load.status === 'loading'}>
@@ -318,21 +322,20 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
   );
 }
 
-/** Where the presentation's file is, which decides what its prototype link is. */
-type LinkTarget = { kind: 'shared'; docId: string; linkAccess: LinkAccess | null } | { kind: 'local'; onShare?: () => void };
-
 /** The card under the bar after "Copy prototype link": the link and who it opens for, or why there is none yet. */
 type LinkCard = { kind: 'copied'; url: string; note: string; done: boolean } | { kind: 'share-first' } | null;
 
-function Viewer({
-  loadAsset,
-  doc,
-  startId,
-  onExit,
-  exitLabel = 'Back to the editor',
-  target,
-  offline = false,
-}: {
+/** What is presented: a page of slides as a slide show (or its presenter view, in a window of its own), anything else as a prototype. */
+function Presentation(props: PresentationProps) {
+  const { doc, startId, loadAsset } = props;
+  const deck = useMemo(() => deckToPresent(doc, startId), [doc, startId]);
+  const presenter = useMemo(() => presenterSession(window.location.hash), []);
+  if (deck === null) return <Viewer {...props} />;
+  if (presenter !== null) return <PresenterView doc={doc} pageId={deck} session={presenter} loadAsset={loadAsset} />;
+  return <SlideShow {...props} pageId={deck} />;
+}
+
+export interface PresentationProps {
   loadAsset: (hash: string) => Promise<StoredAsset | null>;
   doc: Document;
   startId?: string;
@@ -342,7 +345,9 @@ function Viewer({
   target: LinkTarget;
   /** The shared file is the copy kept on this device, as the server could not be reached: said in the bar. */
   offline?: boolean;
-}) {
+}
+
+function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the editor', target, offline = false }: PresentationProps) {
   const flows = useMemo(() => allFlows(doc), [doc]);
   // Where to start: the frame the link names, or the first flow, or the first frame of the first page that has one.
   const initial = useMemo<NodeId | null>(() => {

@@ -9,6 +9,7 @@ export * from './math/matrix';
 export * from './document/schema';
 export * from './document/factory';
 export * from './document/pageKind';
+export * from './slides/slides';
 export * from './document/mutate';
 export * from './document/validate';
 export * from './document/serialize';

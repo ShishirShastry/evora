@@ -7,6 +7,7 @@ import { PopupMenu } from '../components/Menu';
 const NEW_FILES: readonly { kind: FileKind; label: string }[] = [
   { kind: 'DESIGN', label: 'Design file' },
   { kind: 'WHITEBOARD', label: 'Whiteboard' },
+  { kind: 'SLIDES', label: 'Slides' },
 ];
 
 /** The arrow beside a "New file" button: starts a file of another kind. */

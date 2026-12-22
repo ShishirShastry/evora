@@ -1,4 +1,4 @@
-import { approximateMeasurer, createId, isVideoMimeType, readFig, referencedAssetHashes, sha256Hex, toFile, writeFig, type Document, type FigEnvironment, type TextMeasurer } from '../core';
+import { approximateMeasurer, createId, isVideoMimeType, readFig, referencedAssetHashes, sha256Hex, slidesNotWritten, toFile, writeFig, type Document, type FigEnvironment, type TextMeasurer } from '../core';
 import { deflateRaw, inflateRaw } from './compression';
 import type { DocumentStorage } from './storage';
 
@@ -43,5 +43,6 @@ export async function exportFigBytes(storage: DocumentStorage, doc: Document): P
     // A video fill goes as its poster frame: the video itself is not written.
     if (asset && !isVideoMimeType(asset.mimeType)) images[hash] = { bytes: new Uint8Array(asset.bytes) };
   }
-  return writeFig(doc, images, environment());
+  const out = await writeFig(doc, images, environment());
+  return { ...out, notWritten: [...out.notWritten, ...slidesNotWritten(doc)] };
 }

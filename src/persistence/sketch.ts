@@ -1,4 +1,4 @@
-import { approximateMeasurer, createId, isVideoMimeType, readSketch, referencedAssetHashes, sha256Hex, toFile, writeSketch, type Document, type TextMeasurer } from '../core';
+import { approximateMeasurer, createId, isVideoMimeType, readSketch, referencedAssetHashes, sha256Hex, slidesNotWritten, toFile, writeSketch, type Document, type TextMeasurer } from '../core';
 import { inflateRaw } from './compression';
 import type { DocumentStorage } from './storage';
 
@@ -37,5 +37,6 @@ export async function exportSketchBytes(storage: Pick<DocumentStorage, 'loadAsse
     // A video fill goes as its poster frame: the video itself is not written.
     if (asset && !isVideoMimeType(asset.mimeType)) images[hash] = { bytes: new Uint8Array(asset.bytes) };
   }
-  return writeSketch(doc, images);
+  const out = writeSketch(doc, images);
+  return { ...out, notWritten: [...out.notWritten, ...slidesNotWritten(doc)] };
 }

@@ -478,6 +478,8 @@ function exportSettings(value: unknown): ExportSetting[] {
   return out;
 }
 
+/** The most characters the speaker notes of one slide may have. */
+export const SLIDE_NOTES_LIMIT = 20_000;
 /** The most text plugin data on one layer may hold, all of it together. */
 export const PLUGIN_DATA_LIMIT = 100_000;
 /** The most a frame keeps of its deleted main component, for "Restore component". */
@@ -1083,6 +1085,12 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.overlayCloseOutside = raw.overlayCloseOutside !== false;
     const motion = motionOf(raw.motion);
     if (motion) layer.motion = motion;
+    if (typeof raw.slideNotes === 'string' && raw.slideNotes) layer.slideNotes = raw.slideNotes.slice(0, SLIDE_NOTES_LIMIT);
+    if (isObject(raw.slideTransition)) {
+      const next = transition(raw.slideTransition);
+      if (next.type !== 'INSTANT') layer.slideTransition = next;
+    }
+    if (raw.slideSkipped === true) layer.slideSkipped = true;
     layer.overlayBackground = isObject(raw.overlayBackground) ? { color: rgb(raw.overlayBackground.color, BLACK_RGB), opacity: finite(raw.overlayBackground.opacity, 0.5, 0, 1), ...(typeof raw.overlayBackground.blur === 'number' && finite(raw.overlayBackground.blur, 0, 0, 200) > 0 ? { blur: finite(raw.overlayBackground.blur, 0, 0, 200) } : {}) } : null;
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);

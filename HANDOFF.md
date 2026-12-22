@@ -20,6 +20,18 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
+## Slides (unreleased, optional schema additions, no version bump)
+
+- **Model** (`src/core/slides/slides.ts`). A page with `pageKind: 'SLIDES'` is a deck; every plain frame directly on it is a slide (not sections, components or instances). The order of the deck is the order of the page's layers. Optional frame fields: `slideNotes`, `slideTransition` (to the next slide, as in Figma Slides), `slideSkipped`. Layouts (`SLIDE_LAYOUTS`) only make ordinary layers.
+- **Places on the canvas follow the order**, five a row: the store runs `arrangeSlides` after every edit and `settleSlides` at the end of a gesture, where a dragged slide takes the place it was dropped at. Changes from other people are not rearranged as they arrive, so two slides added at the same moment by two people lie on top of each other until the next edit.
+- **Editor** (`src/state/slides.ts`, `src/ui/slides/`): `SlidesPanel` (in place of the Pages list until there is a second page), `SlideNotes` under the canvas (one undo step a visit), `SlideSection` at the head of the Design tab. Commands `slides.*`, in a **Slides** menu shown on slides pages only.
+- **Slide show** (`SlideShow.tsx`). `PrototypeScreen` shows it instead of the prototype viewer when `deckToPresent` finds that the frame it starts on is on a slides page. It plays the slides with the same `Player`, so interactions, motion and videos work; a click that nothing on the slide uses goes on.
+- **Presenter view** (`PresenterView.tsx`): the same address with `?presenter=<session>`, in a second window that talks to the show over a `BroadcastChannel` (`showControl.ts`). The show is in charge. It is not offered in embeds or to people whose link opens the prototype only. The desktop app opens no other windows; `isPresenterView` in `electron/main.ts` lets this one through, without the desktop bridge.
+- **Notes stay private to the file**: for someone with a prototype-only link the server leaves `slideNotes` out of the registers it sends, over HTTP and over the live connection (`withoutNotes` in `server/sharing.ts`). Anyone who can open the file itself reads them.
+- **PDF**: `exportDeck` exports the page with everything but the shown slides hidden (`deckForExport`), 960 points wide.
+- Tests: `src/slides.test.ts`, `server/sharing-controls.test.ts` (speaker notes), `e2e/slides.spec.ts`, `e2e/desktop.spec.ts` (presenter view).
+- **Not built:** opening or saving PowerPoint and Figma's `.deck` files, slide numbers and footers, themes and templates to choose from, showing parts of a slide one after another without prototype interactions, polls and other live audience features, and the presenter view on another device.
+
 ## Spatial index and benchmarks (unreleased, no schema change)
 
 - **Index** (`src/core/scene/spatial.ts`). `childrenNear(doc, parentId, rect, reach)` gives the children of a container that may reach into a rectangle, from a packed tree of boxes, for containers of 64 children or more that are not turned; null means "walk them all". It only leaves children out; callers still test exactly what they tested before. Used by `hitTestDeepest`, `nodesInRect`, `deepNodesInRect`, `layersAtPoint`, `containerAt` and `renderScene` (page and children lists, outline mode too).

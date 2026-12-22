@@ -189,7 +189,7 @@ function destinationChoices(doc: Document, layer: LayerNode, type: ActionType): 
     .map((frame) => [frame.id, frame.name]);
 }
 
-function TransitionEditor({ label, value, onChange }: { label: string; value: Transition; onChange: (next: Transition) => void }) {
+export function TransitionEditor({ label, value, onChange }: { label: string; value: Transition; onChange: (next: Transition) => void }) {
   const timed = value.type !== 'INSTANT';
   return (
     <>

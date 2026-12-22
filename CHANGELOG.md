@@ -13,6 +13,7 @@ them together with Phase 10.
 
 ### Added
 
+- **Slides**: a new kind of file (the arrow beside **New design file** ▸ **Slides**) for making and giving presentations. The left panel lists the slides, to add with eight layouts, reorder, rename, duplicate, skip and delete; each has speaker notes and a transition to the next one. **Present** shows them as a slide show that fills the window, and its **Presenter view** opens your notes, the next slide and a timer in a second window. **Slides ▸ Export slides as PDF** writes a page for each slide. Speaker notes are not sent to people whose link opens the prototype only.
 - **Frame selection** (Ctrl+Alt+G): puts the selected layers in a new frame of exactly their bounds, without moving them.
 - **Resize to fit** (Ctrl+Alt+Shift+R): fits the selected frames to their visible children; Auto Layout frames are set to hug, and sections keep their padding.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
@@ -27,6 +28,7 @@ them together with Phase 10.
 - A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
 - Granting a request for access lists the person under **People with access** at once.
+- The file's header no longer grows for a moment while a file is being saved, which moved the panel under it and could lose a click there.
 
 ## [1.3.0] - 2026-12-21
 

@@ -16,6 +16,7 @@
  * (`ListedDoc`: `mainId` and `branches`).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { scopeOf, withoutNotes } from './sharing.ts';
 import { createHash } from 'node:crypto';
 import { createReadStream, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -1010,8 +1011,9 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
     }),
 
     route('GET', '/api/documents/:id/registers', (ctx, params) => {
-      const { doc } = docOf(ctx, params.id as string);
-      return { seq: doc.seq, registers: store.registersSince(doc.id, 0) };
+      const { doc, role } = docOf(ctx, params.id as string);
+      const registers = store.registersSince(doc.id, 0);
+      return { seq: doc.seq, registers: scopeOf(store, doc, ctx.who, role) === 'prototype' ? withoutNotes(registers) : registers };
     }),
 
     // ---- images
