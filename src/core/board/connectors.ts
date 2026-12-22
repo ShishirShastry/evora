@@ -4,6 +4,7 @@ import { isFrame, isLayer, isVector, type DesignNode, type Document, type LayerN
 import { type Point, type Rect } from '../math/geometry';
 import { applyToPoint, applyToVector, invert, type Matrix } from '../math/matrix';
 import { addLayer } from '../ops/nodes';
+import { nodesThat } from '../scene/facts';
 import { getAncestorIds, getDescendantIds, getPageIdOf, getWorldBounds, getWorldMatrix } from '../scene/tree';
 import { layersAtPoint } from '../scene/select';
 import { fitVectorNode } from '../vector/fit';
@@ -123,14 +124,16 @@ function detachedEnd(previous: Document, doc: Document, id: NodeId, end: Connect
   return null;
 }
 
+/** In an instance a connector is as its component has it. */
+const ownConnector = (node: DesignNode): boolean => isConnector(node) && node.sourceId === null;
+
 /** Draws every connector to the layers it joins. An end whose layer is gone stays where it was. */
 export function settleConnectors(previous: Document, doc: Document): Document {
   if (previous.nodes === doc.nodes) return doc;
   const changes: Record<NodeId, DesignNode> = {};
-  for (const id in doc.nodes) {
+  for (const id of nodesThat(doc.nodes, 'connectors', ownConnector)) {
     const node = doc.nodes[id];
-    // In an instance a connector is as its component has it.
-    if (!isConnector(node) || node.sourceId !== null) continue;
+    if (!isConnector(node)) continue;
     const points = connectorPoints(doc, id);
     if (!points) continue;
     const was = previous.nodes[id];

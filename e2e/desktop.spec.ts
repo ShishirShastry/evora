@@ -463,6 +463,32 @@ test('"Host a team server" starts the collaboration server, which answers /api/h
   await expect.poll(async () => fetch(`http://127.0.0.1:${HOST_PORT}/api/health`).then(() => 'up', () => 'down')).toBe('down');
 });
 
+test('the presenter view of a slide show opens in a window of its own, without the bridge, and closes with the show’s window', async () => {
+  const { app, page, errors } = await launch(tempFolder());
+  await page.getByRole('button', { name: 'New file of another kind' }).click();
+  await page.getByRole('menuitem', { name: 'Slides', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Speaker notes' }).fill('Thank the hosts');
+  await page.getByRole('button', { name: 'New slide', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Slides' }).getByRole('option')).toHaveCount(2);
+  await page.getByRole('listbox', { name: 'Slides' }).getByRole('option').first().click();
+  await page.getByRole('button', { name: 'Present prototype', exact: true }).click();
+  await expect(page.getByRole('application', { name: 'Slide show' })).toBeVisible();
+  const opening = app.waitForEvent('window');
+  await page.getByRole('button', { name: 'Presenter view' }).click();
+  const presenter = await opening;
+  await expect(presenter.getByRole('region', { name: 'Speaker notes' })).toContainText('Thank the hosts');
+  await presenter.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('status', { name: 'Current slide' })).toHaveText('Slide 2 of 2: Slide 2');
+  expect(await presenter.evaluate(() => 'evoraDesktop' in window)).toBe(false);
+  expect(await page.evaluate(() => 'evoraDesktop' in window)).toBe(true);
+  // Any other window is still refused.
+  expect(await page.evaluate(() => window.open(`${location.origin}/#/`) === null)).toBe(true);
+  const gone = presenter.waitForEvent('close');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((window) => !window.webContents.getURL().includes('presenter='))?.close());
+  await gone;
+  expect(errors).toEqual([]);
+});
+
 test('another language: the native menus and dialogs follow the one chosen in the window, also at the next start', async () => {
   const data = tempFolder();
   const menuLabels = (app: ElectronApplication): Promise<string[]> => app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.map((item) => item.label) ?? []);

@@ -5,6 +5,7 @@ import { figBindingsIn } from './figBindings';
 import type { FigAssignments } from './figComponentProps';
 import { FIG_SIZING, figArcIn, figSizingIn } from './figInside';
 import { miterAngleOfLimit } from '../vector/strokeStyle';
+import { figLanguageIn } from './figText';
 import { guidKey, isNoGuid, list, num, obj, str } from './figFields';
 import type { KiwiObject, KiwiValue } from './kiwi';
 
@@ -244,9 +245,18 @@ async function convert(override: KiwiObject, before: KiwiObject, target: LayerNo
   if (Object.keys(TEXT_FIELDS).map(has).some(Boolean) && target.type === 'TEXT') {
     const text = await ctx.text(merged);
     for (const [field, keys] of Object.entries(TEXT_FIELDS)) if (override[field] !== undefined) for (const key of keys) props[key] = text[key];
+    if (override.textData !== undefined && text.direction !== (target.direction ?? 'AUTO')) props.direction = text.direction;
     // Spacing and leading kept as a share of the font's size follow it.
     if (override.fontSize !== undefined) {
       for (const field of ['lineHeight', 'letterSpacing']) if (['PERCENT', 'RAW'].includes(str(obj(merged[field]).units)) && text[field] !== null) props[field] = text[field];
+    }
+  }
+
+  if (target.type === 'TEXT') {
+    const language = figLanguageIn(override);
+    if (language !== undefined) {
+      props.language = language;
+      read.add('textLanguage').add('pluginData');
     }
   }
 
@@ -255,14 +265,14 @@ async function convert(override: KiwiObject, before: KiwiObject, target: LayerNo
     if (has('stackCounterSpacing')) props.counterAxisSpacing = num(override.stackCounterSpacing);
     if (has('gridColumnGap')) props.itemSpacing = num(override.gridColumnGap);
     if (has('gridRowGap')) props.counterAxisSpacing = num(override.gridRowGap);
-    // The right and bottom padding are the left and top one where the node does not say otherwise.
+    // A right or bottom padding that the file does not give is 0, whatever the left and top ones are.
     if (has('stackHorizontalPadding')) {
       props.paddingLeft = num(override.stackHorizontalPadding);
-      if (merged.stackPaddingRight === undefined) props.paddingRight = props.paddingLeft;
+      if (merged.stackPaddingRight === undefined) props.paddingRight = 0;
     }
     if (has('stackVerticalPadding')) {
       props.paddingTop = num(override.stackVerticalPadding);
-      if (merged.stackPaddingBottom === undefined) props.paddingBottom = props.paddingTop;
+      if (merged.stackPaddingBottom === undefined) props.paddingBottom = 0;
     }
     if (has('stackPaddingRight')) props.paddingRight = num(override.stackPaddingRight);
     if (has('stackPaddingBottom')) props.paddingBottom = num(override.stackPaddingBottom);

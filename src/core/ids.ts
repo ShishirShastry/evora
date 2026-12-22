@@ -4,16 +4,20 @@ const ID_LENGTH = 16;
 // so every character is uniformly distributed.
 const REJECT_FROM = 248;
 
+/** Random bytes are asked for a good many at a time: opening a large file makes tens of thousands of IDs. */
+const pool = new Uint8Array(4096);
+let used = pool.length;
+
 /** Creates a stable, globally unique ID for a document or node. */
 export function createId(): string {
   let out = '';
-  const bytes = new Uint8Array(ID_LENGTH * 2);
   while (out.length < ID_LENGTH) {
-    crypto.getRandomValues(bytes);
-    for (let i = 0; i < bytes.length && out.length < ID_LENGTH; i++) {
-      const byte = bytes[i] as number;
-      if (byte < REJECT_FROM) out += ALPHABET[byte % 62];
+    if (used === pool.length) {
+      crypto.getRandomValues(pool);
+      used = 0;
     }
+    const byte = pool[used++] as number;
+    if (byte < REJECT_FROM) out += ALPHABET[byte % 62];
   }
   return out;
 }

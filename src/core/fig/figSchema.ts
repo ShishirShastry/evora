@@ -92,7 +92,8 @@ message PrototypeDevice { PrototypeDeviceType type = 1; Vector size = 2; string 
 message StyleId { GUID guid = 1; }
 message SymbolData { GUID symbolID = 1; }
 message TextData { string characters = 1; uint[] characterStyleIDs = 2; NodeChange[] styleOverrideTable = 3; TextLineData[] lines = 12; }
-message TextLineData { LineType lineType = 1; int indentationLevel = 2; bool isFirstLineOfList = 8; }
+enum SourceDirectionality { AUTO = 0; LTR = 1; RTL = 2; }
+message TextLineData { LineType lineType = 1; int indentationLevel = 2; bool isFirstLineOfList = 8; SourceDirectionality sourceDirectionality = 9; }
 message VariableAnyValue { bool boolValue = 1; string textValue = 2; float floatValue = 3; VariableID alias = 4; Color colorValue = 5; }
 message VariableData { VariableAnyValue value = 1; VariableDataType dataType = 2; VariableResolvedDataType resolvedDataType = 3; }
 message VariableDataMap { VariableDataMapEntry[] entries = 1; }

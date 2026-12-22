@@ -5,6 +5,7 @@ import { commandRestricted } from './shareRestrictions';
 import { openDesignExport, openDesignImport } from './designFormats';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
+import { currentSlideId, firstShownSlide, newSlide, onSlidesPage, targetSlides, toggleSkipSlides } from './slides';
 import { prepareExportFonts } from '../engine/export/fontExport';
 import {
   croppedPaint,
@@ -23,6 +24,7 @@ import {
   detachInstances,
   detachNested,
   getPageIdOf,
+  slideOf,
   instanceOf,
   libraryOf,
   isComponent,
@@ -991,6 +993,8 @@ export interface AppActions {
   openLibraryTool?(tool: 'tokens' | 'extended' | 'updateInstance'): void;
   /** Opens the dialog that exports everything in the file that has export settings. */
   openExport?(): void;
+  /** Saves the slides page as a PDF, a page for each slide. */
+  exportSlides?(): void;
   /** Copies the selection to the system clipboard as a picture, as SVG text or as CSS. */
   copyAs?(kind: 'PNG' | 'SVG' | 'CSS'): void;
   /** Copies a link that opens this file with the selected layers selected. */
@@ -1048,7 +1052,7 @@ export interface KeyBinding {
   alt?: boolean;
 }
 
-export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Object' | 'Arrange' | 'Help';
+export type CommandGroup = 'Tools' | 'File' | 'Edit' | 'View' | 'Object' | 'Arrange' | 'Slides' | 'Help';
 
 export interface Command {
   id: string;
@@ -1459,6 +1463,21 @@ export const COMMANDS: readonly Command[] = [
     checked: (state) => state.showMaskOutlines === true,
     run: ({ store }) => store.getState().setShowMaskOutlines(!store.getState().showMaskOutlines),
   },
+  // Slides (core/slides/slides.ts): in the menus while a slides page is open.
+  { id: 'slides.new', label: 'New slide', group: 'Slides', enabled: (s) => onSlidesPage(s) && !s.readOnly, run: ({ store }) => newSlide(store) },
+  {
+    id: 'slides.skip',
+    label: 'Skip in slide show',
+    group: 'Slides',
+    enabled: (s) => currentSlideId(s) !== null && !s.readOnly,
+    checked: (s) => {
+      const ids = targetSlides(s);
+      return ids.length > 0 && ids.every((id) => slideOf(s.doc, id)?.slideSkipped === true);
+    },
+    run: ({ store }) => toggleSkipSlides(store),
+  },
+  { id: 'slides.present', label: 'Present from the beginning', group: 'Slides', enabled: (s) => firstShownSlide(s) !== null, run: ({ store, app }) => app.present?.(firstShownSlide(store.getState()) ?? undefined) },
+  { id: 'slides.exportPdf', label: 'Export slides as PDF', group: 'Slides', enabled: (s) => firstShownSlide(s) !== null, run: ({ app }) => app.exportSlides?.() },
   {
     id: 'view.present',
     label: 'Present prototype',

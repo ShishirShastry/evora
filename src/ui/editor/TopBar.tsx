@@ -175,7 +175,8 @@ export function FileHeader() {
             aria-hidden="true"
             className={`inline-block h-1.5 w-1.5 flex-none rounded-full transition-colors duration-300 ${tone === 'bad' ? 'bg-danger' : tone === 'ok' ? 'bg-success' : 'bg-[#f5a524]'}`}
           />
-          {shared ? statusLabel(liveStatus, pending) : SAVE_LABELS[saveStatus]}
+          {/* On one line: a header that grows as the file is saved would move what is under it, and lose a click there. */}
+          <span className="min-w-0 truncate">{shared ? statusLabel(liveStatus, pending) : SAVE_LABELS[saveStatus]}</span>
         </span>
       </div>
       <button

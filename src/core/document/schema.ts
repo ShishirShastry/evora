@@ -250,8 +250,11 @@ export interface AssetInfo {
     weightMax?: number;
     /** The characters the file covers, as a CSS unicode-range (optional; absent = all): Google Fonts come in one file per script. */
     unicodeRange?: string;
-    /** Where it came from (optional): 'google' for a Google Fonts file, absent for an uploaded one. */
-    source?: 'google';
+    /**
+     * Where it came from (optional): 'google' for a Google Fonts file, 'figma' for the icons of a `.fig` file (it is used
+     * only where the real font is not installed), absent for an uploaded one.
+     */
+    source?: 'google' | 'figma';
   };
   /** For a video asset (optional): how long it plays, in seconds. */
   duration?: number;
@@ -534,8 +537,8 @@ export interface Guide {
 }
 
 /** Pages that are not for designs (see document/pageKind.ts). */
-export type PageKind = 'WHITEBOARD';
-export const PAGE_KINDS: readonly PageKind[] = ['WHITEBOARD'];
+export type PageKind = 'WHITEBOARD' | 'SLIDES';
+export const PAGE_KINDS: readonly PageKind[] = ['WHITEBOARD', 'SLIDES'];
 
 export interface PageNode extends NodeBase {
   type: 'PAGE';
@@ -1362,6 +1365,12 @@ export interface FrameNode extends LayerBase {
   type: 'FRAME';
   /** Keyframe animation of this frame and its layers (1.1). Optional: none. */
   motion?: Motion;
+  /** On a slide (core/slides/slides.ts), all optional: the speaker notes, */
+  slideNotes?: string;
+  /** how it gives way to the next slide in the slide show (absent: at once), */
+  slideTransition?: Transition;
+  /** and whether the slide show passes over it. */
+  slideSkipped?: boolean;
   /** Whether this frame is a component, an instance of one, or neither. */
   kind: FrameKind;
   /** A component's description, shown where it is chosen. */
@@ -1904,6 +1913,9 @@ export function hasCornerRadius(node: DesignNode | undefined): node is FrameNode
 
 /** A partial update for a layer. Type-specific keys only make sense on the matching node types. */
 export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
+  slideNotes?: string;
+  slideTransition?: Transition;
+  slideSkipped?: boolean;
   code?: LayerCode;
   clipsContent?: boolean;
   overflow?: Overflow;

@@ -1,3 +1,4 @@
+import { changedIds } from '../document/changes';
 import { patchNodes } from '../document/mutate';
 import { mergeTagMaps } from './opentype';
 import type {
@@ -445,9 +446,9 @@ export function setTextStyle(doc: Document, ids: readonly NodeId[], patch: Layer
 export function fitTextRanges(previous: Document, doc: Document): Document {
   if (previous.nodes === doc.nodes) return doc;
   const patches: Record<NodeId, LayerPatch> = {};
-  for (const id in doc.nodes) {
+  for (const id of changedIds(previous.nodes, doc.nodes)) {
     const node = doc.nodes[id];
-    if (!node || node.type !== 'TEXT' || node === previous.nodes[id] || node.styleRanges.length === 0) continue;
+    if (!node || node.type !== 'TEXT' || node.styleRanges.length === 0) continue;
     if (!rangesAreNormal(node.styleRanges, node.characters.length)) patches[id] = { styleRanges: normalizeRanges(node.styleRanges, node.characters.length) };
   }
   return patchNodes(doc, patches);

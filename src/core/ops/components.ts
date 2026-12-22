@@ -1,7 +1,9 @@
+import { factsOf } from '../scene/facts';
+import { changedIds, familyOf, idsOf, type Family } from '../document/changes';
 import { inComponent, isComponent, isInstance, mirrorsIn, propsOf } from '../components/instances';
 import { createLayer } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
-import { isFrame, isLayer, isPage, type Document, type FrameNode, type LayerNode, type LayerPatch, type NodeId } from '../document/schema';
+import { isFrame, isLayer, isPage, type Document, type FrameNode, type LayerNode, type LayerPatch, type NodeId, type NodeMap } from '../document/schema';
 import { transformedBounds, unionRects, type Point, type Rect } from '../math/geometry';
 import { applyToPoint, invert, multiply } from '../math/matrix';
 import { getAncestorIds, getChildIds, getPageIdOf, getWorldMatrix, sortByPaintOrder, topLevelIds } from '../scene/tree';
@@ -67,13 +69,45 @@ export function createComponent(doc: Document, ids: readonly NodeId[]): { doc: D
 }
 
 /** Every component of the document, in the order of their names. */
-export function listComponents(doc: Document): FrameNode[] {
+export function listComponents(doc: Document): readonly FrameNode[] {
+  const family = familyOf(doc.nodes);
+  const last = componentLists.get(family);
+  const list = (last && relisted(last, doc.nodes)) ?? listed(doc);
+  componentLists.set(family, { nodes: doc.nodes, list });
+  return list;
+}
+
+/** How many instances show a component. */
+export function countInstances(doc: Document, componentId: NodeId): number {
+  let count = 0;
+  for (const id of factsOf(doc.nodes).usersOf(componentId)) if ((doc.nodes[id] as FrameNode).componentId === componentId) count++;
+  return count;
+}
+
+/** For each document, its components as last listed. Most edits change none, and sorting ten thousand names takes long. */
+const componentLists = new WeakMap<Family, { nodes: NodeMap; list: readonly FrameNode[] }>();
+
+const byName = new Intl.Collator();
+
+function listed(doc: Document): FrameNode[] {
   const out: FrameNode[] = [];
-  for (const id in doc.nodes) {
+  for (const id of idsOf(doc.nodes)) {
     const node = doc.nodes[id];
     if (isComponent(node)) out.push(node);
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  return out.sort((a, b) => byName.compare(a.name, b.name) || (a.id < b.id ? -1 : 1));
+}
+
+/** The last list brought to another version: the very same when no component changed. Null when it has to be made again. */
+function relisted(last: { nodes: NodeMap; list: readonly FrameNode[] }, nodes: NodeMap): readonly FrameNode[] | null {
+  let changed = false;
+  for (const id of changedIds(last.nodes, nodes)) {
+    const [before, after] = [last.nodes[id], nodes[id]];
+    if (!isComponent(before) && !isComponent(after)) continue;
+    if (!isComponent(before) || !isComponent(after) || before.name !== after.name) return null;
+    changed = true;
+  }
+  return changed ? last.list.map((component) => nodes[component.id] as FrameNode) : last.list;
 }
 
 /**

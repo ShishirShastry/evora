@@ -692,4 +692,25 @@ describe('the figma global', () => {
     expect((named(doc, 'V') as { network: { vertices: unknown[] } }).network.vertices.length).toBeGreaterThanOrEqual(3);
     expect(getChildIds(doc, named(doc, 'SVG').id).length).toBeGreaterThan(0);
   });
+
+  it('sets how a text wraps and whether its first line is trimmed', async () => {
+    const store = editor();
+    const id = add(store, 'TEXT', { name: 'Title', characters: 'Hello there' } as never);
+    const sandbox = await run(
+      store,
+      `
+      const text = figma.getNodeById('${id}');
+      console.log(text.textWrapStyle, text.leadingTrim);
+      await figma.loadFontAsync(text.fontName);
+      text.textWrapStyle = 'BALANCE';
+      text.leadingTrim = 'CAP_HEIGHT';
+      console.log(text.textWrapStyle, text.leadingTrim, text.getRangeTextWrapStyle(0, 3), text.getStyledTextSegments(['textWrapStyle', 'leadingTrim'])[0].leadingTrim);
+      try { text.textWrapStyle = 'SIDEWAYS'; } catch (e) { console.log(e.name); }
+      figma.closePlugin();
+      `,
+    );
+    expect(errors(sandbox)).toEqual([]);
+    expect(logs(sandbox)).toEqual(['AUTO NONE', 'BALANCE CAP_HEIGHT BALANCE CAP_HEIGHT', 'TypeError']);
+    expect(store.getState().doc.nodes[id]).toMatchObject({ textWrap: 'BALANCE', leadingTrim: 'CAP_HEIGHT' });
+  });
 });

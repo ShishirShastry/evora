@@ -1,7 +1,8 @@
 import { DEFAULT_MOTION, MOTION_MAX_DURATION, type AppliedMotionStyle, type Keyframe, type Motion, type MotionProperty, type MotionStyleKeyframe, type MotionStyleTrack, type MotionStyleValues, type MotionTrack } from '../document/motionTypes';
 import { patchNodes, setTable } from '../document/mutate';
-import { isLayer, type Document, type EasingValue, type FrameNode, type LayerNode, type LayerPatch, type NodeId, type RGB, type Style } from '../document/schema';
+import { isLayer, type DesignNode, type Document, type EasingValue, type FrameNode, type LayerNode, type LayerPatch, type NodeId, type RGB, type Style } from '../document/schema';
 import { createId } from '../ids';
+import { nodesThat } from '../scene/facts';
 import { getDescendantIds } from '../scene/tree';
 import { isEasing } from '../tokens/paths';
 import { resolveVariable } from '../tokens/tokens';
@@ -235,6 +236,8 @@ function resolvedMotion(previous: Document, doc: Document, frame: FrameNode & { 
 const usesTokens = (motion: Motion): boolean =>
   Boolean(motion.durationVariable || motion.delayVariable || motion.styles) || motion.tracks.some((track) => track.keyframes.some((frame) => frame.easingVariable || frame.style));
 
+const followsTokens = (node: DesignNode): boolean => isLayer(node) && node.type === 'FRAME' && !!node.motion && node.sourceId === null && node.componentId === null && usesTokens(node.motion);
+
 /**
  * Writes the variables and animation styles of every timeline into it.
  * `previous` is the document before the last change. Copies of a component's
@@ -243,13 +246,42 @@ const usesTokens = (motion: Motion): boolean =>
  */
 export function applyMotionTokens(previous: Document, doc: Document): Document {
   const patches: Record<NodeId, LayerPatch> = {};
-  for (const id in doc.nodes) {
-    const node = doc.nodes[id];
-    if (!isLayer(node) || node.type !== 'FRAME' || !node.motion || node.sourceId !== null || node.componentId !== null || !usesTokens(node.motion)) continue;
-    const motion = resolvedMotion(previous, doc, node as FrameNode & { motion: Motion });
+  for (const id of nodesThat(doc.nodes, 'followTimelineTokens', followsTokens)) {
+    const node = doc.nodes[id] as FrameNode & { motion: Motion };
+    const motion = resolvedMotion(previous, doc, node);
     if (motion !== node.motion) patches[id] = { motion } as LayerPatch;
   }
   return Object.keys(patches).length > 0 ? patchNodes(doc, patches) : doc;
+}
+
+/**
+ * A timeline that was read back from a file whose keyframes do not say which
+ * style wrote them, with its uses of styles again: a use counts when every
+ * keyframe the style gives is there with its value. One changed since stays
+ * as ordinary keyframes.
+ */
+export function linkMotionStyles(doc: Document, frameId: NodeId, motion: Motion, uses: readonly Omit<AppliedMotionStyle, 'id'>[]): Motion {
+  const near = (a: number | RGB, b: number | RGB): boolean =>
+    typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 0.01 : typeof a === 'object' && typeof b === 'object' && Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.01;
+  let out = motion;
+  for (const use of uses) {
+    const style = motionStyle(doc, use.styleId);
+    if (!style || !isLayer(doc.nodes[use.nodeId])) continue;
+    const entry: AppliedMotionStyle = { id: createId(), ...use };
+    const found = new Map<Keyframe, Keyframe>();
+    let whole = true;
+    for (const track of styleTracks(doc, frameId, entry, style.motion, out.duration)) {
+      const own = out.tracks.find((other) => other.nodeId === track.nodeId && other.property === track.property)?.keyframes ?? [];
+      for (const keyframe of track.keyframes) {
+        const same = own.find((other) => Math.abs(other.time - keyframe.time) < 0.01 && near(other.value, keyframe.value));
+        if (same) found.set(same, keyframe);
+        else whole = false;
+      }
+    }
+    if (!whole || found.size === 0) continue;
+    out = { ...out, styles: [...(out.styles ?? []), entry], tracks: out.tracks.map((track) => ({ ...track, keyframes: track.keyframes.map((keyframe) => found.get(keyframe) ?? keyframe) })) };
+  }
+  return out;
 }
 
 // -------------------------------------------------------------- variables

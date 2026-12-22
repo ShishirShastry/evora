@@ -7,17 +7,11 @@ name: Desktop app
 on:
   push:
     branches: [main]
-    paths: &paths
-      - 'electron/**'
-      - 'server/**'
-      - 'src/**'
-      - 'e2e/desktop*'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/desktop.yml'
+    paths: ['electron/**', 'server/**', 'src/**', 'e2e/desktop*', 'package.json', 'package-lock.json', '.github/workflows/desktop.yml']
+  # Not for every change to src/: GitHub has few Mac runners, and those changes run on main.
   pull_request:
     branches: [main]
-    paths: *paths
+    paths: ['electron/**', 'server/**', 'src/persistence/desktop*', 'src/ui/desktop/**', 'e2e/desktop*', 'package.json', 'package-lock.json', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 permissions:

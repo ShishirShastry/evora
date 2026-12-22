@@ -12,7 +12,7 @@ import { createLibraryUpdates } from '../../collab/libraries';
 import { cloudAssetLoader, loadSharedDocument, openLiveDocument, type LiveDocument } from '../../collab/live';
 import { ImageCache } from '../../engine/images/imageCache';
 import type { InteractionController } from '../../engine/input/controller';
-import { bundledFonts, fontsUsedBy, loadFonts, onFontsLoaded } from '../../engine/text/fonts';
+import { bundledFonts, fontsUsedBy, loadFonts, onFontsSettled } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
 import { provideTextOutlines } from '../../state/textOutliner';
 import { createAutosaver, type Autosaver } from '../../persistence/autosave';
@@ -43,7 +43,7 @@ import { ComponentPicker } from '../components/ComponentPicker';
 import { LibraryUpdatesContext, LibraryUpdatesNotice, useLibraryUpdateChecks } from './LibraryUpdates';
 import { ExportDialog } from '../panels/ExportSection';
 import { AnimationExportHost } from './AnimationExportDialog';
-import { downloadBytes, exportEnvironment } from './exporting';
+import { downloadBytes, exportDeck, exportEnvironment } from './exporting';
 import { exportFigBytes } from '../../persistence/fig';
 import { exportOne, pngOfLayers, svgOf } from '../../engine/export/export';
 import { Logo } from '../components/Icon';
@@ -63,6 +63,9 @@ import { RightSidebar } from '../panels/RightSidebar';
 import { ComponentsPanel } from '../panels/ComponentSections';
 import { LayersPanel } from '../panels/LayersPanel';
 import { PagesPanel } from '../panels/PagesPanel';
+import { SlideNotesMount } from '../slides/SlideNotes';
+import { SlidesPanel } from '../slides/SlidesPanel';
+import { currentSlideId, onSlidesPage } from '../../state/slides';
 import { applyTheme } from '../theme';
 import { CanvasView } from './CanvasView';
 import { TimelineMount } from '../motion/TimelinePanel';
@@ -82,6 +85,7 @@ import { getRenderBounds } from '../../engine/render/scene';
 import { keepEditor, keptEditor, useKeepOnSuspend } from '../tabs/editorCache';
 import { useTabReport } from '../tabs/useTabReport';
 import { tabKey } from '../../state/tabs';
+import { contentPages } from '../../state/pageTools';
 
 interface EditorScreenProps {
   storage: DocumentStorage;
@@ -363,6 +367,9 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const hideUI = useStore(viewModes, (modes) => modes.hideUI);
+  // A deck has its slides in the left panel; its pages too once it has more than one.
+  const slides = useStore(store, onSlidesPage);
+  const severalPages = useStore(store, (state) => contentPages(state.doc).length > 1);
   const whiteboard = useStore(store, onWhiteboard);
   useAppearance(store);
   const [librariesOpen, setLibrariesOpen] = useState(false);
@@ -612,6 +619,13 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       openLibraryTool: (tool) => setLibraryTool(tool === 'updateInstance' ? { kind: tool, instanceId: store.getState().selection[0] ?? '' } : { kind: tool }),
       openComponentPicker: (mode) => setPickerMode(mode),
       openExport: () => setExportOpen(true),
+      exportSlides: () => {
+        const { doc, pageId } = store.getState();
+        void exportDeck(doc, pageId, exportEnvironment(storage, images)).then(
+          (warnings) => warnings.length > 0 && setNotice({ title: 'The slides were exported. Some of them could not be written as designed:', lines: warnings }),
+          (error: unknown) => setNotice({ title: 'The slides could not be exported.', lines: [error instanceof Error ? error.message : String(error)] }),
+        );
+      },
       copyAs: (kind) => {
         const { doc, selection } = store.getState();
         const ids = selection.filter((id) => isLayer(doc.nodes[id]));
@@ -645,7 +659,8 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       },
       present: (startId) => {
         const state = store.getState();
-        const start = startId ?? presentFrom(state);
+        // A deck starts from the slide being worked on.
+        const start = startId ?? currentSlideId(state) ?? presentFrom(state);
         if (state.editingTextId !== null) state.commitGesture('Edit text');
         if (sharedId !== null) {
           // A shared file is presented from the server: what was changed here is sent first (for a moment at most),
@@ -669,7 +684,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       copyPrototypeLink: (startId) => {
         // A file on this device has no link others could open: it is shared first.
         // Link access is only known once the file's details have loaded (the session's own value starts at 'none'): unknown until then.
-        const plan = planPrototypeLink({ sharedId, linkAccess: session.store.getState().info?.linkAccess ?? null, startId: startId ?? presentFrom(store.getState()), origin: linkOrigin() });
+        const plan = planPrototypeLink({ sharedId, linkAccess: session.store.getState().info?.linkAccess ?? null, startId: startId ?? currentSlideId(store.getState()) ?? presentFrom(store.getState()), origin: linkOrigin() });
         const clipboard = typeof navigator.clipboard?.writeText === 'function' ? navigator.clipboard : null;
         void copyPrototypeLink(plan, {
           writeText: clipboard ? (text) => clipboard.writeText(text) : undefined,
@@ -751,7 +766,8 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         state.showLayoutGrids !== previous.showLayoutGrids ||
         state.showRulers !== previous.showRulers
       ) {
-        savePreferences({ snapping: state.snapping, pixelSnap: state.pixelSnap, showLayoutGrids: state.showLayoutGrids, showRulers: state.showRulers });
+        // (Guides hidden in one imported file are not hidden in the others.)
+        savePreferences({ snapping: state.snapping, pixelSnap: state.pixelSnap, ...(state.layoutGridsHidden ? {} : { showLayoutGrids: state.showLayoutGrids }), showRulers: state.showRulers });
       }
       if (state.theme !== previous.theme) {
         applyTheme(state.theme);
@@ -911,10 +927,14 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   // text measures: what was measured is forgotten, and text layers are sized to their content again.
   useEffect(
     () =>
-      onFontsLoaded(() => {
-        resetTextMeasurements();
-        store.getState().refitText();
-      }),
+      onFontsSettled(
+        () => {
+          resetTextMeasurements();
+          store.getState().refitText();
+        },
+        // Not in the middle of a drag, which works from the document as it began. Text being typed is to be seen in its font.
+        () => store.getState().gesture !== null && store.getState().editingTextId === null,
+      ),
     [store],
   );
 
@@ -950,7 +970,8 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       <div className="flex h-full gap-1.5 bg-bg p-1.5">
         <nav aria-label="Pages and layers" hidden={hideUI} className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" style={{ width: panels.left, display: hideUI ? 'none' : undefined }}>
           <FileHeader />
-          <PagesPanel />
+          {(!slides || severalPages) && <PagesPanel />}
+          {slides && <SlidesPanel />}
           <ComponentsPanel />
           <LayersPanel />
           <PanelResizer
@@ -986,6 +1007,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
             {!hideUI && (whiteboard ? <BoardDock /> : <ToolDock />)}
           </div>
           {!hideUI && <TimelineMount />}
+          {!hideUI && <SlideNotesMount />}
         </div>
         <div className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" hidden={hideUI} style={{ width: panels.right, display: hideUI ? 'none' : undefined }}>
           <PanelResizer

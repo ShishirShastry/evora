@@ -1,4 +1,5 @@
-import type { EvoraFile } from '../core';
+import { createId, type EvoraFile } from '../core';
+import { isLargeDocument, joined, movedTo, nodesOfPart, partition, partKey, partKeys, type Partition } from './parts';
 import { summarize, type DocumentStorage, type FileSummary, type StoredAsset } from './storage';
 
 const DB_NAME = 'evora';
@@ -9,6 +10,18 @@ const DB_VERSION = 2;
 const SUMMARIES = 'summaries';
 const DOCUMENTS = 'documents';
 const ASSETS = 'assets';
+
+/** What is stored under a file's own key. A large document's layers are in parts beside it (parts.ts). */
+type StoredFile = EvoraFile & {
+  parts?: {
+    count: number;
+    /** New at every save: tells a tab whether the parts are still as it left them. */
+    stamp: string;
+  };
+};
+
+/** From this many layers, a file that the browser refuses to store in one piece is worth trying in parts. */
+const WORTH_PARTS = 500;
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -33,6 +46,8 @@ function done(tx: IDBTransaction): Promise<void> {
  */
 export class IndexedDbStorage implements DocumentStorage {
   private db: Promise<IDBDatabase> | null = null;
+  /** For each file in parts that was read or written here, what is in which part. */
+  private readonly held = new Map<string, Partition & { stamp: string }>();
 
   constructor(
     private readonly factory: IDBFactory = indexedDB,
@@ -130,23 +145,89 @@ export class IndexedDbStorage implements DocumentStorage {
   async load(id: string): Promise<EvoraFile | null> {
     const db = await this.open();
     const file = await request(
-      db.transaction(DOCUMENTS, 'readonly').objectStore(DOCUMENTS).get(id) as IDBRequest<EvoraFile | undefined>,
+      db.transaction(DOCUMENTS, 'readonly').objectStore(DOCUMENTS).get(id) as IDBRequest<StoredFile | undefined>,
     );
-    return file ?? null;
+    if (!file?.parts) return file ?? null;
+    return this.loadParts(db, id);
+  }
+
+  private async loadParts(db: IDBDatabase, id: string): Promise<EvoraFile | null> {
+    // Read again with the parts, in one transaction, so that all are of the same save.
+    const store = db.transaction(DOCUMENTS, 'readonly').objectStore(DOCUMENTS);
+    const stored = await request(store.get(id) as IDBRequest<StoredFile | undefined>);
+    if (!stored?.parts) return stored ?? null;
+    const { parts, ...file } = stored;
+    const read: EvoraFile['document']['nodes'][] = [];
+    for (let i = 0; i < parts.count; i++) {
+      const part = await request(store.get(partKey(id, i)) as IDBRequest<EvoraFile['document']['nodes'] | undefined>);
+      if (!part) throw new Error('A part of this file is missing from local storage');
+      read.push(part);
+    }
+    const held = joined(read);
+    this.held.set(id, { ...held, stamp: parts.stamp });
+    return { ...file, document: { ...file.document, nodes: held.nodes } };
   }
 
   async save(file: EvoraFile): Promise<void> {
     const db = await this.open();
+    if (isLargeDocument(file.document)) return this.saveParts(db, file);
+    try {
+      const tx = db.transaction([SUMMARIES, DOCUMENTS], 'readwrite');
+      const finished = done(tx);
+      finished.catch(() => undefined);
+      const id = file.document.id;
+      this.held.delete(id);
+      tx.objectStore(SUMMARIES).put(summarize(file));
+      // It may have been a large file before.
+      tx.objectStore(DOCUMENTS).delete(partKeys(id));
+      tx.objectStore(DOCUMENTS).put(file, id);
+      await finished;
+    } catch (error) {
+      // Few layers can be too much for one value too, when they hold very large drawings.
+      if (Object.keys(file.document.nodes).length < WORTH_PARTS) throw error;
+      await this.saveParts(db, file, WORTH_PARTS / 5);
+    }
+  }
+
+  /** Saves a file with its layers in parts, and writes only the parts that changed since this tab last read or wrote it. */
+  private async saveParts(db: IDBDatabase, file: EvoraFile, size?: number): Promise<void> {
+    const id = file.document.id;
+    const known = this.held.get(id);
+    // Should this fail, the next save writes everything.
+    this.held.delete(id);
     const tx = db.transaction([SUMMARIES, DOCUMENTS], 'readwrite');
-    tx.objectStore(DOCUMENTS).put(file, file.document.id);
+    const finished = done(tx);
+    finished.catch(() => undefined);
+    const store = tx.objectStore(DOCUMENTS);
+    let cut: Partition;
+    let write: number[];
+    // Another tab may have saved the file since: then its parts are not the ones known here. (The key alone would not tell.)
+    const stored = known ? await request(store.get(id) as IDBRequest<StoredFile | undefined>) : undefined;
+    if (known && stored?.parts?.stamp === known.stamp) {
+      const moved = movedTo(known, file.document.nodes, size);
+      cut = moved.next;
+      write = moved.dirty;
+    } else {
+      store.delete(partKeys(id));
+      cut = partition(file.document.nodes, size);
+      write = cut.members.map((_, index) => index);
+    }
+    // One at a time: a large file's parts together would take a great deal of memory, and the page can answer in between.
+    for (const index of write) await request(store.put(nodesOfPart(cut, index), partKey(id, index)));
+    const stamp = createId();
+    const record: StoredFile = { ...file, document: { ...file.document, nodes: {} }, parts: { count: cut.members.length, stamp } };
+    store.put(record, id);
     tx.objectStore(SUMMARIES).put(summarize(file));
-    await done(tx);
+    await finished;
+    this.held.set(id, { ...cut, stamp });
   }
 
   async remove(id: string): Promise<void> {
     const db = await this.open();
     const tx = db.transaction([SUMMARIES, DOCUMENTS], 'readwrite');
     tx.objectStore(DOCUMENTS).delete(id);
+    tx.objectStore(DOCUMENTS).delete(partKeys(id));
+    this.held.delete(id);
     tx.objectStore(SUMMARIES).delete(id);
     await done(tx);
   }

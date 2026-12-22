@@ -3,7 +3,7 @@ import { needsShaping, type FontFeatures, type FontVariations } from '../../core
 import { mirrored, type Direction } from '../../core/text/bidi';
 import { openTypeLanguage } from '../../core/text/language';
 import { fontFor, requestFontData } from './fontData';
-import type { OutlineCommand } from './sfnt';
+import type { OutlineCommand } from '../../core/text/sfnt';
 
 /**
  * Shaping text with fontkit: which glyphs a run is drawn with, where each

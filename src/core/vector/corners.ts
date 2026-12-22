@@ -7,7 +7,8 @@
  * and joined by a cubic Bézier arc. Corner smoothing s (0..1, Figma's iOS
  * preset is 0.6) cuts further back, up to (1 + s)·d, and pulls the control
  * points in, so the curvature eases in from the straight edge instead of
- * jumping to 1/r: a squircle. Evora lets smoothing differ per corner.
+ * jumping to 1/r: a squircle. Where an edge has no room for that, the corner
+ * is smoothed only as far as it has. Evora lets smoothing differ per corner.
  */
 import type { CornerRadii, LayerNode, VectorNetwork, VectorSegment, VectorVertex } from '../document/schema';
 
@@ -73,8 +74,10 @@ export function roundCorner(prev: Pt, p: Pt, next: Pt, radius: number, smoothing
   const r = d * tanHalf;
   const sweep = Math.PI - theta;
   const h = (4 / 3) * Math.tan(sweep / 4) * r;
-  const s = Math.max(0, Math.min(1, smoothing));
-  const ds = Math.min(d * (1 + s), limit);
+  // No smoother than the edge has room for, as in Figma: a corner as big as its sides allow is a plain arc, so that a
+  // square rounded all the way is a circle.
+  const s = Math.max(0, Math.min(1, smoothing, limit / d - 1));
+  const ds = d * (1 + s);
   // Control points: on each edge, from the vertex. Circular at s = 0; drawn towards the vertex as s grows.
   const k = (d - h) * (1 - s);
   const from = { x: p.x + ua.x * ds, y: p.y + ua.y * ds };

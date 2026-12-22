@@ -13,6 +13,7 @@ them together with Phase 10.
 
 ### Added
 
+- **Slides**: a new kind of file (the arrow beside **New design file** ▸ **Slides**) for making and giving presentations. The left panel lists the slides, to add with eight layouts, reorder, rename, duplicate, skip and delete; each has speaker notes and a transition to the next one. **Present** shows them as a slide show that fills the window, and its **Presenter view** opens your notes, the next slide and a timer in a second window. **Slides ▸ Export slides as PDF** writes a page for each slide. Speaker notes are not sent to people whose link opens the prototype only.
 - **Whiteboards**: a kind of file for ideas and diagrams, alone or with others at the same time. Start one from the arrow beside **New design file** or **New shared file**. It has its own tools: sticky notes (**S**), shapes with text (**R**, **O**; also rounded rectangles and diamonds) and connectors (**X**) that are elbowed, straight or curved and follow the layers they join. The dots round a selected note pull out a connector, or make the next note with a click.
 - **Code layers** (**File ▸ Add code layer…**): layers made of your own HTML, CSS and JavaScript. They show a picture of what the code draws and run on the canvas, in prototypes when you press **Run**, and on websites. The code runs apart from Evora: it cannot reach your files, account or the internet.
 - **File ▸ Publish as website…** makes a website from the frames of a page: real text, links and images, pages that fit phones and computers when frames of different widths are put together, and prototype links between pages. **Download ZIP** gives files for any web host; a shared file can also be published on your own Evora server at `/site/<name>/`, updated and taken down. Published pages run apart from the app and cannot reach accounts or files. `EVORA_SITES=off` turns publishing off on a server.
@@ -30,6 +31,7 @@ them together with Phase 10.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
 - Right-to-left text: lines that mix Arabic, Hebrew or another right-to-left script with left-to-right text or numbers are shown in the order they are read, on the canvas, on paths, in outlined text and in SVG and PDF.
 - **Language** for a text layer (Type details): picks a font's letterforms for that language, decides capitals, and goes into SVG and HTML code.
+- A text's direction and language can be changed in one instance of a component, stay in `.fig` and `.sketch` files saved here (Figma and Sketch do not show the language), and can be set by plugins. Plugins made for Figma can also set `textWrapStyle` and `leadingTrim`.
 - **Interface languages**: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese beside English. Choose one with View ▸ **Language…** or the button in the file browser; the desktop app's menus and dialogs follow. The translations have not been checked by native speakers yet; corrections are welcome (`i18n/README.md`).
 - **Arrow** tool (Shift+L), and an end of its own for each end of a line: an arrowhead (a reversed triangle is new), or a flat, round or square end.
 - **Line style** for strokes: dashed, dotted, or a dash pattern of your own, with a choice of dash ends; and a **Miter angle** for pointed corners.
@@ -38,6 +40,7 @@ them together with Phase 10.
 - Lines and text can take part in boolean groups: a line with the width of its stroke, text with its letters. **Include strokes** and **Include text** in the Boolean group section turn that on and off.
 - `.fig` files keep arrowheads and the ends of lines, corner radii of vectors and their points, miter limits, and the colours of a vector's areas, in both directions.
 - Saving as `.fig` keeps prototypes (click, drag and every other trigger, actions, transitions, overlays, scrolling and flows), changes made inside instances, component properties, variants, slots, constraints, guides, smoothed corners, and links to variables on corners, border sides, shadows, gradients and layout grids, all in Figma's own fields. Slot limits, measurement positions and grid size limits now use Figma's fields too.
+- `.fig` files keep animation in both directions: keyframes of position, rotation, scale, opacity, size, corners and fill colour with their easing, a timeline's length and loop, Figma's animation presets on layers (as keyframes), and easing and timing variables. Animation styles, delays and animation inside instances are kept for Evora.
 - Opening a `.fig` file reads instance slots, links and changes at every depth inside library components, and video interactions.
 
 ### Changed
@@ -45,6 +48,10 @@ them together with Phase 10.
 - A `duration` in an imported design token file becomes a Timing variable (it was a number), and a `cubicBezier` an Easing variable (it was skipped).
 - Large files are much quicker to work in: pointing at, clicking and dragging a selection box over pages with thousands of layers, and panning them, no longer slow down with every layer on the page.
 - Large files open much faster: laying out many Auto Layout frames at once no longer slows down with the size of the whole file.
+- Files with more than 10,000 components can be worked in: moving, dragging, editing and undoing no longer slow down with the size of the whole file, and such files open much faster. The Components list and the component picker make only the rows in view.
+- A file that takes long to save is saved after a longer pause while you work (four seconds at most), so that saving does not hold you up. Closing or hiding the window still saves at once.
+- Files too large for the browser to store in one piece (from about 200,000 layers) can be opened, saved and opened again. A save of a large file writes only the parts that changed, and its versions take less room.
+- A large file no longer stops for a long time after opening while the fonts in it arrive.
 - `.fig` files with thousands of icons made of combined shapes (union, subtract and so on) open. Before, opening a kit like that did not finish.
 
 ### Fixed
@@ -55,8 +62,19 @@ them together with Phase 10.
 - Arcs that run backwards in a `.fig` file (gauges swept to the left) show their whole arc, and not a thin sliver.
 - What is in a layer that fills its frame inside an instance is no longer scaled twice when the component's layer starts to fill its frame.
 - A bar in a layer that fills its frame (a player's progress, say) keeps its share of it in instances where that layer is wider than in the component.
+- Icons of an icon font that is not installed (Font Awesome, Material Icons and the like) show in files opened from Figma, by the shapes Figma keeps in the file. Before, their names were written instead.
+- Corners rounded all the way are round whatever their smoothing: avatars and tags are circles and pills again, and not squarish.
+- A column that hugs its width and whose children all fill it is as wide as what is in them, and so is a row's height, as in Figma. Before, the children became fixed and the column kept whatever width it had: table columns in files from Figma came out far too wide.
+- Skewed shapes in a `.fig` file, such as the tops of 3D bars, keep their look.
+- Files opened from Figma keep Auto Layout padding that is on the left or top side only. Before, the other side was given the same.
+- Texts in files opened from Figma have the line height of their text style, also where the file still holds an older percentage.
+- Groups and boolean shapes in `.fig` files follow the constraints of the layers in them, as in Figma, where a group has none of its own; saving writes them there.
+- An icon swapped inside an instance in a `.fig` file keeps the size it has in Figma. Some showed at two to three times their size.
+- Instances in `.fig` files are scaled as a whole only where the file says the scale tool was used. Before, a button with less padding could have its icon shrunk too.
+- A file opened from Figma starts with its layout guides hidden, as in Figma. **View > Layout guides** shows them.
 - A border on only some sides in a `.fig` file (the line under an active tab, between table rows) no longer shows on all four.
 - Opening a file no longer says layers were repaired when only the order of their links to styles differed.
+- Moving a frame into a component that the frame itself uses, by way of another component, no longer makes Evora hang.
 - Exported SVGs show right-to-left text where the design has it; before, it was moved left by its own width.
 - PDFs no longer lose Arabic, Hebrew or other text that was cut short with "…" when its font has no "…".
 - Text on a path follows its path in PDFs that embed its font; before, it was written in a straight line.
@@ -66,6 +84,7 @@ them together with Phase 10.
 - A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
 - Granting a request for access lists the person under **People with access** at once.
+- The file's header no longer grows for a moment while a file is being saved, which moved the panel under it and could lose a click there.
 - The tools over the canvas no longer cover the lower part of a dialog, such as **Edit variables** with the Timeline open.
 - An animation's CSS colours text with `color` (not `background-color`), and gives layers of the same name a class each.
 - Variable links in files saved by current versions of Figma were lost on opening.

@@ -755,6 +755,26 @@ function handleAuthUrl(value: string): void {
 /** Permissions the app's pages use: writing to the clipboard (Copy as PNG/SVG/CSS), full screen, and reading the installed fonts for the font menu. Everything else is refused. */
 const ALLOWED_PERMISSIONS = new Set<string>(['clipboard-sanitized-write', 'fullscreen', 'local-fonts']);
 
+/** The one window a page may open: the presenter view of a slide show (src/ui/slides/PresenterView.tsx), at an address of the app's own. */
+function isPresenterView(url: string): boolean {
+  return fromApp(url) && /#\/(proto|doc)\/[^?]*\?presenter=[0-9A-Za-z_-]+$/.test(url);
+}
+
+/** It only shows a file and talks to the slide show, so it gets no bridge to the desktop. */
+function presenterWindow(): Electron.BrowserWindowConstructorOptions {
+  return {
+    ...(QUIET ? { ...quietPlace(), skipTaskbar: true } : {}),
+    width: 1100,
+    height: 760,
+    minWidth: 640,
+    minHeight: 480,
+    title: 'Evora',
+    backgroundColor: '#0b0b0d',
+    icon: existsSync(join(APP_ROOT, 'build', 'icon.png')) ? join(APP_ROOT, 'build', 'icon.png') : undefined,
+    webPreferences: { preload: undefined, contextIsolation: true, sandbox: true, nodeIntegration: false, nodeIntegrationInSubFrames: false, webSecurity: true, allowRunningInsecureContent: false, navigateOnDragDrop: false, backgroundThrottling: !QUIET },
+  };
+}
+
 function secure(): void {
   const appSession = session.defaultSession;
   appSession.setPermissionRequestHandler((contents, permission, callback, details) => {
@@ -782,8 +802,18 @@ function secure(): void {
       if (!fromApp(url)) event.preventDefault();
     });
     contents.setWindowOpenHandler(({ url }) => {
+      if (isPresenterView(url)) return { action: 'allow', overrideBrowserWindowOptions: presenterWindow() };
       openExternal(url);
       return { action: 'deny' };
+    });
+    contents.on('did-create-window', (child) => {
+      // On Windows and Linux; the app's menu commands are for the windows files are edited in.
+      child.removeMenu();
+      // It follows a slide show in this window, so it goes with it.
+      const opener = BrowserWindow.fromWebContents(contents);
+      opener?.once('closed', () => {
+        if (!child.isDestroyed()) child.destroy();
+      });
     });
     contents.on('will-attach-webview', (event) => event.preventDefault());
   });

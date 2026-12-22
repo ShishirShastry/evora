@@ -3,6 +3,7 @@ import { measurementPlace } from '../dev/measurements';
 import { isFrame, isLayer, isPage, type ComponentProp, type DesignNode, type Document, type Measurement, type MeasurementSide, type NodeId, type PageNode, type Variable, type VariableCollection, type VariableValue } from '../document/schema';
 import { evoraData, evoraEntry } from './figEvoraData';
 import { figFieldsSchema, guidKey, list, num, obj, withFields } from './figFields';
+import { figEasingIn } from './figMotion';
 import { figVariableData } from './figTokens';
 import type { KiwiObject } from './kiwi';
 
@@ -182,7 +183,7 @@ export interface FigExtrasInContext {
   miss(what: string): void;
 }
 
-function valueOf(data: KiwiObject, type: Variable['type'], idOf: (key: string) => string): VariableValue | null {
+export function figVariableValue(data: KiwiObject, type: Variable['type'], idOf: (key: string) => string): VariableValue {
   const value = obj(data.value);
   if (data.dataType === 'ALIAS' && value.alias) return { alias: idOf(guidKey(obj(value.alias).guid)) };
   if (type === 'COLOR') {
@@ -193,6 +194,8 @@ function valueOf(data: KiwiObject, type: Variable['type'], idOf: (key: string) =
   }
   if (type === 'FLOAT') return num(value.floatValue);
   if (type === 'STRING') return typeof value.textValue === 'string' ? value.textValue : '';
+  if (type === 'EASING') return figEasingIn(value.easingValue);
+  if (type === 'TIMING') return Math.round(num(value.floatValue) * 1e6) / 1000;
   return value.boolValue === true;
 }
 
@@ -327,7 +330,7 @@ export function figExtrasIn(changes: readonly KiwiObject[], ctx: FigExtrasInCont
       const entry = obj(raw);
       const modeId = idOf(`mode:${guidKey(entry.modeID)}`);
       if (!collection.modes.some((mode) => mode.id === modeId)) continue;
-      const value = valueOf(obj(entry.variableData), variable.type, idOf);
+      const value = figVariableValue(obj(entry.variableData), variable.type, idOf);
       if (value !== null) values[modeId] = value;
     }
     if (Object.keys(values).length === 0) continue;

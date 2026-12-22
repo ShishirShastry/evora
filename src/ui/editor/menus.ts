@@ -5,6 +5,7 @@ import { COMMANDS, getCommand, runCommand, type Command, type CommandEnv, type C
 import type { EditorState } from '../../state/editorStore';
 import type { MenuItem } from '../components/Menu';
 import { contentPages, moveSelectionToPage } from '../../state/pageTools';
+import { onSlidesPage } from '../../state/slides';
 
 /** Builds a menu item from a command, so menus and shortcuts can never disagree. */
 export function commandItem(id: string, env: CommandEnv, state: EditorState, label?: string): MenuItem {
@@ -40,6 +41,7 @@ export const GROUP_TITLES: Record<string, string> = {
   View: 'View',
   Object: 'Object',
   Arrange: 'Arrange',
+  Slides: 'Slides',
   Help: 'Help',
   Plugins: 'Plugins',
   Components: 'Components',
@@ -295,6 +297,7 @@ const MENU_ORDER: Record<Exclude<CommandGroup, 'Tools'>, string[]> = {
     'arrange.distribute.vertical',
     'arrange.tidyUp',
   ],
+  Slides: ['slides.new', 'slides.skip', '-', 'slides.present', 'slides.exportPdf'],
   Help: ['help.actions', 'help.shortcuts'],
 };
 
@@ -342,12 +345,13 @@ export function mainMenu(env: CommandEnv, state: EditorState, extra: { renameFil
     { type: 'submenu', label: 'View', items: build(MENU_ORDER.View) },
     { type: 'submenu', label: 'Object', items: build(MENU_ORDER.Object) },
     { type: 'submenu', label: 'Arrange', items: build(MENU_ORDER.Arrange) },
+    ...(onSlidesPage(state) ? [{ type: 'submenu', label: 'Slides', items: build(MENU_ORDER.Slides) } satisfies MenuItem] : []),
     ...phase9,
     { type: 'submenu', label: 'Help', items: build(MENU_ORDER.Help) },
   ];
 }
 
-const GROUP_ORDER: CommandGroup[] = ['Tools', 'Edit', 'Object', 'Arrange', 'View', 'File', 'Help'];
+const GROUP_ORDER: CommandGroup[] = ['Tools', 'Edit', 'Object', 'Arrange', 'View', 'File', 'Slides', 'Help'];
 
 /** Commands grouped for the keyboard shortcut reference. Only commands that have a shortcut are listed. */
 export function shortcutGroups(): { group: CommandGroup; commands: Command[] }[] {

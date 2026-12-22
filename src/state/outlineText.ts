@@ -4,7 +4,7 @@ import type { CharacterStyle } from '../core/text/ranges';
 import { exportShaper, prepareExportFonts } from '../engine/export/fontExport';
 import { fontFor } from '../engine/text/fontData';
 import { runOutline, type ShapedRun } from '../engine/text/shaping';
-import type { OutlineCommand } from '../engine/text/sfnt';
+import type { OutlineCommand } from '../core/text/sfnt';
 import type { EditorStore } from './editorStore';
 
 /**

@@ -1,4 +1,4 @@
-import { approximateMeasurer, getPages, newExportSetting, type Document } from '../../core';
+import { approximateMeasurer, getPages, newExportSetting, shownSlides, type Document } from '../../core';
 import { exportOne, ExportError, type ExportCanvas } from '../../engine/export/export';
 import { ImageCache } from '../../engine/images/imageCache';
 import { getBrowserMeasurer } from '../../engine/text/measure';
@@ -8,7 +8,7 @@ export const COVER_WIDTH = 640;
 
 /**
  * A resource's cover: the file's first page drawn by the app's own PNG export
- * at a small size, on the page's colour. Every image the page uses is decoded
+ * at a small size, on the page's colour (of a slides page, the first slide). Every image the page uses is decoded
  * first, so that it is in the picture. Null when the page has nothing on it
  * (or the picture cannot be made here).
  */
@@ -19,7 +19,7 @@ export async function renderCover(
   options: { nodeId?: string | null; width?: number } = {},
 ): Promise<Uint8Array | null> {
   const page = getPages(doc).find((candidate) => !candidate.library) ?? getPages(doc)[0];
-  const target = options.nodeId && doc.nodes[options.nodeId] ? options.nodeId : page?.id;
+  const target = options.nodeId && doc.nodes[options.nodeId] ? options.nodeId : ((page && shownSlides(doc, page.id)[0]?.id) ?? page?.id);
   if (!target) return null;
   const images = new ImageCache(loadAsset);
   for (const hash of Object.keys(doc.assets)) {
