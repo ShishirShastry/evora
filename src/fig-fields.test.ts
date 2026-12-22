@@ -765,4 +765,24 @@ describe('links to variables in .fig files', () => {
     for (const [frame, inside] of icons) expect(inside.width / frame.width).toBeCloseTo(0.5, 3);
     await trip(e.doc());
   });
+
+  it('keeps the scale of what is in a layer that fills more of its frame in an instance when the component gets wider', async () => {
+    const e = editor('Bar');
+    const row = e.add('FRAME', e.page, { name: 'Player', width: 200, height: 20, layoutMode: 'HORIZONTAL' });
+    const track = e.add('FRAME', row, { name: 'Track', width: 100, height: 4 });
+    const loaded = e.add('FRAME', track, { name: 'Loaded', x: 0, width: 50, height: 4, constraints: { horizontal: 'SCALE', vertical: 'MIN' } });
+    const active = e.add('RECTANGLE', loaded, { name: 'Active', x: 0, width: 25, height: 4, constraints: { horizontal: 'SCALE', vertical: 'MIN' } });
+    const label = e.add('RECTANGLE', row, { name: 'Label', width: 50, height: 10 });
+    e.act((doc) => patchNode(doc, track, { layoutSizingHorizontal: 'FILL' } as LayerPatch));
+    const main = e.component(row);
+    const use = e.instance(main, e.page, { x: 0, y: 200 });
+    e.act((doc) => patchNode(doc, mirrorId(use, label), { visible: false } as LayerPatch));
+    e.act((doc) => patchNode(doc, main, { width: 300 } as LayerPatch));
+    for (const of of [(id: NodeId) => id, (id: NodeId) => mirrorId(use, id)]) {
+      const [whole, part, inner] = [track, loaded, active].map((id) => (e.doc().nodes[of(id)] as LayerNode).width) as [number, number, number];
+      expect(part / whole).toBeCloseTo(0.5, 2);
+      expect(inner / whole).toBeCloseTo(0.25, 2);
+    }
+    await trip(e.doc());
+  });
 });

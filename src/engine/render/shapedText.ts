@@ -13,9 +13,8 @@ type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export function drawShapedRun(ctx: Ctx, run: TextRun, baseline: number, mode: 'fill' | 'stroke'): boolean {
   const style = run.style as TextRun['style'] & ShapeStyle;
   if (!styleNeedsShaping(style)) return false;
-  const shaped = shapeRun(run.text, style);
+  const shaped = shapeRun(run.text, style, run.direction);
   if (!shaped) return false;
-  // A right-to-left run was measured from its left edge, as the canvas places it.
   ctx.beginPath();
   traceOutline(ctx, runOutline(shaped, run.x, baseline));
   if (mode === 'fill') ctx.fill('nonzero');

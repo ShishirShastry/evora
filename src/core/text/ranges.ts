@@ -90,7 +90,7 @@ export interface CharacterStyle extends TextStyle {
 export type RangeStylePatch = { [K in keyof TextRangeStyle]?: TextRangeStyle[K] | null };
 
 type BaseStyle = Pick<TextNode, 'fontFamily' | 'fontSize' | 'fontWeight' | 'italic' | 'letterSpacing' | 'textDecoration'> &
-  Partial<Pick<TextNode, 'lineHeight' | 'listType' | 'lineHeightPercent' | 'letterSpacingPercent' | 'textDecorationStyle' | 'textDecorationThickness' | 'textDecorationOffset' | 'textDecorationColor' | 'textDecorationSkipInk' | 'fontFeatures' | 'fontVariations'>>;
+  Partial<Pick<TextNode, 'lineHeight' | 'listType' | 'lineHeightPercent' | 'letterSpacingPercent' | 'textDecorationStyle' | 'textDecorationThickness' | 'textDecorationOffset' | 'textDecorationColor' | 'textDecorationSkipInk' | 'fontFeatures' | 'fontVariations' | 'language'>>;
 
 /** The layer's own style, which every character has unless a range says otherwise. */
 export function baseCharacterStyle(node: BaseStyle): CharacterStyle {
@@ -141,6 +141,7 @@ export function rangeCharacterStyle(node: BaseStyle, range: TextRangeStyle): Cha
     fontFeatures: mergeTagMaps(node.fontFeatures, range.fontFeatures),
     fontVariations: mergeTagMaps(node.fontVariations, range.fontVariations),
     paragraphSpacing: range.paragraphSpacing ?? null,
+    ...(node.language ? { language: node.language } : {}),
   };
 }
 

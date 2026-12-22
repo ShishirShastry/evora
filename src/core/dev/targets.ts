@@ -48,6 +48,7 @@ const KEYWORDS: Record<string, string> = {
   'overflow: auto': 'overflow-auto',
   'box-sizing: border-box': 'box-border',
   'font-style: italic': 'italic',
+  'text-align: left': 'text-left',
   'text-align: center': 'text-center',
   'text-align: right': 'text-right',
   'text-align: justify': 'text-justify',
