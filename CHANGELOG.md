@@ -24,6 +24,8 @@ them together with Phase 10.
 - **Resize to fit** (Ctrl+Alt+Shift+R): fits the selected frames to their visible children; Auto Layout frames are set to hug, and sections keep their padding.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
+- Right-to-left text: lines that mix Arabic, Hebrew or another right-to-left script with left-to-right text or numbers are shown in the order they are read, on the canvas, on paths, in outlined text and in SVG and PDF.
+- **Language** for a text layer (Type details): picks a font's letterforms for that language, decides capitals, and goes into SVG and HTML code.
 - **Interface languages**: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese beside English. Choose one with View ▸ **Language…** or the button in the file browser; the desktop app's menus and dialogs follow. The translations have not been checked by native speakers yet; corrections are welcome (`i18n/README.md`).
 - **Arrow** tool (Shift+L), and an end of its own for each end of a line: an arrowhead (a reversed triangle is new), or a flat, round or square end.
 - **Line style** for strokes: dashed, dotted, or a dash pattern of your own, with a choice of dash ends; and a **Miter angle** for pointed corners.
@@ -45,6 +47,11 @@ them together with Phase 10.
 ### Fixed
 
 - Moving a frame into a component that the frame itself uses, by way of another component, no longer makes Evora hang.
+- Exported SVGs show right-to-left text where the design has it; before, it was moved left by its own width.
+- PDFs no longer lose Arabic, Hebrew or other text that was cut short with "…" when its font has no "…".
+- Text on a path follows its path in PDFs that embed its font; before, it was written in a straight line.
+- Justified right-to-left text stays inside its box.
+- CSS for right-to-left text says its direction and keeps its alignment.
 - **Outline stroke** could give a nearly straight stretch of outline handles thousands of pixels long, which spoiled the shape or anything combined with it.
 - A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.

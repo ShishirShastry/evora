@@ -3,6 +3,7 @@ import { patchNodes } from '../document/mutate';
 import type { Document, LayerPatch, NodeId, TextDirection, TextListType, TextNode, TextWrapStyle } from '../document/schema';
 import { rotatePoint } from '../math/geometry';
 import { clean } from '../ops/transform';
+import { detectDirection, embeddingLevels, hasRightToLeft, lineLevels, visualOrder, type Direction } from './bidi';
 import { baseCharacterStyle, rangeCharacterStyle, type CharacterStyle } from './ranges';
 import { keptLineCount, truncateEnd, truncateMiddle } from './truncate';
 
@@ -13,6 +14,8 @@ export interface TextStyle {
   fontWeight: number;
   italic: boolean;
   letterSpacing: number;
+  /** The language the text is in (a BCP 47 tag), which some fonts draw differently for; absent when it is not said. */
+  language?: string;
 }
 
 /**
@@ -29,7 +32,7 @@ export interface TextMeasurer {
   capHeight?(style: TextStyle): number;
 }
 
-/** A stretch of one line that is drawn in one style. */
+/** A stretch of one line that is drawn in one style and runs one way. */
 export interface TextRun {
   /** The characters as they are displayed. */
   text: string;
@@ -37,6 +40,8 @@ export interface TextRun {
   x: number;
   width: number;
   style: CharacterStyle;
+  /** Which way its characters run; absent on a line that is all left to right. */
+  direction?: Direction;
 }
 
 export interface TextLine {
@@ -49,12 +54,12 @@ export interface TextLine {
   /** Top of the line's box inside the layer's box, and how tall it is. */
   top: number;
   height: number;
-  /** The line's text in the stretches it is drawn in, left to right. */
+  /** The line's text in the stretches it is drawn in, in the order it is read; each one's `x` says where it is seen. */
   runs: TextRun[];
   /** The bullet or number of a list item, on the item's first line. */
   marker: TextRun | null;
-  /** The direction of the line's paragraph; runs are already placed in visual order. */
-  direction: 'ltr' | 'rtl';
+  /** The direction of the line's paragraph; its runs have their own and are already placed. */
+  direction: Direction;
 }
 
 export interface TextLayout {
@@ -89,19 +94,21 @@ export function resolveLineHeight(node: Pick<TextNode, 'lineHeight' | 'fontSize'
  * each position in the original where it is in what is displayed (changing
  * case can change how long a string is: "ß" in capitals is "SS").
  */
-function displayed(node: Pick<TextNode, 'characters' | 'textCase'>): { text: string; starts: number[] | null } {
+function displayed(node: Pick<TextNode, 'characters' | 'textCase' | 'language'>): { text: string; starts: number[] | null } {
   const chars = node.characters;
   if (node.textCase === 'ORIGINAL') return { text: chars, starts: null };
   const starts: number[] = new Array<number>(chars.length + 1);
   let text = '';
+  // The language decides some capitals: Turkish i becomes İ.
+  const language = node.language || undefined;
   // Title case: a letter is capitalised at the start, and after a space or a hyphen.
   let wordStart = true;
   for (let i = 0; i < chars.length; ) {
     const char = String.fromCodePoint(chars.codePointAt(i) as number);
     let shown = char;
-    if (node.textCase === 'UPPER') shown = char.toUpperCase();
-    else if (node.textCase === 'LOWER') shown = char.toLowerCase();
-    else if (wordStart && /\p{L}/u.test(char)) shown = char.toUpperCase();
+    if (node.textCase === 'UPPER') shown = char.toLocaleUpperCase(language);
+    else if (node.textCase === 'LOWER') shown = char.toLocaleLowerCase(language);
+    else if (wordStart && /\p{L}/u.test(char)) shown = char.toLocaleUpperCase(language);
     for (let k = 0; k < char.length; k++) starts[i + k] = text.length;
     text += shown;
     wordStart = /[\s-]/.test(char);
@@ -112,7 +119,7 @@ function displayed(node: Pick<TextNode, 'characters' | 'textCase'>): { text: str
 }
 
 /** The characters as they are displayed, after the text-case setting. */
-export function displayText(node: Pick<TextNode, 'characters' | 'textCase'>): string {
+export function displayText(node: Pick<TextNode, 'characters' | 'textCase' | 'language'>): string {
   return displayed(node).text;
 }
 
@@ -125,7 +132,33 @@ interface Part {
 /** A word, or the spaces between two words. */
 interface Token {
   space: boolean;
+  /** Where it starts in the displayed text. */
+  start: number;
   parts: Part[];
+}
+
+/** A piece of a line in one style that runs one way. */
+interface Piece extends Part {
+  /** Its embedding level: odd runs right to left. Null on a line that is all left to right. */
+  level: number | null;
+}
+
+/** Cuts pieces of a line where the direction changes; `levels` has one for every character of the line. */
+function cutByLevel(parts: readonly Part[], levels: Uint8Array | null): Piece[] {
+  if (!levels) return parts.map((part) => ({ ...part, level: null }));
+  const out: Piece[] = [];
+  let at = 0;
+  for (const part of parts) {
+    let from = 0;
+    for (let i = 1; i <= part.text.length; i++) {
+      const level = levels[at + from] as number;
+      if (i < part.text.length && levels[at + i] === level) continue;
+      out.push({ text: part.text.slice(from, i), style: part.style, level });
+      from = i;
+    }
+    at += part.text.length;
+  }
+  return out;
 }
 
 /** Joins neighbouring pieces that are in the same style, so each stretch is measured and drawn as one string. */
@@ -206,11 +239,13 @@ function wrapParagraph(tokens: readonly Token[], maxWidth: number, measurer: Tex
       continue;
     }
     // A single word wider than the box is broken between characters, never inside one (an emoji, a conjunct).
+    let at = token.start;
     for (const part of token.parts) {
       for (const char of graphemes(part.text)) {
         const piece: Part = { text: char, style: part.style };
         if (line.length > 0 && widthOf([...partsOf(line), piece], measurer) > limit()) pushLine();
-        line.push({ space: false, parts: [piece] });
+        line.push({ space: false, start: at, parts: [piece] });
+        at += char.length;
       }
     }
   }
@@ -249,18 +284,11 @@ function wrapStyled(tokens: readonly Token[], maxWidth: number, measurer: TextMe
   return lines;
 }
 
-const STRONG_RTL = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
-const STRONG_LTR = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Devanagari}\p{Script=Kannada}\p{Script=Han}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Bengali}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
-
 /** The direction of a paragraph: as set, or from its first strong letter. */
-export function paragraphDirection(text: string, setting: TextDirection = 'AUTO'): 'ltr' | 'rtl' {
+export function paragraphDirection(text: string, setting: TextDirection = 'AUTO'): Direction {
   if (setting === 'LTR') return 'ltr';
   if (setting === 'RTL') return 'rtl';
-  for (const char of text) {
-    if (STRONG_RTL.test(char)) return 'rtl';
-    if (STRONG_LTR.test(char)) return 'ltr';
-  }
-  return 'ltr';
+  return detectDirection(text);
 }
 
 /** The marker of a list item: bullets and counters change with the nesting level, as in Figma and Word. */
@@ -319,8 +347,9 @@ export function textLayoutEpoch(): number {
  * first character), nested up to five levels, with a bullet or a counter in
  * front; other paragraphs can have a first-line indent. The layer's
  * paragraph spacing is added after every paragraph but the last (list spacing
- * between two list items). Right-to-left paragraphs place their runs from the
- * right. Results are cached per layer object, which is immutable.
+ * between two list items). Lines with right-to-left text are cut where the
+ * direction changes too, and their stretches put in the order they are seen in
+ * (see `bidi.ts`). Results are cached per layer object, which is immutable.
  */
 export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
   let perMeasurer = layoutCache.get(measurer);
@@ -366,7 +395,9 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
     marker: Part | null;
     list: boolean;
     level: number;
-    direction: 'ltr' | 'rtl';
+    direction: Direction;
+    /** The embedding level of each of its characters, or null when it is all left to right. */
+    levels: Uint8Array | null;
     indent: number;
     /** Its own space after (a range's, read at its first character), or null for the layer's. */
     spacing: number | null;
@@ -379,11 +410,11 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
     for (const match of paragraph.matchAll(/\s+|\S+/g)) {
       let from = offset + (match.index ?? 0);
       if (/^\s/.test(match[0])) {
-        tokens.push({ space: true, parts: partsBetween(from, from + match[0].length) });
+        tokens.push({ space: true, start: from, parts: partsBetween(from, from + match[0].length) });
         continue;
       }
       for (const piece of breakPieces(match[0])) {
-        tokens.push({ space: false, parts: partsBetween(from, from + piece.length) });
+        tokens.push({ space: false, start: from, parts: partsBetween(from, from + piece.length) });
         from += piece.length;
       }
     }
@@ -397,7 +428,9 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
       // A marker looks like the start of its item, without any underline, strikethrough or link.
       marker = { text: listMarker(first.listType, level, counters[level] as number), style: { ...first, textDecoration: 'NONE', hyperlink: null } };
     } else counters.length = 0;
-    paragraphs.push({ start: offset, tokens, marker, list, level, direction: paragraphDirection(paragraph, node.direction), indent: 0, spacing: first.paragraphSpacing ?? null });
+    const direction = paragraphDirection(paragraph, node.direction);
+    const levels = direction === 'rtl' || hasRightToLeft(paragraph) ? embeddingLevels(paragraph, direction) : null;
+    paragraphs.push({ start: offset, tokens, marker, list, level, direction, levels, indent: 0, spacing: first.paragraphSpacing ?? null });
     offset += paragraph.length + 1;
   }
 
@@ -423,10 +456,19 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
 
   type Row = (typeof rows)[number];
   const measureRow = (row: Row, given?: Part[]) => {
-    const parts = given ?? merged(partsOf(row.tokens));
+    const styled = given ?? merged(partsOf(row.tokens));
+    const paragraph = paragraphs[row.paragraph] as Paragraph;
+    let levels: Uint8Array | null = null;
+    if (paragraph.levels) {
+      const line = styled.map((part) => part.text).join('');
+      // What was cut short is no longer a stretch of the paragraph, so it is worked out by itself.
+      const from = (row.tokens[0]?.start ?? paragraph.start) - paragraph.start;
+      levels = lineLevels(line, given ? embeddingLevels(line, paragraph.direction) : paragraph.levels.subarray(from, from + line.length), paragraph.direction);
+    }
+    const parts = cutByLevel(styled, levels);
     const widths = parts.map((part) => measurer.width(part.text, part.style));
     // An empty line is as tall as text at that place would be.
-    const styles = parts.length > 0 ? parts.map((part) => part.style) : [styleAt((paragraphs[row.paragraph] as Paragraph).start)];
+    const styles = parts.length > 0 ? parts.map((part) => part.style) : [styleAt(paragraph.start)];
     let height = 0;
     let ascent = 0;
     let descent = 0;
@@ -436,7 +478,7 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
       ascent = Math.max(ascent, metrics.ascent);
       descent = Math.max(descent, metrics.descent);
     }
-    return { row, parts, widths, width: widths.reduce((sum, w) => sum + w, 0), height, ascent, descent };
+    return { row, parts, levels, widths, width: widths.reduce((sum, w) => sum + w, 0), height, ascent, descent };
   };
   let measured = rows.map((row) => measureRow(row));
 
@@ -501,10 +543,9 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
     const gaps = line.row.tokens.filter((token) => token.space).length;
     const spread = node.textAlign === 'JUSTIFIED' && wraps && line.row.wrapped && gaps > 0;
     const runs: TextRun[] = [];
-    let lineWidth = line.width;
     const align = node.textAlign === 'JUSTIFIED' && rtl ? 'RIGHT' : node.textAlign;
-    // A right-to-left paragraph is set in from the right.
-    let x = (rtl ? 0 : inset) + (align === 'CENTER' ? (column - line.width) / 2 : align === 'RIGHT' ? column - line.width : 0);
+    // A right-to-left paragraph is set in from the right. A line spread over the width starts at its left.
+    let x = (rtl ? 0 : inset) + (spread ? 0 : align === 'CENTER' ? (column - line.width) / 2 : align === 'RIGHT' ? column - line.width : 0);
     // Hanging punctuation: a quote or bullet at the start of a line sits outside the text's edge.
     const firstText = line.parts[0]?.text ?? '';
     if (node.hangingPunctuation && !rtl && (align === 'LEFT' || node.textAlign === 'JUSTIFIED') && HANGING.test(firstText)) {
@@ -512,33 +553,41 @@ export function layoutText(node: TextNode, measurer: TextMeasurer): TextLayout {
       x -= measurer.width(head, (line.parts[0] as Part).style);
     }
     const lineX = x;
+    const widths: number[] = [];
+    let pieces = line.parts;
     if (spread) {
       // Each word is placed on its own, and what is left over is shared between the gaps.
-      const pieces = line.row.tokens.map((token) => ({ token, parts: merged(token.parts) }));
-      const natural = pieces.reduce((sum, piece) => sum + piece.parts.reduce((s, part) => s + measurer.width(part.text, part.style), 0), 0);
-      const extra = Math.max(0, column - natural) / gaps;
-      for (const piece of pieces) {
-        piece.parts.forEach((part, i) => {
-          // The space takes up the extra, so that an underline carries on across it.
-          const widthOfPart = measurer.width(part.text, part.style) + (piece.token.space && i === piece.parts.length - 1 ? extra : 0);
-          runs.push({ text: part.text, x, width: widthOfPart, style: part.style });
-          x += widthOfPart;
-        });
+      pieces = [];
+      let at = 0;
+      const gapEnds = new Set<number>();
+      for (const token of line.row.tokens) {
+        const parts = merged(token.parts);
+        const length = parts.reduce((sum, part) => sum + part.text.length, 0);
+        pieces.push(...cutByLevel(parts, line.levels?.subarray(at, at + length) ?? null));
+        at += length;
+        if (token.space) gapEnds.add(pieces.length - 1);
       }
-      lineWidth = x - lineX;
-    } else {
-      line.parts.forEach((part, i) => {
-        runs.push({ text: part.text, x, width: line.widths[i] as number, style: part.style });
-        x += line.widths[i] as number;
-      });
+      for (const piece of pieces) widths.push(measurer.width(piece.text, piece.style));
+      const extra = Math.max(0, column - widths.reduce((sum, w) => sum + w, 0)) / gaps;
+      // The space takes up the extra, so that an underline carries on across it.
+      for (const i of gapEnds) widths[i] = (widths[i] as number) + extra;
+    } else widths.push(...line.widths);
+    pieces.forEach((piece, i) => {
+      runs.push({ text: piece.text, x: 0, width: widths[i] as number, style: piece.style, ...(piece.level === null ? {} : { direction: piece.level % 2 === 1 ? 'rtl' : 'ltr' }) });
+    });
+    // Placed from the left in the order they are seen in.
+    const order = line.levels ? visualOrder(pieces.map((piece) => piece.level ?? 0)) : null;
+    for (let i = 0; i < runs.length; i++) {
+      const run = runs[order ? (order[i] as number) : i] as TextRun;
+      run.x = x;
+      x += run.width;
     }
-    // Right to left: the runs go from the right edge of the line towards its left.
-    if (rtl) for (const run of runs) run.x = lineX + lineWidth - (run.x - lineX) - run.width;
+    const lineWidth = spread ? x - lineX : line.width;
     let marker: TextRun | null = null;
     if (paragraph.marker && line.row.first) {
       const markerWidth = measurer.width(paragraph.marker.text, paragraph.marker.style);
       const markerX = rtl ? boxWidth - paragraph.indent + markerGap : paragraph.indent - markerGap - markerWidth;
-      marker = { text: paragraph.marker.text, x: markerX, width: markerWidth, style: paragraph.marker.style };
+      marker = { text: paragraph.marker.text, x: markerX, width: markerWidth, style: paragraph.marker.style, ...(rtl ? { direction: 'rtl' as const } : {}) };
     }
     const result: TextLine = {
       text: runs.map((run) => run.text).join(''),

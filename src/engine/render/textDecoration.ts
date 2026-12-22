@@ -88,6 +88,8 @@ function skipInk(target: Ctx, run: TextRun, baseline: number, y: number, thickne
   c.globalCompositeOperation = 'destination-out';
   applyTextStyle(c, run.style);
   c.textBaseline = 'alphabetic';
+  c.textAlign = 'left';
+  if ('direction' in c) c.direction = run.direction ?? 'ltr';
   c.lineWidth = thickness * 2.5;
   c.lineJoin = 'round';
   c.strokeText(run.text, run.x, baseline);

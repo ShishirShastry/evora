@@ -234,7 +234,7 @@ function htmlOf(doc: Document, id: NodeId, options: ScreenCodeOptions): ScreenHt
           return spanClass ? `<span${classAttr}>${text}</span>` : text;
         })
         .join('');
-      return [`<p class="${cls}">${inner}</p>`];
+      return [`<p class="${cls}"${node.language ? ` lang="${escapeHtml(node.language)}"` : ''}>${inner}</p>`];
     }
     if (children.length === 0) return [`<div class="${cls}"></div>`];
     const inner = children.flatMap((child) => write(child, className(child.name), false));
