@@ -700,7 +700,8 @@ function layoutTree(doc: Document, rootId: NodeId, measurer: TextMeasurer): Docu
       if (differs(node.y, position.y)) box.y = clean(position.y);
     } else if (sized) {
       // The frame the pass started from keeps its top-left corner where it is, also when it is rotated.
-      const kept = resizeFromTopLeft(node, clean(width), clean(height));
+      // In an instance it keeps the edge, or the centre, that its constraints name, as in Figma.
+      const kept = node.sourceId === null ? resizeFromTopLeft(node, clean(width), clean(height)) : resizeByConstraints(node, clean(width), clean(height));
       box.x = kept.x;
       box.y = kept.y;
     }
@@ -827,6 +828,18 @@ function hasLayout(doc: Document): boolean {
     if (isAutoLayout(node) || node.layoutSizingHorizontal !== 'FIXED' || node.layoutSizingVertical !== 'FIXED' || node.layoutPositioning !== 'AUTO') return true;
   }
   return false;
+}
+
+/** The place of a layer given another size, so that the side of its box (as it is turned) that its constraints keep to stays where it is. */
+function resizeByConstraints(node: LayerNode, width: number, height: number): { x: number; y: number } {
+  const before = footprint(node, node.width, node.height);
+  const after = footprint(node, width, height);
+  // How far the centre moves for each side the box grows to.
+  const share = { MIN: 0.5, MAX: -0.5, CENTER: 0, STRETCH: 0.5, SCALE: 0.5 };
+  return {
+    x: clean(node.x + node.width / 2 + (after.width - before.width) * share[node.constraints.horizontal] - width / 2),
+    y: clean(node.y + node.height / 2 + (after.height - before.height) * share[node.constraints.vertical] - height / 2),
+  };
 }
 
 /** The frames to start a pass from, by how deep they are: those that no other frame's pass reaches. */
