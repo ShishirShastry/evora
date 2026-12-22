@@ -53,6 +53,7 @@ them together with Phase 10.
 - Files too large for the browser to store in one piece (from about 200,000 layers) can be opened, saved and opened again. A save of a large file writes only the parts that changed, and its versions take less room.
 - Large `.fig` files are read in the background, so the window goes on answering, and the home screen says which file is being opened.
 - A large file no longer stops for a long time after opening while the fonts in it arrive.
+- Figma opens `.fig` files saved by Evora. Before, it refused them (“Internal error during import”), as they had no picture of the file in them. Animation, the height of texts and the background of pages show there too.
 - `.fig` files with thousands of icons made of combined shapes (union, subtract and so on) open. Before, opening a kit like that did not finish.
 
 ### Fixed

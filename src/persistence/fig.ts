@@ -3,6 +3,7 @@ import { buildTrueType, type OutlineCommand, type SubsetGlyph } from '../core/te
 import { deflateRaw, inflateRaw } from './compression';
 import { hideLayoutGridsAtFirst } from './session';
 import type { DocumentStorage } from './storage';
+import { deviceThumbnails } from './thumbnails';
 
 /**
  * Figma `.fig` files to and from the files kept on this device: what the
@@ -74,6 +75,16 @@ export async function importFigBytes(storage: DocumentStorage, bytes: Uint8Array
   return { id: doc.id, notConverted: read.notConverted, hasGrids };
 }
 
+/** The picture of a file that the file browser shows, or nothing where there is none to use. */
+async function pictureOf(id: string): Promise<Uint8Array | undefined> {
+  try {
+    const [start, data] = ((await deviceThumbnails().get(id))?.url ?? '').split(',');
+    return start === 'data:image/png;base64' && data ? Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Writes a local document as a `.fig` file, with the images on this device. */
 export async function exportFigBytes(storage: DocumentStorage, doc: Document): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
   const images: Record<string, { bytes: Uint8Array }> = {};
@@ -82,6 +93,6 @@ export async function exportFigBytes(storage: DocumentStorage, doc: Document): P
     // A video fill goes as its poster frame: the video itself is not written.
     if (asset && !isVideoMimeType(asset.mimeType)) images[hash] = { bytes: new Uint8Array(asset.bytes) };
   }
-  const out = await writeFig(doc, images, environment());
+  const out = await writeFig(doc, images, environment(), await pictureOf(doc.id));
   return { ...out, notWritten: [...out.notWritten, ...slidesNotWritten(doc)] };
 }

@@ -106,8 +106,7 @@ function fieldsOf(node: LayerNode, changed: ReadonlySet<string>, owner: string, 
       const text = ctx.text({ ...plain, ...(any('lineHeight') || lineHeightPercent === undefined ? {} : { lineHeightPercent }), ...(any('letterSpacing') || letterSpacingPercent === undefined ? {} : { letterSpacingPercent }) } as TextNode);
       if (any('characters', 'listType', 'styleRanges', 'direction')) out.textData = obj(text.textData);
       if (any('letterSpacing')) out.letterSpacing = obj(text.letterSpacing);
-      // Without a line height, a text has its font's own.
-      if (any('lineHeight')) out.lineHeight = text.lineHeight ? obj(text.lineHeight) : { value: 100, units: 'PERCENT' };
+      if (any('lineHeight')) out.lineHeight = obj(text.lineHeight);
     }
     if (any('fontFamily', 'fontWeight', 'italic')) out.fontName = figFontName(node.fontFamily, node.fontWeight, node.italic);
     if (any('fontSize')) out.fontSize = node.fontSize;
