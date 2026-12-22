@@ -192,10 +192,11 @@ const CROSSING_TOLERANCE = 0.01;
  * segment; an end point that lies on another segment cuts that one and is
  * joined to it. With `only`, just the crossings in which at least one of the
  * listed segments takes part are split. Points are only added, never
- * renumbered; `crossings` lists the points at the crossings. When nothing
- * crosses, the same network object is returned.
+ * renumbered; `crossings` lists the points at the crossings, and `origins`
+ * gives for each segment of the result the one it is (a part of). When
+ * nothing crosses, the same network object is returned.
  */
-export function splitAtCrossings(network: VectorNetwork, only?: readonly number[]): { network: VectorNetwork; crossings: number[] } {
+export function splitAtCrossings(network: VectorNetwork, only?: readonly number[]): { network: VectorNetwork; crossings: number[]; origins: number[] } {
   const chosen = only ? new Set(only) : null;
   const curves = network.segments.map((_, i) => segmentCubic(network, i));
   const vertices: VectorVertex[] = [...network.vertices];
@@ -244,9 +245,10 @@ export function splitAtCrossings(network: VectorNetwork, only?: readonly number[
       }
     }
   }
-  if (crossings.length === 0) return { network, crossings: [] };
+  if (crossings.length === 0) return { network, crossings: [], origins: network.segments.map((_, i) => i) };
 
   const segments: VectorSegment[] = [];
+  const origins: number[] = [];
   const zero: Point = { x: 0, y: 0 };
   network.segments.forEach((segment, i) => {
     const list = (cuts[i] as { t: number; vertex: number }[])
@@ -255,6 +257,7 @@ export function splitAtCrossings(network: VectorNetwork, only?: readonly number[
       .filter((cut, k, all) => k === 0 || (all[k - 1] as { vertex: number }).vertex !== cut.vertex);
     if (list.length === 0) {
       segments.push(segment);
+      origins.push(i);
       return;
     }
     const curve = curves[i] as Cubic;
@@ -266,6 +269,7 @@ export function splitAtCrossings(network: VectorNetwork, only?: readonly number[
       const end = chain[k + 1] as number;
       // A straight piece from a point to itself is nothing.
       if (straight && start === end) return;
+      origins.push(i);
       segments.push({
         start,
         end,
@@ -274,7 +278,7 @@ export function splitAtCrossings(network: VectorNetwork, only?: readonly number[
       });
     });
   });
-  return { network: { vertices, segments }, crossings };
+  return { network: { vertices, segments }, crossings, origins };
 }
 
 /** Cuts a curve at the given parameters, which must be in ascending order and strictly between 0 and 1. */

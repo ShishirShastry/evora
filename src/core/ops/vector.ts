@@ -91,6 +91,25 @@ function appearanceOf(node: LayerNode): LayerPatch {
   };
 }
 
+/** A shape as a vector layer in its place, with its ID and its look. A vector is returned as it is; null for what has no outline. */
+export function vectorOf(node: LayerNode): VectorNode | null {
+  if (node.type === 'VECTOR') return node;
+  const network = shapeNetwork(node);
+  if (!network) return null;
+  const vector = createLayer('VECTOR', node.parentId, node.order, {
+    ...appearanceOf(node),
+    isMask: node.isMask,
+    name: node.name,
+    x: node.x,
+    y: node.y,
+    width: node.width,
+    height: node.height,
+    rotation: node.rotation,
+    network,
+  }) as VectorNode;
+  return fitVectorNode({ ...vector, id: node.id });
+}
+
 /** Can `flattenNodes` do anything with this selection? */
 export function canFlatten(doc: Document, ids: readonly NodeId[]): boolean {
   const members = flattenMembers(doc, ids);
@@ -124,20 +143,9 @@ export function flattenNodes(doc: Document, ids: readonly NodeId[]): { doc: Docu
 
   if (members.length === 1) {
     if (first.type === 'VECTOR') return null;
-    const network = shapeNetwork(first);
-    if (!network) return null;
-    const vector = createLayer('VECTOR', first.parentId, first.order, {
-      ...appearanceOf(first),
-      isMask: first.isMask,
-      name: first.name,
-      x: first.x,
-      y: first.y,
-      width: first.width,
-      height: first.height,
-      rotation: first.rotation,
-      network,
-    }) as VectorNode;
-    const changes: Record<NodeId, DesignNode | null> = { [first.id]: fitVectorNode({ ...vector, id: first.id }) };
+    const vector = vectorOf(first);
+    if (!vector) return null;
+    const changes: Record<NodeId, DesignNode | null> = { [first.id]: vector };
     // A boolean group becomes its result; the shapes it was made of go.
     for (const id of getDescendantIds(doc, first.id)) changes[id] = null;
     return { doc: setNodes(doc, changes), id: first.id };

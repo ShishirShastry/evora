@@ -127,7 +127,7 @@ describe('fills of a region', () => {
 
   it('goes along when the layer is flipped, with its gradient', () => {
     const { doc, id, node } = start(halves());
-    const gradient = { ...gradientPaint('GRADIENT_LINEAR', { r: 1, g: 0, b: 0 }), from: { x: 0, y: 0 }, to: { x: 0.5, y: 0 } };
+    const gradient = { ...gradientPaint('GRADIENT_LINEAR', { r: 1, g: 0, b: 0 }, { r: 0, g: 0, b: 1 }), from: { x: 0, y: 0 }, to: { x: 0.5, y: 0 } };
     const red = patchNode(doc, id, { regionFills: paintAt(node(doc), 10, 50, [RED]).regionFills });
     const flipped = node(flipNodes(red, [id], 'horizontal'));
     expect([colourAt(flipped, 10, 50), colourAt(flipped, 90, 50)]).toEqual(['blue', 'red']);
