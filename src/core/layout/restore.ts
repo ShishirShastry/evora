@@ -6,6 +6,7 @@ import { fitTextRanges } from '../text/ranges';
 import { applyRangeTokens } from '../text/rangeTokens';
 import { syncInstances } from '../components/instances';
 import { applyTokens } from '../tokens/tokens';
+import { settleConnectors } from '../board/connectors';
 import { applyAutoLayout } from './autoLayout';
 
 /** More rounds than any real nesting needs; a document that has not settled by then is left as it is. */
@@ -36,5 +37,7 @@ export function restoreLayout(previous: Document, next: Document, measurer: Text
     // What the layout resized may need fitting again: a text whose width a constraint changed, a group that was stretched.
     doc = normalizeGroups(fitVectors(doc, fitTextLayers(doc, again, measurer)));
   }
-  return doc;
+  // Last, when every layer is where it stays: the connectors of whiteboards are drawn to the layers they join.
+  const joined = settleConnectors(previous, doc);
+  return joined === doc ? doc : normalizeGroups(joined);
 }

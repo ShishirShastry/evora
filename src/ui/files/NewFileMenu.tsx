@@ -10,15 +10,15 @@ const NEW_FILES: readonly { kind: FileKind; label: string }[] = [
 ];
 
 /** The arrow beside a "New file" button: starts a file of another kind. */
-export function NewFileMenu({ disabled, onCreate }: { disabled?: boolean; onCreate: (kind: FileKind) => void }) {
+export function NewFileMenu({ label = 'New file of another kind', disabled, onCreate }: { label?: string; disabled?: boolean; onCreate: (kind: FileKind) => void }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   return (
     <>
       <button
         type="button"
         className="ev-button ev-button-primary !px-1.5"
-        aria-label="New file of another kind"
-        title="New file of another kind"
+        aria-label={label}
+        title={label}
         aria-haspopup="menu"
         aria-expanded={at !== null}
         disabled={disabled}
@@ -29,7 +29,7 @@ export function NewFileMenu({ disabled, onCreate }: { disabled?: boolean; onCrea
       >
         <Icon name="chevronDown" size={12} />
       </button>
-      {at && <PopupMenu x={at.x} y={at.y} label="New file" items={NEW_FILES.map(({ kind, label }) => ({ label, onSelect: () => onCreate(kind) }))} onClose={() => setAt(null)} />}
+      {at && <PopupMenu x={at.x} y={at.y} label="New file" items={NEW_FILES.map(({ kind, label: name }) => ({ label: name, onSelect: () => onCreate(kind) }))} onClose={() => setAt(null)} />}
     </>
   );
 }

@@ -1,5 +1,8 @@
 import {
   addLayer,
+  boardItemAt,
+  boardTextOf,
+  isConnector,
   isAspectLocked,
   applyToPoint,
   clean,
@@ -110,6 +113,7 @@ import { gridHandleAt, type GridOverlayState } from './gridHandles';
 import type { GridDrop } from '../render/gridOverlay';
 import { dragGradientHandle, gradientHandleAt, type GradientHandle } from './gradientHandles';
 import { getSelectionFrame, handleCursor, hitHandle, pointInSelectionFrame, type SelectionFrame } from './selectionFrame';
+import { BoardTool } from './boardTool';
 import { VectorTool, type VectorOverlay } from './vectorTool';
 import { grabsRotationOrigin, rotationOriginFor, setRotationOrigin } from './rotationOrigin';
 
@@ -209,6 +213,8 @@ type Mode =
   | { kind: 'guide'; axis: Guide['axis']; owner: NodeId | null; index: number | null; base: Document }
   /** The Pen tool or point editing has the pointer; see `VectorTool`. */
   | { kind: 'vector' }
+  /** A whiteboard tool, or a dot or connector end of the selection, has the pointer; see `BoardTool`. */
+  | { kind: 'board' }
   /** The rotation origin of the selection is being placed (see `rotationOrigin.ts`). */
   | { kind: 'origin' }
   /** A cropped image is being dragged about inside its layer. */
@@ -282,11 +288,18 @@ export class InteractionController {
 
   /** The Pen tool and the editing of a vector's points. */
   readonly vector: VectorTool;
+  /** Sticky notes, shapes with text and connectors. */
+  readonly board: BoardTool;
 
   constructor(
     private readonly store: EditorStore,
     private readonly host: ControllerHost,
   ) {
+    this.board = new BoardTool(store, {
+      requestRender: () => host.requestRender(),
+      setCursor: (cursor) => host.setCursor(cursor),
+      whole: (point) => this.whole(point),
+    });
     this.vector = new VectorTool(store, {
       requestRender: () => host.requestRender(),
       setCursor: (cursor) => host.setCursor(cursor),
@@ -305,7 +318,7 @@ export class InteractionController {
   get isTransforming(): boolean {
     const kind = this.mode.kind;
     if (kind === 'vector') return this.vector.isTransforming;
-    return kind === 'move' || kind === 'resize' || kind === 'rotate' || kind === 'line-end' || kind === 'draw' || kind === 'grid-track' || kind === 'grid-span' || kind === 'grid-move';
+    return kind === 'move' || kind === 'resize' || kind === 'rotate' || kind === 'line-end' || kind === 'draw' || kind === 'board' || kind === 'grid-track' || kind === 'grid-span' || kind === 'grid-move';
   }
 
   /** The prototype connection being dragged, for the overlay to draw: the layer it starts on and where it has got to on the page. */
@@ -509,6 +522,12 @@ export class InteractionController {
       if (tool === 'move' && ruler !== 'corner') this.beginGuide(ruler, null, null);
       return;
     }
+    if (this.board.takes(e)) {
+      this.board.pointerDown(e);
+      if (this.board.isBusy) this.mode = { kind: 'board' };
+      this.host.requestRender();
+      return;
+    }
     if (tool === 'move' && grabsRotationOrigin(this.state.selection, this.toWorld(e), 6 / this.state.viewport.zoom, e)) {
       this.mode = { kind: 'origin' };
       setRotationOrigin(this.state.selection, this.toWorld(e));
@@ -576,6 +595,9 @@ export class InteractionController {
         return;
       case 'vector':
         this.vector.pointerMove(e);
+        return;
+      case 'board':
+        this.board.pointerMove(e);
         return;
       case 'origin':
         setRotationOrigin(this.state.selection, world);
@@ -710,6 +732,9 @@ export class InteractionController {
       case 'vector':
         this.vector.pointerUp();
         break;
+      case 'board':
+        this.board.pointerUp(e);
+        break;
       case 'origin':
         break;
       case 'arc':
@@ -788,6 +813,12 @@ export class InteractionController {
       this.host.requestRender();
       return true;
     }
+    if (mode.kind === 'board') {
+      this.board.cancel();
+      this.host.setCursor(this.idleCursor());
+      this.host.requestRender();
+      return true;
+    }
     if (mode.kind === 'connect' || mode.kind === 'measure') {
       this.state.setHovered(null);
       this.host.requestRender();
@@ -810,6 +841,7 @@ export class InteractionController {
     this.setGridOverlay(null);
     this.state.setHovered(null);
     this.vector.pointerLeave();
+    this.board.leave();
   }
 
   // ------------------------------------------------------------------ wheel
@@ -851,6 +883,7 @@ export class InteractionController {
     if (this.spaceDown || this.state.tool === 'hand') return 'grab';
     if (this.state.tool === 'text') return 'text';
     if (this.state.tool === 'pen' || this.state.tool === 'pencil' || this.state.tool === 'brush' || this.state.tool === 'shapeBuilder') return 'crosshair';
+    if (this.state.tool === 'sticky' || this.state.tool === 'boardShape' || this.state.tool === 'connector') return 'crosshair';
     return SHAPE_TOOLS[this.state.tool] ? 'crosshair' : 'default';
   }
 
@@ -890,6 +923,10 @@ export class InteractionController {
       return;
     }
     if (hoverEdge) this.host.requestRender();
+    if (!this.spaceDown && this.board.hover(e)) {
+      this.setSpacingOverlay(null);
+      return;
+    }
     if (!this.spaceDown && this.vector.wantsPointer) {
       state.setHovered(null);
       this.vector.hover(e);
@@ -1214,8 +1251,16 @@ export class InteractionController {
       label ?? selectionTargetAt(state.doc, state.pageId, world, state.selection, { tolerance, deep: e.ctrlKey, masks: state.showMaskOutlines === true });
     if (!label && e.detail >= 2) {
       const deeper = deeperTargetAt(state.doc, state.pageId, world, state.selection, tolerance);
+      // Double-clicking a sticky note or a shape with text writes in it.
+      const item = deeper ? boardItemAt(state.doc, deeper) : null;
+      const written = item ? boardTextOf(state.doc, item) : null;
+      if (item && written) {
+        state.setSelection([item]);
+        this.mode = { kind: 'press', startScreen: { x: e.x, y: e.y }, startWorld: world, onClick: { kind: 'edit-text', id: written.id } };
+        return;
+      }
       // Double-clicking a vector that a single click already reaches opens it for editing its points.
-      if (deeper && isVector(state.doc.nodes[deeper]) && (deeper === target || state.selection.includes(deeper))) {
+      if (deeper && isVector(state.doc.nodes[deeper]) && !isConnector(state.doc.nodes[deeper]) && (deeper === target || state.selection.includes(deeper))) {
         state.setVectorEdit({ id: deeper, vertices: [] });
         this.host.requestRender();
         return;

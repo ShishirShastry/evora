@@ -1,9 +1,11 @@
 import {
+  connectorPoints,
   distance,
   distanceToSegment,
   getWorldBounds,
   getWorldCorners,
   getWorldRotation,
+  isConnector,
   isLayer,
   pointInPolygon,
   rectToPolygon,
@@ -35,6 +37,9 @@ export function getSelectionFrame(doc: Document, selection: readonly NodeId[]): 
   if (ids.length === 0) return null;
   if (ids.length === 1) {
     const id = ids[0] as NodeId;
+    // A connector is taken by its two ends, wherever they are (BoardTool moves them); its box means nothing.
+    const ends = isConnector(doc.nodes[id]) ? connectorPoints(doc, id) : null;
+    if (ends) return { corners: [ends[0], ends[1], ends[1], ends[0]], rotation: 0, bounds: getWorldBounds(doc, id), single: id, line: true };
     return {
       corners: getWorldCorners(doc, id),
       rotation: getWorldRotation(doc, id),

@@ -9,6 +9,7 @@ import {
   isGradient,
   isLayer,
   markChanged,
+  pageKindOf,
   restoreLayout,
   type AssetInfo,
   type AnnotationCategory,
@@ -21,7 +22,7 @@ import {
 import { DEFAULT_VIEWPORT, type Size, type Viewport } from '../engine/viewport';
 import type { Theme } from '../persistence/prefs';
 
-export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder';
+export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder' | 'sticky' | 'boardShape' | 'connector';
 
 /** Point-level editing of one vector layer: which layer, and which of its points are selected. */
 /** A fill or stroke that is being edited on the canvas: which layer's, and which of its paints. */
@@ -580,7 +581,10 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         const target = state.doc.nodes[pageId];
         if (pageId === state.pageId || target?.type !== 'PAGE' || target.library) return;
         if (state.gesture) get().cancelGesture();
-        set({ renamingId: null, ...withPage(get(), get().doc, pageId, []) });
+        // The whiteboard's tools stay with whiteboards.
+        const tool = get().tool;
+        const boardOnly = tool === 'sticky' || tool === 'boardShape' || tool === 'connector';
+        set({ renamingId: null, ...(boardOnly && pageKindOf(target) !== 'WHITEBOARD' ? { tool: 'move' as const } : {}), ...withPage(get(), get().doc, pageId, []) });
       },
 
       setViewport(viewport) {

@@ -13,6 +13,7 @@ This guide walks through the app as it is today. Where a feature stops short of 
 - [Getting started](#getting-started)
 - [Files](#files)
 - [Drawing and editing](#drawing-and-editing)
+- [Whiteboards](#whiteboards)
 - [Layout](#layout)
 - [Design systems](#design-systems)
 - [Prototyping](#prototyping)
@@ -502,6 +503,29 @@ With layers selected, use the **Arrange** menu or the buttons in the Design tab:
 **Masks.** A selected mask has a **Mask** section: **Alpha** (as before), **Vector** (its outline, whatever its paint) or **Luminance** (bright shows, dark hides), and **Invert** to show what the mask does not cover. **View ▸ Mask outlines** draws every mask in green and lets you click a mask on the canvas.
 
 Limits: nothing snaps inside a rotated frame. Mask types and inverted masks are drawn on the canvas and in PNG, JPG and picture PDFs; SVG and vector PDF export draw them as alpha masks.
+
+---
+
+## Whiteboards
+
+A whiteboard is a file for collecting ideas and drawing diagrams. Choose the arrow beside **New design file** (or **New shared file**, in a workspace) and then **Whiteboard**. Everything else works as in a design file: pages, comments, sharing, live editing, version history, branches and export.
+
+| Tool | Key | What it does |
+|---|---|---|
+| Sticky note | S | Click to put a note down and write on it. A note grows with its text. |
+| Shape with text | R, O | Click, or drag to draw it at a size, then write. **R** is a rectangle and **O** an ellipse; rounded rectangles and diamonds are in the bar above the tools. |
+| Connector | X | Drag from one layer to another. Either end can also be left on empty canvas. |
+
+Move, Hand, Pencil, Text and Comment are there too, with their usual keys. The colours, shapes and connector paths of the tool in use are in a bar above the tools.
+
+- **Write again** with a double-click, or **Enter** with a note or shape selected. **Escape** ends the writing. A note is named after what is written on it.
+- **Connectors follow.** They are drawn again when a layer they join is moved, resized or turned. Dropped near the middle of a side, an end stays on that side; anywhere else on a layer, it takes the side that faces the other end. Any layer can be joined, not only notes and shapes.
+- **Dots** appear round a layer that is selected. Drag from one to pull out a connector; click one on a note or shape to make another like it on that side, already joined.
+- **Move an end** by selecting the connector and dragging the end to another layer.
+- **Change the look** in the **Whiteboard** section of the properties panel: colour, shape, and an elbowed, straight or curved path. Line weight, colour, dashes and arrowheads are under **Stroke**.
+- When a layer is deleted, its connectors stay with that end loose. Copies of layers made together with their connectors are joined to each other.
+
+A whiteboard saved as `.fig` keeps how it looks, as ordinary layers; its connectors no longer follow. Not there yet: text on connectors, stamps, voting, a timer, templates, and opening FigJam (`.jam`) files.
 
 ---
 

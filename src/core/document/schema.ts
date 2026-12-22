@@ -14,6 +14,9 @@
 import type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 export type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 
+import type { BoardItem, Connector } from './boardTypes';
+export type * from './boardTypes';
+
 import type { Motion, PrototypeSettings } from './motionTypes';
 export type * from './motionTypes';
 
@@ -1413,6 +1416,8 @@ export interface FrameNode extends LayerBase {
    * from it. Null for every frame that is not a widget.
    */
   widget: WidgetData | null;
+  /** Optional: a sticky note or a shape with text, of a whiteboard (see board/items.ts). */
+  board?: BoardItem;
 }
 
 /** A JSON value: what a widget's state may hold. */
@@ -1723,6 +1728,8 @@ export interface VectorNode extends LayerBase {
   strokeWidthProfile?: WidthPoint[] | null;
   /** Optional: a stretch or scatter brush painted along the path (Draw tools; absent is a plain stroke). */
   strokeBrush?: StrokeBrush | null;
+  /** Optional: a line of a whiteboard that joins layers and follows them (see board/connectors.ts). */
+  connector?: Connector;
 }
 
 /** A point of a width profile: how far along the path (0..1), and the width there as a multiple of the stroke weight (0..20). */
@@ -1884,6 +1891,8 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   gridColumnSizes?: GridTrackSize[];
   gridRowSizes?: GridTrackSize[];
   widget?: WidgetData | null;
+  board?: BoardItem;
+  connector?: Connector;
   pointCount?: number;
   innerRadius?: number;
   network?: VectorNetwork;

@@ -6,6 +6,7 @@ import {
   fontString,
   getWorldMatrix,
   isLinkText,
+  isBoardItem,
   isText,
   markdownList,
   nestParagraphs,
@@ -19,6 +20,7 @@ import {
   resolveLineHeight,
   styleTextRange,
   setTextCharacters,
+  boardItemLabel,
   stylesBetween,
   textLayerName,
   type CharacterStyle,
@@ -287,6 +289,19 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
       }
       // The layer is new if the gesture that is still open began before it existed.
       const isNew = state.gesture !== null && !state.gesture.doc.nodes[id];
+      // What is written in a sticky note or shape is part of it: it may be empty, and the note is what gets the name.
+      const item = store.getState().doc.nodes[edited.parentId];
+      if (isBoardItem(item)) {
+        const was = session.original?.characters ?? '';
+        const usual = boardItemLabel(item.board);
+        if (edited.characters !== was && (item.name === usual || item.name === textLayerName(was))) {
+          ensureGesture();
+          const now = store.getState().doc;
+          store.getState().updateGesture(() => patchNode(now, item.id, { name: edited.characters.trim() ? textLayerName(edited.characters) : usual }));
+        }
+        store.getState().commitGesture(isNew ? `Create ${usual.toLowerCase()}` : 'Edit text');
+        return;
+      }
       if (edited.characters.trim() === '') {
         // Empty text is not kept: a new layer vanishes without a trace, an existing one is deleted.
         if (isNew) state.cancelGesture();
