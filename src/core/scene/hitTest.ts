@@ -1,4 +1,4 @@
-import { isFrame, isGroupLike, isLayer, type Document, type FrameNode, type LayerNode, type NodeId } from '../document/schema';
+import { isFrame, isGroupLike, isLayer, type DesignNode, type Document, type FrameNode, type LayerNode, type NodeId } from '../document/schema';
 import {
   convexPolygonsIntersect,
   distanceToPolygonEdge,
@@ -14,9 +14,22 @@ import { hitsTextOnPath } from '../text/textOnPath';
 import { distanceToNetwork, pointInNetworkFill } from '../vector/network';
 import { outlineNetwork } from '../vector/shapes';
 import { effectiveRadii, hasArc, hasVisiblePaint, outlinePoints } from './shapes';
+import { childrenNear, clickReach, marqueeReach, type ReachOf } from './spatial';
 import { getAncestorIds, getChildIds, getWorldBounds, getWorldCorners, getWorldMatrix } from './tree';
 import { paintOrderChildIds } from '../layout/stacking';
 import { acceptsSlotContent } from '../components/slots';
+
+/** The children of a container that something in `rect` could touch, in stacking order, and every mask among them. */
+export function childIdsNear(doc: Document, parentId: NodeId, rect: Rect, reach: ReachOf = clickReach): readonly NodeId[] {
+  const ids = getChildIds(doc, parentId);
+  return childrenNear(doc, parentId, rect, reach)?.map((i) => ids[i] as NodeId) ?? ids;
+}
+
+/** The square round a point that a click with some tolerance reaches: measured along a turned layer's sides, up to its corners. */
+export function around(point: Point, tolerance: number): Rect {
+  tolerance *= Math.SQRT2;
+  return { x: point.x - tolerance, y: point.y - tolerance, width: tolerance * 2, height: tolerance * 2 };
+}
 
 function inBox(p: Point, width: number, height: number, grow: number): boolean {
   return p.x >= -grow && p.y >= -grow && p.x <= width + grow && p.y <= height + grow;
@@ -117,16 +130,8 @@ export function hitsShape(node: LayerNode, p: Point, tolerance: number): boolean
   }
 }
 
-/**
- * The mask that governs the child at `index`: the nearest mask below it in
- * the same parent, unless that mask is hidden (a hidden mask masks nothing).
- */
-export function maskFor(doc: Document, siblings: readonly NodeId[], index: number): LayerNode | null {
-  for (let i = index - 1; i >= 0; i--) {
-    const node = doc.nodes[siblings[i] as NodeId];
-    if (isLayer(node) && node.isMask) return node.visible ? node : null;
-  }
-  return null;
+function isMaskLayer(node: DesignNode | undefined): boolean {
+  return isLayer(node) && node.isMask;
 }
 
 /** Does a mask let a page-space point through? Containers and text mask by their box, shapes by what they would paint. */
@@ -143,20 +148,34 @@ function maskCovers(doc: Document, mask: LayerNode, point: Point): boolean {
  * whatever part of their children lies outside them, and a mask hides
  * whatever part of the layers above it lies outside what it would paint.
  * A mask is not painted, so it is not found here itself.
+ *
+ * A child is governed by the nearest mask below it in the same parent, unless
+ * that mask is hidden (a hidden mask masks nothing).
  */
 export function hitTestDeepest(doc: Document, pageId: NodeId, point: Point, tolerance = 0, masks = false): NodeId | null {
+  const area = around(point, Math.max(tolerance, 3));
   const search = (parentId: NodeId): NodeId | null => {
-    const children = paintOrderChildIds(doc, parentId);
+    let children = paintOrderChildIds(doc, parentId);
+    // A frame that paints its children the other way round is walked in full.
+    if (children === getChildIds(doc, parentId)) children = childIdsNear(doc, parentId, area);
+    // The mask over the children being looked at is looked for once, not for each of them.
+    let maskAt = children.length;
+    let mask: LayerNode | null = null;
     for (let i = children.length - 1; i >= 0; i--) {
       const id = children[i] as NodeId;
       const node = doc.nodes[id];
+      if (i <= maskAt) {
+        maskAt = i - 1;
+        while (maskAt >= 0 && !isMaskLayer(doc.nodes[children[maskAt] as NodeId])) maskAt--;
+        const found = doc.nodes[children[maskAt] as NodeId];
+        mask = isLayer(found) && found.visible ? found : null;
+      }
       if (!isLayer(node) || !node.visible || node.locked) continue;
       if (node.isMask) {
         // With mask outlines on, a mask is picked by its outline, above what it masks.
         if (masks && hitsShape(node, applyToPoint(invert(getWorldMatrix(doc, id)), point), Math.max(tolerance, 3))) return id;
         continue;
       }
-      const mask = maskFor(doc, children, i);
       if (mask && !maskCovers(doc, mask, point)) continue;
       const local = applyToPoint(invert(getWorldMatrix(doc, id)), point);
       if (node.type === 'FRAME') {
@@ -293,13 +312,16 @@ export function nodesInRect(doc: Document, pageId: NodeId, rect: Rect): NodeId[]
     const node = doc.nodes[id];
     return isLayer(node) && node.visible && !node.locked;
   };
-  for (const id of getChildIds(doc, pageId)) {
+  // A marquee without a width or a height (one just begun) is taken by the test below to touch lines beyond it.
+  const near = (parentId: NodeId): readonly NodeId[] =>
+    rect.width === 0 || rect.height === 0 ? getChildIds(doc, parentId) : childIdsNear(doc, parentId, rect, marqueeReach);
+  for (const id of near(pageId)) {
     if (!selectable(id)) continue;
     const children = getChildIds(doc, id);
     const frame = doc.nodes[id];
     if (isFrame(frame) && !frame.widget && children.length > 0) {
       if (rectContainsRect(rect, getWorldBounds(doc, id))) out.push(id);
-      else for (const childId of children) if (selectable(childId) && boxIntersectsRect(doc, childId, rect)) out.push(childId);
+      else for (const childId of near(id)) if (selectable(childId) && boxIntersectsRect(doc, childId, rect)) out.push(childId);
     } else if (boxIntersectsRect(doc, id, rect)) out.push(id);
   }
   return out;
@@ -334,7 +356,7 @@ export function containerAt(
   exclude: ReadonlySet<NodeId> = new Set(),
 ): NodeId {
   const search = (parentId: NodeId): NodeId | null => {
-    const children = getChildIds(doc, parentId);
+    const children = childIdsNear(doc, parentId, around(point, 0));
     for (let i = children.length - 1; i >= 0; i--) {
       const id = children[i] as NodeId;
       const node = doc.nodes[id];

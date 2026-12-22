@@ -49,6 +49,7 @@ const server = await startServer({
   maxJsonBytes: config.maxJsonBytes,
   trustProxy: config.trustProxy,
   shutdownMs: config.shutdownMs,
+  sites: { enabled: config.sites },
   webhooks: { allowPrivateAddresses: config.webhooksAllowPrivate },
   mailer: config.mail ? new Mailer({ smtp: config.mail.smtp, from: config.mail.from, limits: { perDay: config.mail.perDay, perHour: config.mail.perHour } }) : null,
 });
@@ -58,6 +59,7 @@ if (config.serveDir) console.log(`Serving the app from ${config.serveDir}`);
 console.log(config.google ? 'Continue with Google: on' : 'Continue with Google: off (set EVORA_GOOGLE_CLIENT_ID and EVORA_GOOGLE_CLIENT_SECRET to turn it on)');
 // The relay is shown without its password.
 console.log(config.mail ? `Email: on, through ${describeSmtp(config.mail.smtp)}, from ${config.mail.from.address}` : 'Email: off (set EVORA_SMTP_URL and EVORA_MAIL_FROM to turn it on)');
+if (!config.sites) console.log('Websites: off (EVORA_SITES)');
 if (config.webhooksAllowPrivate) console.log('Webhooks: may be sent to this machine and local networks (EVORA_WEBHOOKS_ALLOW_PRIVATE)');
 if (config.trustProxy.kind !== 'off') console.log('Trust proxy: on (client addresses are read from X-Forwarded-For)');
 

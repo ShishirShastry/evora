@@ -847,6 +847,18 @@ Every frame is drawn by the same renderer as the canvas at its own moment, so an
 
 Limits: at most 3,840 pixels on a side and two minutes; no sound; video sizes are rounded up to even numbers; GIF frame rates stop at 50.
 
+### Publishing as a website
+
+**File ▸ Publish as website…** makes a website from the frames of the current page, with a preview.
+
+- **Pages.** Each frame starts as a page of its own, in reading order; the first (where the prototype starts, if it has a flow) is the home page. Give each page a **Title** and an **Address**, or choose **Make home page**. Under **Frames**, choose the page each frame is on, **New page** or **Not on the website**. These choices are kept in the file and can be undone.
+- **Phones and computers.** Put frames of different widths on one page and each window shows the one that suits it. Frames called “About – Desktop” and “About – Mobile” are put together from the start. Between those widths, Auto Layout, constraints and Fill sizes do in the browser what they do in the editor.
+- **Links.** Prototype clicks that open another frame, a web address, scroll to a layer or go back become links. Text keeps its links.
+- **Download ZIP** saves the website as plain files (HTML, one stylesheet, pictures and fonts). Unpack them on any web host; nothing else is needed.
+- **Publish** puts the website of a shared file on your Evora server, at an address like `https://evora.example.com/site/my-studio/`. Anyone who has the address can see it, without an account. Later changes show when you choose **Publish changes**; **Unpublish** takes it down. A file has one website. Publishing takes an account and the right to edit the file.
+
+At the width a frame was designed at, the page looks as it does on the canvas. Text is real text; what a web page cannot draw (some fills, effects, masks and shapes) becomes a picture. **Differences from the design** lists what was left out: animations, overlays, variables changed by clicks and other interactions. A font that is only installed on your computer is not given away with the website: upload it to the file (see [Text](#text)) to include it, and check that its licence allows use on the web.
+
 ---
 
 ## Pages, sections and thumbnails
