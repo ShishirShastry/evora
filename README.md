@@ -57,9 +57,9 @@ It is **free for everyone, for good**: no plans, no seats to count, no "upgrade 
 - **🧪 Code layers**: put your own HTML, CSS and JavaScript on the canvas. It runs apart from Evora and cannot reach your files, account or the internet.
 - **🎬 Motion on the canvas**: watch the timeline play in your design, record keyframes as you work, start from presets, save your own animation styles, and hand over React or JavaScript code or an animated SVG.
 - **✏️ More drawing tools**: arrows, paint bucket, eraser and knife, dashed and dotted lines, and an end of its own for each end of a line.
-- **🗣️ Eight more languages** for the interface: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese. Native speakers haven't checked them yet, and [corrections are welcome](i18n/README.md).
+- **🗣️ Eight more languages** for the interface: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese. Native speakers haven't checked them yet, anything not translated shows in English, and [corrections are welcome](i18n/README.md).
 - **↔️ Right-to-left text**: lines that mix Arabic or Hebrew with left-to-right text read in the right order, on the canvas and in SVG and PDF.
-- **📂 More of your Figma files**: instance changes at every depth, slots, links, video interactions and animations come in, icons from icon fonts you don't have still show, and large files open much faster.
+- **📂 More of your Figma files**: instance changes at every depth, slots, links, video interactions and animations come in, icons from icon fonts you don't have still show, and large files open much faster. In our test, an icon library with 19,845 components opened in 24 seconds.
 
 Everything that changed is in the [changelog](CHANGELOG.md).
 
