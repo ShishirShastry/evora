@@ -31,9 +31,12 @@ them together with Phase 10.
 
 - Large files are much quicker to work in: pointing at, clicking and dragging a selection box over pages with thousands of layers, and panning them, no longer slow down with every layer on the page.
 - Large files open much faster: laying out many Auto Layout frames at once no longer slows down with the size of the whole file.
+- Files with more than 10,000 components can be worked in: moving, dragging, editing and undoing no longer slow down with the size of the whole file, and such files open much faster. The Components list and the component picker make only the rows in view.
+- A file that takes long to save is saved after a longer pause while you work (four seconds at most), so that saving does not hold you up. Closing or hiding the window still saves at once.
 
 ### Fixed
 
+- Moving a frame into a component that the frame itself uses, by way of another component, no longer makes Evora hang.
 - A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
 - Granting a request for access lists the person under **People with access** at once.
