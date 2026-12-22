@@ -74,6 +74,7 @@ function set(next: Partial<UpdateStatus>): UpdateStatus {
 
 /** Why this build cannot update itself, or null when it can. */
 export function updatesUnsupported(): string | null {
+  if (app.getVersion().includes('-test')) return 'This is a test version, which does not update itself.';
   if (!app.isPackaged) return 'Automatic updates work in the installed app. This is a development build.';
   if (process.env.PORTABLE_EXECUTABLE_DIR) return 'The portable version does not update itself. Download the new version from the releases page.';
   // Otherwise: the NSIS install on Windows, the AppImage and the .deb on Linux (through the system's package tools), and macOS (signed builds only).

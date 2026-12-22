@@ -76,10 +76,11 @@ import { inWords, say, useWords } from './words.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-if (process.env.EVORA_USER_DATA) app.setPath('userData', resolve(process.env.EVORA_USER_DATA));
+// This test version lives beside the released Evora: files, settings and windows of its own.
+app.setPath('userData', process.env.EVORA_USER_DATA ? resolve(process.env.EVORA_USER_DATA) : join(app.getPath('appData'), 'Evora 2 Test'));
 // Before the single-instance lock, which belongs to the data folder: a smoke test runs beside an open Evora.
 if (SMOKE_TEST) prepareSmokeTest();
-app.setAppUserModelId('org.evora.app');
+app.setAppUserModelId('org.evora.test2');
 registerAppScheme();
 
 const DEV_URL = process.env.EVORA_DEV_URL ? new URL(process.env.EVORA_DEV_URL).origin : null;
@@ -660,7 +661,8 @@ function registerAuthScheme(): void {
     // In development the executable is Electron itself, which needs the app's folder to start Evora.
     if (process.argv[1]) app.setAsDefaultProtocolClient(AUTH_SCHEME, process.execPath, [resolve(process.argv[1])]);
   } else {
-    app.setAsDefaultProtocolClient(AUTH_SCHEME);
+    // Not in a test version: the released Evora keeps its links.
+    if (!app.getVersion().includes('-test')) app.setAsDefaultProtocolClient(AUTH_SCHEME);
   }
 }
 
@@ -932,7 +934,7 @@ function start(): void {
     const startUrl = authUrlInArgv(process.argv.slice(1));
     for (const url of [...(startUrl ? [startUrl] : []), ...authUrlsAtStart.splice(0)]) handleAuthUrl(url);
 
-    if (app.isPackaged && loadSettings().checkUpdates) {
+    if (app.isPackaged && loadSettings().checkUpdates && !app.getVersion().includes('-test')) {
       setTimeout(() => void checkForUpdates(false), 8000);
     }
   });

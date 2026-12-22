@@ -1,6 +1,6 @@
 {
   "name": "evora",
-  "version": "1.4.1",
+  "version": "2.0.0-test.1",
   "private": true,
   "description": "Evora - a free, open-source, local-first design and prototyping application.",
   "author": {
@@ -69,9 +69,9 @@
     "vitest": "^5.1.1"
   },
   "build": {
-    "appId": "org.evora.app",
-    "productName": "Evora",
-    "executableName": "Evora",
+    "appId": "org.evora.test2",
+    "productName": "Evora 2 Test",
+    "executableName": "Evora2Test",
     "copyright": "Copyright (c) 2026 Evora contributors. MIT licence.",
     "directories": {
       "output": "release",
@@ -98,36 +98,6 @@
       "server/**/*",
       "src/**/*"
     ],
-    "fileAssociations": [
-      {
-        "ext": "evora",
-        "name": "Evora design",
-        "description": "Evora design file",
-        "mimeType": "application/x-evora",
-        "role": "Editor"
-      },
-      {
-        "ext": "opendesign",
-        "name": "Evora design (older)",
-        "description": "Evora design file (before the rename)",
-        "role": "Editor"
-      },
-      {
-        "ext": "fig",
-        "name": "Figma file",
-        "description": "Figma design file",
-        "mimeType": "application/x-figma",
-        "role": "Editor"
-      }
-    ],
-    "protocols": [
-      {
-        "name": "Evora sign-in",
-        "schemes": [
-          "evora"
-        ]
-      }
-    ],
     "win": {
       "target": [
         {
@@ -152,13 +122,13 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Evora",
+      "shortcutName": "Evora 2 Test",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "Evora-Setup-${version}.${ext}",
+      "artifactName": "Evora-2-Test-Setup.${ext}",
       "license": "LICENSE"
     },
     "portable": {
-      "artifactName": "Evora-${version}-portable.${ext}"
+      "artifactName": "Evora-2-Test-portable.${ext}"
     },
     "mac": {
       "target": [
@@ -225,5 +195,6 @@
         "releaseType": "draft"
       }
     ]
-  }
+  },
+  "productName": "Evora 2 Test"
 }
