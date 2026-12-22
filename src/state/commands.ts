@@ -92,7 +92,6 @@ import {
   type Rect,
   type ReorderMode,
   hasSelectableChildren,
-  SAME_PROPERTY_LABELS,
   selectAllWithSame,
   type SameProperty,
   selectChildren,
@@ -115,6 +114,7 @@ import { frameSelection, resizeSelectionToFit, tidyUpSelection } from './layoutS
 import { nudgeAmounts, openNudgeAmount } from './nudge';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
+import { openLanguageDialog } from '../i18n/language';
 import { getTimeline, toggleTimeline } from './timeline';
 
 /**
@@ -1105,6 +1105,16 @@ function simulationCommand(kind: VisionSimulation): Command {
   };
 }
 
+const SAME_LABELS: Record<SameProperty, string> = {
+  fill: 'Select all with same fill',
+  stroke: 'Select all with same stroke',
+  effect: 'Select all with same effect',
+  font: 'Select all with same font',
+  type: 'Select all with same layer type',
+  instance: 'Select all with same instance',
+  style: 'Select all with same style or variable',
+};
+
 export const COMMANDS: readonly Command[] = [
   toolCommand('move', 'Move', 'KeyV'),
   toolCommand('scale', 'Scale', 'KeyK'),
@@ -1301,10 +1311,10 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store }) => selectMatching(store, 'ALL'),
   },
   { id: 'edit.selectAllFrames', label: 'Select all frames', group: 'Edit', run: ({ store }) => selectAllFrames(store) },
-  ...(Object.keys(SAME_PROPERTY_LABELS) as SameProperty[]).map(
+  ...(Object.keys(SAME_LABELS) as SameProperty[]).map(
     (property): Command => ({
       id: `edit.selectSame.${property}`,
-      label: `Select all with ${SAME_PROPERTY_LABELS[property].toLowerCase()}`,
+      label: SAME_LABELS[property],
       group: 'Edit',
       enabled: hasSelection,
       run: ({ store }) => {
@@ -1539,6 +1549,7 @@ export const COMMANDS: readonly Command[] = [
     checked: () => enhancedContrast(),
     run: () => setViewModes({ contrast: enhancedContrast() ? 'STANDARD' : 'MORE' }),
   },
+  { id: 'view.language', label: 'Language…', group: 'View', run: () => openLanguageDialog() },
   {
     id: 'view.hideUI',
     label: 'Show / hide UI',

@@ -738,6 +738,7 @@ function Viewer({
         ) : (
           <Shell art={art} scale={scale} device={settings ? settings.device : device} bezel={settings ? null : bezel}>
               <canvas
+                lang="en"
                 ref={canvas}
                 role="application"
                 aria-label="Prototype"

@@ -40,7 +40,8 @@ export interface SpecialItem {
 export interface RoleItem {
   kind: 'role';
   role: 'about' | 'services' | 'hide' | 'hideOthers' | 'unhide' | 'quit' | 'minimize' | 'zoom' | 'front' | 'window' | 'togglefullscreen' | 'close';
-  label?: string;
+  /** Named as Electron names it, so that it can be translated. */
+  label: string;
 }
 
 export type SpecItem = CommandItem | SpecialItem | RoleItem | { kind: 'separator' };
@@ -89,11 +90,11 @@ export function menuSpec(platform: string): SpecMenu[] {
         separator,
         command('desktop.settings', 'Collaboration…'),
         separator,
-        { kind: 'role', role: 'services' },
+        { kind: 'role', role: 'services', label: 'Services' },
         separator,
         { kind: 'role', role: 'hide', label: 'Hide Evora' },
-        { kind: 'role', role: 'hideOthers' },
-        { kind: 'role', role: 'unhide' },
+        { kind: 'role', role: 'hideOthers', label: 'Hide Others' },
+        { kind: 'role', role: 'unhide', label: 'Show All' },
         separator,
         { kind: 'role', role: 'quit', label: 'Quit Evora' },
       ],
@@ -178,6 +179,7 @@ export function menuSpec(platform: string): SpecMenu[] {
       command('view.lightTheme', 'Light theme'),
       command('view.followSystemTheme', 'Follow system theme'),
       command('view.enhancedContrast', 'Enhanced contrast'),
+      command('view.language', 'Language…'),
       { kind: 'special', id: 'fullscreen', label: 'Full screen', accelerator: mac ? 'Ctrl+Cmd+F' : 'F11' },
     ],
   });
@@ -186,8 +188,8 @@ export function menuSpec(platform: string): SpecMenu[] {
     role: mac ? 'windowMenu' : undefined,
     items: [
       ...(mac
-        ? [{ kind: 'role', role: 'minimize' }, { kind: 'role', role: 'zoom' }, separator, { kind: 'special', id: 'newWindow', label: 'New window' }, separator, { kind: 'role', role: 'front' }]
-        : [{ kind: 'role', role: 'minimize' }, { kind: 'special', id: 'newWindow', label: 'New window' }, { kind: 'role', role: 'close', label: 'Close window' }]) as SpecItem[],
+        ? [{ kind: 'role', role: 'minimize', label: 'Minimize' }, { kind: 'role', role: 'zoom', label: 'Zoom' }, separator, { kind: 'special', id: 'newWindow', label: 'New window' }, separator, { kind: 'role', role: 'front', label: 'Bring All to Front' }]
+        : [{ kind: 'role', role: 'minimize', label: 'Minimize' }, { kind: 'special', id: 'newWindow', label: 'New window' }, { kind: 'role', role: 'close', label: 'Close window' }]) as SpecItem[],
       separator,
       // Ctrl+Tab on macOS too (Cmd+Tab is the system's).
       { kind: 'command', id: 'desktop.nextTab', label: 'Next tab', accelerator: 'Ctrl+Tab' },

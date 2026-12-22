@@ -67,6 +67,7 @@ import { Markdown } from './Markdown';
 import { MotionCodeSection } from './MotionCodeSection';
 import { choosePluginLanguage, CodegenOutput, PluginLanguageOptions, useActivePluginLanguage, usePluginLanguages } from '../plugins/CodegenSection';
 import { CodeBlock, codeFor, copyText, EMPTY, LINK_ROW, NOTE, STATUS_LABELS, svgOfLayer, WELL } from './inspectParts';
+import { dateLocale } from '../../i18n/translate';
 
 export { codeFor } from './inspectParts';
 
@@ -171,7 +172,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
             <CommitInput label="Status note" value={handoff?.note ?? ''} className="w-full" placeholder={layer.devStatus === 'COMPLETED' ? 'Done with changes? Say what changed' : 'A note with the status'} onCommit={(text) => setStatus(layer.devStatus, text)} />
             {handoff?.markedAt && (
               <p className={NOTE}>
-                Marked {new Date(handoff.markedAt).toLocaleString()}
+                Marked {new Date(handoff.markedAt).toLocaleString(dateLocale())}
                 {handoff.markedBy ? ` by ${handoff.markedBy}` : ''}.
               </p>
             )}

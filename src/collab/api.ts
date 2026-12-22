@@ -18,6 +18,7 @@ import {
   type UserRef,
   type Workspace,
 } from './protocol';
+import { translateMessage } from '../i18n/translate';
 
 /**
  * A typed client for every endpoint of the collaboration server's HTTP API
@@ -129,7 +130,7 @@ export function createApi(options: ApiOptions = {}) {
       } catch {
         // Not JSON: the status says what there is to say.
       }
-      throw new ApiError(message, response.status);
+      throw new ApiError(translateMessage(message), response.status);
     }
     return response;
   }

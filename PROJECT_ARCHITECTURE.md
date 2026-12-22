@@ -129,17 +129,19 @@ Open Design/
 │   ├── export/                     PNG / JPG / SVG / PDF                        [Phase 7]
 │   ├── collab/                     Yjs binding, presence                        [Phase 8]
 │   ├── plugins/                    sandbox host, plugin API                     [Phase 9]
+│   ├── i18n/                       the interface's languages: looking up texts, and the translations
 │   └── ui/                         React application shell
 │       ├── app/                    routing, home screen
 │       ├── editor/                 editor shell, toolbar, menus, canvas host
 │       ├── panels/                 pages, layers, design, prototype, inspect
 │       └── components/             shared controls (number input, colour input, menu …)
+├── i18n/                           finds the texts of the source when the app is built (i18n/README.md)
 ├── e2e/                            Playwright acceptance tests
 ├── server/                         Node.js backend                              [Phase 8]
 └── desktop/                        Tauri shell                                  [Phase 10]
 ```
 
-Import rule, enforced by `src/architecture.test.ts`, which reads every file's imports: `core` imports nothing outside `core` and no browser globals; `engine` and `persistence` may import `core` and the editor store's types from `state`, and never React; `state` may import `core`, `engine` and `persistence`; `ui` may import everything; nothing imports `ui`.
+Import rule, enforced by `src/architecture.test.ts`, which reads every file's imports: `core` imports nothing outside `core` and no browser globals; `engine` and `persistence` may import `core` and the editor store's types from `state`, and never React; `state` may import `core`, `engine` and `persistence`; `ui` may import everything; nothing imports `ui`. `i18n` imports nothing of the others, and `state`, `collab` and `ui` may import it.
 
 ---
 

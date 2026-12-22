@@ -1,10 +1,9 @@
-import { BLEND_MODES, type BlendMode, type NodeId, type Paint } from '../../core';
+import { type BlendMode, type NodeId, type Paint } from '../../core';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { startCrop } from '../../state/imageCrop';
 import { Row, SelectField } from './panelParts';
-
-const BLEND_NAMES: readonly (readonly [BlendMode, string])[] = BLEND_MODES.map((mode) => [mode, mode.charAt(0) + mode.slice(1).toLowerCase().replace(/_/g, ' ')] as const);
+import { BLEND_NAMES } from './blendNames';
 
 /** Whether a paint's Blend row is shown: when asked for, or while its mode is not Normal. */
 export function blendShown(paint: Paint, open: boolean): boolean {
