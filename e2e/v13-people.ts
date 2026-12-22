@@ -7,8 +7,11 @@ import { expect, type Browser, type BrowserContext, type Locator, type Page } fr
  */
 
 const PASSWORD = 'a long enough password';
-/** Addresses of their own for each run, so the tests can also run against a server that has seen them before. */
-const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/**
+ * An address nobody has used: test files that run in one process share this module and the server, and each has its
+ * own Ada; and the server may have seen earlier runs.
+ */
+const newAddress = (name: string): string => `${name.toLowerCase()}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}@example.test`;
 
 export interface Person {
   name: string;
@@ -59,7 +62,7 @@ export async function arrive(browser: Browser, name: string): Promise<Person> {
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
-  return { name, email: `${name.toLowerCase()}-${RUN}@example.test`, context, page, errors };
+  return { name, email: newAddress(name), context, page, errors };
 }
 
 export async function signUp(person: Person): Promise<void> {
