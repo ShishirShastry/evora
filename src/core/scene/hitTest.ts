@@ -12,6 +12,7 @@ import {
 import { applyToPoint, invert } from '../math/matrix';
 import { hitsTextOnPath } from '../text/textOnPath';
 import { distanceToNetwork, pointInNetworkFill } from '../vector/network';
+import { paintedRegions, paintsArea, regionAt } from '../vector/regions';
 import { outlineNetwork } from '../vector/shapes';
 import { effectiveRadii, hasArc, hasVisiblePaint, outlinePoints } from './shapes';
 import { childrenNear, clickReach, marqueeReach, type ReachOf } from './spatial';
@@ -59,7 +60,7 @@ export function inFrame(node: Pick<FrameNode, 'width' | 'height' | 'cornerRadius
  */
 export function hitsShape(node: LayerNode, p: Point, tolerance: number): boolean {
   const { width, height } = node;
-  const filled = hasVisiblePaint(node.fills);
+  const filled = paintsArea(node);
   const stroked = node.strokeWeight > 0 && hasVisiblePaint(node.strokes);
   // A layer with nothing painted is still selectable by its area.
   const solid = filled || !stroked;
@@ -118,7 +119,11 @@ export function hitsShape(node: LayerNode, p: Point, tolerance: number): boolean
       return distanceToPolygonEdge(p, points) <= edge;
     }
     case 'VECTOR':
-      if (solid && pointInNetworkFill(node.network, p, node.windingRule)) return true;
+      if (solid) {
+        // With fills on its regions, it is hit where one of them is painted.
+        const regions = paintedRegions(node);
+        if (regions ? regionAt(regions, p) : pointInNetworkFill(node.network, p, node.windingRule)) return true;
+      }
       return distanceToNetwork(node.network, p) <= edge;
     case 'BOOLEAN_OPERATION':
       // What the group shows: the combination of its shapes.

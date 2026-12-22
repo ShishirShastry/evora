@@ -290,10 +290,14 @@ A branch's banner shows where its review stands: **Draft**, **In review**, **App
 | Rectangle | R | Draw a rectangle. |
 | Ellipse | O | Draw an ellipse. |
 | Line | L | Draw a line. |
+| Arrow | Shift+L | Draw a line with an arrowhead at its end; hold **Alt** for one at each end. |
 | Polygon | (none) | Draw a polygon. |
 | Star | (none) | Draw a star. |
 | Pen | P | Draw paths point by point. |
 | Pencil | Shift+P | Draw freehand. |
+| Paint bucket | Shift+B | Fill the area under the pointer. |
+| Eraser | E | Rub parts out of shapes and lines. |
+| Knife | X | Cut shapes and lines apart. |
 | Text | T | Add text. |
 | Comment | C | Pin a comment (shared files only). |
 
@@ -368,7 +372,17 @@ Select a shape to see its properties in the **Design** tab:
 - The Object menu also has **Cut path at points**, **Split at intersections**, **Smooth points** and **Corner points**.
 - **Escape** clears the point selection, then leaves point editing.
 
-**Arrowheads.** The Stroke section of a line or a vector has **Start arrow** and **End arrow**: no arrow, line arrow, triangle, circle or diamond. On a vector, the heads go on the loose ends of its open paths.
+**Ends of a line.** The Stroke section of a line or a vector has **Start arrow** and **End arrow**: no arrow, line arrow, triangle, reversed triangle, circle or diamond, or a flat, round or square end for that end alone. On a vector, they go on the loose ends of its open paths. The **Arrow** tool (**Shift+L**) draws a line that has a head already.
+
+**Dashes.** **Line style** is Solid, Dashed, Dotted or Custom. Dashes have a length and a gap, and **Dash ends** says how each dash ends. Custom takes a **Dash pattern** of your own: the lengths of dash, gap, dash, gap and so on, such as `20 5 2 5`.
+
+**Miter angle.** Where a stroke has pointed corners, corners sharper than this angle are cut flat. Make it smaller to keep sharper points.
+
+**Paint bucket (Shift+B).** Click an area to fill it, or drag across several; the area under the pointer is shown first. Lines that cross make areas, so a shape drawn with the Pen can have a different colour in each of its parts. Choose the colour in the Design panel. Hold **Alt** to take a fill away. The colours stay with their areas when you move points, round corners or flip the layer; **Reset area colours** in the Design panel goes back to one fill.
+
+**Eraser (E).** Drag over shapes and lines to rub out what the round tip passes over; the Design panel sets its **Width**. With layers selected, only those change. Text, frames, instances and locked layers are left alone.
+
+**Knife (X).** Drag a line across shapes to cut them apart (**Shift** keeps it to 45° steps): each part becomes a layer. Click a path to cut it open at that point.
 
 **Outline stroke** (**Ctrl+Shift+O**) turns a stroke into a filled shape.
 
@@ -386,6 +400,8 @@ Select two or more shapes and choose one of these from the Object menu, the cont
 | Exclude selection | Ctrl+Alt+X | What an odd number of shapes cover. |
 
 The result is a **boolean group**. The shapes stay inside it and stay editable: move, resize or restyle one and the result follows. You can change the operation in the **Boolean group** section. **Ungroup** releases the shapes; **Flatten to vector** makes the result an ordinary vector.
+
+Lines and text can take part too. A line counts with the width of its stroke, so you can cut a gap into a shape with one; **Include strokes** in the **Boolean group** section makes the strokes of all the shapes count, or none. Text counts with its letters, and stays text you can edit. If Evora can't read the text's font, the text is left out and a message says so.
 
 
 ### Text
@@ -875,6 +891,19 @@ An **animated SVG** is one file that plays by itself in a browser, also as a pic
 
 Limits: at most 3,840 pixels on a side and two minutes; no sound; video sizes are rounded up to even numbers; GIF frame rates stop at 50.
 
+### Code layers
+
+A code layer draws itself with your own HTML, CSS and JavaScript: a working slider, a chart, a small game. **File ▸ Add code layer…** opens a window with a tab for each language and a preview. **Run** (Ctrl+Enter) tries the code and shows its errors below; **Add to canvas** puts the layer in the middle of the view.
+
+- On the canvas the layer shows a picture of what the code drew. Select it and press **Run** to use it in place, and **Stop** to go back to the picture. Move, resize, round and mask it like any rectangle; after resizing, open the code and **Save** to make the picture again.
+- **Edit code…** in the Design tab, or a double-click on the layer, opens the code. Saving is one undo step.
+- In a prototype, press **Run** on the layer. On a [website](#publishing-as-a-website) the code runs for every visitor.
+- Exports (PNG, SVG, PDF) show the picture. `.fig` files keep the code for Evora; Figma shows the picture.
+
+Code that came with a file never runs until you press **Run** or **Save**. It runs apart from Evora and cannot see your files, your account or the internet, so put pictures and fonts in the code itself as `data:` addresses. Code that someone else changes while it runs stops.
+
+Limits: HTML, CSS and JavaScript only (no React components or packages); a running layer is in front of everything else on the canvas; the picture is taken just after the code starts, and in Safari it may not be possible to take it, in which case the layer keeps the fill it had.
+
 ### Publishing as a website
 
 **File ▸ Publish as website…** makes a website from the frames of the current page, with a preview.
@@ -885,7 +914,7 @@ Limits: at most 3,840 pixels on a side and two minutes; no sound; video sizes ar
 - **Download ZIP** saves the website as plain files (HTML, one stylesheet, pictures and fonts). Unpack them on any web host; nothing else is needed.
 - **Publish** puts the website of a shared file on your Evora server, at an address like `https://evora.example.com/site/my-studio/`. Anyone who has the address can see it, without an account. Later changes show when you choose **Publish changes**; **Unpublish** takes it down. A file has one website. Publishing takes an account and the right to edit the file.
 
-At the width a frame was designed at, the page looks as it does on the canvas. Text is real text; what a web page cannot draw (some fills, effects, masks and shapes) becomes a picture. **Differences from the design** lists what was left out: animations, overlays, variables changed by clicks and other interactions. A font that is only installed on your computer is not given away with the website: upload it to the file (see [Text](#text)) to include it, and check that its licence allows use on the web.
+At the width a frame was designed at, the page looks as it does on the canvas. Text is real text; what a web page cannot draw (some fills, effects, masks and shapes) becomes a picture. [Code layers](#code-layers) run on the website. **Differences from the design** lists what was left out: animations, overlays, variables changed by clicks and other interactions. A font that is only installed on your computer is not given away with the website: upload it to the file (see [Text](#text)) to include it, and check that its licence allows use on the web.
 
 ---
 
@@ -1197,9 +1226,13 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Tools | Rectangle | `R` | Tool dock |
 | Tools | Ellipse | `O` | Tool dock |
 | Tools | Line | `L` | Tool dock |
+| Tools | Arrow | `Shift+L` | Tool dock |
 | Tools | Text | `T` | Tool dock |
 | Tools | Pen | `P` | Tool dock |
 | Tools | Pencil | `Shift+P` | Tool dock |
+| Tools | Paint bucket | `Shift+B` | Tool dock |
+| Tools | Eraser | `E` | Tool dock |
+| Tools | Knife | `X` | Tool dock |
 | Tools | Comment | `C` | Tool dock |
 | Tools (whiteboards) | Sticky note | `S` | Tool dock |
 | Tools (whiteboards) | Rectangle with text | `R` | Tool dock |

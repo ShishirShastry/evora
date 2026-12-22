@@ -14,6 +14,7 @@ them together with Phase 10.
 ### Added
 
 - **Whiteboards**: a kind of file for ideas and diagrams, alone or with others at the same time. Start one from the arrow beside **New design file** or **New shared file**. It has its own tools: sticky notes (**S**), shapes with text (**R**, **O**; also rounded rectangles and diamonds) and connectors (**X**) that are elbowed, straight or curved and follow the layers they join. The dots round a selected note pull out a connector, or make the next note with a click.
+- **Code layers** (**File ▸ Add code layer…**): layers made of your own HTML, CSS and JavaScript. They show a picture of what the code draws and run on the canvas, in prototypes when you press **Run**, and on websites. The code runs apart from Evora: it cannot reach your files, account or the internet.
 - **File ▸ Publish as website…** makes a website from the frames of a page: real text, links and images, pages that fit phones and computers when frames of different widths are put together, and prototype links between pages. **Download ZIP** gives files for any web host; a shared file can also be published on your own Evora server at `/site/<name>/`, updated and taken down. Published pages run apart from the app and cannot reach accounts or files. `EVORA_SITES=off` turns publishing off on a server.
 - The Timeline's animation plays on the canvas, and shows there while the playhead is dragged.
 - **Auto-keyframe** in the Timeline: while it is on, what you change on the selected layers (on the canvas, in the Design panel or with a shortcut) becomes keyframes at the playhead, and the design itself stays as it was.
@@ -24,6 +25,12 @@ them together with Phase 10.
 - **Resize to fit** (Ctrl+Alt+Shift+R): fits the selected frames to their visible children; Auto Layout frames are set to hug, and sections keep their padding.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
+- **Arrow** tool (Shift+L), and an end of its own for each end of a line: an arrowhead (a reversed triangle is new), or a flat, round or square end.
+- **Line style** for strokes: dashed, dotted, or a dash pattern of your own, with a choice of dash ends; and a **Miter angle** for pointed corners.
+- **Paint bucket** (Shift+B): click or drag over the areas of a shape to give each a colour of its own.
+- **Eraser** (E) rubs parts out of shapes and lines, and **Knife** (X) cuts them apart along a dragged line, or at a click.
+- Lines and text can take part in boolean groups: a line with the width of its stroke, text with its letters. **Include strokes** and **Include text** in the Boolean group section turn that on and off.
+- `.fig` files keep arrowheads and the ends of lines, corner radii of vectors and their points, miter limits, and the colours of a vector's areas, in both directions.
 
 ### Changed
 
@@ -31,6 +38,7 @@ them together with Phase 10.
 
 ### Fixed
 
+- **Outline stroke** could give a nearly straight stretch of outline handles thousands of pixels long, which spoiled the shape or anything combined with it.
 - A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
 - Granting a request for access lists the person under **People with access** at once.

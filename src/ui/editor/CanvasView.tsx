@@ -11,6 +11,7 @@ import { renderBudget } from '../../engine/perf/budget';
 import { MediaPlayback } from '../../engine/media/playback';
 import { layersAtPoint, visionFilterValues, VISION_SIMULATIONS } from '../../core';
 import { canvasMedia, canvasPlayback, hasPlayableMedia, mediaLayersOnPage, setCanvasMedia } from '../../state/canvasMedia';
+import { CanvasCodeLayers } from './CanvasCodeLayers';
 import { CanvasMediaButtons } from './CanvasMediaButtons';
 import { onFontsLoaded } from '../../engine/text/fonts';
 import { getBrowserMeasurer } from '../../engine/text/measure';
@@ -494,6 +495,7 @@ function CanvasHost() {
         aria-label="Design canvas"
         tabIndex={0}
       />
+      <CanvasCodeLayers />
       <CanvasMediaButtons memory={memory} />
       <FindBar />
       {spacingEdit && (

@@ -5,16 +5,19 @@ import {
   BOARD_COLORS,
   boardFillOf,
   boardTextOf,
+  bucketTarget,
   connectorPoints,
   connectorProps,
   copyNodes,
   createComponent,
   createDocument,
   createInstance,
+  cutLayers,
   deleteNodes,
   detachInstances,
   duplicateNodes,
   duplicatePage,
+  eraseAlong,
   facingSide,
   getChildIds,
   getDescendantIds,
@@ -214,6 +217,17 @@ describe('connectors in a document', () => {
     expect(inside).toContain(wire.connector.start?.nodeId);
     expect(inside).toContain(wire.connector.end?.nodeId);
     expectJoined(docOf(it), wire.id, [wire.connector.start!.nodeId, 'RIGHT'], [wire.connector.end!.nodeId, 'LEFT']);
+  });
+
+  it('is left alone by the knife, the eraser and the paint bucket', () => {
+    const it = board();
+    const [from, to] = connectorPoints(docOf(it), it.wire)!;
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const above = { x: middle.x, y: 20 };
+    const below = { x: middle.x, y: 600 };
+    expect(cutLayers(docOf(it), it.page, [it.wire], above, below)).toBeNull();
+    expect(eraseAlong(docOf(it), it.page, [it.wire], [above, below], 20)).toBeNull();
+    expect(bucketTarget(docOf(it), it.page, [it.wire], middle)).toBeNull();
   });
 
   it('is kept in a saved file, and what is damaged is dropped', () => {

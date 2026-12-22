@@ -1,9 +1,11 @@
 import { DRAW_COMMANDS } from './drawCommands';
+import { VECTOR_COMMANDS } from './vectorCommands';
 import { openAnimationExport } from './animationExport';
 import { commandRestricted } from './shareRestrictions';
 import { openDesignExport, openDesignImport } from './designFormats';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
+import { prepareExportFonts } from '../engine/export/fontExport';
 import {
   croppedPaint,
   parseTokenClip,
@@ -35,7 +37,9 @@ import {
   canBoolean,
   cornerVertex,
   detachVertex,
+  getDescendantIds,
   getWorldMatrix,
+  textNetwork,
   invert,
   isVector,
   outlineStrokes,
@@ -116,6 +120,7 @@ import { canvasMedia, setCanvasMedia, setPlayAll } from './canvasMedia';
 import { openBatchRename } from './batchRename';
 import { frameSelection, resizeSelectionToFit, tidyUpSelection } from './layoutShortcuts';
 import { nudgeAmounts, openNudgeAmount } from './nudge';
+import { openCodeLayer } from './codeLayers';
 import { openWebsite } from './website';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
@@ -376,17 +381,29 @@ export function splitIntersectionsSelection(store: EditorStore): void {
   if (vectorEdit && made.length > 0) store.getState().setVectorEdit({ id: vectorEdit.id, vertices: made });
 }
 
-/** Combines the selected shapes into one vector layer by a boolean operation. */
-export function booleanSelection(store: EditorStore, operation: BooleanOperation): void {
-  const { selection, apply } = store.getState();
-  const created: NodeId[] = [];
-  apply(BOOLEAN_NAMES[operation], (doc) => {
-    const out = booleanNodes(doc, selection, operation);
-    if (!out) return doc;
-    created.push(out.id);
-    return out.doc;
-  });
-  if (created.length > 0) store.getState().setSelection(created);
+/**
+ * Combines the selected shapes in a boolean group. Text takes part with its
+ * letters: the fonts it needs are loaded first, and text whose font can't be
+ * read is left as it is, which `notify` is told.
+ */
+export function booleanSelection(store: EditorStore, operation: BooleanOperation, notify?: (message: string) => void): void {
+  const { doc, selection } = store.getState();
+  const texts = selection.flatMap((id) => [id, ...getDescendantIds(doc, id)]).filter((id) => doc.nodes[id]?.type === 'TEXT');
+  const combine = (): void => {
+    const created: NodeId[] = [];
+    const { selection: now, apply } = store.getState();
+    apply(BOOLEAN_NAMES[operation], (current) => {
+      const out = booleanNodes(current, now, operation);
+      if (!out) return current;
+      created.push(out.id);
+      return out.doc;
+    });
+    if (created.length > 0) store.getState().setSelection(created);
+    const nodes = texts.map((id) => doc.nodes[id]);
+    if (nodes.some((node) => node?.type === 'TEXT' && !textNetwork(node))) notify?.('Text was left out, because its font could not be read.');
+  };
+  if (texts.length === 0) combine();
+  else void prepareExportFonts(doc, texts).then(combine);
 }
 
 function booleanCommand(operation: BooleanOperation, label: string, code: string): Command {
@@ -397,7 +414,7 @@ function booleanCommand(operation: BooleanOperation, label: string, code: string
     shortcut: `Ctrl+Alt+${code.replace('Key', '')}`,
     keys: [{ code, ctrl: true, alt: true }],
     enabled: (state) => canBoolean(state.doc, state.selection),
-    run: ({ store }) => booleanSelection(store, operation),
+    run: ({ store, app }) => booleanSelection(store, operation, (message) => app.notify?.(message, true)),
   };
 }
 
@@ -1170,6 +1187,7 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyK', ctrl: true, shift: true }],
     run: ({ app }) => app.placeImage(),
   },
+  { id: 'file.codeLayer', label: 'Add code layer…', group: 'File', enabled: (state) => !state.readOnly, run: () => openCodeLayer(null) },
   { id: 'file.import', label: 'Import file…', group: 'File', run: ({ app }) => app.importFile?.() },
   { id: 'file.saveSketch', label: 'Save a copy as .sketch…', group: 'File', run: ({ app }) => app.saveSketch?.() },
   { id: 'file.home', label: 'Back to files', group: 'File', run: ({ app }) => app.goHome() },
@@ -2084,6 +2102,7 @@ export const COMMANDS: readonly Command[] = [
   },
   ...DRAW_COMMANDS,
   ...BOARD_COMMANDS,
+  ...VECTOR_COMMANDS,
 ];
 
 export function getCommand(id: string): Command | undefined {

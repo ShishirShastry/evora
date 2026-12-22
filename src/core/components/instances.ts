@@ -29,6 +29,8 @@ export const OVERRIDABLE: readonly string[] = [
   'visible',
   'opacity',
   'fills',
+  // The code of a code layer, with its picture (an image fill).
+  'code',
   'strokes',
   'strokeWeight',
   'strokeSides',
@@ -40,6 +42,11 @@ export const OVERRIDABLE: readonly string[] = [
   'strokeCap',
   'strokeJoin',
   'dashPattern',
+  'regionFills',
+  'strokeMiterAngle',
+  'dashCap',
+  'startCap',
+  'endCap',
   'effects',
   'blendMode',
   'cornerRadius',
@@ -152,6 +159,8 @@ export const ROOT_OVERRIDABLE: readonly string[] = [
   'paddingTop',
   'paddingBottom',
   'itemsReversed',
+  'strokeMiterAngle',
+  'dashCap',
 ];
 
 /** What a layer inside an instance does not take from the layer it mirrors: who it is, and where the layout has put it. */
