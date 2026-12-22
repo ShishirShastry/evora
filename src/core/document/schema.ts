@@ -527,9 +527,15 @@ export interface Guide {
   color?: string;
 }
 
+/** Pages that are not for designs (see document/pageKind.ts). */
+export type PageKind = 'WHITEBOARD';
+export const PAGE_KINDS: readonly PageKind[] = ['WHITEBOARD'];
+
 export interface PageNode extends NodeBase {
   type: 'PAGE';
   parentId: null;
+  /** Optional: what the page is for. Absent: a design. */
+  pageKind?: PageKind;
   backgroundColor: RGB;
   /** Ruler guides. Like layout grids they help while designing and are never exported. */
   guides: Guide[];

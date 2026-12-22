@@ -1,16 +1,17 @@
 import { createPage, nextPageName } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
+import { fileKind, pageKindById } from '../document/pageKind';
 import { isPage, type DesignNode, type Document, type NodeId } from '../document/schema';
 import { getChildIds, getDescendantIds, getPages } from '../scene/tree';
 import { cloneSubtree } from './nodes';
 import { insertionKeys } from './ordering';
 
-/** Adds an empty page after `afterId`, or at the end. */
+/** Adds an empty page after `afterId`, of the same kind (a design, a whiteboard…), or at the end, of the file's kind. */
 export function addPage(doc: Document, name?: string, afterId?: NodeId): { doc: Document; id: NodeId } {
   const pages = getChildIds(doc, null);
   const index = afterId !== undefined && pages.includes(afterId) ? pages.indexOf(afterId) + 1 : pages.length;
   const { keys, rekeyed } = insertionKeys(doc, null, index, 1);
-  const page = createPage(name ?? nextPageName(doc), keys[0] as string);
+  const page = createPage(name ?? nextPageName(doc), keys[0] as string, afterId !== undefined ? pageKindById(doc, afterId) : fileKind(doc));
   return { doc: setNodes(patchNodes(doc, rekeyed), { [page.id]: page }), id: page.id };
 }
 
