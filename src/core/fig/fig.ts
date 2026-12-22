@@ -1626,6 +1626,24 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     given.set(id, { width, height });
     moved[id] = { ...node, width, height };
   }
+  // An instance inside another that hugged what it held, and is swapped there for a component without Auto Layout, has
+  // nothing to hug any more: Figma leaves it the size it had, where the new component would bring its own.
+  const sizeKept = (id: NodeId): { width: number; height: number } | null => {
+    const node = nodeOf(id);
+    const source = isLayer(node) && node.sourceId ? nodeOf(node.sourceId) : undefined;
+    if (!isLayer(node) || node.type !== 'FRAME' || node.kind !== 'INSTANCE' || !isLayer(source) || source.type !== 'FRAME' || source.kind !== 'INSTANCE') return null;
+    const [shown, was] = [node, source].map((instance) => (instance.componentId ? nodeOf(instance.componentId) : undefined));
+    if (!isLayer(shown) || shown.type !== 'FRAME' || shown.layoutMode !== 'NONE' || !isLayer(was) || was.type !== 'FRAME') return null;
+    if (shown.id === was.id || was.layoutMode === 'NONE') return null;
+    return node.layoutSizingHorizontal === 'HUG' && node.layoutSizingVertical === 'HUG' ? { width: source.width, height: source.height } : null;
+  };
+  for (const id in before.nodes) {
+    const size = given.has(id) ? null : sizeKept(id);
+    const node = size ? nodeOf(id) : undefined;
+    if (!size || !isLayer(node) || (node.width === size.width && node.height === size.height)) continue;
+    given.set(id, size);
+    moved[id] = { ...node, ...size } as DesignNode;
+  }
   const scaledByTool: { id: NodeId; factor: number }[] = [];
   const depth = new Map<NodeId, number>();
   const depthOf = (id: NodeId): number => {
