@@ -8,9 +8,12 @@ import { createEditorStore, type EditorStore } from '../../state/editorStore';
 import { COMMANDS } from '../../state/commands';
 import { getTimeline, setTimeline } from '../../state/timeline';
 import { EditorContext, type EditorContextValue } from '../editor/EditorContext';
+import { DesignPanel } from '../panels/DesignPanel';
 import { InspectPanel } from '../panels/InspectPanel';
 import { PrototypePanel } from '../panels/PrototypePanel';
-import { TimelineMount, timelineFrameOf } from './TimelinePanel';
+import { timelineFrameOf } from '../../state/motionPose';
+import { PosedEditor } from './PosedEditor';
+import { TimelineMount } from './TimelinePanel';
 
 /** 1.1: Prototype settings > Device, the Timeline panel, and Dev Mode's motion CSS. */
 
@@ -102,6 +105,54 @@ describe('the Timeline panel', () => {
     expect(frameOf(store, frame).motion).toBeUndefined();
   });
 
+  it('records changes in the Design panel at the playhead while Auto-keyframe is on, and says so', () => {
+    const { store, frame, box } = setup();
+    store.getState().setSelection([box]);
+    setTimeline({ open: true, time: 400 });
+    mount(
+      store,
+      <>
+        <PosedEditor>
+          <DesignPanel />
+        </PosedEditor>
+        <TimelineMount />
+      </>,
+    );
+    const toggle = screen.getByRole('button', { name: 'Auto-keyframe' });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    const field = screen.getByLabelText('X position') as HTMLInputElement;
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: '150' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.blur(field);
+    expect(frameOf(store, frame).motion!.tracks).toEqual([{ nodeId: box, property: 'x', keyframes: [expect.objectContaining({ time: 0, value: 20 }), expect.objectContaining({ time: 400, value: 150 })] }]);
+    expect((store.getState().doc.nodes[box] as { x: number }).x).toBe(20);
+    expect((screen.getByLabelText('X position') as HTMLInputElement).value).toBe('150');
+    act(() => setTimeline({ time: 0 }));
+    expect((screen.getByLabelText('X position') as HTMLInputElement).value).toBe('20');
+    // Nothing selected: the panel stays on the frame, and goes on recording.
+    act(() => store.getState().setSelection([]));
+    expect(screen.getByRole('region', { name: 'Timeline' }).textContent).toContain('Timeline · Home');
+    // Without the panel nothing records.
+    cleanup();
+    expect(getTimeline().autoKey).toBe(false);
+  });
+
+  it('applies a preset to the selected layer from the playhead', () => {
+    const { store, frame, box } = setup();
+    store.getState().setSelection([box]);
+    setTimeline({ open: true, time: 100 });
+    mount(store, <TimelineMount />);
+    fireEvent.click(screen.getByRole('button', { name: 'Presets' }));
+    fireEvent.change(screen.getByLabelText('Preset'), { target: { value: 'MOVE_IN' } });
+    fireEvent.change(screen.getByLabelText('Preset direction'), { target: { value: 'RIGHT' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply preset' }));
+    expect(frameOf(store, frame).motion!.tracks).toEqual([{ nodeId: box, property: 'x', keyframes: [expect.objectContaining({ time: 100, value: -80 }), expect.objectContaining({ time: 500, value: 20 })] }]);
+    store.getState().undo();
+    expect(frameOf(store, frame).motion).toBeUndefined();
+  });
+
   it('finds the outermost frame of the selection', () => {
     const { store, frame, box } = setup();
     expect(timelineFrameOf(store.getState().doc, [box])?.id).toBe(frame);
@@ -120,5 +171,9 @@ describe("Dev Mode's motion", () => {
     const code = screen.getByLabelText('CSS animation of Home');
     expect(code.textContent).toContain('@keyframes home-card');
     expect(code.textContent).toContain('opacity: 0;');
+    fireEvent.change(screen.getByLabelText('Animation code'), { target: { value: 'REACT' } });
+    expect(screen.getByLabelText('React (Motion) animation of Home').textContent).toContain('<motion.div');
+    fireEvent.change(screen.getByLabelText('Animation code'), { target: { value: 'JSON' } });
+    expect(screen.getByLabelText('JSON animation of Home').textContent).toContain('"property": "opacity"');
   });
 });

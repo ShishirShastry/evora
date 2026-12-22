@@ -4,6 +4,7 @@ import { FieldHistoryContext } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useMemo } from 'react';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
+import { PosedEditor } from '../motion/PosedEditor';
 import { DesignPanel } from './DesignPanel';
 import { InspectPanel } from './InspectPanel';
 import { PrototypePanel } from './PrototypePanel';
@@ -81,7 +82,11 @@ export function RightSidebar() {
       </div>
       <FieldHistoryContext.Provider value={fieldHistory}>
         {!comments && tab === 'design' && <SlideSection />}
-        <div className="min-h-0 flex-1">{comments ? <CommentsPanel /> : tab === 'design' ? <DesignPanel /> : tab === 'prototype' ? <PrototypePanel /> : <InspectPanel />}</div>
+        <div className="min-h-0 flex-1">{comments ? <CommentsPanel /> : tab === 'design' ? (
+          <PosedEditor>
+            <DesignPanel />
+          </PosedEditor>
+        ) : tab === 'prototype' ? <PrototypePanel /> : <InspectPanel />}</div>
       </FieldHistoryContext.Provider>
     </>
   );

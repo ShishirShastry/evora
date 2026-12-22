@@ -22,6 +22,7 @@ import {
 } from '../core';
 import { DEFAULT_VIEWPORT, type Size, type Viewport } from '../engine/viewport';
 import type { Theme } from '../persistence/prefs';
+import { editPosed } from './motionPose';
 
 export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder';
 
@@ -442,7 +443,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         if (get().readOnly) return;
         if (get().gesture) get().commitGesture('Edit');
         const state = get();
-        const next = settle(state.doc, fn(state.doc));
+        const next = settle(state.doc, editPosed(state.doc, state.selection, fn));
         const patch = diffDocuments(state.doc, next);
         if (!patch) {
           const selection = sanitizeSelection(state.doc, state.pageId, options?.select ?? state.selection);
@@ -474,7 +475,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         const state = get();
         if (!state.gesture) return;
         // Tools often work a step out from the document as the gesture found it: what others changed since is carried into it.
-        const worked = fn(state.gesture.doc);
+        const worked = editPosed(state.gesture.doc, state.selection, fn);
         const next = normalize(state.gesture.doc, state.gesture.remote ? carryPatches(worked, state.gesture.remote) : worked);
         const selection = select ? sanitizeSelection(next, state.pageId, select) : sanitizeSelection(next, state.pageId, state.selection);
         if (next === state.doc && sameIds(selection, state.selection)) return;
