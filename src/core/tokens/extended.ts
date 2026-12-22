@@ -1,5 +1,6 @@
 import { createId } from '../ids';
 import { setTable } from '../document/mutate';
+import { isEasing } from './paths';
 import type { Document, Variable, VariableCollection, VariableValue } from '../document/schema';
 
 /**
@@ -67,6 +68,8 @@ function fits(variable: Variable, value: VariableValue): boolean {
   if (variable.type === 'COLOR') return typeof value === 'object' && value !== null && 'r' in value;
   if (variable.type === 'FLOAT') return typeof value === 'number';
   if (variable.type === 'STRING') return typeof value === 'string';
+  if (variable.type === 'TIMING') return typeof value === 'number' && value >= 0;
+  if (variable.type === 'EASING') return isEasing(value);
   return typeof value === 'boolean';
 }
 

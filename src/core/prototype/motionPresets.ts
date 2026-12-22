@@ -1,6 +1,7 @@
 import { DEFAULT_MOTION, MOTION_MAX_DURATION, type Keyframe, type Motion, type MotionProperty } from '../document/motionTypes';
 import { isLayer, type Document, type EasingType, type NodeId } from '../document/schema';
 import { valueAt } from './autoKeyframe';
+import { detachMotionStyle } from './motion';
 
 /**
  * Ready-made animations for the timeline: each writes ordinary keyframes on
@@ -112,6 +113,15 @@ export const MOTION_PRESETS: readonly MotionPreset[] = [
 
 export const DEFAULT_PRESET_OPTIONS: MotionPresetOptions = { duration: 400, direction: 'UP', distance: 100, stagger: 0 };
 
+/** Lets go of the animation styles that wrote keyframes a preset is about to replace. */
+function releaseTrack(motion: Motion, nodeId: NodeId, property: MotionProperty, begin: number, end: number): Motion {
+  let out = motion;
+  for (const frame of motion.tracks.find((entry) => entry.nodeId === nodeId && entry.property === property)?.keyframes ?? []) {
+    if (frame.style && frame.time >= begin && frame.time <= end) out = detachMotionStyle(out, frame.style);
+  }
+  return out;
+}
+
 /**
  * A frame's timeline with a preset on some of its layers, from `time`. What
  * was on the same tracks during the preset is replaced; the rest stays. The
@@ -138,19 +148,24 @@ export function applyMotionPreset(doc: Document, frameId: NodeId, nodeIds: reado
       const rest = valueAt(doc, frameId, nodeId, part.property, part.rest === 'START' ? begin : end);
       if (typeof rest !== 'number') continue;
       const frames = part.stops.map((stop): Keyframe => ({ time: begin + Math.round(stop.at * length), value: stop.value(rest), easing: stop.easing ?? 'EASE_IN_OUT' }));
+      motion = releaseTrack(motion, nodeId, part.property, begin, end);
       const track = motion.tracks.find((entry) => entry.nodeId === nodeId && entry.property === part.property);
       const byTime = new Map<number, Keyframe>();
       for (const frame of track?.keyframes ?? []) {
         if (frame.time < begin || frame.time > end) byTime.set(frame.time, frame);
         // What follows from the preset's end goes on with the easing it had.
-        else if (frame.time === end) Object.assign(frames[frames.length - 1] as Keyframe, { easing: frame.easing, ...(frame.bezier ? { bezier: frame.bezier } : {}), ...(frame.spring ? { spring: frame.spring } : {}) });
+        else if (frame.time === end) Object.assign(frames[frames.length - 1] as Keyframe, { easing: frame.easing, ...(frame.easingVariable ? { easingVariable: frame.easingVariable } : {}), ...(frame.bezier ? { bezier: frame.bezier } : {}), ...(frame.spring ? { spring: frame.spring } : {}) });
       }
       for (const frame of frames) byTime.set(frame.time, frame);
       const next = { nodeId, property: part.property, keyframes: [...byTime.values()].sort((a, b) => a.time - b.time) };
       motion = { ...motion, tracks: track ? motion.tracks.map((entry) => (entry === track ? next : entry)) : [...motion.tracks, next] };
       changed = true;
     }
-    if (end > motion.duration) motion = { ...motion, duration: end };
+    if (end > motion.duration) {
+      // Longer than the variable it followed says.
+      const { durationVariable: _variable, ...rest } = motion;
+      motion = { ...rest, duration: end };
+    }
   });
   return changed ? motion : undefined;
 }

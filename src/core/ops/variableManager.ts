@@ -1,6 +1,9 @@
 import { patchNodes, setTable } from '../document/mutate';
 import { getDescendantIds } from '../scene/tree';
 import { duplicateNodes } from './nodes';
+import { motionStyleOf } from '../document/motionTypes';
+import { motionStyleVariables, motionVariables } from '../prototype/motionTokens';
+import { isEasing } from '../tokens/paths';
 import { isLayer, type Document, type NodeId, type Style, type StyleType, type Variable, type VariableCollection, type VariableType, type VariableValue } from '../document/schema';
 import { createId } from '../ids';
 import { typesFor } from '../tokens/paths';
@@ -161,9 +164,9 @@ export function variableUsage(doc: Document): Record<string, { layers: NodeId[];
   for (const id in doc.nodes) {
     const node = doc.nodes[id];
     if (!isLayer(node)) continue;
-    for (const variableId of new Set(Object.values(node.boundVariables))) entry(variableId).layers.push(id);
+    for (const variableId of new Set([...Object.values(node.boundVariables), ...(node.type === 'FRAME' ? motionVariables(node.motion) : [])])) entry(variableId).layers.push(id);
   }
-  for (const style of Object.values(doc.styles)) for (const variableId of new Set(Object.values(style.boundVariables ?? {}))) entry(variableId).styles.push(style.id);
+  for (const style of Object.values(doc.styles)) for (const variableId of new Set([...Object.values(style.boundVariables ?? {}), ...motionStyleVariables(style.motion)])) entry(variableId).styles.push(style.id);
   for (const variable of Object.values(doc.variables)) {
     for (const value of Object.values(variable.valuesByMode)) {
       if (typeof value === 'object' && value !== null && 'alias' in value && !entry(value.alias).aliases.includes(variable.id)) entry(value.alias).aliases.push(variable.id);
@@ -205,13 +208,13 @@ export function filterVariables(doc: Document, filter: VariableFilter): Variable
     if (filter.usedOn) {
       const on = filter.usedOn.some((id) => {
         const node = doc.nodes[id];
-        return isLayer(node) && Object.values(node.boundVariables).includes(variable.id);
+        return isLayer(node) && (Object.values(node.boundVariables).includes(variable.id) || (node.type === 'FRAME' && motionVariables(node.motion).includes(variable.id)));
       });
       if (!on) return false;
     }
     if (!query) return true;
     const values = Object.values(variable.valuesByMode).map((value) =>
-      typeof value === 'object' && value !== null ? ('alias' in value ? (doc.variables[value.alias]?.name ?? '') : hex(value)) : String(value),
+      typeof value === 'object' && value !== null ? ('alias' in value ? (doc.variables[value.alias]?.name ?? '') : isEasing(value) ? value.easing.replace(/_/g, ' ') : hex(value)) : String(value),
     );
     return [variable.name, variable.description, ...values].some((text) => text.toLowerCase().includes(query));
   });
@@ -261,13 +264,14 @@ export function createBlankStyle(doc: Document, type: StyleType, name?: string):
     text: { fontFamily: 'Inter', fontSize: 16, fontWeight: 400, italic: false, lineHeight: null, letterSpacing: 0, textDecoration: 'NONE', textCase: 'ORIGINAL' },
     effects: [],
     grids: [],
+    ...(type === 'MOTION' ? { motion: motionStyleOf(null) } : {}),
     remote: null,
   };
   return { doc: setTable(doc, 'styles', { [style.id]: style }), id: style.id };
 }
 
 /** The ways a reference of each style type can use a style path, to check a binding fits. */
-const REF_OF: Record<StyleType, keyof typeof STYLE_TARGETS> = { PAINT: 'fills', TEXT: 'text', EFFECT: 'effects', GRID: 'grids' };
+const REF_OF: Record<Exclude<StyleType, 'MOTION'>, keyof typeof STYLE_TARGETS> = { PAINT: 'fills', TEXT: 'text', EFFECT: 'effects', GRID: 'grids' };
 
 /**
  * Binds a part of a style to a variable ("paints.0", "paints.0.stops.1",
@@ -281,6 +285,8 @@ export function bindStyleVariable(doc: Document, styleId: string, path: string, 
   const bound: Record<string, string> = { ...(style.boundVariables ?? {}) };
   if (variableId === null) delete bound[path];
   else {
+    // An animation style has its variables in its keyframes.
+    if (style.type === 'MOTION') return doc;
     const key = styleKeyToLayerKey(path, REF_OF[style.type]);
     const variable = doc.variables[variableId];
     if (!key || !variable || !typesFor(key).includes(variable.type)) return doc;
