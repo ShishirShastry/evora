@@ -110,6 +110,7 @@ test('notes are kept, one undo step a visit, and a transition can go to every sl
 
   // All of it is in the file.
   await page.keyboard.press('Control+s');
+  await expect(page.getByRole('status')).toHaveText('Saved');
   await page.reload();
   await expect(slides(page)).toHaveCount(2);
   await slides(page).nth(1).click();
