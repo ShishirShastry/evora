@@ -35,8 +35,8 @@ import { documentDifferences } from './fig-shape';
 
 /**
  * Motion in `.fig` files. The names and numbers of the fields are checked
- * against Figma's own schema; how they are used is as in files Figma made
- * that others described (see figMotion.ts), of which there is none here.
+ * against Figma's own schema; how they are used was checked by opening such
+ * files in Figma (see figMotion.ts). No animated file Figma made is here.
  */
 
 const fs = (await import('node:fs' as string)) as { readFileSync(path: string): Uint8Array };
@@ -162,7 +162,7 @@ describe('timelines in .fig files', () => {
     expect(x.base).toEqual({ floatValue: 0 });
     expect(x.frames.map((frame) => [frame.timelinePosition, (frame.keyframeValue as { value: KiwiObject }).value.floatValue, (frame.easingData as KiwiObject).easingType])).toEqual([
       [undefined, 0, 'SPRING_PRESET_TWO'],
-      [333_333n, 120, 'IN_CUBIC'],
+      [333_333n, 120, 'EASE_IN'],
       [1_500_000n, -30, 'CUSTOM_CUBIC'],
     ]);
     // A quarter turn clockwise, in radians clockwise.
@@ -339,6 +339,9 @@ describe('animation made in Figma', () => {
 
   it('writes and reads every easing the same', () => {
     for (const easing of ['LINEAR', 'EASE_IN', 'EASE_OUT', 'EASE_IN_OUT', 'EASE_IN_BACK', 'EASE_OUT_BACK', 'EASE_IN_OUT_BACK', 'GENTLE', 'QUICK', 'BOUNCY', 'SLOW'] as const) expect(figEasingIn(figEasingOut({ easing }))).toEqual({ easing });
+    // Figma shows a keyframe with its older `IN_CUBIC` as its default curve.
+    expect(figEasingOut({ easing: 'EASE_IN' })).toEqual({ easingType: 'EASE_IN' });
+    expect(figEasingIn({ easingType: 'IN_CUBIC' })).toEqual({ easing: 'EASE_IN' });
     expect(figEasingIn(figEasingOut({ easing: 'CUSTOM', bezier: [0.1, -0.2, 0.3, 1.4] }))).toEqual({ easing: 'CUSTOM', bezier: [0.1, -0.2, 0.3, 1.4] });
   });
 });

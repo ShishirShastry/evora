@@ -188,6 +188,37 @@ describe('webhooks on a file', () => {
     await socket.close();
   });
 
+  it('sends the events of a webhook one after the other, in the order they happened, and holds up no other webhook', async () => {
+    // The endpoint takes 100 ms to answer, and notes when each event arrives and is answered.
+    const seen: string[] = [];
+    const slow = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      req.on('end', () => {
+        const json = JSON.parse(body) as { event_type: string; comment?: { text: string }[] };
+        const name = json.comment?.[0]?.text ?? json.event_type;
+        seen.push(`${name} arrives`);
+        setTimeout(() => {
+          seen.push(`${name} answered`);
+          res.writeHead(200).end();
+        }, 100);
+      });
+    });
+    await new Promise<void>((resolve) => slow.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const address = slow.address();
+      const made = await hook({ event_type: 'FILE_COMMENT', file_key: docId, endpoint: `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}/` });
+      const quick = await hook({ event_type: 'FILE_COMMENT', file_key: docId, endpoint: `${receiver.url}/quick` });
+      for (const body of ['One', 'Two', 'Three']) await call(server, 'POST', `/api/documents/${docId}/threads`, { token: owner.token, body: { pageId: 'page1', x: 1, y: 2, body } });
+      await receiver.wait((r) => r.path === '/quick' && r.json?.comment?.[0]?.text === 'Three');
+      expect(seen).not.toContain('Three answered');
+      await expect.poll(() => seen, { timeout: 5000 }).toEqual(['PING', 'One', 'Two', 'Three'].flatMap((name) => [`${name} arrives`, `${name} answered`]));
+      for (const each of [made, quick]) await call(server, 'DELETE', `/api/v1/webhooks/${each.body.id}`, { token: owner.token });
+    } finally {
+      await new Promise((resolve) => slow.close(resolve));
+    }
+  });
+
   it('pauses, changes and removes a webhook', async () => {
     const made = await hook({ event_type: 'FILE_COMMENT', file_key: docId, endpoint: `${receiver.url}/paused` });
     const paused = await call(server, 'PUT', `/api/v1/webhooks/${made.body.id}`, { token: owner.token, body: { status: 'PAUSED', endpoint: `${receiver.url}/moved`, description: 'Moved' } });
