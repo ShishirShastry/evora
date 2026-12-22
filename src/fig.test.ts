@@ -39,6 +39,9 @@ import {
   type TextNode,
   type VectorNode,
 } from './core';
+import { exportFigBytes } from './persistence/fig';
+import type { DocumentStorage } from './persistence/storage';
+import { memoryThumbnails, setDeviceThumbnails } from './persistence/thumbnails';
 import { createEditorStore, type EditorStore } from './state/editorStore';
 
 /**
@@ -94,6 +97,20 @@ function byName(doc: Document): Map<string, LayerNode> {
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='), (ch) => ch.charCodeAt(0));
 
 describe('writing and reading .fig files', () => {
+  it('saves with the picture the file browser shows, or a plain one where there is none', async () => {
+    const doc = createDocument('With a picture');
+    const picture = async () => (await readZip((await exportFigBytes({} as DocumentStorage, doc)).bytes, env.inflateRaw)).find((entry) => entry.name === 'thumbnail.png')!.bytes;
+    const store = memoryThumbnails();
+    setDeviceThumbnails(store);
+    try {
+      expect(imageSize(await picture())).toMatchObject({ width: 400, height: 300 });
+      await store.put({ id: doc.id, url: `data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`, nodeId: null, updatedAt: '' });
+      expect(await picture()).toEqual(PNG);
+    } finally {
+      setDeviceThumbnails(null);
+    }
+  });
+
   it('reads back what it writes: pages, frames, shapes, text, vectors, gradients, images, effects, components and instances', async () => {
     const store = createEditorStore(createDocument('Round trip'));
     const pageId = (getPages(now(store))[0] as { id: NodeId }).id;
@@ -120,9 +137,15 @@ describe('writing and reading .fig files', () => {
     expect(notWritten).toEqual([]);
     // It is an archive with the canvas, the image named by its SHA-1, and meta.json.
     const entries = await readZip(bytes, env.inflateRaw);
-    expect(entries.map((entry) => entry.name).sort()).toEqual(['canvas.fig', `images/${toHex(sha1(PNG))}`, 'meta.json'].sort());
+    expect(entries.map((entry) => entry.name).sort()).toEqual(['canvas.fig', `images/${toHex(sha1(PNG))}`, 'meta.json', 'thumbnail.png'].sort());
+    // Figma refuses an archive without a picture of the file ("Internal error during import"); a plain one will do.
+    const picture = (list: typeof entries) => list.find((entry) => entry.name === 'thumbnail.png')!.bytes;
+    expect(imageSize(picture(entries))).toMatchObject({ width: 400, height: 300 });
+    expect(picture(await readZip((await writeFig(before, {}, env, PNG)).bytes, env.inflateRaw))).toEqual(PNG);
     const canvas = entries.find((entry) => entry.name === 'canvas.fig')!.bytes;
     expect(String.fromCharCode(...canvas.subarray(0, 8))).toBe('fig-kiwi');
+    // Figma takes the animation out of files of old versions.
+    expect(canvas[8]).toBe(101);
 
     const read = await readFig(bytes, 'Round trip', env);
     expect(read.notConverted).toEqual([]);

@@ -139,8 +139,8 @@ export interface FigRead {
 }
 
 const MAGIC = 'fig-kiwi';
-/** The version written in files made here: one of the versions Figma has written. */
-const WRITE_VERSION = 48;
+/** The version written in files made here: one Figma writes today. It takes the animation out of files of old versions (48 was one). */
+const WRITE_VERSION = 101;
 
 export { FIG_SCHEMA } from './figSchema';
 
@@ -1870,14 +1870,18 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
 
 // ------------------------------------------------------------------ writing
 
+/** A plain light grey PNG of 400 by 300, for a file that has no picture of itself. */
+const PLAIN_PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAZAAAAEsAQMAAADXeXeBAAAAA1BMVEX19fWwaZ+KAAAAJklEQVR42u3BMQEAAADCoPVPbQlPoAAAAAAAAAAAAAAAAAAAgKcBO8QAAfyeO9sAAAAASUVORK5CYII=';
+
 /**
  * Writes a document as a `.fig` file: a ZIP archive with `canvas.fig`, the
- * images it uses under `images/`, and `meta.json`. `images` gives the bytes
- * of the document's images by their hash here. Layers made from a component
+ * images it uses under `images/`, `meta.json`, and `thumbnail.png`: a picture
+ * of the document, without which Figma refuses the file. `images` gives the
+ * bytes of the document's images by their hash here. Layers made from a component
  * inside an instance are not written: an instance is written as its
  * component and what it changes, as Figma keeps it.
  */
-export async function writeFig(doc: Document, images: Readonly<Record<string, { bytes: Uint8Array }>>, env: Pick<FigEnvironment, 'deflateRaw'>): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
+export async function writeFig(doc: Document, images: Readonly<Record<string, { bytes: Uint8Array }>>, env: Pick<FigEnvironment, 'deflateRaw'>, picture?: Uint8Array): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
   const missed = new Map<string, number>();
   const miss = (what: string): void => {
     missed.set(what, (missed.get(what) ?? 0) + 1);
@@ -2224,7 +2228,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   view.setUint32(16 + schemaBytes.length, messageBytes.length, true);
   canvas.set(messageBytes, 20 + schemaBytes.length);
   const meta = new TextEncoder().encode(JSON.stringify({ client_meta: { background_color: { r: 0.96, g: 0.96, b: 0.96, a: 1 } }, file_name: doc.name, developer_related_links: [], exported_at: '' }));
-  const archive = writeZip([{ name: 'canvas.fig', bytes: canvas }, { name: 'meta.json', bytes: meta }, ...files]);
+  const archive = writeZip([{ name: 'canvas.fig', bytes: canvas }, { name: 'thumbnail.png', bytes: picture ?? Uint8Array.from(atob(PLAIN_PICTURE), (ch) => ch.charCodeAt(0)) }, { name: 'meta.json', bytes: meta }, ...files]);
   return { bytes: archive, notWritten: [...missed.entries()].map(([what, count]) => `${what}: ${count}`) };
 }
 
