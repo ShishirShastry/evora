@@ -7,6 +7,7 @@ import { exportFileText } from '../../persistence/files';
 import type { DocumentStorage } from '../../persistence/storage';
 import { getCommand, runCommand, type AppActions } from '../../state/commands';
 import type { EditorStore } from '../../state/editorStore';
+import { commandRestricted } from '../../state/shareRestrictions';
 import type { ImageCache } from '../../engine/images/imageCache';
 import { createMcpHandler } from './mcpHandler';
 import { sendDocState } from './docState';
@@ -121,7 +122,9 @@ export function useDesktopEditor(options: Options): void {
       try {
         if (shared) {
           // A shared file lives on its server; a copy of it is saved with the editor's own dialog.
+          // Not for a viewer the file keeps from copying: this does not go through runCommand, which refuses it.
           if (mode === 'save') latest.current.app.saveNow();
+          else if (commandRestricted('file.saveAs')) return false;
           else latest.current.app.saveAs();
           return true;
         }

@@ -28,6 +28,8 @@ interface SharingControlsProps {
   /** The people who could become the file's owner: its members and its workspace's. */
   people: Member[];
   onInfo: (info: DocInfo) => void;
+  /** Someone was given access: the list of people should be read again. */
+  onMembersChanged?: () => void;
 }
 
 /**
@@ -37,7 +39,7 @@ interface SharingControlsProps {
  * export and use Dev Mode, requests for access to answer, and handing the
  * file to another owner. Shown to owners and editors of a shared file.
  */
-export function SharingControls({ api, info, role, linkAccess, origin, people, onInfo }: SharingControlsProps) {
+export function SharingControls({ api, info, role, linkAccess, origin, people, onInfo, onMembersChanged }: SharingControlsProps) {
   const sharing = sharingApi(api);
   const [settings, setSettings] = useState<SharingSettings | null>(null);
   const [requests, setRequests] = useState<AccessRequest[]>([]);
@@ -89,7 +91,10 @@ export function SharingControls({ api, info, role, linkAccess, origin, people, o
   const answer = (request: AccessRequest, grant: boolean, grantRole?: Role): void => {
     setError(null);
     void (grant ? sharing.grant(request.id, grantRole) : sharing.deny(request.id))
-      .then(() => setRequests((list) => list.filter((item) => item.id !== request.id)))
+      .then(() => {
+        setRequests((list) => list.filter((item) => item.id !== request.id));
+        if (grant) onMembersChanged?.();
+      })
       .catch((cause: unknown) => setError(errorMessage(cause)));
   };
 
