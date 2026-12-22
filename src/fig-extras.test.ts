@@ -347,4 +347,26 @@ describe('what a .fig file leaves out', () => {
     const shape = Object.values(read.doc.nodes).filter((node): node is LayerNode => node.type !== 'PAGE' && node.parentId === inside[0]?.id);
     expect(shape.map((node) => [node.name, node.width, node.height])).toEqual([['Large shape', 14, 14]]);
   });
+
+  it('scales what is in an instance only where the file says the scale tool was used', async () => {
+    const stack = { stackMode: 'HORIZONTAL', stackPrimarySizing: 'RESIZE_TO_FIT', stackCounterSizing: 'RESIZE_TO_FIT' };
+    const pad = (by: number): KiwiObject => ({ stackHorizontalPadding: by, stackVerticalPadding: by, stackPaddingRight: by, stackPaddingBottom: by });
+    const use = (name: string, id: number, size: number, factor: number, more: KiwiObject): KiwiObject => ({ ...box(name, id, id * 100), type: 'INSTANCE', size: { x: size, y: size }, ...stack, symbolData: { symbolID: g(1, 2), uniformScaleFactor: factor, ...more } });
+    const read = await readFig(
+      fileOf(
+        { ...box('Button', 2, 0), type: 'SYMBOL', size: { x: 24, y: 24 }, ...stack, ...pad(5) },
+        { ...box('Icon', 3, 5), parentIndex: { guid: g(1, 2), position: 'a' }, size: { x: 14, y: 14 }, transform: at(5, 5) },
+        // Smaller only because it has less padding: exactly in proportion to its component, but nothing in it is scaled.
+        use('Tight', 4, 18, 1, { symbolOverrides: [{ guidPath: { guids: [g(1, 2)] }, ...pad(2) }] }),
+        { ...box('Sign', 6, 600), type: 'SYMBOL', size: { x: 24, y: 24 } },
+        { ...box('Icon', 7, 5), parentIndex: { guid: g(1, 6), position: 'a' }, size: { x: 14, y: 14 }, transform: at(5, 5) },
+        { ...box('Double', 5, 500), type: 'INSTANCE', size: { x: 48, y: 48 }, symbolData: { symbolID: g(1, 6), uniformScaleFactor: 2 } },
+      ),
+      'Factors',
+      env,
+    );
+    const icon = (name: string): LayerNode => Object.values(read.doc.nodes).find((node): node is LayerNode => node.type !== 'PAGE' && node.parentId === byName(read.doc, name).id) as LayerNode;
+    expect(icon('Tight')).toMatchObject({ width: 14, height: 14 });
+    expect(icon('Double')).toMatchObject({ width: 28, height: 28 });
+  });
 });

@@ -70,6 +70,7 @@ them together with Phase 10.
 - Texts in files opened from Figma have the line height of their text style, also where the file still holds an older percentage.
 - Groups and boolean shapes in `.fig` files follow the constraints of the layers in them, as in Figma, where a group has none of its own; saving writes them there.
 - An icon swapped inside an instance in a `.fig` file keeps the size it has in Figma. Some showed at two to three times their size.
+- Instances in `.fig` files are scaled as a whole only where the file says the scale tool was used. Before, a button with less padding could have its icon shrunk too.
 - A file opened from Figma starts with its layout guides hidden, as in Figma. **View > Layout guides** shows them.
 - A border on only some sides in a `.fig` file (the line under an active tab, between table rows) no longer shows on all four.
 - Opening a file no longer says layers were repaired when only the order of their links to styles differed.
