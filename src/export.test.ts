@@ -467,3 +467,19 @@ describe('ZIP', () => {
     await expect(readZip(new Uint8Array(100), inflateRaw)).rejects.toThrow('not a ZIP archive');
   });
 });
+
+describe('a frame’s border and what is in it', () => {
+  it('has the border under the content where the frame does not clip, and over it where it does', () => {
+    for (const clipsContent of [false, true]) {
+      const store = createEditorStore(createDocument('Borders'));
+      const page = getPages(now(store))[0]!.id;
+      const frame = add(store, 'FRAME', page, { width: 40, height: 40, clipsContent, fills: [solidPaint(WHITE)], strokes: [solidPaint(RED)], strokeWeight: 1 });
+      const badge = add(store, 'RECTANGLE', frame, { x: 30, y: 30, width: 12, height: 12, fills: [solidPaint(GREEN)] });
+      const scene = buildVectorScene(now(store), [frame], { measurer: approximateMeasurer, origin: { x: 0, y: 0 } });
+      const layer = scene.items.find((item) => item.kind === 'group' && item.layerId === frame);
+      const order = layer?.kind === 'group' ? layer.items.map((item) => item.kind) : [];
+      expect(order).toEqual(clipsContent ? ['fill', 'group', 'stroke'] : ['fill', 'stroke', 'group']);
+      expect(JSON.stringify(layer)).toContain(badge);
+    }
+  });
+});
