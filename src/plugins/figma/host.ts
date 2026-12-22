@@ -125,7 +125,7 @@ const LAYER_TYPES: readonly LayerType[] = ['FRAME', 'GROUP', 'RECTANGLE', 'ELLIP
  */
 const SETTABLE = new Set([
   'name', 'visible', 'locked', 'x', 'y', 'width', 'height', 'rotation', 'opacity', 'fills', 'strokes', 'strokeWeight', 'strokeAlign', 'strokeCap', 'strokeJoin',
-  'dashPattern', 'effects', 'blendMode', 'constraints', 'isMask', 'maskType', 'layoutSizingHorizontal', 'layoutSizingVertical', 'layoutPositioning',
+  'dashPattern', 'strokeMiterAngle', 'dashCap', 'startCap', 'endCap', 'effects', 'blendMode', 'constraints', 'isMask', 'maskType', 'layoutSizingHorizontal', 'layoutSizingVertical', 'layoutPositioning',
   'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'gridColumnAnchorIndex', 'gridRowAnchorIndex', 'gridColumnSpan', 'gridRowSpan', 'gridChildHorizontalAlign',
   'gridChildVerticalAlign', 'strokeSides', 'cornerSmoothing', 'constrainProportions',
   // frames
@@ -133,7 +133,7 @@ const SETTABLE = new Set([
   'counterAxisAlignContent', 'itemSpacing', 'counterAxisSpacing', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'itemsReversed',
   'strokesIncludedInLayout', 'itemReverseZIndex', 'gridColumnSizes', 'gridRowSizes', 'description', 'docLinks', 'overflow', 'hiddenFromPublishing',
   // shapes
-  'arcStart', 'arcSweep', 'arcRatio', 'startArrow', 'endArrow', 'pointCount', 'innerRadius', 'network', 'windingRule', 'operation',
+  'arcStart', 'arcSweep', 'arcRatio', 'startArrow', 'endArrow', 'pointCount', 'innerRadius', 'network', 'windingRule', 'regionFills', 'operation', 'includeStrokes', 'includeText',
   // text
   'characters', 'fontFamily', 'fontSize', 'fontWeight', 'italic', 'lineHeight', 'letterSpacing', 'textAlign', 'verticalAlign', 'textAutoResize',
   'textDecoration', 'textCase', 'listType', 'paragraphSpacing', 'styleRanges', 'textTruncation', 'maxLines', 'paragraphIndent', 'listSpacing',

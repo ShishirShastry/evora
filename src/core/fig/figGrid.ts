@@ -15,8 +15,10 @@ import type { KiwiObject, KiwiValue } from './kiwi';
  * (`gridChildHorizontalAlign`, `gridChildVerticalAlign`: AUTO, MIN, CENTER,
  * MAX). Figma's file has no count of its own: the counts are the tracks.
  *
- * Evora gives a size as one value; it is written as both minimum and
- * maximum, and read from the maximum (or the minimum when there is no
+ * A size without limits is written as both minimum and maximum. A smallest
+ * size is a FIXED minimum, and the largest of a hugging track a FIXED
+ * maximum; other largest sizes have no place there and are kept in Evora's
+ * own data. A size is read from the maximum (or the minimum when there is no
  * maximum). A child placed in order (no cell of its own) is written in the
  * cell the grid gives it, since every child in Figma's grid has one, and
  * marked so Evora places it in order again. Rows the grid adds for children
@@ -53,11 +55,16 @@ const trackKey = (frame: FrameNode, axis: 'column' | 'row', index: number): stri
 
 const sizing = (track: GridTrackSize): KiwiObject => {
   const one = { type: track.type, value: track.type === 'HUG' ? 0 : track.value };
+  const fixed = (value: number): KiwiObject => ({ type: 'FIXED', value });
+  if (track.type !== 'FIXED' && track.min !== undefined) return { minSizing: fixed(track.min), maxSizing: one };
+  if (track.type === 'HUG' && track.max !== undefined) return { minSizing: one, maxSizing: fixed(track.max) };
   return { minSizing: one, maxSizing: { ...one } };
 };
+/** Whether a track has a limit that Figma's one minimum and one maximum cannot say beside its size. */
+const beyond = (track: GridTrackSize): boolean => track.max !== undefined && (track.type === 'FLEX' || (track.type === 'HUG' && track.min !== undefined));
 
 /** The fields of a grid frame, and Evora's own data for it. */
-export function figGridFrameOut(doc: Document, frame: FrameNode, guidOf: GuidOf, position: (index: number) => string): { fields: Fields; plugin: KiwiObject[] } {
+export function figGridFrameOut(doc: Document, frame: FrameNode, guidOf: GuidOf, position: (index: number) => string, miss: (what: string) => void = () => undefined): { fields: Fields; plugin: KiwiObject[] } {
   const columns = gridColumns(frame);
   const stored = gridRows(frame);
   const { rows: rowCount } = placementOf(doc, frame);
@@ -71,6 +78,12 @@ export function figGridFrameOut(doc: Document, frame: FrameNode, guidOf: GuidOf,
   const r = map('row', rows);
   const plugin: KiwiObject[] = [];
   if (rows.length !== stored.length) plugin.push(evoraEntry('gridRowCount', stored.length));
+  const limits = Object.fromEntries((['columns', 'rows'] as const).map((axis) => [axis, (axis === 'columns' ? columns : stored).flatMap((track, index) => (beyond(track) || (track.type === 'FIXED' && (track.min !== undefined || track.max !== undefined)) ? [{ index, min: track.min, max: track.max }] : []))]));
+  if (Object.values(limits).some((list) => list.length > 0)) {
+    // (A fixed track's limits do nothing: there is nothing to say about them.)
+    if ([...columns, ...stored].some(beyond)) miss('The largest size of a grid column or row that is flexible or has a smallest size too (Figma has one limit; kept for Evora)');
+    plugin.push(evoraEntry('gridTrackLimits', limits));
+  }
   return {
     fields: { stackMode: 'GRID', gridColumns: c.order, gridColumnsSizing: c.sizes, gridRows: r.order, gridRowsSizing: r.sizes, gridColumnGap: frame.itemSpacing, gridRowGap: frame.counterAxisSpacing },
     plugin,
@@ -123,20 +136,38 @@ function trackSizes(ids: readonly string[], sizes: KiwiValue | undefined, fallba
     const size = byId.get(id);
     if (!size) return { ...fallback };
     const part = obj(size.maxSizing ?? size.minSizing);
+    const least = obj(size.minSizing);
+    // Limits: at least a size and then flexible or as big as its content, or as big as its content up to a size.
+    const min = size.maxSizing && least.type === 'FIXED' && num(least.value) > 0 ? { min: num(least.value) } : {};
+    if (size.maxSizing && least.type === 'HUG' && part.type === 'FIXED') return { type: 'HUG', value: 0, max: Math.max(0, num(part.value)) };
     const type = String(part.type ?? 'FLEX');
     if (type === 'FIXED') return { type: 'FIXED', value: Math.max(0, num(part.value)) };
-    if (type === 'HUG') return { type: 'HUG', value: 0 };
-    return { type: 'FLEX', value: Math.max(0.01, num(part.value, 1) || 1) };
+    if (type === 'HUG') return { type: 'HUG', value: 0, ...min };
+    return { type: 'FLEX', value: Math.max(0.01, num(part.value, 1) || 1), ...min };
   });
 }
 
 /** A grid frame's settings, or null when the file does not say what its tracks are. */
 export function figGridFrameIn(change: KiwiObject): Partial<FrameNode> | null {
   if (!change.gridColumns && !change.gridRows) return null;
-  const columns = trackSizes(trackIds(change.gridColumns), change.gridColumnsSizing, DEFAULT_GRID_COLUMNS[0] as GridTrackSize);
+  let columns = trackSizes(trackIds(change.gridColumns), change.gridColumnsSizing, DEFAULT_GRID_COLUMNS[0] as GridTrackSize);
   let rows = trackSizes(trackIds(change.gridRows), change.gridRowsSizing, DEFAULT_GRID_ROWS[0] as GridTrackSize);
   const stored = evoraData(change).gridRowCount;
   if (typeof stored === 'number' && stored >= 1 && stored < rows.length) rows = rows.slice(0, Math.round(stored));
+  const limited = (tracks: GridTrackSize[], kept: unknown): GridTrackSize[] => {
+    if (!Array.isArray(kept)) return tracks;
+    const size = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined);
+    return tracks.map((track, index) => {
+      const limit = kept.find((entry) => entry && typeof entry === 'object' && (entry as { index?: unknown }).index === index) as { min?: unknown; max?: unknown } | undefined;
+      if (!limit) return track;
+      const min = size(limit.min) ?? track.min;
+      const max = size(limit.max);
+      return { ...track, ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) };
+    });
+  };
+  const limits = evoraData(change).gridTrackLimits as { columns?: unknown; rows?: unknown } | undefined;
+  columns = limited(columns, limits?.columns);
+  rows = limited(rows, limits?.rows);
   return {
     layoutMode: 'GRID',
     gridColumnSizes: columns.length > 0 ? columns : [...DEFAULT_GRID_COLUMNS],

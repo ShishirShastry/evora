@@ -35,6 +35,7 @@ const TOOL_GROUPS: { tool: ToolId; icon: IconName }[][] = [
     { tool: 'rectangle', icon: 'rectangle' },
     { tool: 'ellipse', icon: 'ellipse' },
     { tool: 'line', icon: 'line' },
+    { tool: 'arrow', icon: 'arrow' },
     { tool: 'polygon', icon: 'polygon' },
     { tool: 'star', icon: 'star' },
   ],
@@ -43,6 +44,9 @@ const TOOL_GROUPS: { tool: ToolId; icon: IconName }[][] = [
     { tool: 'pencil', icon: 'pencil' },
     { tool: 'brush', icon: 'brush' },
     { tool: 'shapeBuilder', icon: 'shapeBuilder' },
+    { tool: 'bucket', icon: 'bucket' },
+    { tool: 'eraser', icon: 'eraser' },
+    { tool: 'cut', icon: 'cut' },
   ],
   [{ tool: 'text', icon: 'text' }],
 ];
@@ -169,7 +173,7 @@ export function FileHeader() {
         >
           <span
             aria-hidden="true"
-            className={`inline-block h-1.5 w-1.5 rounded-full transition-colors duration-300 ${tone === 'bad' ? 'bg-danger' : tone === 'ok' ? 'bg-success' : 'bg-[#f5a524]'}`}
+            className={`inline-block h-1.5 w-1.5 flex-none rounded-full transition-colors duration-300 ${tone === 'bad' ? 'bg-danger' : tone === 'ok' ? 'bg-success' : 'bg-[#f5a524]'}`}
           />
           {shared ? statusLabel(liveStatus, pending) : SAVE_LABELS[saveStatus]}
         </span>
@@ -198,9 +202,9 @@ export function ToolDock() {
   const readOnly = useReadOnly();
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center">
-      <div role="toolbar" aria-label="Tools" className="ev-dock pointer-events-auto flex items-center gap-0.5">
+      <div role="toolbar" aria-label="Tools" className="ev-dock pointer-events-auto flex max-w-[calc(100%-1rem)] items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {TOOL_GROUPS.map((group, index) => (
-          <div key={index} className="flex items-center gap-0.5">
+          <div key={index} className="flex flex-none items-center gap-0.5">
             {index > 0 && <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />}
             {group.map(({ tool: id, icon }) => {
               const command = getCommand(`tool.${id}`) as Command;
@@ -250,8 +254,8 @@ export function ViewControls() {
 
   return (
     <header className="flex flex-none flex-col gap-3 border-b border-line px-2 py-2">
-      {/* Who is here, sharing and presenting, as Figma heads its properties panel. */}
-      <div className="flex min-w-0 items-center gap-1">
+      {/* Who is here, sharing and presenting, as Figma heads its properties panel. Longer words (German's) go on to a second line. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1 gap-y-1.5">
         <PresenceAvatars />
         <div className="flex-1" />
         <ShareButton />

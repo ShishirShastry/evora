@@ -1,3 +1,4 @@
+import { splitRegionFills } from '../../ops/regionLayers';
 import type { Keyframe, Motion, MotionProperty, MotionTrack } from '../../document/motionTypes';
 import { isLayer, type Document, type FrameNode, type LayerNode, type NodeId, type Paint, type RGB, type TextNode } from '../../document/schema';
 import { applyToPoint, invert, multiply, type Matrix } from '../../math/matrix';
@@ -400,7 +401,8 @@ async function compLayers(ctx: Ctx, parentId: NodeId, container: NodeId, opacity
 }
 
 /** Writes a frame (or any layer) as a Lottie animation. */
-export async function writeLottieJson(doc: Document, frameId: NodeId, env: LottieWriteEnvironment, options: LottieWriteOptions = {}): Promise<LottieExport> {
+export async function writeLottieJson(source: Document, frameId: NodeId, env: LottieWriteEnvironment, options: LottieWriteOptions = {}): Promise<LottieExport> {
+  const doc = splitRegionFills(source);
   const node = doc.nodes[frameId];
   if (!isLayer(node)) throw new Error('Choose a frame to export.');
   const fr = options.fps ?? 60;

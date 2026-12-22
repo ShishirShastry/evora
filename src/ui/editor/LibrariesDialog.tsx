@@ -11,6 +11,7 @@ import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from './EditorContext';
 import { LibraryUpdatesNotice, useLibraryUpdateList, useOptionalLibraryUpdates } from './LibraryUpdates';
 import { LibraryToolHost, type LibraryTool } from './LibraryWorkflows';
+import { dateLocale } from '../../i18n/translate';
 
 /** A rounded well pressed into the dialog: what this file's card and the lists of libraries sit in. */
 const WELL = 'rounded-[12px] bg-bg/50 shadow-[var(--ev-sunk)]';
@@ -42,7 +43,7 @@ function contents(counts: { components: number; styles: number; variables: numbe
 
 const when = (iso: string): string => {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(dateLocale());
 };
 
 /** What the Team libraries section shows. */

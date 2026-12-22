@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { setAccount } from '../../collab/account';
 import { api as defaultApi, googleStartUrl, type EvoraApi } from '../../collab/api';
 import { GOOGLE_RETURN_ROUTE } from '../../collab/protocol';
+import { translateMessage } from '../../i18n/translate';
 import type { EvoraDesktop, GoogleSignInResult } from '../../persistence/desktopContract';
 
 /**
@@ -148,7 +149,7 @@ export async function finishDesktopGoogleSignIn(
 ): Promise<GoogleOutcome> {
   if (!result.ok) {
     forgetGoogleReturn(store);
-    return { ok: false, message: result.message };
+    return { ok: false, message: translateMessage(result.message) };
   }
   setAccount(result.account);
   const back = readGoogleReturn(store);
@@ -236,7 +237,7 @@ export function GoogleButton({
           setStatus(
             started.ok
               ? { kind: 'waiting', message: 'Finish signing in with Google in your browser, then click Open Evora there. Evora carries on by itself.' }
-              : { kind: 'failed', message: started.message ?? 'Your browser could not be opened.' },
+              : { kind: 'failed', message: started.message ? translateMessage(started.message) : 'Your browser could not be opened.' },
           ),
         )
         .catch(() => setStatus({ kind: 'failed', message: 'Your browser could not be opened.' }));

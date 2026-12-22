@@ -3,10 +3,16 @@ import { useEditorContext } from '../editor/EditorContext';
 import { Row, SelectField } from './panelParts';
 
 const CUSTOM = 'Custom';
+const MIXED = 'Mixed';
+/** The preset that is no profile at all: the first. */
+const UNIFORM = Object.keys(WIDTH_PROFILES)[0] as string;
+
+/** What the presets are called on the screen. */
+const TITLES: Record<string, string> = { Uniform: 'Uniform', 'Taper end': 'Taper end', 'Taper start': 'Taper start', 'Taper both': 'Taper both', Bulge: 'Bulge', Brush: 'Brush', Leaf: 'Leaf' };
 
 /** The name of a profile among the presets, or "Custom" (one a pen drew). */
 export function profileName(profile: readonly WidthPoint[] | null | undefined): string {
-  if (!profile) return 'Uniform';
+  if (!profile) return UNIFORM;
   for (const [name, preset] of Object.entries(WIDTH_PROFILES)) if (preset && JSON.stringify(preset) === JSON.stringify(profile)) return name;
   return CUSTOM;
 }
@@ -37,9 +43,9 @@ export function WidthProfileField({ layers }: { layers: readonly LayerNode[] }) 
   const vectors = layers.filter((l) => l.type === 'VECTOR');
   if (vectors.length === 0 || vectors.length !== layers.length) return null;
   const names = vectors.map((l) => profileName(l.type === 'VECTOR' ? l.strokeWidthProfile : null));
-  const value = names.every((n) => n === names[0]) ? (names[0] as string) : 'Mixed';
+  const value = names.every((n) => n === names[0]) ? (names[0] as string) : MIXED;
   const first = vectors[0];
-  const options: (readonly [string, string])[] = Object.keys(WIDTH_PROFILES).map((name) => [name, name] as const);
+  const options: (readonly [string, string])[] = Object.keys(WIDTH_PROFILES).map((name) => [name, TITLES[name] ?? name] as const);
   if (value === CUSTOM) options.push([CUSTOM, 'Custom (pen pressure)']);
   return (
     <Row>
@@ -48,14 +54,14 @@ export function WidthProfileField({ layers }: { layers: readonly LayerNode[] }) 
         value={value as never}
         options={options}
         onChange={(name) => {
-          if (name === CUSTOM || name === 'Mixed') return;
+          if (name === CUSTOM || name === MIXED) return;
           const profile = WIDTH_PROFILES[name] ?? null;
           const patches: Record<NodeId, LayerPatch> = {};
           for (const l of vectors) patches[l.id] = { strokeWidthProfile: profile ? profile.map((p) => ({ ...p })) : null };
           store.getState().apply('Change width profile', (doc) => patchNodes(doc, patches));
         }}
       />
-      <ProfilePreview profile={value === 'Mixed' || !first || first.type !== 'VECTOR' ? null : first.strokeWidthProfile ?? null} />
+      <ProfilePreview profile={value === MIXED || !first || first.type !== 'VECTOR' ? null : first.strokeWidthProfile ?? null} />
     </Row>
   );
 }

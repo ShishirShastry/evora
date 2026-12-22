@@ -6,6 +6,7 @@ import { groupNodes } from '../ops/groups';
 import { addLayer } from '../ops/nodes';
 import type { TextMeasurer } from '../text/layout';
 import { networkBounds, translateNetwork } from '../vector/network';
+import { DEFAULT_MITER_LIMIT, miterAngleOfLimit } from '../vector/strokeStyle';
 import { arcCurves, networkFromSubpaths, parsePathData, transformSubpaths, type PathCurve, type Subpath } from './pathData';
 import { elements, localName, parseXml, textOf, XmlError, type XmlElement } from './xml';
 
@@ -107,7 +108,7 @@ const length = (text: string | undefined, fallback = 0): number => {
 };
 
 /** The properties that pass from an element to what is in it. */
-const INHERITED = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'visibility'];
+const INHERITED = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'visibility'];
 
 type Style = Record<string, string>;
 
@@ -289,6 +290,8 @@ export function readSvg(source: string, measurer?: TextMeasurer): ImportedSvg {
     const dashes = (style['stroke-dasharray'] ?? 'none') === 'none' ? [] : (style['stroke-dasharray'] as string).split(/[\s,]+/).map((part) => parseFloat(part) * scale).filter((value) => Number.isFinite(value) && value >= 0);
     const cap = style['stroke-linecap'];
     const join = style['stroke-linejoin'];
+    // Kept when it is written and is not the limit strokes are drawn with anyway.
+    const miter = Number(style['stroke-miterlimit'] ?? NaN);
     return {
       fills: fill ? [fill] : [],
       strokes: stroke ? [stroke] : [],
@@ -297,6 +300,7 @@ export function readSvg(source: string, measurer?: TextMeasurer): ImportedSvg {
       strokeCap: cap === 'round' ? 'ROUND' : cap === 'square' ? 'SQUARE' : 'NONE',
       strokeJoin: join === 'round' ? 'ROUND' : join === 'bevel' ? 'BEVEL' : 'MITER',
       dashPattern: dashes.some((value) => value > 0) ? dashes : [],
+      ...(miter >= 1 && miter !== DEFAULT_MITER_LIMIT && join !== 'round' && join !== 'bevel' ? { strokeMiterAngle: Math.max(1, miterAngleOfLimit(miter)) } : {}),
       opacity: number01(own.opacity) * context.opacity,
     };
   };

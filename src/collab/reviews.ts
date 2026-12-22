@@ -1,3 +1,4 @@
+import { translateMessage } from '../i18n/translate';
 import { currentAuth, type Auth, type KeyValueStore } from './account';
 import { ApiError } from './api';
 import { API_BASE, type UserRef } from './protocol';
@@ -106,7 +107,7 @@ export function createReviewsApi(options: ReviewsApiOptions = {}) {
     }
     if (!response.ok) {
       const error = (data as { error?: unknown }).error;
-      throw new ApiError(typeof error === 'string' && error ? error : `The collaboration server answered with an error (${response.status}).`, response.status);
+      throw new ApiError(typeof error === 'string' && error ? translateMessage(error) : `The collaboration server answered with an error (${response.status}).`, response.status);
     }
     return data as T;
   }

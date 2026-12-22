@@ -5,6 +5,8 @@ import { getBrowserMeasurer } from '../../engine/text/measure';
 import { createFile, importFileText } from '../../persistence/files';
 import { desktopBridge, openDiskFile } from '../../persistence/desktop';
 import { diskFileKind, type DiskFile, type EvoraDesktop, type NativeEdit } from '../../persistence/desktopContract';
+import { openLanguageDialog, savedLanguage } from '../../i18n/language';
+import { translateMessage } from '../../i18n/translate';
 import type { DocumentStorage } from '../../persistence/storage';
 import { Dialog } from '../components/Dialog';
 import { askPdfPassword } from '../components/PdfPasswordPrompt';
@@ -57,7 +59,11 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
 
   useEffect(() => {
     setDesktopNotifier((title, lines = []) => setMessage({ title, lines }));
-    void bridge.settings().then((settings) => setServerOrigin(settings.serverUrl));
+    void bridge.settings().then((settings) => {
+      setServerOrigin(settings.serverUrl);
+      // The page's choice of language is the one that counts; the native menus follow it.
+      if (settings.language !== savedLanguage()) void bridge.setSettings({ language: savedLanguage() });
+    });
   }, [bridge]);
 
   useEffect(() => {
@@ -81,7 +87,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
         const file = await bridge.openDialog();
         if (file) await open(file);
       } catch (error) {
-        setMessage({ title: 'The file could not be opened.', lines: [error instanceof Error ? error.message : String(error)] });
+        setMessage({ title: 'The file could not be opened.', lines: [translateMessage(error instanceof Error ? error.message : String(error))] });
       } finally {
         busy.current = false;
       }
@@ -140,6 +146,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       }
       if (editor) editor.run(id);
       else if (id === 'file.home') go('#/');
+      else if (id === 'view.language') openLanguageDialog();
     };
 
     // The shortcuts of the desktop app's own File commands, before the editor's (which would save to the library only).

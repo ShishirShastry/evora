@@ -11,16 +11,6 @@ import { around, childIdsNear, hitsShape, inFrame } from './hitTest';
 
 export type SameProperty = 'fill' | 'stroke' | 'effect' | 'font' | 'type' | 'instance' | 'style';
 
-export const SAME_PROPERTY_LABELS: Record<SameProperty, string> = {
-  fill: 'Same fill',
-  stroke: 'Same stroke',
-  effect: 'Same effect',
-  font: 'Same font',
-  type: 'Same layer type',
-  instance: 'Same instance',
-  style: 'Same style or variable',
-};
-
 function selectable(node: unknown): node is LayerNode {
   return isLayer(node as LayerNode) && (node as LayerNode).visible && !(node as LayerNode).locked;
 }

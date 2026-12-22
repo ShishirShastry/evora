@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { applyMotionPreset, applyMotionStyle, createMotionStyle, DEFAULT_PRESET_OPTIONS, isLayer, listStyles, MOTION_PRESETS, motionStyleDuration, motionStyleFrom, redefineMotionStyle, type Document, type FrameNode, type Motion, type MotionDirection, type MotionPresetId, type NodeId } from '../../core';
+import { applyMotionPreset, applyMotionStyle, createMotionStyle, DEFAULT_PRESET_OPTIONS, isLayer, listStyles, MOTION_PRESETS, motionStyleDuration, motionStyleFrom, redefineMotionStyle, type Document, type FrameNode, type Motion, type MotionDirection, type MotionPreset, type MotionPresetId, type NodeId } from '../../core';
 import { NumberField } from '../components/Fields';
 
 const DIRECTIONS: Record<MotionDirection, string> = { UP: 'Up', DOWN: 'Down', LEFT: 'Left', RIGHT: 'Right' };
-const GROUPS = ['In', 'Out', 'Emphasis'] as const;
+const GROUPS: Record<MotionPreset['group'], string> = { In: 'In', Out: 'Out', Emphasis: 'Emphasis' };
 
 /**
  * The Timeline's presets and the file's own animation styles, put on the
@@ -46,8 +46,8 @@ export function PresetBar({ doc, frame, selection, time, disabled, onApply, onEd
           setDuration(next.duration);
         }}
       >
-        {GROUPS.map((group) => (
-          <optgroup key={group} label={group}>
+        {(Object.keys(GROUPS) as MotionPreset['group'][]).map((group) => (
+          <optgroup key={group} label={GROUPS[group]}>
             {MOTION_PRESETS.filter((entry) => entry.group === group).map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.label}

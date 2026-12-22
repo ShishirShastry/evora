@@ -4,7 +4,7 @@ import { toast } from '../plugins/state';
 import { VersionsMount } from '../versions/VersionsMount';
 import { FocusMount } from '../panels/FocusView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { newSlotViolations, slotViolationMessage, getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point, PdfImportError } from '../../core';
+import { approximateMeasurer, newSlotViolations, slotViolationMessage, getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point, PdfImportError } from '../../core';
 import { currentAuth } from '../../collab/account';
 import { api, ApiError, errorMessage } from '../../collab/api';
 import { filesApi } from '../../collab/files';
@@ -14,6 +14,7 @@ import { ImageCache } from '../../engine/images/imageCache';
 import type { InteractionController } from '../../engine/input/controller';
 import { bundledFonts, fontsUsedBy, loadFonts, onFontsLoaded } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
+import { provideTextOutlines } from '../../state/textOutliner';
 import { createAutosaver, type Autosaver } from '../../persistence/autosave';
 import { pickFile, pickImageFiles, saveTextToDisk } from '../../persistence/diskIO';
 import { IMPORT_ACCEPT, importDesignFile, opensAsFile, setImportReport, takeImportReport } from '../../persistence/importDesign';
@@ -65,7 +66,7 @@ import { applyTheme } from '../theme';
 import { CanvasView } from './CanvasView';
 import { TimelineMount } from '../motion/TimelinePanel';
 import { EditorContext, type EditorContextValue } from './EditorContext';
-import { shortcutGroups } from './menus';
+import { GROUP_TITLES, shortcutGroups } from './menus';
 import { useDesktopEditor } from '../desktop/useDesktopEditor';
 import { copyPrototypeLink, createPresentGate, planPrototypeLink, presentFrom, presentHash, SHARE_FIRST_REASON, unsentWarning } from '../prototype/links';
 import { linkOrigin } from '../../collab/endpoint';
@@ -914,6 +915,9 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
     [store],
   );
 
+  // Boolean groups take the letters of text layers from the fonts.
+  useEffect(() => provideTextOutlines(getBrowserMeasurer() ?? approximateMeasurer), []);
+
   // The widths of the two side panels: dragged by their edges, remembered on this device.
   const [panels, setPanels] = useState(() => {
     const preferences = loadPreferences();
@@ -1130,8 +1134,8 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     <Dialog title="Keyboard shortcuts" onClose={onClose} width={640}>
       <div className="grid grid-cols-2 gap-x-8 gap-y-4">
         {shortcutGroups().map(({ group, commands }) => (
-          <section key={group} aria-label={group}>
-            <h3 className="m-0 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-dim">{group}</h3>
+          <section key={group} aria-label={GROUP_TITLES[group]}>
+            <h3 className="m-0 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-dim">{GROUP_TITLES[group]}</h3>
             <dl className="m-0">
               {commands.map((command) => (
                 <div key={command.id} className="flex h-6 items-center justify-between gap-4">

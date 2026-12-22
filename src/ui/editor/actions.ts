@@ -32,6 +32,7 @@ const KEYWORDS: Record<string, string> = {
   'view.previewVideosOnHover': 'gif animation movie hover',
   'view.lightTheme': 'appearance dark mode',
   'view.followSystemTheme': 'appearance dark mode auto os',
+  'view.language': 'translate locale english deutsch español français italiano português 日本語 한국어 中文',
   'view.enhancedContrast': 'accessibility a11y high contrast',
   'edit.pasteToReplace': 'swap',
   'object.rasterize': 'bitmap image flatten png',

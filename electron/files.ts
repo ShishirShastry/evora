@@ -4,6 +4,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { DiskFile, DiskLink, RecoveryEntry, SavedFile, SaveRequest } from '../src/persistence/desktopContract.js';
 import { DESIGN_FILE_EXTENSIONS, diskFileKind } from '../src/persistence/desktopContract.js';
 import { readJson, writeJson } from './jsonStore.js';
+import { inWords, say } from './words.js';
 
 /**
  * Files on disk, for the main process. The app's pages never name a path to
@@ -80,7 +81,7 @@ export async function showOpenDialog(window: BrowserWindow | null): Promise<stri
       { name: 'Pencil files', extensions: ['pen', 'ep', 'epz', 'epgz'] },
     ],
   };
-  const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+  const result = window ? await dialog.showOpenDialog(window, inWords(options)) : await dialog.showOpenDialog(inWords(options));
   const path = result.canceled ? undefined : result.filePaths[0];
   if (!path) return null;
   grant(path);
@@ -139,7 +140,7 @@ export async function saveFile(window: BrowserWindow | null, request: SaveReques
       filters: exported ? [{ name: (request.filterName ?? 'File').slice(0, 60), extensions: [exported.slice(1)] }] : request.kind === 'fig' ? [{ name: 'Figma file', extensions: ['fig'] }] : request.kind === 'sketch' ? [{ name: 'Sketch file', extensions: ['sketch'] }] : [{ name: 'Evora file', extensions: ['evora'] }],
       properties: ['createDirectory', 'showOverwriteConfirmation'],
     };
-    const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
+    const result = window ? await dialog.showSaveDialog(window, inWords(options)) : await dialog.showSaveDialog(inWords(options));
     if (result.canceled || !result.filePath) return null;
     let chosen = resolve(result.filePath);
     if (extname(chosen).toLowerCase() !== extension) chosen += extension;
@@ -155,7 +156,7 @@ export async function saveFile(window: BrowserWindow | null, request: SaveReques
       // The file's folder was moved or deleted, or it cannot be written: ask where to save it instead of failing.
       if (!UNWRITABLE.has(codeOf(error))) throw saveFailure(path, error);
       const reason = saveFailure(path, error).message;
-      path = await ask(`${reason} Save it somewhere else`, basename(path));
+      path = await ask(`${say(reason)} ${say('Save it somewhere else')}`, basename(path));
       if (path === null) return null;
       try {
         writeAtomically(path, data);

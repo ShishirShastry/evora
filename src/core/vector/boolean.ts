@@ -1,5 +1,5 @@
 import type { BooleanOperation, VectorNetwork, VectorSegment, VectorVertex, WindingRule } from '../document/schema';
-import type { Point } from '../math/geometry';
+import { rectContainsPoint, type Point, type Rect } from '../math/geometry';
 import { cubicAt, cubicBounds, cubicDerivative, flattenCubic, isStraight, reverseCubic, splitCubic, type Cubic } from './bezier';
 import { networkGeometry, segmentCubic, stepCubic } from './network';
 
@@ -192,10 +192,11 @@ const CROSSING_TOLERANCE = 0.01;
  * segment; an end point that lies on another segment cuts that one and is
  * joined to it. With `only`, just the crossings in which at least one of the
  * listed segments takes part are split. Points are only added, never
- * renumbered; `crossings` lists the points at the crossings. When nothing
- * crosses, the same network object is returned.
+ * renumbered; `crossings` lists the points at the crossings, and `origins`
+ * gives for each segment of the result the one it is (a part of). When
+ * nothing crosses, the same network object is returned.
  */
-export function splitAtCrossings(network: VectorNetwork, only?: readonly number[]): { network: VectorNetwork; crossings: number[] } {
+export function splitAtCrossings(network: VectorNetwork, only?: readonly number[]): { network: VectorNetwork; crossings: number[]; origins: number[] } {
   const chosen = only ? new Set(only) : null;
   const curves = network.segments.map((_, i) => segmentCubic(network, i));
   const vertices: VectorVertex[] = [...network.vertices];
@@ -244,9 +245,10 @@ export function splitAtCrossings(network: VectorNetwork, only?: readonly number[
       }
     }
   }
-  if (crossings.length === 0) return { network, crossings: [] };
+  if (crossings.length === 0) return { network, crossings: [], origins: network.segments.map((_, i) => i) };
 
   const segments: VectorSegment[] = [];
+  const origins: number[] = [];
   const zero: Point = { x: 0, y: 0 };
   network.segments.forEach((segment, i) => {
     const list = (cuts[i] as { t: number; vertex: number }[])
@@ -255,6 +257,7 @@ export function splitAtCrossings(network: VectorNetwork, only?: readonly number[
       .filter((cut, k, all) => k === 0 || (all[k - 1] as { vertex: number }).vertex !== cut.vertex);
     if (list.length === 0) {
       segments.push(segment);
+      origins.push(i);
       return;
     }
     const curve = curves[i] as Cubic;
@@ -266,6 +269,7 @@ export function splitAtCrossings(network: VectorNetwork, only?: readonly number[
       const end = chain[k + 1] as number;
       // A straight piece from a point to itself is nothing.
       if (straight && start === end) return;
+      origins.push(i);
       segments.push({
         start,
         end,
@@ -274,7 +278,7 @@ export function splitAtCrossings(network: VectorNetwork, only?: readonly number[
       });
     });
   });
-  return { network: { vertices, segments }, crossings };
+  return { network: { vertices, segments }, crossings, origins };
 }
 
 /** Cuts a curve at the given parameters, which must be in ascending order and strictly between 0 and 1. */
@@ -298,6 +302,17 @@ function cutCurve(c: Cubic, parameters: readonly number[]): Cubic[] {
   return out;
 }
 
+function boundsOf(points: readonly Point[]): Rect {
+  let [x, y, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of points) {
+    x = Math.min(x, p.x);
+    y = Math.min(y, p.y);
+    right = Math.max(right, p.x);
+    bottom = Math.max(bottom, p.y);
+  }
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 /** Even-odd and winding counts of a point against a set of polygons. */
 function inside(polygons: readonly Point[][], p: Point, rule: WindingRule): boolean {
   let winding = 0;
@@ -316,14 +331,33 @@ function inside(polygons: readonly Point[][], p: Point, rule: WindingRule): bool
   return rule === 'EVENODD' ? odd : winding !== 0;
 }
 
+/** The pairs of curves whose boxes touch, the lower index first: only those can cross. */
+function nearPairs(curves: readonly Cubic[]): [number, number][] {
+  const slack = 1e-6;
+  const boxes = curves.map((curve, index) => ({ index, ...cubicBounds(curve) })).sort((a, b) => a.x - b.x);
+  const out: [number, number][] = [];
+  // From left to right, a curve is compared only with those that begin before it ends.
+  boxes.forEach((a, k) => {
+    for (let m = k + 1; m < boxes.length; m++) {
+      const b = boxes[m] as (typeof boxes)[number];
+      if (b.x > a.x + a.width + slack) break;
+      if (a.y > b.y + b.height + slack || b.y > a.y + a.height + slack) continue;
+      out.push(a.index < b.index ? [a.index, b.index] : [b.index, a.index]);
+    }
+  });
+  return out;
+}
+
 interface Shape {
   /** Everything that bounds the shape, including the straight lines that close its open paths. */
   outline: Cubic[];
   polygons: Point[][];
+  /** The box around each polygon: a point outside it is not in it. */
+  boxes: Rect[];
   rule: WindingRule;
 }
 
-function shapeOf(operand: BooleanOperand): Shape {
+function shapeOf(operand: BooleanOperand, flatness: number): Shape {
   const { network } = operand;
   const geometry = networkGeometry(network);
   const outline: Cubic[] = network.segments.map((_, index) => stepCubic(network, { segment: index, reversed: false }));
@@ -333,7 +367,7 @@ function shapeOf(operand: BooleanOperand): Shape {
     loop.forEach((step, i) => {
       const c = stepCubic(network, step);
       if (i === 0) points.push(c.p0);
-      flattenCubic(c, 0.002, points);
+      flattenCubic(c, flatness, points);
     });
     polygons.push(points);
     // A path that is filled as if a straight line closed it is bounded by that line too.
@@ -341,7 +375,7 @@ function shapeOf(operand: BooleanOperand): Shape {
     const last = points[points.length - 1];
     if (first && last && dist(first, last) > 1e-9) outline.push({ p0: last, p1: last, p2: first, p3: first });
   }
-  return { outline, polygons, rule: operand.windingRule };
+  return { outline, polygons, boxes: polygons.map((polygon) => boundsOf(polygon)), rule: operand.windingRule };
 }
 
 /** A direction a little way along a curve from its start, as an angle. */
@@ -351,8 +385,13 @@ function departure(c: Cubic): number {
   return Math.atan2(p.y - c.p0.y, p.x - c.p0.x);
 }
 
-/** How far the inside of the result is probed on either side of a piece of outline. */
-const PROBE = 0.01;
+/**
+ * How far the inside of the result is probed on either side of a piece of
+ * outline. Where two outlines run closer together than that, a probe lands
+ * beyond the other one and the pieces kept do not close: then the next
+ * distance is tried.
+ */
+const PROBES = [0.01, 0.001, 0.0001, 0.03] as const;
 
 /**
  * Combines shapes. `UNION` is everything inside any of them, `INTERSECT`
@@ -362,9 +401,21 @@ const PROBE = 0.01;
  * that an outline inside another is a hole under either fill rule.
  */
 export function booleanNetworks(operands: readonly BooleanOperand[], operation: BooleanOperation): VectorNetwork {
-  const shapes = operands.map(shapeOf);
+  let best: { network: VectorNetwork; loose: number } | null = null;
+  for (const probe of PROBES) {
+    const result = combine(operands, operation, probe);
+    if (result.loose === 0) return result.network;
+    if (!best || result.loose < best.loose) best = result;
+  }
+  return (best as { network: VectorNetwork }).network;
+}
+
+/** `loose` is how many pieces of outline the result was left with that lead nowhere. */
+function combine(operands: readonly BooleanOperand[], operation: BooleanOperation, probe: number): { network: VectorNetwork; loose: number } {
+  // The polygons must follow the curves more closely than the probes stand off them.
+  const shapes = operands.map((operand) => shapeOf(operand, probe / 5));
   const within = (p: Point): boolean => {
-    const flags = shapes.map((shape) => inside(shape.polygons, p, shape.rule));
+    const flags = shapes.map((shape) => inside(shape.polygons.filter((_, i) => rectContainsPoint(shape.boxes[i] as Rect, p)), p, shape.rule));
     switch (operation) {
       case 'UNION':
         return flags.some(Boolean);
@@ -380,12 +431,10 @@ export function booleanNetworks(operands: readonly BooleanOperand[], operation: 
   // 1. Cut every piece of outline wherever another crosses it.
   const curves = shapes.flatMap((shape) => shape.outline);
   const cuts: number[][] = curves.map(() => []);
-  for (let i = 0; i < curves.length; i++) {
-    for (let j = i + 1; j < curves.length; j++) {
-      for (const hit of intersectCubics(curves[i] as Cubic, curves[j] as Cubic)) {
-        (cuts[i] as number[]).push(hit.s);
-        (cuts[j] as number[]).push(hit.t);
-      }
+  for (const [i, j] of nearPairs(curves)) {
+    for (const hit of intersectCubics(curves[i] as Cubic, curves[j] as Cubic)) {
+      (cuts[i] as number[]).push(hit.s);
+      (cuts[j] as number[]).push(hit.t);
     }
   }
   const parts: Cubic[] = [];
@@ -407,7 +456,7 @@ export function booleanNetworks(operands: readonly BooleanOperand[], operation: 
     if (direction.x === 0 && direction.y === 0) direction = sub(part.p3, part.p0);
     const length = Math.hypot(direction.x, direction.y);
     if (length === 0) continue;
-    const normal = { x: (-direction.y / length) * PROBE, y: (direction.x / length) * PROBE };
+    const normal = { x: (-direction.y / length) * probe, y: (direction.x / length) * probe };
     const left = within({ x: middle.x + normal.x, y: middle.y + normal.y });
     const right = within({ x: middle.x - normal.x, y: middle.y - normal.y });
     if (left === right) continue;
@@ -458,6 +507,14 @@ export function booleanNetworks(operands: readonly BooleanOperand[], operation: 
     else leaving.set(edge.from, [edge]);
   }
 
+  let loose = 0;
+  const balance = new Map<number, number>();
+  for (const edge of edges) {
+    balance.set(edge.from, (balance.get(edge.from) ?? 0) + 1);
+    balance.set(edge.to, (balance.get(edge.to) ?? 0) - 1);
+  }
+  for (const count of balance.values()) loose += Math.abs(count);
+
   // 4. String the pieces into closed outlines. Where several pieces leave a
   // point, the one to follow is the first round from the piece just arrived
   // by, on the side the inside is on: that keeps to the outline of one region.
@@ -502,5 +559,5 @@ export function booleanNetworks(operands: readonly BooleanOperand[], operation: 
       });
     });
   }
-  return { vertices, segments };
+  return { network: { vertices, segments }, loose };
 }

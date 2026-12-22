@@ -1,16 +1,20 @@
 import { figRangeTokensIn, figRangeTokensOut } from './figRangeTokens';
 import { figLayoutChildOut, figLayoutFrameOut, figTextOut } from './figLayout';
 import { evoraData, evoraEntry } from './figEvoraData';
-import { figExtrasIn, figExtrasOut, figExtrasSchema } from './figExtras';
+import { figExtrasIn, figExtrasOut, figExtrasSchema, figMeasurementsPlaced } from './figExtras';
+import { figStrokeOut, figVectorIn, figVectorOut, figVectorsSchema } from './figVectors';
 import { figGridChildIn, figGridChildOut, figGridFrameIn, figGridFrameOut } from './figGrid';
 import { figDeviceIn, figDeviceOut } from './figDevice';
 import { figFeaturesIn, figFontName, figHyperlinkIn, figListsIn, figPercentsIn, figRangeDetailsIn, figTextDetailsOut, figVariationsIn, withoutStyleAxes } from './figText';
-import { figGridsOut, figLayerTokensOut, figPaintVariable, figTokenNodes } from './figTokens';
+import { figCornersOut, figOverridesOut } from './figOverridesOut';
+import { figTextPlacesIn, figTextPlacesOut, holdsFor } from './figTextPlaces';
+import { figGridsOut, figInnerVariables, figLayerTokensOut, figPaintVariable, figStopVariables, figTokenNodes } from './figTokens';
 import { normalizeRanges } from '../text/ranges';
 import { cleanProfile } from '../vector/widthProfile';
 import { figVideoFor, figVideoPlayback } from './figVideo';
 import { FIG_LIBRARY, isSoftDeleted, keptComponents, linkAssetRefs } from './figInternal';
 import { mirrorId } from '../components/instances';
+import { slotMirror } from '../components/slots';
 import { applyConstraints, setLayerBox } from '../ops/transform';
 import { patchNodes, setNodes } from '../document/mutate';
 import { scaleNetwork } from '../vector/network';
@@ -22,13 +26,13 @@ import {
   isBlur,
   isGradient,
   isShadow,
-  formatKeyCombo,
   type AssetInfo,
   type BlendMode,
   type DesignNode,
   type Document,
   type Effect,
   type GradientPaint,
+  type FrameNode,
   type LayerNode,
   type LayerPatch,
   type LayerType,
@@ -36,6 +40,7 @@ import {
   type Paint,
   type RGB,
   type VectorNetwork,
+  type VideoActionType,
   type Action,
   type ActionType,
   type ComponentProp,
@@ -46,6 +51,7 @@ import {
   type Style,
   type StyleRefs,
   type TextCase,
+  type TextNode,
   type TextDecoration,
   type TextRangeStyle,
   type TextStyleRange,
@@ -70,7 +76,13 @@ import { freshKeys } from '../order';
 import { getChildIds, getLibraryPages, getPages, sortByPaintOrder } from '../scene/tree';
 import type { TextMeasurer } from '../text/layout';
 import { compileSchema, decodeBinarySchema, encodeBinarySchema, KiwiError, parseSchemaText, type KiwiObject, type KiwiValue } from './kiwi';
-import { figPropExtras } from './figComponentProps';
+import { figBindingsIn, figConsumption, figInnerBindingsIn, figPropRefsIn } from './figBindings';
+import { boundLayers, figAssignmentsIn, figAssignmentsOut, figPropAliases, figPropDefsOut, figPropExtras, figPropRefsOut } from './figComponentProps';
+import { isNoGuid, NO_GUID } from './figFields';
+import { variableNamed } from './figExpression';
+import { FigOverrideReader, FigTree } from './figOverridesIn';
+import { placeSlotFrame, slotFramesIn } from './figSlots';
+import { figPrototypeWriter, figReactionsOut, keyOf, MEDIA_ACTIONS } from './figPrototype';
 import { FIG_SCHEMA } from './figSchema';
 import { sha1, toHex } from './sha1';
 import { figImageCrop, figImageFilters, figPaintFilter } from './imagePaint';
@@ -95,35 +107,7 @@ import { isZstd, zstdDecompress, ZstdError } from './zstd';
  */
 
 
-/** The name the keyboard gives a key (as in KeyboardEvent.key), from the key code Figma keeps of it. */
-function keyName(code: number): string {
-  const named: Record<number, string> = { 8: 'Backspace', 9: 'Tab', 13: 'Enter', 16: 'Shift', 17: 'Control', 18: 'Alt', 27: 'Escape', 32: ' ', 33: 'PageUp', 34: 'PageDown', 35: 'End', 36: 'Home', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 46: 'Delete', 91: 'Meta', 93: 'Meta', 186: ';', 187: '=', 188: ',', 189: '-', 190: '.', 191: '/', 192: '`', 219: '[', 220: '\\', 221: ']', 222: "'" };
-  if (named[code]) return named[code] as string;
-  if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90)) return String.fromCharCode(code).toLowerCase();
-  if (code >= 96 && code <= 105) return String(code - 96);
-  if (code >= 112 && code <= 123) return `F${code - 111}`;
-  return '';
-}
-
-/**
- * The key of a Figma key trigger, from its key codes: the modifier keys among
- * them (16 Shift, 17 Ctrl, 18 Alt, 91 and 93 Meta) held with the last other
- * key, written as triggers here keep keys ("Ctrl+Shift+K").
- */
-export function keyOf(codes: readonly number[]): string {
-  const modifiers = { ctrl: false, alt: false, shift: false, meta: false };
-  let key = '';
-  for (const code of codes) {
-    if (code === 16) modifiers.shift = true;
-    else if (code === 17) modifiers.ctrl = true;
-    else if (code === 18) modifiers.alt = true;
-    else if (code === 91 || code === 93) modifiers.meta = true;
-    else key = keyName(code);
-  }
-  // Only modifier keys: the last of them is the key itself.
-  if (key === '') return codes.length > 0 ? keyName(codes[codes.length - 1] as number) : '';
-  return formatKeyCombo({ ...modifiers, key });
-}
+export { keyOf } from './figPrototype';
 
 export class FigError extends Error {}
 
@@ -249,6 +233,15 @@ export function readVectorBlob(bytes: Uint8Array, scaleX: number, scaleY: number
     segments.push({ start, end, tangentStart: { x: view.getFloat32(at + 8, true) * scaleX, y: view.getFloat32(at + 12, true) * scaleY }, tangentEnd: { x: view.getFloat32(at + 20, true) * scaleX, y: view.getFloat32(at + 24, true) * scaleY } });
   }
   return { vertices, segments };
+}
+
+/** The points of a line that has them (its ends may differ), or null when they can't be read. Only which is which matters. */
+function lineNetwork(blob: Uint8Array): VectorNetwork | null {
+  try {
+    return readVectorBlob(blob, 1, 1);
+  } catch {
+    return null;
+  }
 }
 
 /** A vector network as a Figma blob, with no regions (a region is worked out from the curves when there is none). */
@@ -409,6 +402,11 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           return { position: Math.min(1, Math.max(0, num(obj(stop).position))), color: c.color, opacity: c.a };
         });
         if (stops.length < 2) continue;
+        // The stops again, with the variables their colours are linked to.
+        if (bind) list(paint.stopsVar).forEach((stop, index) => {
+          const variable = index < stops.length ? aliasOf(obj(stop).colorVar) : null;
+          if (variable) bind.out[`${bind.key}.${out.length}.stops.${index}`] = variable;
+        });
         out.push({ type: type as GradientPaint['type'], stops, ...gradientEnds(paint.transform ? matrixOf(paint.transform) : [1, 0, 0, 1, 0, 0], type !== 'GRADIENT_LINEAR'), opacity, visible });
       } else if (type === 'IMAGE') {
         const hash = await imageFor(paint);
@@ -527,8 +525,17 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     return out.filter((path) => path.curves.length > 0);
   };
 
-  const effects = (values: KiwiValue | undefined): Effect[] =>
-    list(values).flatMap((value): Effect[] => {
+  const effects = (values: KiwiValue | undefined, bound?: Record<string, string>): Effect[] => {
+    let index = 0;
+    return list(values).flatMap((value) => {
+      const effect = effectsOf(value);
+      // Links to variables, by the place of the effect among those kept.
+      if (bound && effect.length > 0) figInnerBindingsIn('effects', index, obj(value), aliasOf, bound);
+      index += effect.length;
+      return effect;
+    });
+  };
+  const effectsOf = (value: KiwiValue): Effect[] => {
       const effect = obj(value);
       const type = str(effect.type);
       const visible = effect.visible !== false;
@@ -589,7 +596,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       }
       miss(`Effects of the kind “${type}”`);
       return [];
-    });
+  };
 
   /** A font's weight and slant from the name of its style ("Semi Bold Italic"). */
   const fontStyle = (value: KiwiValue | undefined): { fontFamily: string; fontWeight: number; italic: boolean } => {
@@ -702,10 +709,11 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   }
 
   /** Layout grids, as Figma keeps them on a frame or in a grid style. */
-  const gridsOf = (values: KiwiValue | undefined): LayoutGrid[] => {
+  const gridsOf = (values: KiwiValue | undefined, bound?: Record<string, string>): LayoutGrid[] => {
     const grids: LayoutGrid[] = [];
     for (const value of list(values)) {
       const grid = obj(value);
+      if (bound) figInnerBindingsIn('layoutGrids', grids.length, grid, aliasOf, bound);
       const c = colour(grid.color);
       const align = str(grid.type, 'STRETCH');
       const pattern = str(grid.pattern) === 'GRID' ? 'GRID' : str(grid.axis) === 'Y' ? 'ROWS' : 'COLUMNS';
@@ -729,7 +737,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   }
   const styleRef = (value: KiwiValue | undefined): string | undefined => {
     const reference = obj(value);
-    if (!reference.guid) return undefined;
+    // A style taken off is written as a reference to none.
+    if (!reference.guid || isNoGuid(reference.guid)) return undefined;
     const id = idOf(guidKey(reference.guid));
     if (styles[id]) return id;
     // A deleted style: the layer keeps the look it gave, as in Figma.
@@ -740,10 +749,17 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
 
   const TYPES: Record<string, LayerType> = { FRAME: 'FRAME', SECTION: 'FRAME', SYMBOL: 'FRAME', INSTANCE: 'FRAME', GROUP: 'GROUP', RECTANGLE: 'RECTANGLE', ROUNDED_RECTANGLE: 'RECTANGLE', ELLIPSE: 'ELLIPSE', LINE: 'LINE', REGULAR_POLYGON: 'POLYGON', STAR: 'STAR', TEXT: 'TEXT', VECTOR: 'VECTOR', BOOLEAN_OPERATION: 'BOOLEAN_OPERATION', SLICE: 'SLICE' };
   const CONSTRAINTS: Record<string, Constraints['horizontal']> = { MIN: 'MIN', FIXED_MIN: 'MIN', CENTER: 'CENTER', MAX: 'MAX', FIXED_MAX: 'MAX', STRETCH: 'STRETCH', SCALE: 'SCALE' };
-  const instances: { id: NodeId; symbol: string; overrides: KiwiObject[]; assignments: KiwiObject[] }[] = [];
+  const instances: { id: NodeId; key: string; change: KiwiObject }[] = [];
+  const propOf = figPropAliases(changes);
   const resized: { chain: NodeId[]; width: number; height: number }[] = [];
   const flows = new Map<NodeId, Flow[]>();
+  const flowOrder = new Map<string, string>();
   const pageOfLayer = new Map<NodeId, NodeId>();
+  /** The slots instances hold content of their own in, by instance. */
+  const filledSlots = new Map<NodeId, Record<string, true>>();
+
+  /** A time in seconds, without the noise of the 32-bit number files keep it in. */
+  const seconds = (value: KiwiValue | undefined, fallback = 0): number => Math.max(0, Math.round(num(value, fallback) * 1000) / 1000);
 
   /** What happens in a prototype: Figma's interactions as this application's. */
   const reactionsOf = (values: KiwiValue | undefined): Reaction[] => {
@@ -753,7 +769,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       if (interaction.isDeleted === true) continue;
       const event = obj(interaction.event);
       const kind = str(event.interactionType, 'ON_CLICK');
-      const trigger = ({ ON_CLICK: 'ON_CLICK', ON_HOVER: 'MOUSE_ENTER', MOUSE_ENTER: 'MOUSE_ENTER_ONCE', ON_PRESS: 'ON_PRESS', MOUSE_DOWN: 'MOUSE_DOWN', AFTER_TIMEOUT: 'AFTER_DELAY', DRAG: 'ON_DRAG', ON_KEY_DOWN: 'ON_KEY', MOUSE_LEAVE: 'MOUSE_LEAVE', MOUSE_OUT: 'MOUSE_LEAVE', MOUSE_UP: 'MOUSE_UP' } as Record<string, TriggerType>)[kind];
+      const trigger = ({ ON_CLICK: 'ON_CLICK', ON_HOVER: 'MOUSE_ENTER', MOUSE_ENTER: 'MOUSE_ENTER_ONCE', ON_PRESS: 'ON_PRESS', MOUSE_DOWN: 'MOUSE_DOWN', AFTER_TIMEOUT: 'AFTER_DELAY', DRAG: 'ON_DRAG', ON_KEY_DOWN: 'ON_KEY', MOUSE_LEAVE: 'MOUSE_LEAVE', MOUSE_OUT: 'MOUSE_LEAVE', MOUSE_UP: 'MOUSE_UP', ON_MEDIA_END: 'AFTER_VIDEO_ENDS', ON_MEDIA_HIT: 'VIDEO_HITS_TIME' } as Record<string, TriggerType>)[kind];
       const key = keyOf(list(obj(event.keyTrigger).keyCodes).map((code) => num(code)));
       if (!trigger) {
         miss(`Prototype triggers of the kind “${kind}”`);
@@ -763,7 +779,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       if (actions.length === 0) continue;
       // The one-way pointer triggers wait as long as Figma's delay says.
       const wait = POINTER_DELAY_TRIGGERS.includes(trigger) && kind !== 'MOUSE_OUT' ? Math.round(num(event.transitionTimeout, 0) * 1000) : 0;
-      out.push({ id: createId(), trigger: { type: trigger, delay: Math.round(num(event.transitionTimeout, 0.8) * 1000), key, ...(wait > 0 ? { wait } : {}) }, actions });
+      out.push({ id: createId(), trigger: { type: trigger, delay: Math.round(num(event.transitionTimeout, 0.8) * 1000), key, ...(wait > 0 ? { wait } : {}), ...(trigger === 'VIDEO_HITS_TIME' ? { videoTime: seconds(event.mediaHitTime) } : {}) }, actions });
     }
     return out;
   };
@@ -774,9 +790,14 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     const v = obj(data.value);
     if (depth > 12) return null;
     const alias = obj(v.alias).guid ? variables[idOf(guidKey(obj(v.alias).guid))] : undefined;
-    if (obj(v.alias).guid) return alias ? `{${alias.name}}` : null;
+    if (obj(v.alias).guid) {
+      if (!alias) return null;
+      // Two variables may have one name: the one an expression means by it is the first, any other is named with its collection.
+      const named = { variables, variableCollections: collections } as unknown as Document;
+      return `{${variableNamed(named, alias.name)?.id === alias.id ? alias.name : `${collections[alias.collectionId]?.name ?? ''}/${alias.name}`}}`;
+    }
     if (v.boolValue !== undefined) return v.boolValue === true ? 'true' : 'false';
-    if (v.floatValue !== undefined) return String(num(v.floatValue));
+    if (v.floatValue !== undefined) return String(Number(num(v.floatValue).toPrecision(7)));
     if (v.textValue !== undefined) {
       // In quotes the expressions here read as they are: double ones, or single ones round a text that has double ones.
       const text = str(v.textValue);
@@ -794,11 +815,11 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     const [a, b] = args as string[];
     const binary: Record<string, string> = { ADDITION: '+', SUBTRACTION: '-', MULTIPLY: '*', DIVIDE: '/', EQUALS: '==', NOT_EQUAL: '!=', LESS_THAN: '<', LESS_THAN_OR_EQUAL: '<=', GREATER_THAN: '>', GREATER_THAN_OR_EQUAL: '>=', AND: 'and', OR: 'or' };
     const fn = str(expression.expressionFunction);
-    if (binary[fn] && args.length === 2) return `(${a} ${binary[fn]} ${b})`;
+    if (binary[fn] && args.length === 2) return depth === 0 ? `${a} ${binary[fn]} ${b}` : `(${a} ${binary[fn]} ${b})`;
     if (fn === 'NOT' && args.length === 1) return `not (${a})`;
     if (fn === 'NEGATE' && args.length === 1) return `-(${a})`;
-    if (fn === 'IS_TRUTHY' && args.length === 1) return `(${a})`;
-    if (fn === 'STRINGIFY' && args.length === 1) return `("" + ${a})`;
+    if (fn === 'IS_TRUTHY' && args.length === 1) return a as string;
+    if (fn === 'STRINGIFY' && args.length === 1) return depth === 0 ? `"" + ${a}` : `("" + ${a})`;
     return null;
   };
 
@@ -810,7 +831,18 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         const connection = str(action.connectionType, 'NONE');
         const blank = { destinationId: null, transition: { type: 'INSTANT' as const, direction: 'LEFT' as const, duration: 0, delay: 0, easing: 'LINEAR' as const, bezier: [0.42, 0, 0.58, 1] as [number, number, number, number] }, variableId: null, expression: '', then: [], otherwise: [] };
         if (connection === 'URL') {
-          actions.push({ ...blank, type: 'OPEN_LINK', expression: str(action.connectionURL) });
+          actions.push({ ...blank, type: 'OPEN_LINK', expression: str(action.connectionURL), ...(action.openUrlInNewTab === false ? { newTab: false } : {}) });
+          continue;
+        }
+        if (connection === 'UPDATE_MEDIA_RUNTIME') {
+          const what = str(action.mediaAction, 'PLAY');
+          const videoAction = (Object.keys(MEDIA_ACTIONS) as VideoActionType[]).find((name) => MEDIA_ACTIONS[name] === what);
+          if (!videoAction) {
+            miss(`Prototype video actions of the kind “${what}”`);
+            continue;
+          }
+          const videoTime = videoAction === 'JUMP_TO' ? seconds(action.mediaSkipToTime) : videoAction === 'JUMP_FORWARD' || videoAction === 'JUMP_BACKWARD' ? seconds(action.mediaSkipByAmount, 5) : undefined;
+          actions.push({ ...blank, type: 'VIDEO', destinationId: action.transitionNodeID && !isNoGuid(action.transitionNodeID) ? idOf(guidKey(action.transitionNodeID)) : null, videoAction, ...(videoTime !== undefined ? { videoTime } : {}) });
           continue;
         }
         if (connection === 'SET_VARIABLE') {
@@ -916,7 +948,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           then: [],
           otherwise: [],
           ...(navigation === 'OVERLAY' && (relative.x !== undefined || relative.y !== undefined) ? { overlayOffset: { x: num(relative.x, 0), y: num(relative.y, 0) } } : {}),
-          ...(type === 'NAVIGATE' && (action.transitionPreserveScroll === true || action.preserveScroll === true || action.resetScrollPosition === false) ? { preserveScroll: true } : {}),
+          ...(type === 'NAVIGATE' && (action.transitionPreserveScroll === true || action.transitionResetScrollPosition === false) ? { preserveScroll: true } : {}),
           ...(type === 'NAVIGATE' && action.transitionResetInteractiveComponents === true ? { resetComponents: true } : {}),
         });
     }
@@ -989,6 +1021,16 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     return out;
   };
 
+  /** The mode of each collection a node chooses. */
+  const modesOf = (change: KiwiObject): Record<string, string> => {
+    const modes: Record<string, string> = {};
+    for (const entry of list(obj(change.variableModeBySetMap).entries)) {
+      const set = obj(obj(entry).variableSetID).guid;
+      if (set && obj(entry).variableModeID) modes[idOf(guidKey(set))] = idOf(`mode:${guidKey(obj(entry).variableModeID)}`);
+    }
+    return modes;
+  };
+
   // `pre` is laid over a layer's own transform: what a flipped frame or group passes to what is in it, as it is kept unflipped itself.
   const layer = async (change: KiwiObject, parentId: NodeId, order: string, parentChange: KiwiObject | null, pageId: NodeId, pre: Matrix | null = null): Promise<void> => {
     // A layer is made once: a file that lists a node twice, or a node inside itself (a cycle of parents), would otherwise be walked for ever.
@@ -1049,7 +1091,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       strokeCap: str(change.strokeCap) === 'ROUND' ? 'ROUND' : str(change.strokeCap) === 'SQUARE' ? 'SQUARE' : 'NONE',
       strokeJoin: str(change.strokeJoin) === 'ROUND' ? 'ROUND' : str(change.strokeJoin) === 'BEVEL' ? 'BEVEL' : 'MITER',
       dashPattern: list(change.dashPattern).map((value) => num(value)),
-      effects: effects(change.effects),
+      effects: effects(change.effects, bound),
       isMask: change.mask === true,
       constraints: { horizontal: CONSTRAINTS[str(change.horizontalConstraint, 'MIN')] ?? 'MIN', vertical: CONSTRAINTS[str(change.verticalConstraint, 'MIN')] ?? 'MIN' },
       scrollBehavior: str(change.scrollBehavior) === 'FIXED_WHEN_CHILD_OF_SCROLLING_FRAME' ? 'FIXED' : str(change.scrollBehavior) === 'STICKY_SCROLLS' ? 'STICKY' : 'SCROLLS',
@@ -1078,23 +1120,12 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       if (maxSize.y !== undefined && num(maxSize.y) < 1e8) props.maxHeight = num(maxSize.y);
     }
     // Bindings of other properties to variables: sizes, radius, spacing, padding, opacity, type, text, visibility.
-    const FIELDS: Record<string, string> = { CORNER_RADIUS: 'cornerRadius', STROKE_WEIGHT: 'strokeWeight', STACK_SPACING: 'itemSpacing', STACK_PADDING_LEFT: 'paddingLeft', STACK_PADDING_TOP: 'paddingTop', STACK_PADDING_RIGHT: 'paddingRight', STACK_PADDING_BOTTOM: 'paddingBottom', VISIBLE: 'visible', TEXT_DATA: 'characters', WIDTH: 'width', HEIGHT: 'height', OPACITY: 'opacity', FONT_SIZE: 'fontSize', LETTER_SPACING: 'letterSpacing', LINE_HEIGHT: 'lineHeight', FONT_FAMILY: 'fontFamily', STACK_COUNTER_SPACING: 'counterAxisSpacing', PARAGRAPH_SPACING: 'paragraphSpacing', MIN_WIDTH: 'minWidth', MAX_WIDTH: 'maxWidth', MIN_HEIGHT: 'minHeight', MAX_HEIGHT: 'maxHeight' };
-    for (const entry of list(obj(change.variableConsumptionMap).entries)) {
-      const field = str(obj(entry).variableField);
-      const variable = aliasOf(obj(entry).variableData);
-      const key = FIELDS[field];
-      if (key && variable) bound[key] = variable;
-      else if (field) miss(`Bindings of “${field}” to variables (the value is kept)`);
-    }
+    Object.assign(bound, figBindingsIn(change, aliasOf, miss).bound);
     // The mode of each collection chosen on this layer.
-    const modes: Record<string, string> = {};
-    for (const entry of list(obj(change.variableModeBySetMap).entries)) {
-      const set = obj(obj(entry).variableSetID).guid;
-      if (set && obj(entry).variableModeID) modes[idOf(guidKey(set))] = idOf(`mode:${guidKey(obj(entry).variableModeID)}`);
-    }
+    const modes = modesOf(change);
     if (Object.keys(modes).length > 0) props.variableModes = modes;
     // Layout grids, guides and export settings.
-    const grids = gridsOf(change.layoutGrids);
+    const grids = gridsOf(change.layoutGrids, bound);
     if (grids.length > 0) props.layoutGrids = grids;
     const guideList = list(change.guides).map(obj).map((guide) => ({ axis: (str(guide.axis) === 'Y' ? 'Y' : 'X') as 'X' | 'Y', position: num(guide.offset) }));
     if (guideList.length > 0) props.guides = guideList;
@@ -1138,6 +1169,15 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       props.cornerRadius = num(change.cornerRadius);
       if (change.rectangleCornerRadiiIndependent === true) props.cornerRadii = [num(change.rectangleTopLeftCornerRadius), num(change.rectangleTopRightCornerRadius), num(change.rectangleBottomRightCornerRadius), num(change.rectangleBottomLeftCornerRadius)];
     }
+    // A corner or a side with a link of its own has a value of its own.
+    if ((type === 'FRAME' || type === 'RECTANGLE') && !props.cornerRadii && [0, 1, 2, 3].some((corner) => bound[`cornerRadii.${corner}`])) {
+      const all = num(change.cornerRadius);
+      props.cornerRadii = [num(change.rectangleTopLeftCornerRadius, all), num(change.rectangleTopRightCornerRadius, all), num(change.rectangleBottomRightCornerRadius, all), num(change.rectangleBottomLeftCornerRadius, all)];
+    }
+    if (!props.strokeSides && ['top', 'right', 'bottom', 'left'].some((side) => bound[`strokeSides.${side}`])) {
+      const all = num(change.strokeWeight, 1);
+      props.strokeSides = { top: num(change.borderTopWeight, all), right: num(change.borderRightWeight, all), bottom: num(change.borderBottomWeight, all), left: num(change.borderLeftWeight, all) };
+    }
     // In a parent with Auto Layout: how this layer is sized and whether it is in the flow.
     const parentStack = str(obj(parentChange ?? undefined).stackMode, 'NONE');
     if (parentStack === 'GRID' && parentChange && figGridFrameIn(parentChange)) {
@@ -1170,7 +1210,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       const defined: ComponentProp[] = [];
       for (const value of list(change.componentPropDefs)) {
         const definition = obj(value);
-        if (definition.isDeleted === true || !definition.name) continue;
+        // A variant's copy of a property of its set stands for the set's.
+        if (definition.isDeleted === true || !definition.name || propOf(definition.id) !== `prop:${guidKey(definition.id)}`) continue;
         const propType = ({ BOOL: 'BOOLEAN', TEXT: 'TEXT', INSTANCE_SWAP: 'INSTANCE_SWAP', SLOT: 'SLOT' } as Record<string, ComponentProp['type']>)[str(definition.type)];
         if (propType) defined.push(figPropExtras({ id: idOf(`prop:${guidKey(definition.id)}`), name: str(definition.name), type: propType }, definition, miss));
         else if (str(definition.type) !== 'VARIANT') miss(`Component properties of the kind “${str(definition.type)}”`);
@@ -1222,22 +1263,30 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         if (along && props[horizontal ? 'layoutSizingHorizontal' : 'layoutSizingVertical'] === undefined) props[horizontal ? 'layoutSizingHorizontal' : 'layoutSizingVertical'] = 'HUG';
         if (across && props[horizontal ? 'layoutSizingVertical' : 'layoutSizingHorizontal'] === undefined) props[horizontal ? 'layoutSizingVertical' : 'layoutSizingHorizontal'] = 'HUG';
       }
-      if (change.prototypeStartingPoint) flows.set(pageId, [...(flows.get(pageId) ?? []), { id: createId(), name: str(obj(change.prototypeStartingPoint).name, str(change.name, 'Flow')), startId: id, ...(str(obj(change.prototypeStartingPoint).description) ? { description: str(obj(change.prototypeStartingPoint).description) } : {}) }]);
+      if (change.prototypeStartingPoint) {
+        const start = obj(change.prototypeStartingPoint);
+        const flow: Flow = { id: createId(), name: str(start.name, str(change.name, 'Flow')), startId: id, ...(str(start.description) ? { description: str(start.description) } : {}) };
+        flowOrder.set(flow.id, str(start.position));
+        flows.set(pageId, [...(flows.get(pageId) ?? []), flow]);
+      }
       if (kind === 'INSTANCE') {
-        instances.push({ id, symbol: guidKey(obj(change.symbolData).symbolID), overrides: list(obj(change.symbolData).symbolOverrides).map(obj), assignments: list(change.componentPropAssignments).map(obj) });
+        instances.push({ id, key: guidKey(change.guid), change });
       }
     }
     // A layer of a component bound to one of its properties.
     const references: PropRefs = {};
+    const refer = (field: string, id: string): void => {
+      // Slots are bound by a field that names them; only a frame can be one.
+      const key = field === 'TEXT_DATA' ? 'characters' : field === 'VISIBLE' ? 'visible' : field === 'OVERRIDDEN_SYMBOL_ID' ? 'componentId' : field.includes('SLOT') && type === 'FRAME' ? 'slot' : null;
+      if (key) references[key] = idOf(id);
+      else miss(`Component property bindings to “${field}”`);
+    };
     for (const value of list(change.componentPropRefs)) {
       const reference = obj(value);
-      if (reference.isDeleted === true) continue;
-      const field = str(reference.componentPropNodeField);
-      // Slots (best effort: the field's name is not documented; any field naming a slot binds the frame).
-      const key = field === 'TEXT_DATA' ? 'characters' : field === 'VISIBLE' ? 'visible' : field === 'OVERRIDDEN_SYMBOL_ID' ? 'componentId' : field.includes('SLOT') && type === 'FRAME' ? 'slot' : null;
-      if (key) references[key] = idOf(`prop:${guidKey(reference.defID)}`);
-      else miss(`Component property bindings to “${field}”`);
+      if (reference.isDeleted !== true) refer(str(reference.componentPropNodeField), propOf(reference.defID));
     }
+    // Newer files keep these beside the links to variables.
+    for (const { field, defId } of figPropRefsIn(change)) refer(field, propOf(defId));
     if (Object.keys(references).length > 0) props.propRefs = references;
     if (type === 'ELLIPSE' && change.arcData) {
       const arc = obj(change.arcData);
@@ -1304,13 +1353,20 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         return;
       }
       props.network = network;
-      if (flipped) props.network = mirrorNetwork(network, width, height, 'vertical');
     }
+    {
+      // Arrowheads, the ends and corners of strokes, and areas with colours of their own.
+      const blob = blobs[num(obj(change.vectorData).vectorNetworkBlob, -1)];
+      const drawn = type === 'VECTOR' ? (props.network ?? null) : type === 'LINE' && blob ? lineNetwork(blob) : null;
+      Object.assign(props, await figVectorIn(change, { type, network: drawn, blob, evora: evoraData(change), paints }));
+    }
+    if (flipped && props.network) props.network = mirrorNetwork(props.network, width, height, 'vertical');
     if (flipped && type !== 'TEXT') {
       // Pictures and gradients are turned over. What a frame or a group holds is turned over by the transform passed to it, below.
       const turn = (paint: Paint): Paint => (paint.type === 'IMAGE' ? { ...paint, flipY: !paint.flipY } : isGradient(paint) ? { ...paint, from: { x: paint.from.x, y: 1 - paint.from.y }, to: { x: paint.to.x, y: 1 - paint.to.y } } : paint);
       props.fills = (props.fills ?? []).map(turn);
       props.strokes = (props.strokes ?? []).map(turn);
+      if (props.regionFills) props.regionFills = props.regionFills.map((region) => ({ ...region, fills: region.fills.map(turn) }));
       // The stroke's top side is now at the bottom.
       const sides = props.strokeSides as { top: number; right: number; bottom: number; left: number } | undefined;
       if (sides) props.strokeSides = { ...sides, top: sides.bottom, bottom: sides.top };
@@ -1323,6 +1379,15 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     if (type === 'BOOLEAN_OPERATION') {
       const operation = str(change.booleanOperation, 'UNION');
       props.operation = operation === 'XOR' ? 'EXCLUDE' : operation === 'INTERSECT' ? 'INTERSECT' : operation === 'SUBTRACT' ? 'SUBTRACT' : 'UNION';
+      // Figma counts lines and text in. The outline it keeps shows until the letters can be worked out here.
+      const within = (key: string): string[] => (children.get(key) ?? []).flatMap((child) => [str(child.type), ...(str(child.type) === 'GROUP' || (str(child.type) === 'FRAME' && child.resizeToFit === true) ? within(guidKey(child.guid)) : [])]);
+      const parts = within(guidKey(change.guid));
+      if (parts.includes('LINE') || evoraData(change).includeStrokes === true) props.includeStrokes = true;
+      if (parts.includes('TEXT')) {
+        props.includeText = true;
+        const outline = geometryOf(change.fillGeometry);
+        if (outline.length > 0) props.network = flipped ? mirrorNetwork(networkFromSubpaths(outline), width, height, 'vertical') : networkFromSubpaths(outline);
+      }
     }
     const refs: StyleRefs = {};
     const fillStyle = styleRef(change.styleIdForFill) ?? styleRef(change.inheritFillStyleID ? { guid: change.inheritFillStyleID } : undefined);
@@ -1363,9 +1428,68 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   }
 
   // Instances: their component, what is changed in them, and their properties' values.
+  const tree = new FigTree(changes, children);
+  const assignmentsOf = (values: KiwiValue | undefined) => figAssignmentsIn(values, { propOf, idOf, miss });
+  // What an instance holds in a slot of its own is a frame on Figma's hidden page. Its layers go in the instance's slot
+  // here, whose frame is made now, as it is first laid out. They may hold instances, which join those gone through.
+  const slotLayers = new Set<NodeId>();
+  for (const instance of instances) {
+    const component = ids.get(tree.symbolOf(instance.change));
+    const { slots } = assignmentsOf(instance.change.componentPropAssignments);
+    if (slots.length === 0 || !component || !nodes[component]) continue;
+    const frames = slotFramesIn(nodes, tree.symbolOf(instance.change), children, idOf);
+    for (const slot of slots) {
+      const content = tree.node(slot.content);
+      const frame = frames.get(slot.propId);
+      const shown = content && frame ? placeSlotFrame(nodes, instance.id, component, frame, content) : null;
+      const page = pageOfLayer.get(instance.id);
+      if (!content || !shown || !page) {
+        miss('Slots whose content is not in the file (shown as their component has them)');
+        continue;
+      }
+      resized.push({ chain: [instance.id, (frame as LayerNode).id], width: shown.width, height: shown.height });
+      filledSlots.set(instance.id, { ...filledSlots.get(instance.id), [slot.propId]: true });
+      const inside = children.get(slot.content) ?? [];
+      const keys = freshKeys(Math.max(1, inside.length));
+      const known = new Set(Object.keys(nodes));
+      for (let i = 0; i < inside.length; i++) await layer(inside[i] as KiwiObject, shown.id, keys[i] as string, content, page);
+      for (const id in nodes) if (!known.has(id)) slotLayers.add(id);
+    }
+  }
+  const overridesIn = new FigOverrideReader({
+    tree,
+    nodes,
+    hasVariable: (id) => variables[id] !== undefined,
+    idOf,
+    aliasOf,
+    styleRef,
+    paints: (values, key, out) => paints(values, { key, out }),
+    effects,
+    grids: gridsOf,
+    text: async (change) => {
+      const characters = str(obj(change.textData).characters);
+      const lists = figListsIn(obj(change.textData).lines, characters);
+      const align = str(change.textAlignHorizontal);
+      return {
+        ...typeSettings(change),
+        characters,
+        listType: lists.listType ?? 'NONE',
+        styleRanges: normalizeRanges([...(await styleRangesOf(change, characters)), ...lists.ranges], characters.length),
+        textAlign: ['CENTER', 'RIGHT', 'JUSTIFIED'].includes(align) ? align : 'LEFT',
+        verticalAlign: str(change.textAlignVertical) === 'CENTER' ? 'MIDDLE' : str(change.textAlignVertical) === 'BOTTOM' ? 'BOTTOM' : 'TOP',
+        textAutoResize: ['WIDTH_AND_HEIGHT', 'HEIGHT'].includes(str(change.textAutoResize)) ? str(change.textAutoResize) : 'NONE',
+      };
+    },
+    blendMode: (change) => BLENDS[str(change.blendMode, 'NORMAL')] ?? 'NORMAL',
+    modes: modesOf,
+    reactions: reactionsOf,
+    assignments: assignmentsOf,
+    miss,
+  });
+  for (const change of changes) if (str(change.type) === 'SYMBOL') overridesIn.noteSymbol(idOf(guidKey(change.guid)), guidKey(change.guid));
   for (const instance of instances) {
     const node = nodes[instance.id];
-    const component = ids.get(instance.symbol);
+    const component = ids.get(tree.symbolOf(instance.change));
     if (!isLayer(node)) continue;
     if (!component || !nodes[component]) {
       // Its component is not in this file: it stays as a frame, without what was in it.
@@ -1373,92 +1497,20 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       nodes[instance.id] = { ...node, kind: 'FRAME' } as DesignNode;
       continue;
     }
-    const overrides: Record<NodeId, Record<string, unknown>> = {};
-    for (const override of instance.overrides) {
-      // The layer changed, by the path to it: a layer of the component, or one in an instance in it, and so on down.
-      const path = list(obj(override.guidPath).guids).map((guid) => idOf(guidKey(guid)));
-      if (path.length === 0) continue;
-      const target = path[path.length - 1] as NodeId;
-      const source = nodes[target];
-      // Changes to layers the component no longer has: Figma keeps them, and shows nothing of them.
-      if (!source) continue;
-      // A path to the component itself is a change to the instance itself (keyed by the component, as here too).
-      const itself = path.length === 1 && target === component;
-      const props: Record<string, unknown> = {};
-      if (override.name !== undefined) props.name = str(override.name);
-      if (override.strokeWeight !== undefined) props.strokeWeight = num(override.strokeWeight, 1);
-      if (override.stackPositioning !== undefined) props.layoutPositioning = str(override.stackPositioning) === 'ABSOLUTE' ? 'ABSOLUTE' : 'AUTO';
-      if (override.borderStrokeWeightsIndependent === false) props.strokeSides = null;
-      // The weights of the sides count only where the sides are independent: by this change, or already in the component.
-      else if (override.borderStrokeWeightsIndependent === true || (isLayer(source) && source.strokeSides !== null && ['borderTopWeight', 'borderRightWeight', 'borderBottomWeight', 'borderLeftWeight'].some((key) => override[key] !== undefined))) {
-        // Sides it does not name are as the component has them.
-        const weight = num(override.strokeWeight, isLayer(source) ? source.strokeWeight : 1);
-        const base = isLayer(source) && source.strokeSides ? source.strokeSides : { top: weight, right: weight, bottom: weight, left: weight };
-        props.strokeSides = { top: num(override.borderTopWeight, base.top), right: num(override.borderRightWeight, base.right), bottom: num(override.borderBottomWeight, base.bottom), left: num(override.borderLeftWeight, base.left) };
-      }
-      // A size of its own: the place and size of a layer in an instance belong to the instance, so it is given once its layers are made.
-      if (override.size && !itself) resized.push({ chain: [instance.id, ...path], width: Math.max(0.01, num(obj(override.size).x, 1)), height: Math.max(0.01, num(obj(override.size).y, 1)) });
-      // An instance inside: the values of its own component's properties.
-      if (override.componentPropAssignments) {
-        const inner: Record<string, boolean | string> = {};
-        for (const assignment of list(override.componentPropAssignments).map(obj)) {
-          const value = obj(assignment.value);
-          const key = idOf(`prop:${guidKey(assignment.defID)}`);
-          if (value.boolValue !== undefined) inner[key] = value.boolValue === true;
-          else if (value.textValue) inner[key] = str(obj(value.textValue).characters);
-          else if (value.guidValue) inner[key] = idOf(guidKey(value.guidValue));
-        }
-        if (Object.keys(inner).length > 0) props.propValues = inner;
-      }
-      if (override.fillPaints) props.fills = await paints(override.fillPaints);
-      if (override.strokePaints) props.strokes = await paints(override.strokePaints);
-      if (override.visible !== undefined) props.visible = override.visible !== false;
-      if (override.opacity !== undefined) props.opacity = num(override.opacity, 1);
-      if (override.textData) props.characters = str(obj(override.textData).characters);
-      if (override.fontSize !== undefined) props.fontSize = num(override.fontSize, 12);
-      if (override.fontName) Object.assign(props, fontStyle(override.fontName));
-      if (override.paragraphSpacing !== undefined) props.paragraphSpacing = Math.max(0, num(override.paragraphSpacing));
-      if (override.overriddenSymbolID) props.componentId = idOf(guidKey(override.overriddenSymbolID));
-      if (override.effects) props.effects = effects(override.effects);
-      if (override.prototypeInteractions) props.reactions = reactionsOf(override.prototypeInteractions);
-      // What Figma works out for itself again (geometry, measured text, versions) is not a change of the designer's.
-      const derived = new Set(['guidPath', 'derivedTextData', 'fillGeometry', 'strokeGeometry', 'fontVersion', 'textUserLayoutVersion', 'textExplicitLayoutVersion', 'fontVariations', 'textBidiVersion', 'textTracking', 'autoRename', 'emojiImageSet', 'editInfo', 'overrideLevel']);
-      const converted = new Set(['fillPaints', 'strokePaints', 'visible', 'opacity', 'textData', 'fontSize', 'fontName', 'paragraphSpacing', 'overriddenSymbolID', 'effects', 'prototypeInteractions', 'name', 'strokeWeight', 'borderStrokeWeightsIndependent', 'borderTopWeight', 'borderRightWeight', 'borderBottomWeight', 'borderLeftWeight', 'size', 'componentPropAssignments', 'stackPositioning']);
-      const NAMES: Record<string, string> = {};
-      for (const key of Object.keys(override)) {
-        if (derived.has(key) || converted.has(key)) continue;
-        miss(`Changes made inside instances to ${NAMES[key] ?? `“${key}”`} (shown as their component has them)`);
-      }
-      if (Object.keys(props).length === 0) continue;
-      // A change inside an instance inside is an override of that instance's: { [inner]: { overrides: { [layer]: … } } }.
-      let level = overrides;
-      for (const step of path.slice(0, -1)) {
-        const entry = { ...(level[step] ?? {}) };
-        const deeper = { ...((entry.overrides as Record<NodeId, Record<string, unknown>> | undefined) ?? {}) };
-        entry.overrides = deeper;
-        level[step] = entry;
-        level = deeper;
-      }
-      level[target] = { ...(level[target] ?? {}), ...props };
-    }
-    const values: Record<string, boolean | string> = {};
-    for (const assignment of instance.assignments) {
-      const value = obj(assignment.value);
-      const key = idOf(`prop:${guidKey(assignment.defID)}`);
-      if (value.boolValue !== undefined) values[key] = value.boolValue === true;
-      else if (value.textValue) values[key] = str(obj(value.textValue).characters);
-      else if (value.guidValue) values[key] = idOf(guidKey(value.guidValue));
-    }
-    nodes[instance.id] = { ...node, componentId: component, overrides, propValues: values } as DesignNode;
+    const { overrides, values, sizes } = await overridesIn.read(instance);
+    resized.push(...sizes);
+    nodes[instance.id] = { ...node, componentId: component, overrides, propValues: { ...values, ...filledSlots.get(instance.id) } } as DesignNode;
   }
   for (const [pageId, list] of flows) {
     const page = nodes[pageId];
+    // In the order Figma lists them in, where it says so.
+    list.sort((a, b) => (flowOrder.get(a.id) ?? '') < (flowOrder.get(b.id) ?? '') ? -1 : (flowOrder.get(a.id) ?? '') > (flowOrder.get(b.id) ?? '') ? 1 : 0);
     if (isPage(page)) nodes[pageId] = { ...page, flows: list };
   }
   if (pages.length === 0) miss('Pages (the file has none that can be shown)');
 
   // Measurements, slot limits and extended collections (figExtras.ts).
-  figExtrasIn(changes, { nodes, collections, variables, idOf, miss });
+  const measurementPlaces = figExtrasIn(changes, { nodes, collections, variables, idOf, miss });
   const repaired = repairDocument({ id: createId(), name, nodes, assets, styles, variables, variableCollections: collections, publication: null }).doc;
   // Instances get their component's layers, groups their boxes and boolean groups their shapes, as after any change.
   let doc = restoreLayout({ ...repaired, nodes: {} }, repaired, env.measurer);
@@ -1482,6 +1534,17 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     const result = change({ ...before, nodes: part });
     for (const id in result.nodes) if (result.nodes[id] !== part[id]) moved[id] = result.nodes[id] as DesignNode;
   };
+  // An instance inside another that is given a size of its own has it from the start: what it holds is placed from
+  // where its component has it, once, and not from where the size it had by its source would have moved it.
+  const given = new Map<NodeId, { width: number; height: number }>();
+  for (const { chain, width, height } of resized) {
+    let id = chain[0] as NodeId;
+    for (const step of chain.slice(1)) id = mirrorId(id, step);
+    const node = nodeOf(id);
+    if (!isLayer(node) || node.type !== 'FRAME' || node.kind !== 'INSTANCE') continue;
+    given.set(id, { width, height });
+    moved[id] = { ...node, width, height };
+  }
   const scaledByTool: { id: NodeId; factor: number }[] = [];
   const depth = new Map<NodeId, number>();
   const depthOf = (id: NodeId): number => {
@@ -1492,7 +1555,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     depth.set(id, value);
     return value;
   };
-  const sizedInstances = Object.values(doc.nodes).filter((node): node is LayerNode => {
+  const sizedInstances = Object.keys(doc.nodes).map((id) => nodeOf(id) as DesignNode).filter((node): node is LayerNode => {
     if (!isLayer(node) || node.type !== 'FRAME' || node.kind !== 'INSTANCE' || !node.componentId) return false;
     const component = doc.nodes[node.componentId];
     return isLayer(component) && (component.width !== node.width || component.height !== node.height);
@@ -1511,7 +1574,11 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           const child = whole.nodes[childId];
           const source = isLayer(child) && child.sourceId ? nodeOf(child.sourceId) : undefined;
           if (isLayer(child) && isLayer(source)) {
-            reset[childId] = { x: source.x, y: source.y, width: source.width, height: source.height, ...(child.type === 'VECTOR' && source.type === 'VECTOR' ? { network: source.network } : {}) };
+            // One swapped for another component has the size it was given with it.
+            const made = doc.nodes[childId];
+            const swapped = child.type === 'FRAME' && source.type === 'FRAME' && child.componentId !== source.componentId && isLayer(made);
+            const size = swapped ? made : source;
+            reset[childId] = { x: source.x, y: source.y, width: size.width, height: size.height, ...given.get(childId), ...(child.type === 'VECTOR' && source.type === 'VECTOR' ? { network: source.network } : {}) };
           }
           back(childId);
         }
@@ -1634,8 +1701,26 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     }
     if (node.width !== width || node.height !== height) within(id, (part) => setLayerBox(part, id, { width, height }));
   }
+  // Texts that grew in an instance are where Evora kept that they are.
+  for (const instance of instances) {
+    for (const place of figTextPlacesIn(instance.change)) {
+      let id = instance.id;
+      for (const step of place.path) id = mirrorId(id, idOf(step));
+      const node = nodeOf(id);
+      if (isLayer(node) && node.type === 'TEXT' && holdsFor(place, node)) moved[id] = { ...node, x: place.x, y: place.y };
+    }
+  }
+  // What a slot holds is the instance's own, placed as the file says whatever the size of the instance.
+  for (const id of slotLayers) {
+    const own = nodes[id];
+    const node = nodeOf(id);
+    if (isLayer(own) && isLayer(node) && (node.x !== own.x || node.y !== own.y || node.width !== own.width || node.height !== own.height)) {
+      moved[id] = { ...node, x: own.x, y: own.y, width: own.width, height: own.height, ...(own.type === 'VECTOR' ? { network: own.network } : {}) } as DesignNode;
+    }
+  }
   // Laid out again, as after any change.
   if (Object.keys(moved).length > 0) doc = restoreLayout(before, setNodes(before, moved), env.measurer);
+  doc = figMeasurementsPlaced(doc, measurementPlaces);
   return { doc, images, notConverted: [...missed.entries()].map(([what, count]) => `${what}: ${count}`), version };
 }
 
@@ -1653,7 +1738,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   const miss = (what: string): void => {
     missed.set(what, (missed.get(what) ?? 0) + 1);
   };
-  const schema = parseSchemaText(figExtrasSchema(FIG_SCHEMA));
+  const schema = parseSchemaText(figVectorsSchema(figExtrasSchema(FIG_SCHEMA)));
   const codec = compileSchema(schema);
   let local = 1;
   const guids = new Map<NodeId, KiwiObject>();
@@ -1673,6 +1758,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   changes.push({ guid: documentGuid, phase: 'CREATED', type: 'DOCUMENT', name: 'Document', visible: true, opacity: 1, transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 } });
   const color = (c: RGB, a = 1): KiwiObject => ({ r: c.r, g: c.g, b: c.b, a });
 
+  const stopsOut = (paint: GradientPaint): KiwiObject[] => paint.stops.map((stop) => ({ color: color(stop.color, stop.opacity), position: stop.position }));
   const paintOut = (paint: Paint): KiwiObject | null => {
     const base = { opacity: paint.opacity, visible: paint.visible, blendMode: paint.blendMode ?? 'NORMAL' };
     if (paint.type === 'SOLID') return { type: 'SOLID', color: color(paint.color), ...base };
@@ -1708,7 +1794,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       return null;
     }
     const m = gradientTransform(paint);
-    return { type: paint.type, stops: paint.stops.map((stop) => ({ color: color(stop.color, stop.opacity), position: stop.position })), transform: { m00: m[0], m01: m[2], m02: m[4], m10: m[1], m11: m[3], m12: m[5] }, ...base };
+    return { type: paint.type, stops: stopsOut(paint), transform: { m00: m[0], m01: m[2], m02: m[4], m10: m[1], m11: m[3], m12: m[5] }, ...base };
   };
   const paintsOut = (paints: readonly Paint[], owner?: { node: LayerNode; key: 'fills' | 'strokes' }): KiwiObject[] =>
     paints
@@ -1716,7 +1802,8 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
         const out = paintOut(paint);
         // A solid paint whose colour is bound to a variable names it in its colorVar.
         const bound = out && owner && paint.type === 'SOLID' ? figPaintVariable(owner.node, owner.key, index, tokens) : undefined;
-        return out && bound ? { ...out, colorVar: bound } : out;
+        const stops = out && owner && isGradient(paint) ? figStopVariables(owner.node, owner.key, index, stopsOut(paint), tokens) : undefined;
+        return out && bound ? { ...out, colorVar: bound } : out && stops ? { ...out, stopsVar: stops } : out;
       })
       .filter((paint): paint is KiwiObject => paint !== null);
   const effectOut = (effect: Effect): KiwiObject | null => {
@@ -1733,14 +1820,50 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   };
 
   const tokens = { doc, guid: (key: string) => guid(key), miss };
-  const effectsOut = (list: readonly Effect[]): KiwiObject[] => list.map(effectOut).filter((effect): effect is KiwiObject => effect !== null);
+  const effectsOut = (list: readonly Effect[], owner?: LayerNode): KiwiObject[] =>
+    list
+      .map((effect, index) => {
+        const out = effectOut(effect);
+        return out && owner ? { ...out, ...figInnerVariables(owner, 'effects', index, tokens) } : out;
+      })
+      .filter((effect): effect is KiwiObject => effect !== null);
+  const gridsOut = (owner: LayerNode, grids: readonly LayoutGrid[]): KiwiObject[] => figGridsOut(grids).map((grid, index) => ({ ...grid, ...figInnerVariables(owner, 'layoutGrids', index, tokens) }));
+  const textOut = (node: TextNode): KiwiObject => figTextDetailsOut(node, { guidOf: (target) => (isLayer(doc.nodes[target]) ? guid(target) : null), miss, rangeTokens: (range, entry) => figRangeTokensOut(range, entry, tokens) }) as KiwiObject;
+  const prototype = figPrototypeWriter(tokens);
+  const props = { doc, guid: tokens.guid, miss, position: positionKey };
+  const bound = boundLayers(doc);
+  const hiddenCanvas = '\u0000internal-canvas';
+  /** The frames that hold what instances have in slots of their own, written on Figma's hidden page. */
+  const slotContents: NodeId[] = [];
+  /** The component a layer is in, down to the nearest: the one whose properties it may be bound to. */
+  const componentOf = (node: LayerNode): NodeId | null => {
+    for (let parent = doc.nodes[node.parentId], step = 0; isLayer(parent) && step < 1000; parent = doc.nodes[parent.parentId], step++) if (parent.type === 'FRAME' && parent.kind === 'COMPONENT') return parent.id;
+    return null;
+  };
 
-  const layerOut = (id: NodeId, parent: KiwiObject, position: string): void => {
+  const overridesOut = {
+    doc,
+    guid: tokens.guid,
+    miss,
+    paints: (node: LayerNode, key: 'fills' | 'strokes') => paintsOut(node[key], { node, key }),
+    effects: (node: LayerNode, list: readonly Effect[]) => effectsOut(list, node),
+    grids: gridsOut,
+    text: textOut,
+    tokens: (node: LayerNode) => figLayerTokensOut(node, { ...tokens, miss: () => undefined }) as KiwiObject,
+    reactions: (reactions: readonly Reaction[], owner: string) => figReactionsOut(reactions, owner, tokens),
+    assignments: (values: Readonly<Record<string, unknown>>, componentId: NodeId | null) =>
+      figAssignmentsOut(values, componentId, props, () => {
+        miss('Slots filled in instances inside other instances');
+        return null;
+      }),
+  };
+
+  const layerOut = (id: NodeId, parent: KiwiObject, position: string, slot = false): void => {
     const node = doc.nodes[id];
     if (!isLayer(node)) return;
     const plugin: KiwiObject[] = [];
     // The layers an instance shows are its component's, and are not stored with it.
-    if (node.sourceId !== null) return;
+    if (node.sourceId !== null && !slot) return;
     const r = (node.rotation * Math.PI) / 180;
     const cos = Math.cos(r);
     const sin = Math.sin(r);
@@ -1760,16 +1883,23 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       transform: { m00: cos, m01: -sin, m02: cx - cos * (node.width / 2) + sin * (node.height / 2), m10: sin, m11: cos, m12: cy - sin * (node.width / 2) - cos * (node.height / 2) },
       fillPaints: paintsOut(node.fills, { node, key: 'fills' }),
       strokePaints: paintsOut(node.strokes, { node, key: 'strokes' }),
+      horizontalConstraint: node.constraints.horizontal,
+      verticalConstraint: node.constraints.vertical,
       strokeWeight: node.strokeWeight,
       strokeAlign: node.strokeAlign,
       strokeCap: node.strokeCap,
       strokeJoin: node.strokeJoin,
       dashPattern: node.dashPattern,
-      effects: effectsOut(node.effects),
+      effects: effectsOut(node.effects, node),
       mask: node.isMask,
       ...figLayoutChildOut(doc, node),
-      ...figLayerTokensOut(node, tokens),
+      ...prototype.fields(node),
     };
+    // Its links to styles and variables, and the properties of its component it is bound to.
+    const links = figLayerTokensOut(node, tokens);
+    const { refs, entries } = slot ? { refs: [], entries: [] } : figPropRefsOut(node, componentOf(node), props);
+    Object.assign(change, links, refs.length > 0 ? { componentPropRefs: refs } : {}, figConsumption(((links.variableConsumptionMap as KiwiObject | undefined)?.entries as KiwiObject[] | undefined) ?? [], entries));
+    if (node.cornerSmoothing) change.cornerSmoothing = node.cornerSmoothing;
     // In a grid: the cell it is in.
     const holder = doc.nodes[node.parentId];
     if (isLayer(holder) && holder.type === 'FRAME' && holder.layoutMode === 'GRID') {
@@ -1782,7 +1912,8 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
     }
     // The lock beside width and height.
     if (node.constrainProportions) Object.assign(change, { proportionsConstrained: true, targetAspectRatio: { value: { x: node.width, y: node.height } } });
-    if (node.type === 'FRAME' && node.layoutGrids.length > 0) change.layoutGrids = figGridsOut(node.layoutGrids);
+    if (node.type === 'FRAME' && node.layoutGrids.length > 0) change.layoutGrids = gridsOut(node, node.layoutGrids);
+    if (node.type === 'FRAME' && node.guides.length > 0) change.guides = node.guides.map((guide, index) => ({ axis: guide.axis, offset: guide.position, guid: guid(`guide:${id}:${index}`) }));
     const typeNames: Record<LayerType, string> = { FRAME: 'FRAME', GROUP: 'GROUP', RECTANGLE: 'ROUNDED_RECTANGLE', ELLIPSE: 'ELLIPSE', LINE: 'LINE', POLYGON: 'REGULAR_POLYGON', STAR: 'STAR', TEXT: 'TEXT', VECTOR: 'VECTOR', BOOLEAN_OPERATION: 'BOOLEAN_OPERATION', SLICE: 'SLICE' };
     change.type = typeNames[node.type];
     if (node.type === 'FRAME' || node.type === 'RECTANGLE') {
@@ -1792,8 +1923,9 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       if (node.cornerRadii) {
         change.rectangleCornerRadiiIndependent = true;
         [change.rectangleTopLeftCornerRadius, change.rectangleTopRightCornerRadius, change.rectangleBottomRightCornerRadius, change.rectangleBottomLeftCornerRadius] = node.cornerRadii;
-      }
-    }
+        // Linked corner by corner, as Figma links them, the corners have the radius too.
+      } else if (node.boundVariables.cornerRadius) Object.assign(change, figCornersOut(node));
+    } else if ('cornerRadius' in node && typeof node.cornerRadius === 'number' && node.cornerRadius > 0) change.cornerRadius = node.cornerRadius;
     if (node.type === 'FRAME') {
       change.frameMaskDisabled = !node.clipsContent;
       if (node.kind === 'COMPONENT') change.type = 'SYMBOL';
@@ -1802,11 +1934,19 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       if (node.kind === 'COMPONENT' || node.kind === 'COMPONENT_SET') change.description = node.description;
       if (node.kind === 'INSTANCE' && node.componentId) {
         change.type = 'INSTANCE';
-        change.symbolData = { symbolID: guid(node.componentId) };
-        if (Object.keys(node.overrides).length > 0 || Object.keys(node.propValues).length > 0) miss('Changes made inside instances (overrides)');
+        const symbolOverrides = figOverridesOut(node, overridesOut);
+        plugin.push(...figTextPlacesOut(doc, node, guid));
+        change.symbolData = { symbolID: guid(node.componentId), ...(symbolOverrides.length > 0 ? { symbolOverrides } : {}), uniformScaleFactor: 1 };
+        const assignments = figAssignmentsOut(node.propValues, node.componentId, props, (propId) => {
+          const frame = slotMirror(doc, node.id, propId);
+          if (!frame) return null;
+          slotContents.push(frame.id);
+          return guid(frame.id);
+        });
+        if (assignments.length > 0) change.componentPropAssignments = assignments;
       }
       if (node.layoutMode === 'GRID') {
-        const grid = figGridFrameOut(doc, node, (key) => guid(key), positionKey);
+        const grid = figGridFrameOut(doc, node, (key) => guid(key), positionKey, miss);
         Object.assign(change, grid.fields, {
           stackHorizontalPadding: node.paddingLeft,
           stackVerticalPadding: node.paddingTop,
@@ -1844,7 +1984,11 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
           plugin.push(evoraEntry('counterAxisAlignContent', node.counterAxisAlignContent));
         }
       }
-      if (node.componentProps.length > 0) miss('Component properties');
+      if (node.kind === 'COMPONENT' || node.kind === 'COMPONENT_SET') {
+        const variants = node.kind === 'COMPONENT_SET' ? getChildIds(doc, id).map((childId) => doc.nodes[childId]).filter((child): child is FrameNode => isLayer(child) && child.type === 'FRAME' && child.kind === 'COMPONENT') : [];
+        Object.assign(change, figPropDefsOut(node, variants, bound, props));
+      }
+      if (slot) Object.assign(change, { isSlotContent: true, overrideKey: NO_GUID });
     }
     if (node.type === 'ELLIPSE' && (node.arcSweep < 360 || node.arcRatio > 0)) change.arcData = { startingAngle: (node.arcStart * Math.PI) / 180, endingAngle: ((node.arcStart + node.arcSweep) * Math.PI) / 180, innerRadius: node.arcRatio };
     if (node.type === 'POLYGON' || node.type === 'STAR') change.count = node.pointCount;
@@ -1861,15 +2005,23 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       });
       if (node.paragraphSpacing > 0) change.paragraphSpacing = node.paragraphSpacing;
       // Spacing and leading (px or %), features, axes, indents, parts styled apart, links and lists.
-      Object.assign(change, figTextDetailsOut(node, { guidOf: (target) => (isLayer(doc.nodes[target]) ? guid(target) : null), miss, rangeTokens: (range, entry) => figRangeTokensOut(range, entry, tokens) }));
+      Object.assign(change, textOut(node));
       Object.assign(change, figTextOut(node));
       if (node.textTruncation === 'MIDDLE') miss('Text cut short in the middle (written as cut at the end)');
     }
+    const extra = node.type === 'VECTOR' || node.type === 'LINE' ? figVectorOut(node, (list) => paintsOut(list), writeVectorBlob) : { ...figStrokeOut(node), data: null };
+    Object.assign(change, extra.fields);
+    plugin.push(...extra.plugin);
+    if (extra.data) {
+      blobs.push({ bytes: extra.data.blob });
+      change.vectorData = { vectorNetworkBlob: blobs.length - 1, normalizedSize: { x: node.width, y: node.type === 'LINE' ? 0 : node.height }, ...(extra.data.table.length > 0 ? { styleOverrideTable: extra.data.table } : {}) };
+    }
     if (node.type === 'VECTOR' || node.type === 'BOOLEAN_OPERATION') {
-      if (node.type === 'BOOLEAN_OPERATION') change.booleanOperation = node.operation === 'EXCLUDE' ? 'XOR' : node.operation;
+      if (node.type === 'BOOLEAN_OPERATION') {
+        change.booleanOperation = node.operation === 'EXCLUDE' ? 'XOR' : node.operation;
+        if (node.includeStrokes) plugin.push(evoraEntry('includeStrokes', true));
+      }
       else {
-        blobs.push({ bytes: writeVectorBlob(node.network) });
-        change.vectorData = { vectorNetworkBlob: blobs.length - 1, normalizedSize: { x: node.width, y: node.height } };
         // Figma's variable width points are not mapped (what their positions and widths count from is not confirmed).
         if (node.strokeWidthProfile && node.strokeWidthProfile.length > 0) {
           miss('Variable-width strokes (Figma shows an even stroke; kept for Evora)');
@@ -1877,7 +2029,6 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
         }
       }
     }
-    if (node.reactions.length > 0) miss('Prototype connections');
     if (node.exportSettings.length > 0) change.exportSettings = figExportSettingsOut(node.exportSettings, miss);
     if (plugin.length > 0) change.pluginData = plugin;
     changes.push(change);
@@ -1892,16 +2043,17 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
     const device = figDeviceOut(page);
     changes.push({ guid: pageGuid, phase: 'CREATED', parentIndex: { guid: documentGuid, position: positionKey(index) }, type: 'CANVAS', name: page.name, visible: true, opacity: 1, backgroundColor: color(page.backgroundColor), transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }, ...device.fields, ...(device.plugin.length > 0 ? { pluginData: device.plugin } : {}) });
     getChildIds(doc, page.id).forEach((id, childIndex) => layerOut(id, pageGuid, positionKey(childIndex)));
-    if (page.flows.length > 0) miss('Prototype flows');
   });
   // Styles, variables and the components of libraries (which instances show), on Figma's hidden page, where Figma keeps them.
   const libraryRoots = getLibraryPages(doc).flatMap((page) => getChildIds(doc, page.id));
-  if (Object.keys(doc.styles).length > 0 || Object.keys(doc.variableCollections).length > 0 || libraryRoots.length > 0) {
-    const hidden = guid('\u0000internal-canvas', 0);
+  if (Object.keys(doc.styles).length > 0 || Object.keys(doc.variableCollections).length > 0 || libraryRoots.length > 0 || slotContents.length > 0) {
+    const hidden = guid(hiddenCanvas, 0);
     changes.push({ guid: hidden, phase: 'CREATED', parentIndex: { guid: documentGuid, position: positionKey(getPages(doc).length) }, type: 'CANVAS', name: 'Internal Only Canvas', visible: false, opacity: 1, internalOnly: true, transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 } });
     const tokens = figTokenNodes(hidden, { doc, guid: (key) => guid(key), paintsOut: (list) => paintsOut(list), effectsOut, position: positionKey, miss });
     changes.push(...tokens);
     libraryRoots.forEach((id, index) => layerOut(id, hidden, positionKey(tokens.length + index)));
+    // What instances have in their slots, which may hold instances with slots of their own: the list grows as it is gone through.
+    for (let index = 0; index < slotContents.length; index++) layerOut(slotContents[index] as NodeId, hidden, positionKey(tokens.length + libraryRoots.length + index), true);
   }
 
   // Measurements, slot limits and extended collections (figExtras.ts).
