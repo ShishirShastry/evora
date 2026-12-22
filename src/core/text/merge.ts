@@ -39,16 +39,11 @@ function trimmed(before: string, after: string, offset = 0): TextHunk | null {
   return { at: offset + head, removed: before.length - head - tail, inserted: after.slice(head, after.length - tail) };
 }
 
-/** What changed between two texts, in order: found word by word, and within a changed word as the part of it that differs. */
-export function textHunks(before: string, after: string): TextHunk[] {
-  const whole = trimmed(before, after);
-  if (!whole) return [];
-  if (whole.removed === 0 || whole.inserted === '') return [whole];
-  const words = (text: string): string[] => text.match(/\s+|[\p{L}\p{N}\p{M}_]+|[^\s\p{L}\p{N}\p{M}_]/gu) ?? [];
-  const a = words(before.slice(whole.at, whole.at + whole.removed));
-  const b = words(whole.inserted);
-  if (a.length * b.length > MAX_PAIRS) return [whole];
-  // The longest run of words both have, by the usual table.
+/** The parts of a word are looked at only where the two versions have at least this much of the shorter one in common: otherwise one word took another's place. */
+const ALIKE = 0.8;
+
+/** What changed between two rows of pieces, which begin at `at`: the pieces both have, in the longest run, stay. `kept` counts their characters. */
+function changesBetween(a: readonly string[], b: readonly string[], at: number): { hunks: TextHunk[]; kept: number } {
   const width = b.length + 1;
   const table = new Uint32Array((a.length + 1) * width);
   for (let i = a.length - 1; i >= 0; i--) {
@@ -57,14 +52,13 @@ export function textHunks(before: string, after: string): TextHunk[] {
     }
   }
   const hunks: TextHunk[] = [];
-  let at = whole.at;
+  let kept = 0;
   let i = 0;
   let j = 0;
   let removed = '';
   let inserted = '';
   const close = (): void => {
-    const hunk = trimmed(removed, inserted, at);
-    if (hunk) hunks.push(hunk);
+    if (removed || inserted) hunks.push({ at, removed: removed.length, inserted });
     at += removed.length;
     removed = '';
     inserted = '';
@@ -73,13 +67,36 @@ export function textHunks(before: string, after: string): TextHunk[] {
     if (i < a.length && j < b.length && a[i] === b[j]) {
       close();
       at += (a[i] as string).length;
+      kept += (a[i] as string).length;
       i++;
       j++;
     } else if (j >= b.length || (i < a.length && (table[(i + 1) * width + j] as number) >= (table[i * width + j + 1] as number))) removed += a[i++];
     else inserted += b[j++];
   }
   close();
-  return hunks;
+  return { hunks, kept };
+}
+
+/**
+ * What changed between two texts, in order: found word by word, then within a
+ * changed word letter by letter (letters put in at several places), or as the
+ * one part that differs where another word took its place.
+ */
+export function textHunks(before: string, after: string): TextHunk[] {
+  const whole = trimmed(before, after);
+  if (!whole) return [];
+  if (whole.removed === 0 || whole.inserted === '') return [whole];
+  const words = (text: string): string[] => text.match(/\s+|[\p{L}\p{N}\p{M}_]+|[^\s\p{L}\p{N}\p{M}_]/gu) ?? [];
+  const a = words(before.slice(whole.at, whole.at + whole.removed));
+  const b = words(whole.inserted);
+  if (a.length * b.length > MAX_PAIRS) return [whole];
+  return changesBetween(a, b, whole.at).hunks.flatMap((hunk) => {
+    const part = trimmed(before.slice(hunk.at, hunk.at + hunk.removed), hunk.inserted, hunk.at);
+    if (!part) return [];
+    if (part.removed === 0 || part.inserted === '' || part.removed * part.inserted.length > MAX_PAIRS) return [part];
+    const letters = changesBetween([...before.slice(part.at, part.at + part.removed)], [...part.inserted], part.at);
+    return letters.kept >= ALIKE * Math.min(part.removed, part.inserted.length) ? letters.hunks : [part];
+  });
 }
 
 /** Where a place in a text is once the text has been changed. Text put in at that very place comes after it. */

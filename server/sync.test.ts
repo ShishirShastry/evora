@@ -48,6 +48,32 @@ describe('the live connection', () => {
     await b.socket.close();
   });
 
+  it('keeps a change to a text only from the version it has, and says which arrived after a lost connection', async () => {
+    const { owner, editor, doc } = await team('Text');
+    const a = await TestSocket.join(server, doc.id, { token: owner.token }, 'texta');
+    const b = await TestSocket.join(server, doc.id, { token: editor.token }, 'textb');
+    const t = Date.now();
+    const [first, second, late] = [clock(t, 'texta'), clock(t + 1, 'texta'), clock(t + 2, 'textb')];
+    const key = 'n:words:characters';
+    a.socket.send({ t: 'ops', id: '1', ops: [{ k: key, v: 'base', c: first, b: '|' }] });
+    expect(await a.socket.next('ack')).not.toHaveProperty('stale');
+    a.socket.send({ t: 'ops', id: '2', ops: [{ k: key, v: 'my base', c: second, b: `${first}|` }] });
+    await a.socket.next('ack');
+    // Made from the first version, though its clock is later: refused, with what the server has, and nobody is told of it.
+    b.socket.send({ t: 'ops', id: '3', ops: [{ k: key, v: 'base!', c: late, b: `${first}|` }, { k: 'n:words:x', v: 5, c: late }] });
+    const answer = await b.socket.next('ack');
+    expect(answer.stale).toEqual([expect.objectContaining({ k: key, v: 'my base', c: second })]);
+    expect((await a.socket.next('ops')).ops.map((op) => op.k)).toEqual(['n:words:x']);
+    b.socket.send({ t: 'ops', id: '4', ops: [{ k: key, v: 'my base!', c: clock(t + 3, 'textb'), b: `${second}|` }] });
+    expect(await b.socket.next('ack')).not.toHaveProperty('stale');
+    await a.socket.close();
+    const again = await TestSocket.open(server);
+    again.send({ t: 'hello', docId: doc.id, since: 0, clientId: 'texta', token: owner.token, sent: [second, late] });
+    expect((await again.next('welcome')).arrived).toEqual([second]);
+    await again.close();
+    await b.socket.close();
+  });
+
   it('merges two people’s changes, acknowledges them and passes them on', async () => {
     const { owner, editor, doc } = await team('Merge');
     const a = await TestSocket.join(server, doc.id, { token: owner.token }, 'clienta');

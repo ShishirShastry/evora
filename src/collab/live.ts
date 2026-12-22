@@ -523,7 +523,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
    * Merges registers from the server. A text changed here too, in a change the server does not have yet, is made of
    * both changes and waits to be sent again. Returns the keys to show, and the texts that were merged.
    */
-  const takeIn = (registers: readonly Register[], reconnecting = false): { keys: string[]; texts: NodeId[] } => {
+  const takeIn = (registers: readonly Register[], reconnected: { arrived: readonly string[] | null } | null = null): { keys: string[]; texts: NodeId[] } => {
     const both = new Map<NodeId, { base: TextContent; local: TextContent; version: string }>();
     for (const register of registers) {
       const nodeId = typeof register?.k === 'string' ? textNodeOf(register.k) : null;
@@ -539,8 +539,11 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       if (current === version) continue;
       const sent = sentTexts.get(nodeId);
       // What was sent did arrive, and only its answer was lost: the rest was typed from there.
-      const arrived = sent !== undefined && current.split('|').some((c) => sent.clocks.includes(c));
-      for (const key of rebaseText(map, nodeId, arrived ? sent.content : base, local, clock, now(), reconnecting && sent !== undefined && !arrived)) {
+      const reached = [...current.split('|'), ...(reconnected?.arrived ?? [])];
+      const arrived = sent !== undefined && reached.some((c) => sent.clocks.includes(c));
+      // A server from before it said which arrived: letters both put in at one place are taken to be the same ones.
+      const unsure = reconnected !== null && reconnected.arrived === null && sent !== undefined && !arrived;
+      for (const key of rebaseText(map, nodeId, arrived ? sent.content : base, local, clock, now(), unsure)) {
         keys.add(key);
         const register = map.get(key);
         if (register && map.isPending(key)) queue.set(key, register);
@@ -792,7 +795,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
     peers.clear();
     for (const peer of message.peers) if (peer.clientId !== clientId) peers.set(peer.clientId, peer);
     const wasEmpty = map.size === 0;
-    const taken = takeIn(message.registers, true);
+    const taken = takeIn(message.registers, { arrived: message.arrived ?? null });
     const keys = taken.keys;
     lastSeq = message.seq;
     show(taken, wasEmpty);
@@ -949,6 +952,8 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       const hello: Extract<ClientMessage, { t: 'hello' }> = { t: 'hello', docId, since: lastSeq, clientId };
       if (auth.token) hello.token = auth.token;
       else if (auth.guestToken) hello.guestToken = auth.guestToken;
+      const sent = [...sentTexts.values()].flatMap((text) => text.clocks);
+      if (sent.length > 0) hello.sent = sent;
       send(hello);
     };
     next.onmessage = (event: MessageEvent) => {

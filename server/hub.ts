@@ -320,7 +320,17 @@ export class Hub {
     const full = requested <= 0 || requested > doc.seq;
     const held = this.store.registersSince(doc.id, full ? 0 : requested);
     const registers = this.audienceOnly(client) ? withoutNotes(held) : held;
-    this.send(client, { t: 'welcome', seq: doc.seq, full, registers, you: this.peer(client), peers, doc: this.store.docDto(doc, role) });
+    const sent = Array.isArray(message.sent) ? message.sent.filter((clock) => typeof clock === 'string' && clock.length <= 100).slice(0, 1000) : null;
+    this.send(client, {
+      t: 'welcome',
+      seq: doc.seq,
+      full,
+      registers,
+      you: this.peer(client),
+      peers,
+      doc: this.store.docDto(doc, role),
+      ...(sent ? { arrived: this.store.arrivedTexts(doc.id, sent) } : {}),
+    });
     this.broadcast(doc.id, { t: 'presence', peer: this.peer(client) }, client);
   }
 

@@ -356,8 +356,11 @@ export interface Notification {
 // ------------------------------------------------------------------ the live connection (WebSocket at /ws)
 
 export type ClientMessage =
-  /** The first message: which document, and the last server sequence number already held (0 for none). */
-  | { t: 'hello'; docId: string; since: number; clientId: string; token?: string; guestToken?: string }
+  /**
+   * The first message: which document, and the last server sequence number already held (0 for none). `sent`: the
+   * clocks of changes to texts sent before the connection was lost, whose answers never came.
+   */
+  | { t: 'hello'; docId: string; since: number; clientId: string; token?: string; guestToken?: string; sent?: string[] }
   /** Changes made here, with an ID the server acknowledges. */
   | { t: 'ops'; id: string; ops: Register[] }
   | { t: 'presence'; presence: Presence }
@@ -368,7 +371,7 @@ export type ServerMessage =
    * The answer to hello: the registers changed since `since` (all of them when `full`), the server's
    * latest sequence number, who you are and may do, and who else is here.
    */
-  | { t: 'welcome'; seq: number; full: boolean; registers: StoredRegister[]; you: Peer; peers: Peer[]; doc: DocInfo }
+  | { t: 'welcome'; seq: number; full: boolean; registers: StoredRegister[]; you: Peer; peers: Peer[]; doc: DocInfo; arrived?: string[] }
   /** Changes from someone else, already applied on the server. */
   | { t: 'ops'; seq: number; ops: StoredRegister[]; from: string }
   /**

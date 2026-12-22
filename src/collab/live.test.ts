@@ -107,6 +107,7 @@ class FakeServer {
   accepting = true;
   reachable = true;
   rejectNext = 0;
+  readonly keptClocks = new Set<string>();
   /** The next batch arrives, but the connection is lost before the answer does. */
   dropNextAck = false;
   linkAccess: LinkAccess = 'none';
@@ -151,7 +152,7 @@ class FakeServer {
         socket.peer = { clientId: message.clientId, user: { id: token, name: token, color: '#0d99ff' }, role, presence: null };
         const registers = [...this.registers.values()].filter((register) => register.s > message.since);
         const peers = [...this.joined].map((other) => other.peer as Peer);
-        socket.deliver({ t: 'welcome', seq: this.seq, full: message.since === 0, registers, you: socket.peer, peers, doc: this.info(role) });
+        socket.deliver({ t: 'welcome', seq: this.seq, full: message.since === 0, registers, you: socket.peer, peers, doc: this.info(role), ...(message.sent ? { arrived: message.sent.filter((clock) => this.keptClocks.has(clock)) } : {}) });
         for (const other of this.joined) other.deliver({ t: 'presence', peer: socket.peer });
         this.joined.add(socket);
         break;
@@ -175,6 +176,7 @@ class FakeServer {
           if (!wins(register, this.registers.get(register.k))) continue;
           const stored = { ...register, s: this.seq };
           this.registers.set(register.k, stored);
+          this.keptClocks.add(register.c);
           kept.push(stored);
         }
         if (this.dropNextAck) {
@@ -912,6 +914,34 @@ describe('two people typing in one text', () => {
     await settle(2000);
     expect(read(alice)).toBe('Quarterly figures for the board');
     expect(read(bob)).toBe(read(alice));
+  });
+
+  it('loses no letter of three people typing anywhere, with connections that drop', async () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const { server, alice, bob, text, type, read } = await together('The plan for next year');
+      server.roles.set('carol', 'editor');
+      const people = [alice, bob, await join(server, 'carol')];
+      await settle();
+      let state = seed * 7919;
+      const random = (n: number): number => (state = (state * 48271) % 2147483647) % n;
+      const typed = [0, 0, 0];
+      for (let i = 0; i < 60; i++) {
+        const who = random(3);
+        type(people[who]!, (now) => random(now.length + 1), '123'[who] as string);
+        typed[who]!++;
+        if (random(12) === 0) server.drop(people[random(3)]!.token);
+        if (random(15) === 0) server.dropNextAck = true;
+        await settle(random(60));
+      }
+      server.dropNextAck = false;
+      await settle(30_000);
+      const end = read(alice);
+      expect(people.map(read), `seed ${seed}`).toEqual([end, end, end]);
+      expect((server.doc().nodes[text] as { characters: string }).characters).toBe(end);
+      expect(['1', '2', '3'].map((letter) => end.split(letter).length - 1), `seed ${seed}`).toEqual(typed);
+      expect(end.replace(/[123]/g, '')).toBe('The plan for next year');
+      for (const live of opened.splice(0)) live.close();
+    }
   });
 
   it('merges what was typed offline', async () => {
