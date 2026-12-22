@@ -11,6 +11,13 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+### Added
+
+- **Frame selection** (Ctrl+Alt+G): puts the selected layers in a new frame of exactly their bounds, without moving them.
+- **Resize to fit** (Ctrl+Alt+Shift+R): fits the selected frames to their visible children; Auto Layout frames are set to hug, and sections keep their padding.
+- **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
+- **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
+
 ## [1.3.0] - 2026-12-21
 
 ### Added

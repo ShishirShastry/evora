@@ -98,6 +98,7 @@ export * from './prototype/devices';
 export * from './document/motionTypes';
 export * from './ops/autoLayout';
 export * from './ops/autoLayoutTools';
+export * from './ops/layoutShortcuts';
 export * from './vector/bezier';
 export * from './vector/network';
 export * from './vector/shapes';
