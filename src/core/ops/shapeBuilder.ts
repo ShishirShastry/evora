@@ -20,6 +20,7 @@ import { fitVectorNode } from '../vector/fit';
 import { mapNetwork, networkBounds, pointInNetworkFill } from '../vector/network';
 import { shapeNetwork } from '../vector/shapes';
 import { insertionKeys } from './ordering';
+import { strokeDetailsOf } from './vector';
 
 /** The most shapes the builder works on at once (regions grow as 2^n). */
 export const SHAPE_BUILDER_LIMIT = 8;
@@ -146,6 +147,7 @@ function appearance(node: LayerNode): LayerPatch {
     strokeCap: node.strokeCap,
     strokeJoin: node.strokeJoin,
     dashPattern: node.dashPattern,
+    ...strokeDetailsOf(node),
     effects: node.effects,
     blendMode: node.blendMode,
     constraints: node.constraints,

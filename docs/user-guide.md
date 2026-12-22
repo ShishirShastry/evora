@@ -289,10 +289,14 @@ A branch's banner shows where its review stands: **Draft**, **In review**, **App
 | Rectangle | R | Draw a rectangle. |
 | Ellipse | O | Draw an ellipse. |
 | Line | L | Draw a line. |
+| Arrow | Shift+L | Draw a line with an arrowhead at its end; hold **Alt** for one at each end. |
 | Polygon | (none) | Draw a polygon. |
 | Star | (none) | Draw a star. |
 | Pen | P | Draw paths point by point. |
 | Pencil | Shift+P | Draw freehand. |
+| Paint bucket | Shift+B | Fill the area under the pointer. |
+| Eraser | E | Rub parts out of shapes and lines. |
+| Knife | X | Cut shapes and lines apart. |
 | Text | T | Add text. |
 | Comment | C | Pin a comment (shared files only). |
 
@@ -367,7 +371,17 @@ Select a shape to see its properties in the **Design** tab:
 - The Object menu also has **Cut path at points**, **Split at intersections**, **Smooth points** and **Corner points**.
 - **Escape** clears the point selection, then leaves point editing.
 
-**Arrowheads.** The Stroke section of a line or a vector has **Start arrow** and **End arrow**: no arrow, line arrow, triangle, circle or diamond. On a vector, the heads go on the loose ends of its open paths.
+**Ends of a line.** The Stroke section of a line or a vector has **Start arrow** and **End arrow**: no arrow, line arrow, triangle, reversed triangle, circle or diamond, or a flat, round or square end for that end alone. On a vector, they go on the loose ends of its open paths. The **Arrow** tool (**Shift+L**) draws a line that has a head already.
+
+**Dashes.** **Line style** is Solid, Dashed, Dotted or Custom. Dashes have a length and a gap, and **Dash ends** says how each dash ends. Custom takes a **Dash pattern** of your own: the lengths of dash, gap, dash, gap and so on, such as `20 5 2 5`.
+
+**Miter angle.** Where a stroke has pointed corners, corners sharper than this angle are cut flat. Make it smaller to keep sharper points.
+
+**Paint bucket (Shift+B).** Click an area to fill it, or drag across several; the area under the pointer is shown first. Lines that cross make areas, so a shape drawn with the Pen can have a different colour in each of its parts. Choose the colour in the Design panel. Hold **Alt** to take a fill away. The colours stay with their areas when you move points, round corners or flip the layer; **Reset area colours** in the Design panel goes back to one fill.
+
+**Eraser (E).** Drag over shapes and lines to rub out what the round tip passes over; the Design panel sets its **Width**. With layers selected, only those change. Text, frames, instances and locked layers are left alone.
+
+**Knife (X).** Drag a line across shapes to cut them apart (**Shift** keeps it to 45° steps): each part becomes a layer. Click a path to cut it open at that point.
 
 **Outline stroke** (**Ctrl+Shift+O**) turns a stroke into a filled shape.
 
@@ -385,6 +399,8 @@ Select two or more shapes and choose one of these from the Object menu, the cont
 | Exclude selection | Ctrl+Alt+X | What an odd number of shapes cover. |
 
 The result is a **boolean group**. The shapes stay inside it and stay editable: move, resize or restyle one and the result follows. You can change the operation in the **Boolean group** section. **Ungroup** releases the shapes; **Flatten to vector** makes the result an ordinary vector.
+
+Lines and text can take part too. A line counts with the width of its stroke, so you can cut a gap into a shape with one; **Include strokes** in the **Boolean group** section makes the strokes of all the shapes count, or none. Text counts with its letters, and stays text you can edit. If Evora can't read the text's font, the text is left out and a message says so.
 
 
 ### Text
@@ -1188,9 +1204,13 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Tools | Rectangle | `R` | Tool dock |
 | Tools | Ellipse | `O` | Tool dock |
 | Tools | Line | `L` | Tool dock |
+| Tools | Arrow | `Shift+L` | Tool dock |
 | Tools | Text | `T` | Tool dock |
 | Tools | Pen | `P` | Tool dock |
 | Tools | Pencil | `Shift+P` | Tool dock |
+| Tools | Paint bucket | `Shift+B` | Tool dock |
+| Tools | Eraser | `E` | Tool dock |
+| Tools | Knife | `X` | Tool dock |
 | Tools | Comment | `C` | Tool dock |
 | Edit | Undo | `Ctrl+Z` | Main menu ▸ Edit |
 | Edit | Redo | `Ctrl+Shift+Z` | Main menu ▸ Edit |

@@ -35,6 +35,7 @@ const TOOL_GROUPS: { tool: ToolId; icon: IconName }[][] = [
     { tool: 'rectangle', icon: 'rectangle' },
     { tool: 'ellipse', icon: 'ellipse' },
     { tool: 'line', icon: 'line' },
+    { tool: 'arrow', icon: 'arrow' },
     { tool: 'polygon', icon: 'polygon' },
     { tool: 'star', icon: 'star' },
   ],
@@ -43,6 +44,9 @@ const TOOL_GROUPS: { tool: ToolId; icon: IconName }[][] = [
     { tool: 'pencil', icon: 'pencil' },
     { tool: 'brush', icon: 'brush' },
     { tool: 'shapeBuilder', icon: 'shapeBuilder' },
+    { tool: 'bucket', icon: 'bucket' },
+    { tool: 'eraser', icon: 'eraser' },
+    { tool: 'cut', icon: 'cut' },
   ],
   [{ tool: 'text', icon: 'text' }],
 ];
@@ -198,9 +202,9 @@ export function ToolDock() {
   const readOnly = useReadOnly();
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center">
-      <div role="toolbar" aria-label="Tools" className="ev-dock pointer-events-auto flex items-center gap-0.5">
+      <div role="toolbar" aria-label="Tools" className="ev-dock pointer-events-auto flex max-w-[calc(100%-1rem)] items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {TOOL_GROUPS.map((group, index) => (
-          <div key={index} className="flex items-center gap-0.5">
+          <div key={index} className="flex flex-none items-center gap-0.5">
             {index > 0 && <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />}
             {group.map(({ tool: id, icon }) => {
               const command = getCommand(`tool.${id}`) as Command;

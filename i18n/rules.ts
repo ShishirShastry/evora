@@ -27,7 +27,7 @@ export const CODE_PROPERTIES = new Set([
 export const TEXT_ARGUMENTS: Record<string, readonly number[]> = {
   setError: [0], setNotice: [0], setProblem: [0], setSaid: [0], setNote: [0], setHint: [0], setCopied: [0], setExported: [0], setMessage: [0],
   toast: [0], say: [0], said: [0], notify: [0], act: [1], save: [1], onDone: [0], openShare: [0],
-  radio: [1, 2, 3], commandItem: [3], openBelow: [2], percent: [1, 2], limit: [1], ring: [0], value: [0], group: [0], push: [0], unshift: [0], booleanCommand: [1], nudgeCommand: [1], toolCommand: [1],
+  radio: [1, 2, 3], commandItem: [3], openBelow: [2], percent: [1, 2], limit: [1], ring: [0], value: [0], group: [0], push: [0], unshift: [0], booleanCommand: [1], nudgeCommand: [1], toolCommand: [1], tool: [1],
   alignCommand: [2], simulationCommand: [1], button: [1], item: [1], section: [0], shared: [0], command: [1], plain: [1], message: [0, 1], failed: [0],
 };
 

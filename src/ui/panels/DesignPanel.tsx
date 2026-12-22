@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { DashFields, EndFields, MiterAngleField } from './StrokeStyleFields';
 import { WidthProfileField } from './WidthProfileField';
 import {
   BLACK,
@@ -20,7 +21,6 @@ import {
   setLayerBox,
   stylesBetween,
   TYPE_LABELS,
-  type ArrowType,
   type BlendMode,
   type BooleanOperation,
   type BooleanOperationNode,
@@ -56,6 +56,7 @@ import { CornerFields } from './CornerFields';
 import { GuidesList } from './GuidesList';
 import { MaskSection, PathEffectsSection } from './ShapeExtrasSections';
 import { BrushSection, BrushToolSection, RepeatSection, TextPathSection } from './DrawSections';
+import { BooleanContentsFields, RegionFillsSection, VectorToolSection } from './VectorToolSections';
 import { Icon, type IconName } from '../components/Icon';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
 import { AutoLayoutSection, ResizingSection } from './AutoLayoutSection';
@@ -90,14 +91,6 @@ const OPERATION_NAMES: readonly (readonly [BooleanOperation, string])[] = [
   ['SUBTRACT', 'Subtract'],
   ['INTERSECT', 'Intersect'],
   ['EXCLUDE', 'Exclude'],
-];
-
-const ARROW_NAMES: readonly (readonly [ArrowType, string])[] = [
-  ['NONE', 'No arrow'],
-  ['LINE', 'Line arrow'],
-  ['TRIANGLE', 'Triangle'],
-  ['CIRCLE', 'Circle'],
-  ['DIAMOND', 'Diamond'],
 ];
 
 const JOIN_NAMES: readonly (readonly [StrokeJoin, string])[] = [
@@ -577,6 +570,7 @@ export function DesignPanel() {
     return (
       <aside aria-label="Design properties" className="h-full overflow-y-auto" data-text-tools>
         <BrushToolSection />
+        <VectorToolSection />
         <PageProperties />
         <LocalTokens />
         <PageExportSection />
@@ -617,12 +611,6 @@ export function DesignPanel() {
   const perCorner = allHaveRadius && radiusLayers.every((layer) => layer.cornerRadii !== null);
   const cornersOf = (layer: LayerNode): CornerRadii =>
     hasCornerRadius(layer) ? (layer.cornerRadii ?? [layer.cornerRadius, layer.cornerRadius, layer.cornerRadius, layer.cornerRadius]) : [0, 0, 0, 0];
-  const setDash = (dash: number | undefined, gap: number | undefined): void =>
-    setEach('Change stroke dashes', paintable, (layer) => {
-      const length = dash ?? layer.dashPattern[0] ?? 0;
-      const space = gap ?? layer.dashPattern[1] ?? length;
-      return { dashPattern: length > 0 ? [length, space > 0 ? space : length] : [] };
-    });
 
   /** Changes width and/or height, keeping each layer's top-left corner in place. */
   const setSize = (label: string, sized: { width?: number | ((w: number) => number); height?: number | ((h: number) => number) }): void => {
@@ -664,6 +652,7 @@ export function DesignPanel() {
 
   return (
     <aside aria-label="Design properties" className="h-full overflow-y-auto pb-2" data-text-tools>
+      <VectorToolSection />
       <div className="flex h-11 items-center gap-2 px-3">
         <span
           aria-hidden="true"
@@ -879,6 +868,7 @@ export function DesignPanel() {
 
       {vectors.length === layers.length && <VectorSection layers={vectors} />}
       {vectors.length === layers.length && <PathEffectsSection layers={vectors} />}
+      {vectors.length === layers.length && <RegionFillsSection layers={vectors} />}
       {vectors.length === layers.length && <BrushSection layers={vectors} />}
       {textLayers.length === layers.length && <TextPathSection layers={textLayers} />}
       {!slicesOnly && <RepeatSection layers={layers} />}
@@ -901,6 +891,7 @@ export function DesignPanel() {
               }
             />
           </Row>
+          <BooleanContentsFields layers={booleans} />
         </Section>
       )}
 
@@ -1029,38 +1020,9 @@ export function DesignPanel() {
             onChange={(strokeJoin) => updateLayers(store, 'Change stroke corners', paintable.map((l) => l.id), { strokeJoin })}
           />
         </Row>
-        <Row>
-          <NumberField
-            label="Dash length"
-            prefix="Dash"
-            min={0}
-            value={shared(paintable, (l) => l.dashPattern[0] ?? 0)}
-            onCommit={(dash) => setDash(dash, undefined)}
-          />
-          <NumberField
-            label="Dash gap"
-            prefix="Gap"
-            min={0}
-            value={shared(paintable, (l) => l.dashPattern[1] ?? l.dashPattern[0] ?? 0)}
-            onCommit={(gap) => setDash(undefined, gap)}
-          />
-        </Row>
-        {arrowLayers.length === layers.length && (
-          <Row>
-            <SelectField<ArrowType>
-              label="Start arrow"
-              value={shared(arrowLayers, (l) => (l.type === 'LINE' || l.type === 'VECTOR' ? l.startArrow : 'NONE'))}
-              options={ARROW_NAMES}
-              onChange={(startArrow) => set('Change arrowhead', { startArrow })}
-            />
-            <SelectField<ArrowType>
-              label="End arrow"
-              value={shared(arrowLayers, (l) => (l.type === 'LINE' || l.type === 'VECTOR' ? l.endArrow : 'NONE'))}
-              options={ARROW_NAMES}
-              onChange={(endArrow) => set('Change arrowhead', { endArrow })}
-            />
-          </Row>
-        )}
+        <MiterAngleField layers={paintable} />
+        <DashFields layers={paintable} />
+        {arrowLayers.length === layers.length && <EndFields layers={arrowLayers} />}
         <WidthProfileField layers={layers} />
       </PaintList>
       )}

@@ -4,7 +4,7 @@ import { toast } from '../plugins/state';
 import { VersionsMount } from '../versions/VersionsMount';
 import { FocusMount } from '../panels/FocusView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { newSlotViolations, slotViolationMessage, getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point, PdfImportError } from '../../core';
+import { approximateMeasurer, newSlotViolations, slotViolationMessage, getPageIdOf, CLIPBOARD_MIME, LEGACY_CLIPBOARD_MIME, FileFormatError, cssFor, isLayer, safeFileName, nameFromFile, readSvg, SvgImportError, newExportSetting, type FileMeta, type Point, PdfImportError } from '../../core';
 import { currentAuth } from '../../collab/account';
 import { api, ApiError, errorMessage } from '../../collab/api';
 import { filesApi } from '../../collab/files';
@@ -14,6 +14,7 @@ import { ImageCache } from '../../engine/images/imageCache';
 import type { InteractionController } from '../../engine/input/controller';
 import { bundledFonts, fontsUsedBy, loadFonts, onFontsLoaded } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
+import { provideTextOutlines } from '../../state/textOutliner';
 import { createAutosaver, type Autosaver } from '../../persistence/autosave';
 import { pickFile, pickImageFiles, saveTextToDisk } from '../../persistence/diskIO';
 import { IMPORT_ACCEPT, importDesignFile, opensAsFile, setImportReport, takeImportReport } from '../../persistence/importDesign';
@@ -913,6 +914,9 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       }),
     [store],
   );
+
+  // Boolean groups take the letters of text layers from the fonts.
+  useEffect(() => provideTextOutlines(getBrowserMeasurer() ?? approximateMeasurer), []);
 
   // The widths of the two side panels: dragged by their edges, remembered on this device.
   const [panels, setPanels] = useState(() => {

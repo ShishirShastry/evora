@@ -242,7 +242,7 @@ function cssOf(doc: Document, id: NodeId): string {
   const stroke = strokes[strokes.length - 1];
   if (stroke && node.strokeWeight > 0 && node.type !== 'TEXT') {
     const colour = stroke.type === 'SOLID' ? bound(doc, node, `strokes.${node.strokes.indexOf(stroke)}`, outColor(stroke.color, stroke.opacity)) : isGradient(stroke) ? outColor((stroke.stops[0] as GradientPaint['stops'][number]).color) : stroke.type === 'SHADER' ? outColor(stroke.colors[0] ?? { r: 0, g: 0, b: 0 }) : 'currentColor';
-    const style = node.dashPattern.length > 0 ? 'dashed' : 'solid';
+    const style = node.dashPattern.length === 0 ? 'solid' : node.dashPattern[0] === 0 && node.dashPattern.length === 2 ? 'dotted' : 'dashed';
     const weight = bound(doc, node, 'strokeWeight', px(node.strokeWeight));
     if (node.type === 'LINE') add('border-top', `${weight} ${style} ${colour}`);
     else if (node.strokeAlign === 'OUTSIDE') add('outline', `${weight} ${style} ${colour}`);
