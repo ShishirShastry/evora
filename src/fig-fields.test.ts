@@ -702,4 +702,61 @@ describe('links to variables in .fig files', () => {
     expect(arc.arcStart).toBeCloseTo(135);
     expect(arc.arcSweep).toBeCloseTo(45);
   });
+
+  it('keeps the even-odd rule of a shape whose holes run the same way round', async () => {
+    const e = editor('Rule');
+    const zero = { x: 0, y: 0 };
+    const square = (at: number, size: number): { x: number; y: number }[] => [{ x: at, y: at }, { x: at + size, y: at }, { x: at + size, y: at + size }, { x: at, y: at + size }];
+    const vertices = [...square(0, 60), ...square(20, 20)];
+    const segments = vertices.map((_, i) => ({ start: i, end: i % 4 === 3 ? i - 3 : i + 1, tangentStart: zero, tangentEnd: zero }));
+    e.add('VECTOR', e.page, { name: 'Ring', width: 60, height: 60, network: { vertices, segments }, windingRule: 'EVENODD', fills: [solidPaint({ r: 1, g: 0, b: 0 })] } as LayerPatch);
+    await trip(e.doc());
+  });
+
+  it('keeps what is set on a component that a property of a nested instance swapped in', async () => {
+    const e = editor('Swapped by property');
+    const icons = ['One', 'Two'].map((name, i) => {
+      const frame = e.add('FRAME', e.page, { name, x: 400 + i * 50, width: 20, height: 20 });
+      const dot = e.add('RECTANGLE', frame, { name: 'Dot', width: 10, height: 10 });
+      return { id: e.component(frame), dot };
+    });
+    const [one, two] = icons as [{ id: NodeId; dot: NodeId }, { id: NodeId; dot: NodeId }];
+    const cellFrame = e.add('FRAME', e.page, { name: 'Cell', x: 0, width: 80, height: 40 });
+    const icon = e.instance(one.id, cellFrame, { x: 5, y: 5 });
+    const text = e.add('TEXT', cellFrame, { name: 'Label', x: 30, y: 5, characters: '1' });
+    const cell = e.component(cellFrame);
+    const swap = e.made((doc) => addComponentProp(doc, cell, 'INSTANCE_SWAP', 'Icon'));
+    const label = e.made((doc) => addComponentProp(doc, cell, 'TEXT', 'Label'));
+    e.act((doc) => bindProp(bindProp(doc, icon, 'INSTANCE_SWAP', swap), text, 'TEXT', label));
+    e.act((doc) => patchNode(doc, cell, { componentProps: (doc.nodes[cell] as FrameNode).componentProps.map((prop) => (prop.id === label ? { ...prop, defaultValue: '1' } : prop)) } as LayerPatch));
+    const rowFrame = e.add('FRAME', e.page, { name: 'Row', x: 0, y: 100, width: 100, height: 60 });
+    const inRow = e.instance(cell, rowFrame, { x: 10, y: 10 });
+    e.act((doc) => setInstanceProp(doc, [inRow], label, '28'));
+    const row = e.component(rowFrame);
+    const use = e.instance(row, e.page, { x: 0, y: 200 });
+    const inner = mirrorId(use, inRow);
+    e.act((doc) => setInstanceProp(doc, [inner], swap, two.id));
+    // Back to what the cell itself says, which the row says otherwise.
+    e.act((doc) => setInstanceProp(doc, [inner], label, '1'));
+    const dot = mirrorId(mirrorId(inner, icon), two.dot);
+    expect(e.doc().nodes[dot]).toBeDefined();
+    e.act((doc) => patchNode(doc, dot, { opacity: 0.3 } as LayerPatch));
+    await trip(e.doc());
+    expect((e.doc().nodes[mirrorId(inner, text)] as TextNode).characters).toBe('1');
+  });
+
+  it('scales what is in a layer that starts to fill its frame once in every instance', async () => {
+    const e = editor('Once');
+    const icon = e.add('FRAME', e.page, { name: 'Icon', x: 400, width: 100, height: 20 });
+    const dot = e.add('RECTANGLE', icon, { name: 'Dot', x: 0, width: 50, height: 10, constraints: { horizontal: 'SCALE', vertical: 'MIN' } });
+    const row = e.add('FRAME', e.page, { name: 'Row', width: 60, height: 40, layoutMode: 'HORIZONTAL' });
+    const nested = e.instance(e.component(icon), row);
+    const other = e.add('RECTANGLE', row, { name: 'Other', width: 10, height: 10 });
+    const use = e.instance(e.component(row), e.page, { x: 0, y: 200 });
+    e.act((doc) => patchNode(doc, mirrorId(use, other), { layoutSizingHorizontal: 'FILL' } as LayerPatch));
+    e.act((doc) => patchNode(doc, nested, { layoutSizingHorizontal: 'FILL' } as LayerPatch));
+    const icons = [nested, mirrorId(use, nested)].map((id) => [e.doc().nodes[id], e.doc().nodes[mirrorId(id, dot)]] as [LayerNode, LayerNode]);
+    for (const [frame, inside] of icons) expect(inside.width / frame.width).toBeCloseTo(0.5, 3);
+    await trip(e.doc());
+  });
 });

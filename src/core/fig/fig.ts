@@ -1701,7 +1701,9 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       let id = instance.id;
       for (const step of place.path) id = mirrorId(id, idOf(step));
       const node = nodeOf(id);
-      if (isLayer(node) && node.type === 'TEXT' && holdsFor(place, node)) moved[id] = { ...node, x: place.x, y: place.y };
+      // (One in an instance of another size was put back to its component's size above, and has yet to grow again.)
+      const made = before.nodes[id];
+      if (isLayer(node) && node.type === 'TEXT' && (holdsFor(place, node) || (isLayer(made) && holdsFor(place, made)))) moved[id] = { ...node, x: place.x, y: place.y, width: place.width, height: place.height };
     }
   }
   // What a slot holds is the instance's own, placed as the file says whatever the size of the instance.
