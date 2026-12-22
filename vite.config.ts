@@ -18,6 +18,8 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': { target: COLLAB, changeOrigin: true },
+      // Published websites, which the server serves under /site/ (server/sites.ts).
+      '^/site/': { target: COLLAB, changeOrigin: true },
       '/ws': { target: COLLAB.replace(/^http/, 'ws'), ws: true, changeOrigin: true },
     },
   },

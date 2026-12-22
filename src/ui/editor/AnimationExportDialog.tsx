@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { approximateMeasurer, getDescendantIds, getPageIdOf, isLayer, isPage, prototypeFrames, type Document, type NodeId } from '../../core';
+import { approximateMeasurer, getDescendantIds, getPageIdOf, isLayer, isPage, prototypeFrames, safeFileName, type Document, type NodeId } from '../../core';
+import { exportAnimatedSvg } from '../../engine/export/animatedSvg';
 import { ANIMATION_FORMATS, exportAnimation, outputSize, stepperFor, type AnimationFormat, type AnimationProgress } from '../../engine/video/exportAnimation';
 import { frameAnimates, frameCount, type AnimationSource } from '../../engine/video/frameSources';
 import { canEncodeVideo, type VideoQuality } from '../../engine/video/videoEncoder';
@@ -9,7 +10,7 @@ import { Dialog } from '../components/Dialog';
 import { loadSession } from '../prototype/sessionRecorder';
 import { formatBytes } from '../panels/exportPreview';
 import { useEditor, useEditorContext } from './EditorContext';
-import { downloadBytes } from './exporting';
+import { downloadBytes, exportEnvironment } from './exporting';
 import { dateLocale } from '../../i18n/translate';
 
 /**
@@ -17,7 +18,7 @@ import { dateLocale } from '../../i18n/translate';
  * frame's Motion timeline with its playing fills and videos, a prototype
  * played from a frame with its interactions clicked in turn, or a session
  * recorded in the prototype viewer, as an MP4, WebM or GIF file, with a
- * progress bar and Cancel.
+ * progress bar and Cancel. A frame's timeline can also be an animated SVG.
  */
 
 type SourceKind = AnimationSource['kind'];
@@ -70,7 +71,10 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
   const videoOk = canEncodeVideo();
 
   const [kind, setKind] = useState<SourceKind>(() => (moves.motion || moves.fills || !clicks ? 'FRAME' : 'PROTOTYPE'));
-  const [format, setFormat] = useState<AnimationFormat>(() => (videoOk ? 'MP4' : 'GIF'));
+  const [chosenFormat, setFormat] = useState<AnimationFormat | 'SVG'>(() => (videoOk ? 'MP4' : 'GIF'));
+  // SVG is only for a frame's timeline.
+  const svgOk = kind === 'FRAME' && moves.motion;
+  const format = chosenFormat === 'SVG' && !svgOk ? 'GIF' : chosenFormat;
   const [fps, setFps] = useState(30);
   const [scale, setScale] = useState(1);
   const [quality, setQuality] = useState<VideoQuality>('NORMAL');
@@ -102,9 +106,21 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
 
   const busy = progress !== null;
   const duration = Math.max(0.1, Number.parseFloat(seconds) || (natural ? natural.duration / 1000 : 3)) * 1000;
-  const pixels = natural ? outputSize(natural.size, scale, format !== 'GIF') : null;
+  const pixels = natural ? outputSize(natural.size, scale, format !== 'GIF' && format !== 'SVG') : null;
+  const vector = format === 'SVG';
+  const formatLabel = vector ? 'SVG' : (ANIMATION_FORMATS.find((entry) => entry.id === format)?.label ?? format);
   const effectiveFps = format === 'GIF' ? Math.min(50, fps) : fps;
   const name = frameId ? (doc.nodes[frameId]?.name ?? 'animation') : 'animation';
+
+  const exportSvgFile = async (signal: AbortSignal, id: NodeId) => {
+    const { file, warnings } = await exportAnimatedSvg(
+      doc,
+      { frameId: id, duration, fps: effectiveFps, loop, scale, name: safeFileName(name) || 'animation' },
+      exportEnvironment(storage, images),
+      { signal, onProgress: (frame, of) => setProgress({ frame, frames: of, fraction: (frame / of) * 0.95, stage: 'PAINTING' }) },
+    );
+    return { ...file, note: ['plays by itself', ...warnings.map((warning) => warning.replace(/\.$/, ''))].join('; ') };
+  };
 
   const run = (): void => {
     if (!source || busy) return;
@@ -112,9 +128,9 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
     abort.current = controller;
     setResult(null);
     setProgress({ frame: 0, frames: frameCount(duration, effectiveFps), fraction: 0, stage: 'PAINTING' });
-    exportAnimation(
+    const made: Promise<{ name: string; mimeType: string; bytes: Uint8Array; width: number; height: number; note: string }> = format === 'SVG' && frameId ? exportSvgFile(controller.signal, frameId) : exportAnimation(
       doc,
-      { source, format, fps: effectiveFps, duration, scale, quality, dither, loop, showTaps, name: kind === 'FRAME' ? name : `${name} prototype` },
+      { source, format: format as AnimationFormat, fps: effectiveFps, duration, scale, quality, dither, loop, showTaps, name: kind === 'FRAME' ? name : `${name} prototype` },
       {
         measurer,
         images,
@@ -127,10 +143,11 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
         },
       },
       { signal: controller.signal, onProgress: setProgress },
-    )
+    ).then((file) => ({ ...file, note: `${file.frames} frames` }));
+    made
       .then((file) => {
         downloadBytes(file.name, file.mimeType, file.bytes);
-        setResult({ ok: true, text: `Saved ${file.name}: ${file.frames} frames, ${file.width} × ${file.height}, ${formatBytes(file.bytes.length)}.` });
+        setResult({ ok: true, text: `Saved ${file.name}: ${file.note}, ${file.width} × ${file.height}, ${formatBytes(file.bytes.length)}.` });
       })
       .catch((error: unknown) => {
         const cancelled = error instanceof Error && error.name === 'AbortError';
@@ -171,8 +188,8 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
               Close
             </button>
           )}
-          <button type="button" className="ev-button ev-button-primary" data-autofocus disabled={busy || !source || (format !== 'GIF' && !videoOk)} onClick={run}>
-            {busy ? 'Exporting…' : `Export ${ANIMATION_FORMATS.find((entry) => entry.id === format)?.label ?? format}`}
+          <button type="button" className="ev-button ev-button-primary" data-autofocus disabled={busy || !source || (format !== 'GIF' && !vector && !videoOk)} onClick={run}>
+            {busy ? 'Exporting…' : `Export ${formatLabel}`}
           </button>
         </>
       }
@@ -197,12 +214,15 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
         <div className="grid grid-cols-2 gap-x-4 gap-y-2">
           <label className="flex items-center gap-2">
             <span className="w-20 flex-none text-dim">Format</span>
-            <select aria-label="Format" className="ev-field min-w-0 flex-1" value={format} disabled={busy} onChange={(event) => setFormat(event.currentTarget.value as AnimationFormat)}>
+            <select aria-label="Format" className="ev-field min-w-0 flex-1" value={format} disabled={busy} onChange={(event) => setFormat(event.currentTarget.value as AnimationFormat | 'SVG')}>
               {ANIMATION_FORMATS.map((entry) => (
                 <option key={entry.id} value={entry.id} disabled={entry.id !== 'GIF' && !videoOk}>
                   {entry.label}
                 </option>
               ))}
+              <option value="SVG" disabled={!svgOk}>
+                SVG (animated)
+              </option>
             </select>
           </label>
           <label className="flex items-center gap-2">
@@ -230,12 +250,14 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
             <input aria-label="Duration in seconds" className="ev-field min-w-0 flex-1" inputMode="decimal" value={seconds} disabled={busy} onChange={(event) => setSeconds(event.currentTarget.value)} />
             <span className="text-faint">s</span>
           </label>
-          {format === 'GIF' ? (
+          {format === 'GIF' || vector ? (
             <>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={dither} disabled={busy} onChange={(event) => setDither(event.currentTarget.checked)} />
-                <span>Dither colours</span>
-              </label>
+              {!vector && (
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={dither} disabled={busy} onChange={(event) => setDither(event.currentTarget.checked)} />
+                  <span>Dither colours</span>
+                </label>
+              )}
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={loop} disabled={busy} onChange={(event) => setLoop(event.currentTarget.checked)} />
                 <span>Loop</span>
@@ -289,7 +311,7 @@ export function AnimationExportHost() {
 /** The Export section's entry for a frame. */
 export function AnimationExportButton({ frameId }: { frameId: NodeId }) {
   return (
-    <button type="button" className="ev-button !h-7 min-w-0" title="Export the frame's animation, or its prototype, as MP4, WebM or GIF" onClick={() => openAnimationExport(frameId)}>
+    <button type="button" className="ev-button !h-7 min-w-0" title="Export the frame's animation, or its prototype, as MP4, WebM, GIF or SVG" onClick={() => openAnimationExport(frameId)}>
       <span className="min-w-0 truncate">Export animation…</span>
     </button>
   );

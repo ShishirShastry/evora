@@ -120,6 +120,7 @@ export function menuSpec(platform: string): SpecMenu[] {
       command('file.placeImage', 'Place image or video…', 'Ctrl+Shift+K'),
       command('file.export', 'Export…', 'Ctrl+Shift+E'),
       command('file.exportDesign', 'Export to Photoshop, After Effects, Framer, Pencil…'),
+      command('file.website', 'Publish as website…'),
       command('file.libraries', 'Libraries…'),
       command('file.share', 'Share…'),
       separator,

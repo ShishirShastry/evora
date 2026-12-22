@@ -40,6 +40,7 @@ const KEYWORDS: Record<string, string> = {
   'object.outlineStroke': 'expand stroke',
   'edit.selectMatching': 'similar same',
   'edit.nudgeAmount': 'arrow keys step distance big small settings preferences',
+  'file.website': 'site html css web page host export',
   'object.frameSelection': 'wrap in frame',
   'object.resizeToFit': 'fit to contents shrink hug',
   'arrange.tidyUp': 'even spacing grid distribute align',

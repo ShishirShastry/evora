@@ -112,10 +112,12 @@ import { canvasMedia, setCanvasMedia, setPlayAll } from './canvasMedia';
 import { openBatchRename } from './batchRename';
 import { frameSelection, resizeSelectionToFit, tidyUpSelection } from './layoutShortcuts';
 import { nudgeAmounts, openNudgeAmount } from './nudge';
+import { openWebsite } from './website';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
 import { openLanguageDialog } from '../i18n/language';
 import { getTimeline, toggleTimeline } from './timeline';
+import { isRecording, posedStore } from './motionPose';
 
 /**
  * Editor commands: everything a menu item, a toolbar button or a keyboard
@@ -1184,6 +1186,7 @@ export const COMMANDS: readonly Command[] = [
   { id: 'file.tokens', label: 'Copy styles and variables…', group: 'File', run: ({ app }) => app.openLibraryTool?.('tokens') },
   { id: 'file.extendedCollections', label: 'Extended collections…', group: 'File', run: ({ app }) => app.openLibraryTool?.('extended') },
   { id: 'file.export', label: 'Export…', group: 'File', shortcut: 'Ctrl+Shift+E', keys: [{ code: 'KeyE', ctrl: true, shift: true }], run: ({ app }) => app.openExport?.() },
+  { id: 'file.website', label: 'Publish as website…', group: 'File', run: () => openWebsite() },
   { id: 'file.exportAnimation', label: 'Export animation…', group: 'File', run: () => openAnimationExport() },
   // Photoshop, After Effects (Lottie), Framer, Pencil: src/state/designFormats.ts and ui/editor/DesignFormatsDialog.tsx.
   { id: 'file.importDesign', label: 'Import from Photoshop, After Effects, Framer, Pencil…', group: 'File', run: () => openDesignImport() },
@@ -2124,7 +2127,8 @@ export function runCommand(command: Command, env: CommandEnv): boolean {
   if (command.enabled && !command.enabled(env.store.getState())) return false;
   // A shared file whose viewers may not copy, export or use Dev Mode (src/state/shareRestrictions.ts).
   if (commandRestricted(command.id)) return false;
-  command.run(env);
+  // While the Timeline records keyframes, commands work on the layers as they are shown at the playhead.
+  command.run(isRecording() ? { ...env, store: posedStore(env.store) } : env);
   return true;
 }
 

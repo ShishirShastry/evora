@@ -46,6 +46,8 @@ export interface SvgOptions {
   shape?: (text: string, style: CharacterStyle) => ShapedRun | null;
   /** Writes @font-face rules for the faces used, for EMBED. */
   fontFaces?: (uses: Iterable<FaceUse>) => string;
+  /** CSS written into the file, for the groups that have a `className` (see `animatedSvg.ts`). */
+  css?: string;
 }
 
 const BLENDS: Record<string, string> = {
@@ -459,6 +461,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
     if (inner === '' && !item.mask) return '';
     let attributes = '';
     if (options.ids && item.layerId !== null) attributes += ` id="${layerId(item.name)}"`;
+    if (item.className) attributes += ` class="${item.className}"`;
     if (!isIdentity(item.matrix)) attributes += ` transform="${matrixText(item.matrix)}"`;
     if (item.opacity < 1) attributes += ` opacity="${num(item.opacity)}"`;
     if (item.blend !== 'NORMAL') attributes += ` style="mix-blend-mode:${BLENDS[item.blend]}"`;
@@ -493,6 +496,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
     const css = options.fontFaces(faceUses.values());
     if (css !== '') defs.unshift(`<style>${css}</style>`);
   }
+  if (options.css) defs.unshift(`<style>${options.css}</style>`);
   const scale = options.scale ?? 1;
   const background = options.background ? `<rect width="${num(options.width)}" height="${num(options.height)}" fill="${hex(options.background)}"/>` : '';
   const svg =

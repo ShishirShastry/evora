@@ -19,6 +19,9 @@ import { useGoogleFontSync } from './useGoogleFontSync';
 import { zoomToFit } from '../../state/commands';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { useEditor, useEditorContext } from './EditorContext';
+import { PosedEditor } from '../motion/PosedEditor';
+import { paintedDocument } from '../../state/motionPose';
+import { getTimeline, setTimeline, subscribeTimeline } from '../../state/timeline';
 import { CollabCanvasLayer } from '../collab/CanvasLayer';
 import { canvasMenu, layerMenu } from './menus';
 import { TextEditor } from './TextEditor';
@@ -51,6 +54,14 @@ function toPointer(event: PointerEvent | MouseEvent, rect: DOMRect): PointerInpu
  * controller and repaints when the store changes. It holds no design state.
  */
 export function CanvasView() {
+  return (
+    <PosedEditor>
+      <CanvasHost />
+    </PosedEditor>
+  );
+}
+
+function CanvasHost() {
   const context = useEditorContext();
   const { store } = context;
   // Font files embedded in the document are registered with the browser, so its text is drawn in them.
@@ -146,10 +157,12 @@ export function CanvasView() {
     const paint = (): void => {
       frame = 0;
       const state = store.getState();
+      // The design, or the moment of its animation that the Timeline is on.
+      const doc = paintedDocument(state.doc, state.selection);
       const size = state.canvasSize;
       if (size.width === 0 || size.height === 0) return;
       const sceneKey = {
-        nodes: state.doc.nodes,
+        nodes: doc.nodes,
         pageId: state.pageId,
         viewport: state.viewport,
         width: size.width,
@@ -159,8 +172,8 @@ export function CanvasView() {
         outline: viewModes.getState().outline,
       };
       // What plays on the canvas: nothing in outline mode; paused where it is while memory is very short.
-      const wanted = sceneKey.outline ? nothing : canvasPlayback(state.doc, state.pageId, canvasMedia.getState(), renderBudget().pauseAnimation);
-      media.syncCanvas(state.doc, state.pageId, wanted.playing, wanted.kept);
+      const wanted = sceneKey.outline ? nothing : canvasPlayback(doc, state.pageId, canvasMedia.getState(), renderBudget().pauseAnimation);
+      media.syncCanvas(doc, state.pageId, wanted.playing, wanted.kept);
       const live = [...media.liveIds(), ...media.takeReleased()];
       const sceneChanged =
         live.length > 0 ||
@@ -187,8 +200,8 @@ export function CanvasView() {
           }
           if (lastScene && lastScene.outline !== sceneKey.outline) tiles.invalidateAll();
           // Only the tiles over layers whose picture moves are drawn again.
-          tiles.invalidateLayers(state.doc, state.pageId, live);
-          const stats = tiles.draw(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: media, hiddenIds, zooming, outline: sceneKey.outline });
+          tiles.invalidateLayers(doc, state.pageId, live);
+          const stats = tiles.draw(sceneCtx, doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: media, hiddenIds, zooming, outline: sceneKey.outline });
           window.clearTimeout(settle);
           if (stats.preview) {
             // Drawn sharp once the zoom has stopped changing.
@@ -199,14 +212,14 @@ export function CanvasView() {
             }, ZOOM_SETTLE_MS);
           }
         } else {
-          renderScene(sceneCtx, state.doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: media, hiddenIds, createCanvas, outline: sceneKey.outline });
+          renderScene(sceneCtx, doc, state.pageId, { size, dpr, viewport: state.viewport, measurer, images: media, hiddenIds, createCanvas, outline: sceneKey.outline });
         }
         lastScene = sceneKey;
       }
       // A video or GIF playing: the next frame is drawn with the renderer's next frame.
       if (live.length > 0) schedule();
       const result = renderOverlay(overlayCtx, {
-        doc: state.doc,
+        doc,
         pageId: state.pageId,
         viewport: state.viewport,
         size,
@@ -288,6 +301,7 @@ export function CanvasView() {
 
     const stopModes = viewModes.subscribe(() => schedule());
     const stopMedia = canvasMedia.subscribe(() => schedule());
+    const stopTimeline = subscribeTimeline(() => schedule());
     const unsubscribe = store.subscribe((state, previous) => {
       if (state.pageId !== previous.pageId && state.canvasSize.width > 0) showPage(state.pageId);
       if (state.tool !== previous.tool && !controller.isBusy) overlay.style.cursor = controller.idleCursor();
@@ -308,6 +322,8 @@ export function CanvasView() {
       (document.activeElement as HTMLElement | null)?.blur?.();
       overlay.setPointerCapture(event.pointerId);
       if (event.button === 1) event.preventDefault();
+      // A press on the canvas stops the animation, so that what is pressed is what is there.
+      if (getTimeline().playing) setTimeline({ playing: false });
       const input = toPointer(event, rectOf());
       const repeat =
         event.button === lastPress.button &&
@@ -426,6 +442,7 @@ export function CanvasView() {
       unsubscribe();
       stopModes();
       stopMedia();
+      stopTimeline();
       media.dispose();
       if (canvasMedia.getState().hoverId !== null) setCanvasMedia({ hoverId: null });
       if (frame !== 0) cancelAnimationFrame(frame);

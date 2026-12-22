@@ -7,7 +7,7 @@ import { isFrame, isLayer, type Document, type LayerNode, type NodeId } from '..
 import { applyToPoint, invert } from '../math/matrix';
 import { rectContainsRect, rectsIntersect, type Point, type Rect } from '../math/geometry';
 import { getAncestorIds, getChildIds, getDescendantIds, getPageIdOf, getWorldBounds, getWorldMatrix } from './tree';
-import { hitsShape, inFrame } from './hitTest';
+import { around, childIdsNear, hitsShape, inFrame } from './hitTest';
 
 export type SameProperty = 'fill' | 'stroke' | 'effect' | 'font' | 'type' | 'instance' | 'style';
 
@@ -158,7 +158,7 @@ export function selectSibling(doc: Document, selection: readonly NodeId[], direc
 export function deepNodesInRect(doc: Document, pageId: NodeId, rect: Rect): NodeId[] {
   const out: NodeId[] = [];
   const visit = (parentId: NodeId): void => {
-    for (const id of getChildIds(doc, parentId)) {
+    for (const id of childIdsNear(doc, parentId, rect)) {
       const node = doc.nodes[id];
       if (!selectable(node)) continue;
       const bounds = getWorldBounds(doc, id);
@@ -184,7 +184,7 @@ export function deepNodesInRect(doc: Document, pageId: NodeId, rect: Rect): Node
 export function layersAtPoint(doc: Document, pageId: NodeId, point: Point, tolerance = 0): NodeId[] {
   const out: NodeId[] = [];
   const visit = (parentId: NodeId): void => {
-    const children = getChildIds(doc, parentId);
+    const children = childIdsNear(doc, parentId, around(point, tolerance));
     for (let i = children.length - 1; i >= 0; i--) {
       const id = children[i] as NodeId;
       const node = doc.nodes[id];

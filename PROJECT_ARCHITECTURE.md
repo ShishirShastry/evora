@@ -223,7 +223,7 @@ React reads the store through selectors. The renderer subscribes directly and re
 - The renderer talks to a `RenderBackend` interface. Phase 1 ships the Canvas 2D backend. A WebGL backend, tile caching, dirty-region repaint and OffscreenCanvas workers are planned behind the same interface (roadmap Phase 7 performance milestone); they are not present until the tracker says so.
 - The same paint code, pointed at an offscreen canvas with an identity viewport, is the PNG/JPG exporter. Export is real rendering, never a screenshot of the editor (spec §32 rule 10).
 
-Hit testing (`src/core/scene/hitTest.ts`) is geometric, not pixel-based: the point is transformed into each candidate node's local space and tested against that node's shape. Candidates are currently found by walking the tree; a spatial index to speed this up on very large pages is planned and not yet built.
+Hit testing (`src/core/scene/hitTest.ts`) is geometric, not pixel-based: the point is transformed into each candidate node's local space and tested against that node's shape. Candidates are found by walking the tree; in containers with many children a spatial index (`src/core/scene/spatial.ts`) leaves out those that are nowhere near.
 
 ---
 
@@ -287,7 +287,8 @@ Rules: tests exercise real behaviour (spec §33); there are no test-only code pa
 Targets from spec §5 and §27: usable with thousands of objects.
 
 - Now (Phase 1): immutable snapshots with structural sharing, lazy cached world transforms, viewport culling, redraw coalescing, overlay on a separate canvas.
-- Next: spatial index for hit tests and marquee, virtualised layers list (Phase 2), image decode cache (Phase 2), text layout cache (Phase 2).
+- Spatial index for hit tests, marquees and culling in long lists of siblings (`npm run bench` times it).
+- Next: virtualised layers list (Phase 2), image decode cache (Phase 2), text layout cache (Phase 2).
 - Later (Phase 7 performance milestone): tile cache for static content, dirty-region repaint, WebGL backend for fills/images/compositing, workers for booleans, export and thumbnailing.
 
 Performance is tracked with a scripted stress document (10,000 nodes) and recorded frame times; numbers are written to the tracker when measured, not before.

@@ -235,6 +235,8 @@ export function createApi(options: ApiOptions = {}) {
 
     /** Any JSON route under the API, with the same credentials and errors: for parts with routes of their own (src/collab/sharing.ts). */
     request: <T>(method: string, path: string, body?: unknown) => json<T>(method, path, body),
+    /** The same with bytes as the body (src/collab/sites.ts). */
+    upload: async <T>(method: string, path: string, bytes: Uint8Array, contentType: string): Promise<T> => (await raw(method, path, { body: bytes as BodyInit, contentType })).json() as Promise<T>,
   };
 }
 

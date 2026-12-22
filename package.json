@@ -21,6 +21,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "bench": "node scripts/bench.mjs",
     "check": "npm run typecheck && npm run test",
     "server": "node server/main.ts",
     "start": "npm run build && node server/main.ts --serve dist",
