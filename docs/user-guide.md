@@ -854,6 +854,19 @@ An **animated SVG** is one file that plays by itself in a browser, also as a pic
 
 Limits: at most 3,840 pixels on a side and two minutes; no sound; video sizes are rounded up to even numbers; GIF frame rates stop at 50.
 
+### Code layers
+
+A code layer draws itself with your own HTML, CSS and JavaScript: a working slider, a chart, a small game. **File ▸ Add code layer…** opens a window with a tab for each language and a preview. **Run** (Ctrl+Enter) tries the code and shows its errors below; **Add to canvas** puts the layer in the middle of the view.
+
+- On the canvas the layer shows a picture of what the code drew. Select it and press **Run** to use it in place, and **Stop** to go back to the picture. Move, resize, round and mask it like any rectangle; after resizing, open the code and **Save** to make the picture again.
+- **Edit code…** in the Design tab, or a double-click on the layer, opens the code. Saving is one undo step.
+- In a prototype, press **Run** on the layer. On a [website](#publishing-as-a-website) the code runs for every visitor.
+- Exports (PNG, SVG, PDF) show the picture. `.fig` files keep the code for Evora; Figma shows the picture.
+
+Code that came with a file never runs until you press **Run** or **Save**. It runs apart from Evora and cannot see your files, your account or the internet, so put pictures and fonts in the code itself as `data:` addresses. Code that someone else changes while it runs stops.
+
+Limits: HTML, CSS and JavaScript only (no React components or packages); a running layer is in front of everything else on the canvas; the picture is taken just after the code starts, and in Safari it may not be possible to take it, in which case the layer keeps the fill it had.
+
 ### Publishing as a website
 
 **File ▸ Publish as website…** makes a website from the frames of the current page, with a preview.
@@ -864,7 +877,7 @@ Limits: at most 3,840 pixels on a side and two minutes; no sound; video sizes ar
 - **Download ZIP** saves the website as plain files (HTML, one stylesheet, pictures and fonts). Unpack them on any web host; nothing else is needed.
 - **Publish** puts the website of a shared file on your Evora server, at an address like `https://evora.example.com/site/my-studio/`. Anyone who has the address can see it, without an account. Later changes show when you choose **Publish changes**; **Unpublish** takes it down. A file has one website. Publishing takes an account and the right to edit the file.
 
-At the width a frame was designed at, the page looks as it does on the canvas. Text is real text; what a web page cannot draw (some fills, effects, masks and shapes) becomes a picture. **Differences from the design** lists what was left out: animations, overlays, variables changed by clicks and other interactions. A font that is only installed on your computer is not given away with the website: upload it to the file (see [Text](#text)) to include it, and check that its licence allows use on the web.
+At the width a frame was designed at, the page looks as it does on the canvas. Text is real text; what a web page cannot draw (some fills, effects, masks and shapes) becomes a picture. [Code layers](#code-layers) run on the website. **Differences from the design** lists what was left out: animations, overlays, variables changed by clicks and other interactions. A font that is only installed on your computer is not given away with the website: upload it to the file (see [Text](#text)) to include it, and check that its licence allows use on the web.
 
 ---
 
