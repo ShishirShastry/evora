@@ -324,11 +324,38 @@ function constrainGroups(nodes: Record<NodeId, DesignNode>): void {
   }
 }
 
-/** The outermost group or boolean a layer is in, or the layer itself: the one whose constraints it follows here, which Figma keeps on the layer. */
-function outermostGroup(doc: Document, node: LayerNode): LayerNode {
-  let found = node;
-  for (let around = doc.nodes[node.parentId]; around && (around.type === 'GROUP' || around.type === 'BOOLEAN_OPERATION'); around = doc.nodes[around.parentId]) found = around;
-  return found;
+/**
+ * The constraints a layer is written with: those of the outermost group or
+ * boolean it is in, which it follows here. Where the group has none (top left)
+ * and the layers in it differ, each keeps its own, as Figma goes by those.
+ */
+function constraintsOut(doc: Document): (node: LayerNode) => Constraints {
+  const grouping = (node: DesignNode | undefined): LayerNode | null => (node?.type === 'GROUP' || node?.type === 'BOOLEAN_OPERATION' ? node : null);
+  const differ = new Map<NodeId, { horizontal: boolean; vertical: boolean }>();
+  return (node) => {
+    let group = node;
+    for (let around = grouping(doc.nodes[node.parentId]); around; around = grouping(doc.nodes[around.parentId])) group = around;
+    if (group === node) return node.constraints;
+    let found = differ.get(group.id);
+    if (!found) {
+      const across = new Set<string>();
+      const down = new Set<string>();
+      const look = (id: NodeId): void => {
+        for (const childId of getChildIds(doc, id)) {
+          const child = doc.nodes[childId];
+          if (grouping(child)) look(childId);
+          else if (isLayer(child)) {
+            across.add(child.constraints.horizontal);
+            down.add(child.constraints.vertical);
+          }
+        }
+      };
+      look(group.id);
+      found = { horizontal: group.constraints.horizontal === 'MIN' && across.size > 1, vertical: group.constraints.vertical === 'MIN' && down.size > 1 };
+      differ.set(group.id, found);
+    }
+    return { horizontal: (found.horizontal ? node : group).constraints.horizontal, vertical: (found.vertical ? node : group).constraints.vertical };
+  };
 }
 
 /** Whether a file was saved by Evora: Figma gives the time a file was exported at, which Evora leaves empty. */
@@ -1122,8 +1149,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     }
     madeLayers.add(guidOfLayer);
     const kind = str(change.type);
-    // A frame that fits round what is in it and does not clip is how newer files keep a group.
-    const isGroup = kind === 'GROUP' || (kind === 'FRAME' && change.resizeToFit === true && change.frameMaskDisabled !== false && !change.fillPaints && !change.stackMode);
+    // A frame that fits round what is in it is how Figma keeps a group. Its fills and clipping, where the file has any, are not the group's.
+    const isGroup = kind === 'GROUP' || (kind === 'FRAME' && change.resizeToFit === true && !change.stackMode);
     const inside0 = children.get(guidKey(change.guid)) ?? [];
     // Kinds this application has no layer of its own for (FigJam's stickies, shapes and connectors, tables, code
     // blocks, slices, and kinds Figma adds later) are kept as the nearest thing: what holds layers is a frame, what
@@ -2033,12 +2060,14 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       }),
   };
 
+  const constraintsOf = constraintsOut(doc);
   const layerOut = (id: NodeId, parent: KiwiObject, position: string, slot = false): void => {
     const node = doc.nodes[id];
     if (!isLayer(node)) return;
     const plugin: KiwiObject[] = [];
     // The layers an instance shows are its component's, and are not stored with it.
     if (node.sourceId !== null && !slot) return;
+    const constraints = constraintsOf(node);
     const r = (node.rotation * Math.PI) / 180;
     const cos = Math.cos(r);
     const sin = Math.sin(r);
@@ -2058,8 +2087,8 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       transform: { m00: cos, m01: -sin, m02: cx - cos * (node.width / 2) + sin * (node.height / 2), m10: sin, m11: cos, m12: cy - sin * (node.width / 2) - cos * (node.height / 2) },
       fillPaints: paintsOut(node.fills, { node, key: 'fills' }),
       strokePaints: paintsOut(node.strokes, { node, key: 'strokes' }),
-      horizontalConstraint: outermostGroup(doc, node).constraints.horizontal,
-      verticalConstraint: outermostGroup(doc, node).constraints.vertical,
+      horizontalConstraint: constraints.horizontal,
+      verticalConstraint: constraints.vertical,
       strokeWeight: node.strokeWeight,
       strokeAlign: node.strokeAlign,
       strokeCap: node.strokeCap,
