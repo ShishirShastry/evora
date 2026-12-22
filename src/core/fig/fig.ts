@@ -82,7 +82,7 @@ import { figBindingsIn, figConsumption, figInnerBindingsIn, figPropRefsIn } from
 import { boundLayers, figAssignmentsIn, figAssignmentsOut, figPropAliases, figPropDefsOut, figPropExtras, figPropRefsOut } from './figComponentProps';
 import { isNoGuid, NO_GUID } from './figFields';
 import { variableNamed } from './figExpression';
-import { figArcIn, figArcOut, figHugsKept } from './figInside';
+import { figArcIn, figArcOut, figHugsKept, figTurnedFills, figTurnedSizes } from './figInside';
 import { FigOverrideReader, FigTree } from './figOverridesIn';
 import { placeSlotFrame, slotFramesIn } from './figSlots';
 import { figPrototypeWriter, figReactionsOut, keyOf, MEDIA_ACTIONS } from './figPrototype';
@@ -372,7 +372,7 @@ export async function readFig(bytes: Uint8Array, name: string, env: FigEnvironme
 const codec = compileSchema(schema);
     const data = await unpack(parts[1] as Uint8Array, env);
     message = codec.decode('Message', data, skip);
-    // (Only a file with icon fonts is read a second time, for the shapes of its icons.)
+    // (Only some files are read a second time: for the shapes of icon fonts, and the sizes of turned layers that fill.)
     drawn = () => list(codec.decode('Message', data, FIG_ICON_SKIP).nodeChanges).map(obj);
   } catch (error) {
     if (error instanceof KiwiError || error instanceof ZstdError) throw new FigError(`The Figma file's data could not be read: ${error.message}`);
@@ -1603,7 +1603,12 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   const sound = repairDocument({ id: createId(), name, nodes, assets, styles, variables, variableCollections: collections, publication: null }).doc;
   const repaired = writtenByEvora(zipped) ? sound : figHugsKept(sound);
   // Instances get their component's layers, groups their boxes and boolean groups their shapes, as after any change.
-  const drawnTexts = drawn && changes.some((change) => isIconFamily(str(obj(change.fontName).family))) ? [...figDrawnTexts(drawn())] : [];
+  const withIcons = changes.some((change) => isIconFamily(str(obj(change.fontName).family)));
+  const turned = figTurnedFills(changes);
+  const again = drawn && (withIcons || turned.size > 0) ? drawn() : [];
+  const drawnTexts = withIcons ? [...figDrawnTexts(again)] : [];
+  // A turned layer that fills the frame it is in is a box of a fixed size here: in each instance, the one Figma gave it.
+  const turnedSizes = turned.size > 0 ? figTurnedSizes(again, turned, changes) : [];
   const icons = new FigIcons(blobs);
   for (const { change, path, derived } of drawnTexts) {
     const text = path.length === 0 ? repaired.nodes[idOf(guidKey(change.guid))] : undefined;
@@ -1855,6 +1860,12 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       continue;
     }
     if (node.width !== width || node.height !== height) within(id, (part) => setLayerBox(part, id, { width, height }));
+  }
+  for (const { path, width, height } of turnedSizes) {
+    let id = idOf(path[0] as string);
+    for (const step of path.slice(1)) id = mirrorId(id, idOf(step));
+    const node = nodeOf(id);
+    if (isLayer(node) && (node.width !== width || node.height !== height)) within(id, (part) => setLayerBox(part, id, { width, height }));
   }
   // Texts that grew in an instance are where Evora kept that they are.
   for (const instance of instances) {

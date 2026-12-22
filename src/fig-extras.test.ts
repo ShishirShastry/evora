@@ -69,7 +69,7 @@ message ComponentPropDef { GUID id = 1; string name = 2; ComponentPropType type 
 `;
 
 function figmaFile(nodeChanges: KiwiObject[]): Uint8Array {
-  const text = figExtrasSchema(FIG_SCHEMA).replace('message NodeChange { ', 'message NodeChange { ComponentPropDef[] componentPropDefs = 266; ') + PROP_DEFS;
+  const text = figExtrasSchema(FIG_SCHEMA).replace('message NodeChange { ', 'message NodeChange { ComponentPropDef[] componentPropDefs = 266; NodeChange[] derivedSymbolData = 1000; ') + PROP_DEFS;
   const schema = parseSchemaText(text);
   const parts = [encodeBinarySchema(schema), compileSchema(schema).encode('Message', { type: 'NODE_CHANGES', nodeChanges, blobs: [] })].map((bytes) => new Uint8Array(zlib.deflateRawSync(bytes)));
   const canvas = new Uint8Array(12 + parts.reduce((sum, part) => sum + 4 + part.length, 0));
@@ -380,5 +380,44 @@ describe('what a .fig file leaves out', () => {
     // The frame is turned half round here and what it holds is mirrored in it, so its bottom is its top.
     expect(byName(read.doc, 'Mirrored').rotation).toBeCloseTo(180);
     expect(['Low', 'High', 'Both'].map((name) => byName(read.doc, name).constraints.vertical)).toEqual(['MIN', 'MAX', 'STRETCH']);
+  });
+
+  it('sizes an instance swapped again by the component it now shows, not by what an earlier swap set', async () => {
+    const inside = (id: number): KiwiObject => ({ parentIndex: { guid: g(1, id), position: 'a' } });
+    const row = { stackMode: 'HORIZONTAL', stackPrimarySizing: 'FIXED' };
+    const read = await readFig(
+      fileOf(
+        { ...box('First', 10, 0), type: 'SYMBOL', ...row, stackCounterSizing: 'RESIZE_TO_FIT', size: { x: 30, y: 30 } },
+        { ...box('Label', 11, 100), type: 'SYMBOL', ...row, stackCounterSizing: 'RESIZE_TO_FIT', size: { x: 30, y: 30 } },
+        { ...box('Chart', 12, 200), type: 'SYMBOL', ...row, stackCounterSizing: 'RESIZE_TO_FIT', size: { x: 30, y: 90 } },
+        { ...box('Bars', 13, 0), ...inside(12), size: { x: 30, y: 90 } },
+        { ...box('Block', 14, 300), type: 'SYMBOL', size: { x: 30, y: 30 } },
+        { ...box('Place', 15, 0), type: 'INSTANCE', ...inside(14), ...row, size: { x: 30, y: 30 }, symbolData: { symbolID: g(1, 10) } },
+        { ...box('Card', 16, 400), type: 'SYMBOL', size: { x: 30, y: 30 } },
+        { ...box('Body', 17, 0), type: 'INSTANCE', ...inside(16), size: { x: 30, y: 30 }, symbolData: { symbolID: g(1, 14), symbolOverrides: [{ guidPath: { guids: [g(1, 15)] }, overriddenSymbolID: g(1, 11), stackCounterSizing: 'FIXED' }] } },
+        { ...box('Use', 18, 500), type: 'INSTANCE', size: { x: 30, y: 30 }, symbolData: { symbolID: g(1, 16), symbolOverrides: [{ guidPath: { guids: [g(1, 17), g(1, 15)] }, overriddenSymbolID: g(1, 12) }] } },
+      ),
+      'Swapped twice',
+      env,
+    );
+    const only = (id: string): LayerNode => Object.values(read.doc.nodes).find((node): node is LayerNode => node.type !== 'PAGE' && node.parentId === id) as LayerNode;
+    expect(only(only(byName(read.doc, 'Use').id).id)).toMatchObject({ layoutSizingVertical: 'HUG', height: 90 });
+  });
+
+  it('gives a turned layer that fills its frame the size Figma worked out for it in each instance', async () => {
+    const turned = { m00: 0, m01: 1, m02: 0, m10: -1, m11: 0, m12: 80 };
+    const stack = { type: 'SYMBOL', stackMode: 'VERTICAL', stackPrimarySizing: 'RESIZE_TO_FIT', stackCounterSizing: 'FIXED' };
+    const read = await readFig(
+      fileOf(
+        { ...box('Keeper', 2, 0), ...stack, size: { x: 100, y: 80 } },
+        { ...box('Side', 3, 0), parentIndex: { guid: g(1, 2), position: 'a' }, size: { x: 80, y: 100 }, transform: turned, stackChildAlignSelf: 'STRETCH' },
+        { ...box('Small', 4, 300), ...stack, type: 'INSTANCE', size: { x: 50, y: 40 }, symbolData: { symbolID: g(1, 2) }, derivedSymbolData: [{ guidPath: { guids: [g(1, 3)] }, size: { x: 40, y: 50 } }] },
+      ),
+      'Turned',
+      env,
+    );
+    const small = byName(read.doc, 'Small');
+    expect([small.width, small.height]).toEqual([50, 40]);
+    expect(Object.values(read.doc.nodes).find((node) => node.type !== 'PAGE' && node.parentId === small.id)).toMatchObject({ width: 40, height: 50 });
   });
 });

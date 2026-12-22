@@ -1,5 +1,5 @@
 import { isFrame, isLayer, type Document, type LayerNode, type NodeId } from '../document/schema';
-import { num, obj, str } from './figFields';
+import { guidKey, isNoGuid, list, num, obj, str } from './figFields';
 import type { KiwiObject } from './kiwi';
 
 /**
@@ -102,6 +102,38 @@ export function figHugsKept(doc: Document): Document {
     if (flow.length > 0 && flow.every(fills)) nodes[id] = { ...node, [key]: 'FIXED' };
   }
   return { ...doc, nodes };
+}
+
+/**
+ * The turned layers of a file that fill the frame they are in, by their GUIDs.
+ * Figma stretches those along their own sides; here a turned layer is a box of
+ * a given size to the layout. Kits use them to keep the proportions of a frame.
+ */
+export function figTurnedFills(changes: readonly KiwiObject[]): Set<string> {
+  const out = new Set<string>();
+  for (const change of changes) {
+    const at = obj(change.transform);
+    if (Math.abs(num(at.m01)) + Math.abs(num(at.m10)) > 1e-6 && (num(change.stackChildPrimaryGrow) > 0 || str(change.stackChildAlignSelf) === 'STRETCH')) out.add(guidKey(change.guid));
+  }
+  return out;
+}
+
+/** The sizes Figma worked out for those layers in the instances of a file, by the GUIDs from an instance to the layer. */
+export function figTurnedSizes(worked: readonly KiwiObject[], turned: ReadonlySet<string>, changes: readonly KiwiObject[]): { path: string[]; width: number; height: number }[] {
+  const byOverrideKey = new Map<string, string>();
+  for (const change of changes) if (change.overrideKey && !isNoGuid(change.overrideKey)) byOverrideKey.set(guidKey(change.overrideKey), guidKey(change.guid));
+  const out: { path: string[]; width: number; height: number }[] = [];
+  for (const change of worked) {
+    for (const entry of list(change.derivedSymbolData).map(obj)) {
+      if (!entry.size) continue;
+      const steps = list(obj(entry.guidPath).guids).map(guidKey);
+      const path = steps.map((key) => byOverrideKey.get(key) ?? key);
+      if (!turned.has(path[path.length - 1] ?? '')) continue;
+      out.push({ path: [guidKey(change.guid), ...path], width: Math.max(0.01, num(obj(entry.size).x)), height: Math.max(0.01, num(obj(entry.size).y)) });
+    }
+  }
+  // From the outside in: a layer's size moves what is in it.
+  return out.sort((a, b) => a.path.length - b.path.length);
 }
 
 /** An ellipse's arc. `flipped`: the ellipse is mirrored in the file. */
