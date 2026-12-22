@@ -82,6 +82,8 @@ export * from './dev/measurements';
 export * from './dev/focus';
 export * from './ops/handoff';
 export * from './files/zip';
+export * from './site/settings';
+export * from './site/html';
 export * from './fig/fig';
 export * from './fig/kiwi';
 export * from './fig/zstd';

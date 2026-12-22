@@ -17,6 +17,7 @@
  * | --trust-proxy           | EVORA_TRUST_PROXY           | off              |
  * | --shutdown-seconds      | EVORA_SHUTDOWN_SECONDS      | 10               |
  * | --webhooks-allow-private| EVORA_WEBHOOKS_ALLOW_PRIVATE| off              |
+ * | (variable only)         | EVORA_SITES                 | on               |
  * | (variable only)         | EVORA_SMTP_URL              | (email off)      |
  * | (variable only)         | EVORA_MAIL_FROM             | (email off)      |
  * | (variable only)         | EVORA_MAIL_DAILY_LIMIT      | 100              |
@@ -51,6 +52,8 @@ export interface ServerConfig {
   mail: MailConfig | null;
   /** Whether webhooks may be sent to this machine and local networks (server/webhooks.ts). */
   webhooksAllowPrivate: boolean;
+  /** Whether shared files may be published as websites here (server/sites.ts). */
+  sites: boolean;
 }
 
 /** Where mail goes and whom it is from. */
@@ -199,5 +202,9 @@ export function readConfig(args: string[], env: Record<string, string | undefine
   if (privateText && !['1', '0', 'true', 'false', 'yes', 'no', 'on', 'off'].includes(privateText)) throw new ConfigError(`webhooks allow private: "${env.EVORA_WEBHOOKS_ALLOW_PRIVATE}" is not on or off (1 or 0)`);
   const webhooksAllowPrivate = values['webhooks-allow-private'] === true || ['1', 'true', 'yes', 'on'].includes(privateText);
 
-  return { port, host: listenHost, dataDir, serveDir, publicUrl, google, maxUploadBytes, maxJsonBytes, trustProxy, shutdownMs, fresh, mail, webhooksAllowPrivate };
+  const sitesText = (env.EVORA_SITES ?? '').trim().toLowerCase();
+  if (sitesText && !['1', '0', 'true', 'false', 'yes', 'no', 'on', 'off'].includes(sitesText)) throw new ConfigError(`websites: EVORA_SITES "${env.EVORA_SITES}" is not on or off (1 or 0)`);
+  const sites = !['0', 'false', 'no', 'off'].includes(sitesText);
+
+  return { port, host: listenHost, dataDir, serveDir, publicUrl, google, maxUploadBytes, maxJsonBytes, trustProxy, shutdownMs, fresh, mail, webhooksAllowPrivate, sites };
 }

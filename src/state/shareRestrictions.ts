@@ -23,6 +23,7 @@ export const RESTRICTED_COMMANDS: ReadonlySet<string> = new Set([
   'file.saveSketch',
   'slides.exportPdf',
   'file.tokens',
+  'file.website',
   'view.inspectTab',
 ]);
 

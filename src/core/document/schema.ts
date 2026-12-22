@@ -17,6 +17,9 @@ export type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes'
 import type { Motion, PrototypeSettings } from './motionTypes';
 export type * from './motionTypes';
 
+import type { SiteSettings } from '../site/settings';
+export type { SitePage, SiteSettings } from '../site/settings';
+
 export const CURRENT_SCHEMA_VERSION = 28;
 export const FILE_FORMAT = 'evora';
 export const FILE_EXTENSION = '.evora';
@@ -553,6 +556,8 @@ export interface PageNode extends NodeBase {
   prototypeDevice: PrototypeDevice;
   /** Prototype settings (1.1): device model, orientation, colour, background, scaling. Optional: none (`prototypeDevice` decides). */
   prototypeSettings?: PrototypeSettings;
+  /** Optional: this page as a website, once its settings were changed or it was published (site/settings.ts). Absent: made up from its frames. */
+  website?: SiteSettings;
   /** The ways this page is exported as a whole. */
   exportSettings: ExportSetting[];
   /** Optional (Developer Mode): measurements kept between edges of layers on this page, shown on the canvas and in Inspect. */
@@ -1907,6 +1912,6 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   strokeBrush?: StrokeBrush | null;
 } & Partial<Omit<TextNode, keyof LayerBase>>;
 
-export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'exportSettings' | 'measurements' | 'annotationCategories'>>;
+export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'website' | 'exportSettings' | 'measurements' | 'annotationCategories'>>;
 
 export type NodePatch = LayerPatch | PagePatch;

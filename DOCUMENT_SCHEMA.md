@@ -136,6 +136,15 @@ interface PageNode extends NodeBase {
   flows: { id: string; name: string; startId: NodeId }[];   // its named starting frames
   prototypeDevice: 'NONE' | 'PHONE' | 'TABLET' | 'DESKTOP';   // the screen it is shown on
   exportSettings: ExportSetting[];   // version 23: the ways the page as a whole is exported (§5.12)
+  // Optional, no version change: the website made from the page's frames (File ▸ Publish as website…). Absent until something is chosen.
+  website?: {
+    title: string;           // up to 200 characters
+    description: string;     // up to 500
+    language: string;        // a language tag; anything else is read as "en"
+    // 1 to 200; the first is the home page. `path` is made of a-z, 0-9 and hyphens, unique, never "index", "assets" or "404".
+    // `frames` (up to 20) are shown by the width of the window; a frame is on one page only, and one that was deleted is passed over.
+    pages: { path: string; title: string; description?: string; frames: NodeId[] }[];
+  };
 }
 
 interface Guide {
