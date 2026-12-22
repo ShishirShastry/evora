@@ -15,8 +15,8 @@ function large(): { doc: Document; row: NodeId; ids: NodeId[] } {
   const first = addLayer(doc, 'RECTANGLE', page, { width: 10, height: 10 });
   doc = first.doc;
   const model = doc.nodes[first.id]!;
-  doc = setNodes(doc, Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`r${i}`, { ...model, id: `r${i}` }])));
-  return { doc, row: frame.id, ids: Array.from({ length: 1500 }, (_, i) => `r${i}`) };
+  doc = setNodes(doc, Object.fromEntries(Array.from({ length: 2500 }, (_, i) => [`r${i}`, { ...model, id: `r${i}` }])));
+  return { doc, row: frame.id, ids: Array.from({ length: 2500 }, (_, i) => `r${i}`) };
 }
 
 describe('versions laid over another', () => {
@@ -75,12 +75,12 @@ describe('versions laid over another', () => {
 });
 
 describe('a drag in a large file that was just opened', () => {
-  it('puts in order what was out of order, at every step, and lays the whole file out once', () => {
+  it('puts in order what was out of order, at every step, and remembers where to look', () => {
     const { doc: base, row } = large();
     const inside = addLayer(base, 'RECTANGLE', row, { x: 77, y: 5, width: 40, height: 20 });
     // As read from storage: no history, and a row that does not hug what is in it.
     const opened: Document = { ...inside.doc, nodes: { ...inside.doc.nodes } };
-    for (const width of [10, 60, 30]) {
+    for (const width of [20, 60, 30]) {
       const step = restoreLayout(opened, patchNode(opened, 'r9', { width }), approximateMeasurer);
       expect(step.nodes[row]).toMatchObject({ width: 40 });
       expect(step.nodes[inside.id]).toMatchObject({ x: 0, y: 0 });

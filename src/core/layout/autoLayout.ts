@@ -797,9 +797,12 @@ export function knownInOrder(doc: Document, measurer: TextMeasurer): boolean {
   return touchedSince(PASS, doc.nodes, [measurer, textLayoutEpoch()]) !== null;
 }
 
-/** Remembers what a layout would change in a document (`laid` is what it gives), for a document that is kept as it is: every layout of a later version makes these changes too. */
-export function oweLayout(doc: Document, laid: Document, measurer: TextMeasurer): void {
-  settle(PASS, doc.nodes, doc.nodes, [measurer, textLayoutEpoch()], [], changedIds(doc.nodes, laid.nodes));
+/**
+ * Remembers for a document that is kept as it is where a layout has something to change in it: every layout of a later
+ * version looks there too, and nowhere else but at what was edited. `ids` may hold more nodes than that.
+ */
+export function oweLayout(doc: Document, ids: readonly NodeId[], measurer: TextMeasurer): void {
+  settle(PASS, doc.nodes, doc.nodes, [measurer, textLayoutEpoch()], [], [...new Set(ids)]);
 }
 
 /** The nodes at rest that share the outermost layer they are in with something that changed: a layout reads nothing further away. */
