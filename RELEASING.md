@@ -25,7 +25,8 @@ A merge to `main` never makes a release. One deliberate step does:
 **Actions -> Cut a release -> Run workflow**, on `main`:
 
 - **What to release:** `minor` for new features (1.3.0 -> 1.4.0), `patch` for
-  fixes only (1.3.0 -> 1.3.1), `major` (1.3.0 -> 2.0.0), or `again` (below).
+  fixes only (1.3.0 -> 1.3.1), `major` (1.3.0 -> 2.0.0), `again` (below), or an
+  exact version higher than the current one, such as `1.4.1`.
 - **Publish it when every check has passed:** on, people and installed copies get
   the version without another step. Off, it stops at a draft to look at first.
 - **Only show the version and the notes:** a trial that changes nothing. The
