@@ -232,7 +232,7 @@ function record(trace: (ctx: PathContext) => void): Segment[] {
 
 const visible = (paint: Paint): boolean => paint.visible && paint.opacity > 0;
 
-/** What a layer paints itself: its fills, then what is in it, then its strokes. */
+/** What a layer paints itself: its fills, then what is in it, then its strokes (which are under what is in a frame that does not clip). */
 function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: ReadonlySet<NodeId> | undefined): VectorGroup | null {
   const node = doc.nodes[id];
   if (!isLayer(node) || !node.visible || node.opacity <= 0 || hidden?.has(id)) return null;
@@ -266,10 +266,11 @@ function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: R
     }
   }
   group.fills = group.items.length;
+  let held: VectorGroup | null = null;
   if (node.type === 'FRAME' || node.type === 'GROUP') {
     const children = childItems(doc, id, measurer, hidden);
     if (children.length > 0) {
-      group.items.push({
+      held = {
         kind: 'group',
         layerId: null,
         name: '',
@@ -280,9 +281,11 @@ function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: R
         clip: node.type === 'FRAME' && node.clipsContent ? { path: record((ctx) => traceLayerPath(ctx, node)), rule: 'nonzero' } : null,
         mask: null,
         items: children,
-      });
+      };
     }
   }
+  const above = held !== null && node.type === 'FRAME' && !node.clipsContent;
+  if (held && !above) group.items.push(held);
   const bands = strokeSideBands(node);
   if (bands && node.strokes.some(visible)) {
     const area = record((ctx) => {
@@ -334,6 +337,7 @@ function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: R
       group.items.push({ kind: 'stroke', path: record((ctx) => traceLayerPath(ctx, node, 0, 'stroke')), paint, lineWidth: node.strokeWeight * 2, clip, ...base });
     }
   }
+  if (held && above) group.items.push(held);
   return group;
 }
 

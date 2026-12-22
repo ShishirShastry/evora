@@ -369,4 +369,16 @@ describe('what a .fig file leaves out', () => {
     expect(icon('Tight')).toMatchObject({ width: 14, height: 14 });
     expect(icon('Double')).toMatchObject({ width: 28, height: 28 });
   });
+
+  it('keeps what is in a mirrored frame to the edge it was kept to in Figma', async () => {
+    const inside = (name: string, id: number, parent: number, vertical: string): KiwiObject => ({ ...box(name, id, 0), parentIndex: { guid: g(1, parent), position: String(id) }, verticalConstraint: vertical });
+    const read = await readFig(
+      fileOf({ ...box('Mirrored', 2, 0), type: 'FRAME', size: { x: 40, y: 100 }, transform: { m00: -1, m01: 0, m02: 40, m10: 0, m11: 1, m12: 0 } }, inside('Low', 3, 2, 'MAX'), inside('High', 4, 2, 'MIN'), inside('Both', 5, 2, 'STRETCH')),
+      'Mirrored',
+      env,
+    );
+    // The frame is turned half round here and what it holds is mirrored in it, so its bottom is its top.
+    expect(byName(read.doc, 'Mirrored').rotation).toBeCloseTo(180);
+    expect(['Low', 'High', 'Both'].map((name) => byName(read.doc, name).constraints.vertical)).toEqual(['MIN', 'MAX', 'STRETCH']);
+  });
 });

@@ -82,7 +82,7 @@ import { figBindingsIn, figConsumption, figInnerBindingsIn, figPropRefsIn } from
 import { boundLayers, figAssignmentsIn, figAssignmentsOut, figPropAliases, figPropDefsOut, figPropExtras, figPropRefsOut } from './figComponentProps';
 import { isNoGuid, NO_GUID } from './figFields';
 import { variableNamed } from './figExpression';
-import { figArcIn, figArcOut } from './figInside';
+import { figArcIn, figArcOut, figHugsKept } from './figInside';
 import { FigOverrideReader, FigTree } from './figOverridesIn';
 import { placeSlotFrame, slotFramesIn } from './figSlots';
 import { figPrototypeWriter, figReactionsOut, keyOf, MEDIA_ACTIONS } from './figPrototype';
@@ -329,6 +329,17 @@ function outermostGroup(doc: Document, node: LayerNode): LayerNode {
   let found = node;
   for (let around = doc.nodes[node.parentId]; around && (around.type === 'GROUP' || around.type === 'BOOLEAN_OPERATION'); around = doc.nodes[around.parentId]) found = around;
   return found;
+}
+
+/** Whether a file was saved by Evora: Figma gives the time a file was exported at, which Evora leaves empty. */
+function writtenByEvora(zipped: ReadonlyMap<string, Uint8Array>): boolean {
+  const meta = zipped.get('meta.json');
+  if (!meta) return false;
+  try {
+    return (JSON.parse(new TextDecoder().decode(meta)) as { exported_at?: unknown }).exported_at === '';
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1100,6 +1111,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   };
 
   // `pre` is laid over a layer's own transform: what a flipped frame or group passes to what is in it, as it is kept unflipped itself.
+  // In a frame that is turned over its top is Figma's bottom, so what keeps to the one keeps to the other here.
+  const TURNED: Partial<Record<Constraints['vertical'], Constraints['vertical']>> = { MIN: 'MAX', MAX: 'MIN' };
   const layer = async (change: KiwiObject, parentId: NodeId, order: string, parentChange: KiwiObject | null, pageId: NodeId, pre: Matrix | null = null): Promise<void> => {
     // A layer is made once: a file that lists a node twice, or a node inside itself (a cycle of parents), would otherwise be walked for ever.
     const guidOfLayer = guidKey(change.guid);
@@ -1144,6 +1157,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     const flipped = reversed && mirrorable && !redrawn;
     if (reversed && !mirrorable) miss('Flipped components and instances (shown unflipped)');
     const rotation = (reversed && !mirrorable ? Math.atan2(-m[1], -m[0]) : Math.atan2(m[1], m[0])) * (180 / Math.PI);
+    const down = CONSTRAINTS[str(change.verticalConstraint, 'MIN')] ?? 'MIN';
+    const verticalConstraint = pre ? (TURNED[down] ?? down) : down;
     const bound: Record<string, string> = {};
     const props: LayerPatch & Record<string, unknown> = {
       name: str(change.name, type),
@@ -1165,7 +1180,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       dashPattern: list(change.dashPattern).map((value) => num(value)),
       effects: effects(change.effects, bound),
       isMask: change.mask === true,
-      constraints: { horizontal: CONSTRAINTS[str(change.horizontalConstraint, 'MIN')] ?? 'MIN', vertical: CONSTRAINTS[str(change.verticalConstraint, 'MIN')] ?? 'MIN' },
+      constraints: { horizontal: CONSTRAINTS[str(change.horizontalConstraint, 'MIN')] ?? 'MIN', vertical: verticalConstraint },
       scrollBehavior: str(change.scrollBehavior) === 'FIXED_WHEN_CHILD_OF_SCROLLING_FRAME' ? 'FIXED' : str(change.scrollBehavior) === 'STICKY_SCROLLS' ? 'STICKY' : 'SCROLLS',
       reactions: reactionsOf(change.prototypeInteractions),
     };
@@ -1585,7 +1600,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
 
   // Measurements, slot limits and extended collections (figExtras.ts).
   const measurementPlaces = figExtrasIn(changes, { nodes, collections, variables, idOf, miss });
-  const repaired = repairDocument({ id: createId(), name, nodes, assets, styles, variables, variableCollections: collections, publication: null }).doc;
+  const sound = repairDocument({ id: createId(), name, nodes, assets, styles, variables, variableCollections: collections, publication: null }).doc;
+  const repaired = writtenByEvora(zipped) ? sound : figHugsKept(sound);
   // Instances get their component's layers, groups their boxes and boolean groups their shapes, as after any change.
   const drawnTexts = drawn && changes.some((change) => isIconFamily(str(obj(change.fontName).family))) ? [...figDrawnTexts(drawn())] : [];
   const icons = new FigIcons(blobs);

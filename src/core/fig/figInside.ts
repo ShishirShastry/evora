@@ -1,4 +1,4 @@
-import { isFrame, type Document, type LayerNode } from '../document/schema';
+import { isFrame, isLayer, type Document, type LayerNode, type NodeId } from '../document/schema';
 import { num, obj, str } from './figFields';
 import type { KiwiObject } from './kiwi';
 
@@ -60,6 +60,48 @@ export function figSizingOut(doc: Document, node: LayerNode): KiwiObject {
     out.stackChildAlignSelf = stretched || (across ? node.layoutSizingVertical : node.layoutSizingHorizontal) === 'FILL' ? 'STRETCH' : 'AUTO';
   }
   return out;
+}
+
+/**
+ * A frame that hugs across its layout while everything in it fills it has nothing to hug: Figma leaves it the size it
+ * has, where hugging here asks for what is further in. Such a frame gets that size for good. An instance that is
+ * swapped somewhere for another component goes on hugging, as Figma measures what the new component holds.
+ */
+export function figHugsKept(doc: Document): Document {
+  type Changes = Partial<Record<string, unknown>> & { overrides?: Record<NodeId, Changes> };
+  const swapped = new Set<NodeId>();
+  const look = (overrides: Record<NodeId, Changes>): void => {
+    for (const id in overrides) {
+      const change = overrides[id] as Changes;
+      if (change.componentId !== undefined) swapped.add(id);
+      if (change.overrides) look(change.overrides);
+    }
+  };
+  const inside = new Map<NodeId, LayerNode[]>();
+  for (const id in doc.nodes) {
+    const node = doc.nodes[id];
+    if (!isLayer(node)) continue;
+    if (node.propRefs.componentId) swapped.add(id);
+    if (node.type === 'FRAME') look(node.overrides as Record<NodeId, Changes>);
+    const beside = inside.get(node.parentId);
+    if (beside) beside.push(node);
+    else inside.set(node.parentId, [node]);
+  }
+  const nodes = { ...doc.nodes };
+  for (const id in doc.nodes) {
+    const node = doc.nodes[id];
+    if (!isFrame(node) || (node.layoutMode !== 'HORIZONTAL' && node.layoutMode !== 'VERTICAL') || node.layoutWrap === 'WRAP' || swapped.has(id)) continue;
+    const horizontal = node.layoutMode === 'VERTICAL';
+    const key = horizontal ? 'layoutSizingHorizontal' : 'layoutSizingVertical';
+    if (node[key] !== 'HUG') continue;
+    const instance = node.kind === 'INSTANCE' && node.componentId !== null;
+    const flow = (inside.get(instance ? (node.componentId as NodeId) : id) ?? [])
+      .map((child): LayerNode => (instance ? ({ ...child, ...(node.overrides as Record<NodeId, Changes>)[child.id] } as LayerNode) : child))
+      .filter((child) => child.visible && child.layoutPositioning !== 'ABSOLUTE');
+    const fills = (child: LayerNode): boolean => child[key] === 'FILL' && !(child.type === 'TEXT' && (child.textAutoResize === 'WIDTH_AND_HEIGHT' || (!horizontal && child.textAutoResize === 'HEIGHT')));
+    if (flow.length > 0 && flow.every(fills)) nodes[id] = { ...node, [key]: 'FIXED' };
+  }
+  return { ...doc, nodes };
 }
 
 /** An ellipse's arc. `flipped`: the ellipse is mirrored in the file. */
