@@ -20,6 +20,8 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
+
+
 ## Spatial index and benchmarks (unreleased, no schema change)
 
 - **Index** (`src/core/scene/spatial.ts`). `childrenNear(doc, parentId, rect, reach)` gives the children of a container that may reach into a rectangle, from a packed tree of boxes, for containers of 64 children or more that are not turned; null means "walk them all". It only leaves children out; callers still test exactly what they tested before. Used by `hitTestDeepest`, `nodesInRect`, `deepNodesInRect`, `layersAtPoint`, `containerAt` and `renderScene` (page and children lists, outline mode too).
@@ -29,6 +31,7 @@ How to run and check the project: [README.md](README.md).
 - **Benchmarks.** `npm run bench` (`bench/`, run by `scripts/bench.mjs`) times these on made-up documents of 10,000 and 50,000 layers, built as the app is. `npm run bench -- marquee` runs matching rows, `-- --json` prints JSON, `EVORA_BENCH_SIZES=1000` changes the sizes. Painting goes to a canvas that does nothing. Not measured: a browser, a real GPU, or a real large file.
 - **Next slowest**, not changed: work on every layer after each edit (copying the `nodes` map in `setNodes`, `expandRepeats`, the comparison and `padOf` in `tiles.ts`); sorting the children lists again after adding or deleting a layer (`buildChildren`); a frame with thousands of children that is turned, or has a mask, is still walked in full.
 - Tests: `src/spatial.test.ts` compares every function with a copy of the old walk, and the renderer with the index off, on random documents through runs of edits.
+
 
 ## Motion: canvas playback, auto-keyframing, presets, code, animated SVG (unreleased, no schema change)
 
