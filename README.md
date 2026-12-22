@@ -76,7 +76,7 @@ Everything that changed is in the [changelog](CHANGELOG.md).
 
 **🎨 Design anything.** Frames, shapes, pen and pencil, boolean shapes that stay editable, rich text with any font, gradients, image fills, shadows, blurs and blend modes, on an infinite canvas with smart guides, snapping and measurements.
 
-**✨ Glass, grain and shaders.** Liquid glass, progressive blur, noise and texture effects, pattern fills that repeat any layer, and GPU shader fills (built-in or your own GLSL) that can play in prototypes. The canvas redraws only what changed and blurs on the GPU, so large files stay smooth.
+**✨ Glass, grain and shaders.** Liquid glass, progressive blur, noise and texture effects, pattern fills that repeat any layer, and GPU shader fills (built-in or your own GLSL) that can play in prototypes. The canvas redraws only what changed and blurs on the GPU, so large files pan smoothly.
 
 **📐 Lay out like real code.** Responsive auto layout with wrapping rows and columns, padding, gaps, hug and fill sizing, constraints and nesting: designs that resize the way the finished product will.
 
