@@ -21,18 +21,26 @@ export function readLanguage(value: unknown): string | undefined {
   }
 }
 
-/** A language as someone typed it, by name or by tag. Null when it is neither. */
-export function languageFromTyped(typed: string): string | null {
+/** A language as someone typed it, by name (in English or in the interface's language, `shownIn`) or by tag. Null when it is neither. */
+export function languageFromTyped(typed: string, shownIn = 'en'): string | null {
   const text = typed.trim();
-  const named = TEXT_LANGUAGES.find(([, name]) => name.toLowerCase() === text.toLowerCase());
+  const named = TEXT_LANGUAGES.find(([tag, name]) => [name, languageName(tag, shownIn)].some((known) => known.toLowerCase() === text.toLowerCase()));
   if (named) return named[0];
   // A longer single word is a name we do not know rather than a tag ("Klingon" is well formed).
   if (!/^[a-z]{2,3}([-_]|$)/i.test(text)) return null;
   return readLanguage(text) ?? null;
 }
 
-/** The name of a language for people, or its tag. */
-export const languageName = (tag: string): string => TEXT_LANGUAGES.find(([known]) => known === tag)?.[1] ?? tag;
+/** The name of a language for people, in the interface's language (`shownIn`), or its tag. */
+export function languageName(tag: string, shownIn = 'en'): string {
+  const name = TEXT_LANGUAGES.find(([known]) => known === tag)?.[1];
+  if (name === undefined || shownIn === 'en') return name ?? tag;
+  if (names?.shownIn !== shownIn) names = { shownIn, of: new Intl.DisplayNames([shownIn], { type: 'language', fallback: 'none' }) };
+  return names.of.of(tag) ?? name;
+}
+
+/** The names in the interface's language, kept once looked up. */
+let names: { shownIn: string; of: Intl.DisplayNames } | undefined;
 
 /** Languages that fonts have forms of their own for, by OpenType's names for them. */
 const OPENTYPE: Readonly<Record<string, string>> = {

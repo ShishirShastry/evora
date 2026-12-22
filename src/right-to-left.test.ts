@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { addLayer, approximateMeasurer, createDocument, displayText, getPages, languageFromTyped, layoutText, patchNodes, readLanguage, repairDocument, solidPaint, styleTextRange, type Document, type NodeId, type TextLine, type TextNode } from './core';
+import { addLayer, approximateMeasurer, createDocument, displayText, getPages, languageFromTyped, languageName, layoutText, patchNodes, readLanguage, repairDocument, solidPaint, styleTextRange, type Document, type NodeId, type TextLine, type TextNode } from './core';
 import { bidiClass, detectDirection, embeddingLevels, hasRightToLeft, lineLevels, visualOrder } from './core/text/bidi';
 import { lettersAlone } from './core/text/cursive';
 import { openTypeLanguage } from './core/text/language';
@@ -211,6 +211,14 @@ describe('the language of a text layer', () => {
     expect(openTypeLanguage('ur-PK')).toBe('URD');
     expect(openTypeLanguage('zh-Hant')).toBe('ZHT');
     expect(openTypeLanguage(undefined)).toBeNull();
+  });
+
+  it('is named, and may be typed, in the language of the interface', () => {
+    expect(languageName('he')).toBe('Hebrew');
+    expect(languageName('he', 'de')).toBe('Hebräisch');
+    expect(languageFromTyped('hebräisch', 'de')).toBe('he');
+    expect(languageFromTyped('Hebrew', 'de')).toBe('he');
+    expect(languageName('he-IL', 'de')).toBe('he-IL');
   });
 
   it('is kept in files, and dropped when it is not a language', () => {
