@@ -741,6 +741,10 @@ describe('links to variables in .fig files', () => {
     const dot = mirrorId(mirrorId(inner, icon), two.dot);
     expect(e.doc().nodes[dot]).toBeDefined();
     e.act((doc) => patchNode(doc, dot, { opacity: 0.3 } as LayerPatch));
+    // Another one, with only the icon changed: its label stays what the row says.
+    const second = e.instance(row, e.page, { x: 200, y: 200 });
+    e.act((doc) => setInstanceProp(doc, [mirrorId(second, inRow)], swap, two.id));
+    expect((e.doc().nodes[mirrorId(mirrorId(second, inRow), text)] as TextNode).characters).toBe('28');
     await trip(e.doc());
     expect((e.doc().nodes[mirrorId(inner, text)] as TextNode).characters).toBe('1');
   });

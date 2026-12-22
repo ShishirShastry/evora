@@ -44,6 +44,7 @@ them together with Phase 10.
 
 - Saving as `.fig` keeps the even-odd fill rule of shapes with holes, and texts, switches and swapped components set through the properties of an instance inside another instance.
 - How a layer inside an instance is sized in Auto Layout (fixed, hug, fill), whether it is locked, its corner smoothing and an ellipse's arc can be changed in that instance and stay, also in `.fig` files. Links on texts changed inside instances are read from `.fig` files too.
+- Reading a `.fig` file, an instance inside an instance that has one of its properties changed keeps the values of its others.
 - Arcs that run backwards in a `.fig` file (gauges swept to the left) show their whole arc, and not a thin sliver.
 - What is in a layer that fills its frame inside an instance is no longer scaled twice when the component's layer starts to fill its frame.
 - **Outline stroke** could give a nearly straight stretch of outline handles thousands of pixels long, which spoiled the shape or anything combined with it.
