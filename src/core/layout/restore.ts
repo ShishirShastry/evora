@@ -1,6 +1,7 @@
 import { sameValue } from '../history/diff';
 import { changedIds, idsOf } from '../document/changes';
-import type { Document } from '../document/schema';
+import type { Document, NodeId } from '../document/schema';
+import { setNodes } from '../document/mutate';
 import { normalizeGroups } from '../ops/groups';
 import { fitVectors } from '../ops/vector';
 import { fitTextLayers, type TextMeasurer } from '../text/layout';
@@ -22,15 +23,15 @@ const MAX_ROUNDS = 8;
  * editor store runs this after every change, which is why a layout follows
  * what is typed, removed or resized in the same undo step.
  */
-export function restoreLayout(previous: Document, next: Document, measurer: TextMeasurer): Document {
+export function restoreLayout(previous: Document, next: Document, measurer: TextMeasurer, all = false): Document {
   // Instances first: what was changed in one becomes its override, and every instance gets its component's layers.
   // Styles and variables before that: their values are written into the layers that use them, and a layer whose
   // styled or bound property the edit changed is taken off the style or variable.
   // Text styles and variables on parts of texts are written into those parts the same way.
   let synced = applyRangeTokens(previous, applyTokens(previous, syncInstances(previous, applyTokens(previous, next, true), true), false));
   let doc = normalizeGroups(fitVectors(previous, fitTextLayers(previous, fitTextRanges(previous, synced), measurer)));
-  // With nothing before it (a file just opened, or fonts that arrived and changed how all text measures) every frame is laid out.
-  const everything = idsOf(previous.nodes).length === 0;
+  // With nothing before it (a file just opened), or when text may measure differently (`all`), every frame is laid out.
+  const everything = all || idsOf(previous.nodes).length === 0;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const laid = applyAutoLayout(doc, measurer, everything && round === 0);
     // A component that fitting or the layout resized is taken to its instances, which are then fitted and laid out too.
@@ -49,6 +50,21 @@ export function restoreLayout(previous: Document, next: Document, measurer: Text
     doc = fitted;
   }
   return doc;
+}
+
+/**
+ * Restores a document whose text may measure differently than it did (a font
+ * has arrived): the text layers that come out at another size count as
+ * changed, and every Auto Layout frame is laid out again, since text wraps
+ * where its frame makes it.
+ */
+export function refitDocument(doc: Document, measurer: TextMeasurer): Document {
+  const texts: Record<NodeId, null> = {};
+  for (const id of idsOf(doc.nodes)) if (doc.nodes[id]?.type === 'TEXT') texts[id] = null;
+  const without = setNodes(doc, texts);
+  const refitted: Record<NodeId, null> = {};
+  for (const id of changedIds(doc.nodes, fitTextLayers(without, doc, measurer).nodes)) refitted[id] = null;
+  return restoreLayout(setNodes(doc, refitted), doc, measurer, true);
 }
 
 /** Whether two versions of a document say the same of every node. */

@@ -12,7 +12,7 @@ import { createLibraryUpdates } from '../../collab/libraries';
 import { cloudAssetLoader, loadSharedDocument, openLiveDocument, type LiveDocument } from '../../collab/live';
 import { ImageCache } from '../../engine/images/imageCache';
 import type { InteractionController } from '../../engine/input/controller';
-import { bundledFonts, fontsUsedBy, loadFonts, onFontsLoaded } from '../../engine/text/fonts';
+import { bundledFonts, fontsUsedBy, loadFonts, onFontsSettled } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
 import { provideTextOutlines } from '../../state/textOutliner';
 import { createAutosaver, type Autosaver } from '../../persistence/autosave';
@@ -908,7 +908,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   // text measures: what was measured is forgotten, and text layers are sized to their content again.
   useEffect(
     () =>
-      onFontsLoaded(() => {
+      onFontsSettled(() => {
         resetTextMeasurements();
         store.getState().refitText();
       }),
