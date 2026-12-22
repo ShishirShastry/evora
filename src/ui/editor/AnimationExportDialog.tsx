@@ -11,6 +11,7 @@ import { loadSession } from '../prototype/sessionRecorder';
 import { formatBytes } from '../panels/exportPreview';
 import { useEditor, useEditorContext } from './EditorContext';
 import { downloadBytes, exportEnvironment } from './exporting';
+import { dateLocale } from '../../i18n/translate';
 
 /**
  * Export animation (File menu, and the Export section of a frame): a
@@ -208,7 +209,7 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
         <fieldset className="m-0 flex flex-col gap-0.5 border-0 p-0" aria-label="What to export">
           {radio('FRAME', 'Frame animation', frameId !== null, moves.motion ? 'Its timeline, with shader fills, videos and GIFs playing.' : moves.fills ? 'Its shader fills, videos and GIFs playing.' : 'It has no timeline or moving fills: a still video.')}
           {radio('PROTOTYPE', 'Prototype flow', startId !== null, clicks ? 'Played from this frame: each interaction clicked in turn, with its transition.' : 'No click interactions start here.')}
-          {radio('SESSION', 'Recorded session', session !== null, session ? `Recorded ${new Date(session.recordedAt).toLocaleString()}, ${Math.round(session.duration / 1000)} s.` : 'Present the prototype from this frame and press Record to make one.')}
+          {radio('SESSION', 'Recorded session', session !== null, session ? `Recorded ${new Date(session.recordedAt).toLocaleString(dateLocale())}, ${Math.round(session.duration / 1000)} s.` : 'Present the prototype from this frame and press Record to make one.')}
         </fieldset>
         <div className="grid grid-cols-2 gap-x-4 gap-y-2">
           <label className="flex items-center gap-2">

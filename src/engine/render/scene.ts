@@ -6,6 +6,8 @@ import {
   childrenNear,
   getChildIds,
   paintOrderChildIds,
+  paintsArea,
+  regionPainting,
   getWorldBounds,
   getWorldMatrix,
   getWorldRotation,
@@ -14,8 +16,10 @@ import {
   isLayer,
   isPage,
   layoutText,
+  miterLimitOf,
   networkGeometry,
   rectsIntersect,
+  strokeCapOf,
   unionRects,
   widthProfileOf,
   type BlendMode,
@@ -43,7 +47,7 @@ import {
 import type { ImageSource } from '../images/imageCache';
 import { applyTextStyle } from '../text/measure';
 import { drawDecoration } from './textDecoration';
-import { traceVariableStroke } from './variableStroke';
+import { strokeIsFilled, traceVariableStroke } from './variableStroke';
 import { displacementPixels, GLASS_SHADER, PROGRESSIVE_LEVELS, PROGRESSIVE_SHADER, glassPixels, grainGrid, lightDirection, noisePixels, seedOf, TEXTURE_SHADER, texturePixels, type GrainGrid, type Pixels } from './effects';
 import { gpuAvailable, gpuBlur, runShader } from './gpu';
 import { shaderPicture, shaderTime } from './shaders';
@@ -69,6 +73,7 @@ import {
   paintStyle,
   rgbToCss,
   type PaintPictures,
+  traceRegions,
   imagePaintPattern,
   traceArrowHead,
   traceLayerPath,
@@ -367,7 +372,8 @@ export function getRenderBounds(doc: Document, id: NodeId): Rect {
     if (strokeWidthOf(node) > 0 && node.strokes.length > 0) {
       // The mitred tip of a sharp corner of a vector reaches well beyond the corner itself.
       const sharp = (node.type === 'VECTOR' || node.type === 'BOOLEAN_OPERATION') && node.strokeJoin === 'MITER';
-      bounds = expandRect(bounds, strokeWidthOf(node) * (sharp ? (strokeAlignOf(node) === 'OUTSIDE' ? 10 : 5) : 1));
+      const tip = sharp ? Math.max(2, miterLimitOf(node)) / 2 : 1;
+      bounds = expandRect(bounds, strokeWidthOf(node) * (strokeAlignOf(node) === 'OUTSIDE' ? Math.max(1, tip * (sharp ? 2 : 1)) : tip));
       // A stroke of varying width reaches as far as its widest point.
       const profile = widthProfileOf(node);
       if (profile) bounds = expandRect(bounds, (strokeWidthOf(node) * Math.max(1, ...profile.map((p) => p.width))) / 2);
@@ -692,10 +698,19 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     if (node.type === 'LINE' || node.type === 'TEXT') return;
     drawingId = node.id;
     const images = imagesOf(node.id);
-    for (const paint of node.fills) {
-      if (!paint.visible || paint.opacity <= 0) continue;
-      traceLayerPath(target, node);
-      fillWithPaint(target, paint, node.width, node.height, images, fillRuleOf(node), pictures);
+    // The regions that show the layer's fills are painted together, then each with fills of its own.
+    const painting = regionPainting(node);
+    const parts = painting ? [{ regions: painting.plain, fills: node.fills }, ...painting.own.map((own) => ({ regions: [own.region], fills: own.fills }))] : [{ regions: null, fills: node.fills }];
+    for (const { regions, fills } of parts) {
+      if (regions?.length === 0) continue;
+      for (const paint of fills) {
+        if (!paint.visible || paint.opacity <= 0) continue;
+        if (regions) {
+          target.beginPath();
+          traceRegions(target, regions);
+        } else traceLayerPath(target, node);
+        fillWithPaint(target, paint, node.width, node.height, images, fillRuleOf(node), pictures);
+      }
     }
   };
 
@@ -735,8 +750,9 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     const alpha = target.globalAlpha;
     /** Strokes the layer once with whatever stroke style the context has, arrowheads included. */
     const strokeOnce = (c: Ctx): void => {
-      c.lineCap = CAPS[node.strokeCap];
+      c.lineCap = CAPS[strokeCapOf(node)];
       c.lineJoin = JOINS[node.strokeJoin];
+      c.miterLimit = miterLimitOf(node);
       c.setLineDash(node.dashPattern);
       if (align === 'CENTER') {
         traceStrokePath(c, node);
@@ -761,7 +777,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
       c.restore();
     };
     // How far past the box a stroke can reach: a mitred corner, and arrowheads.
-    const reach = node.strokeWeight * 10 + heads.reduce((most, head) => Math.max(most, head.reach), 0) + 2;
+    const reach = node.strokeWeight * Math.max(10, miterLimitOf(node)) + heads.reduce((most, head) => Math.max(most, head.reach), 0) + 2;
     for (const paint of node.strokes) {
       if (!paint.visible || paint.opacity <= 0) continue;
       withPaintBlend(target, paint, () => {
@@ -832,7 +848,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
         if (mirrored) target.restore();
       }
     } else {
-      const filled = node.type !== 'LINE' && hasVisiblePaint(node.fills);
+      const filled = node.type !== 'LINE' && paintsArea(node);
       const bands = strokeSideBands(node);
       const stroked = strokeWidthOf(node) > 0 && hasVisiblePaint(node.strokes);
       const boxLike = spreadsByInset(node);
@@ -848,10 +864,13 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
         target.beginPath();
         for (const band of bands) target.rect(band.x, band.y, band.width, band.height);
         target.fill();
+      } else if (stroked && strokeIsFilled(node)) {
+        traceVariableStroke(target, node, (rule) => fillPath(target, rule));
       } else if (stroked && !(filled && align === 'INSIDE')) {
         traceStrokePath(target, node);
-        target.lineCap = CAPS[node.strokeCap];
+        target.lineCap = CAPS[strokeCapOf(node)];
         target.lineJoin = JOINS[node.strokeJoin];
+        target.miterLimit = miterLimitOf(node);
         target.setLineDash(node.dashPattern);
         target.lineWidth = align === 'OUTSIDE' ? node.strokeWeight * 2 : node.strokeWeight;
         target.stroke();
@@ -1621,7 +1640,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
 
     const hasChildren = (node.type === 'FRAME' || node.type === 'GROUP') && getChildIds(doc, id).length > 0;
     const paintCount =
-      (node.type !== 'LINE' && hasVisiblePaint(node.fills) ? node.fills.length : 0) +
+      (node.type !== 'LINE' && paintsArea(node) ? Math.max(1, node.fills.length) : 0) +
       (strokeWidthOf(node) > 0 ? node.strokes.length : 0);
     // A shadow can be cast from the outline alone unless what is inside sticks out of it or shows through it.
     const outlineIsSilhouette = !hasChildren || (node.type === 'FRAME' && node.clipsContent && hasVisiblePaint(node.fills));

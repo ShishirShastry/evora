@@ -24,6 +24,7 @@ import { useDevSettings } from './devSettings';
 import { codeFor, CodeBlock, STATUS_LABELS } from './inspectParts';
 import { Markdown } from './Markdown';
 import { CommitInput } from './TokenSections';
+import { dateLocale } from '../../i18n/translate';
 
 /**
  * Focus view (Developer Mode): one frame, or one layer marked for
@@ -172,7 +173,7 @@ export function FocusView({ id, onClose }: { id: NodeId; onClose: () => void }) 
                 <CommitInput label="Status note" value={handoff?.note ?? ''} className="w-full" placeholder="A note with the status" onCommit={(text) => setStatus(layer.devStatus, text)} />
                 {handoff?.markedAt && (
                   <p className="m-0 text-faint">
-                    Marked {new Date(handoff.markedAt).toLocaleString()}
+                    Marked {new Date(handoff.markedAt).toLocaleString(dateLocale())}
                     {handoff.markedBy ? ` by ${handoff.markedBy}` : ''}.
                   </p>
                 )}

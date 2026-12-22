@@ -87,7 +87,7 @@ If your team runs an Evora server, open its address instead (for example `https:
   - **Inspect** (**Shift+D**): developer handoff. Measurements, code and assets.
   - **Comments**: the comment threads of a shared file.
 
-You can drag the inner edge of either side panel to make it wider or narrower (180 to 480 pixels). Double-click the edge to reset it. **Main menu ▸ View ▸ Light theme** switches between the dark and light themes. Both choices are remembered on this device.
+You can drag the inner edge of either side panel to make it wider or narrower (180 to 480 pixels). Double-click the edge to reset it. **Main menu ▸ View ▸ Light theme** switches between the dark and light themes. Both choices are remembered on this device. **View ▸ Language…** changes the language of the interface (see [Finding commands, views and accessibility](#finding-commands-views-and-accessibility)).
 
 **The Main menu** holds File, Edit, View, Object, Arrange, Version history, Plugins and Help. Right-click a layer for its context menu, or the empty canvas for a shorter one. **Help ▸ Keyboard shortcuts** (**Ctrl+/**) lists every shortcut.
 
@@ -217,7 +217,7 @@ Shadows, blurs and blend modes cannot be set by Framer plugins and are left out.
 **File ▸ Save a copy to disk…** (**Ctrl+Shift+S**) asks which format to use:
 
 - **Evora** (`.evora`): the whole file, with its images bundled in. Import it again with **Import file…**.
-- **Figma** (`.fig`): the dialog says what a `.fig` file cannot hold. Whether files saved this way open in Figma has not been verified yet. The file is written with the names and numbers of Figma's own file format. It keeps grid Auto Layout, the prototype device and background, OpenType features, variable font axes, links in text, line height and letter spacing in %, lists in single paragraphs, parts of text with a style of their own, the aspect-ratio lock, sections, layout grids, styles, variables and the layers bound to them. Figma has no spacing "around" and no width profile on strokes, so they are written as the nearest thing Figma has, and Evora's own value is kept in the file: Evora reads it back unchanged. Figma's "space between" is kept as such (Figma has no spacing evenly or around). An iPhone 16, 16 Plus, 16 Pro or 16 Pro Max is written as Figma's own device in the same colour; any other device is written at its screen size, without the device's frame. Image saturation is kept as Figma's saturation.
+- **Figma** (`.fig`): the dialog says what a `.fig` file cannot hold. Whether files saved this way open in Figma has not been verified yet. It keeps prototypes (interactions, overlays, scrolling and flows), changes made inside instances, component properties, variants, slots, constraints and guides. The file is written with the names and numbers of Figma's own file format. It keeps grid Auto Layout, the prototype device and background, OpenType features, variable font axes, links in text, line height and letter spacing in %, lists in single paragraphs, parts of text with a style of their own, the aspect-ratio lock, sections, layout grids, styles, variables and the layers bound to them. Figma has no spacing "around" and no width profile on strokes, so they are written as the nearest thing Figma has, and Evora's own value is kept in the file: Evora reads it back unchanged. Figma's "space between" is kept as such (Figma has no spacing evenly or around). An iPhone 16, 16 Plus, 16 Pro or 16 Pro Max is written as Figma's own device in the same colour; any other device is written at its screen size, without the device's frame. Image saturation is kept as Figma's saturation.
 
 To export pictures, SVG or PDF, see [Export settings](#export-settings); for videos and GIFs, [Exporting animations](#exporting-animations-mp4-webm-gif).
 
@@ -290,10 +290,14 @@ A branch's banner shows where its review stands: **Draft**, **In review**, **App
 | Rectangle | R | Draw a rectangle. |
 | Ellipse | O | Draw an ellipse. |
 | Line | L | Draw a line. |
+| Arrow | Shift+L | Draw a line with an arrowhead at its end; hold **Alt** for one at each end. |
 | Polygon | (none) | Draw a polygon. |
 | Star | (none) | Draw a star. |
 | Pen | P | Draw paths point by point. |
 | Pencil | Shift+P | Draw freehand. |
+| Paint bucket | Shift+B | Fill the area under the pointer. |
+| Eraser | E | Rub parts out of shapes and lines. |
+| Knife | X | Cut shapes and lines apart. |
 | Text | T | Add text. |
 | Comment | C | Pin a comment (shared files only). |
 
@@ -368,7 +372,17 @@ Select a shape to see its properties in the **Design** tab:
 - The Object menu also has **Cut path at points**, **Split at intersections**, **Smooth points** and **Corner points**.
 - **Escape** clears the point selection, then leaves point editing.
 
-**Arrowheads.** The Stroke section of a line or a vector has **Start arrow** and **End arrow**: no arrow, line arrow, triangle, circle or diamond. On a vector, the heads go on the loose ends of its open paths.
+**Ends of a line.** The Stroke section of a line or a vector has **Start arrow** and **End arrow**: no arrow, line arrow, triangle, reversed triangle, circle or diamond, or a flat, round or square end for that end alone. On a vector, they go on the loose ends of its open paths. The **Arrow** tool (**Shift+L**) draws a line that has a head already.
+
+**Dashes.** **Line style** is Solid, Dashed, Dotted or Custom. Dashes have a length and a gap, and **Dash ends** says how each dash ends. Custom takes a **Dash pattern** of your own: the lengths of dash, gap, dash, gap and so on, such as `20 5 2 5`.
+
+**Miter angle.** Where a stroke has pointed corners, corners sharper than this angle are cut flat. Make it smaller to keep sharper points.
+
+**Paint bucket (Shift+B).** Click an area to fill it, or drag across several; the area under the pointer is shown first. Lines that cross make areas, so a shape drawn with the Pen can have a different colour in each of its parts. Choose the colour in the Design panel. Hold **Alt** to take a fill away. The colours stay with their areas when you move points, round corners or flip the layer; **Reset area colours** in the Design panel goes back to one fill.
+
+**Eraser (E).** Drag over shapes and lines to rub out what the round tip passes over; the Design panel sets its **Width**. With layers selected, only those change. Text, frames, instances and locked layers are left alone.
+
+**Knife (X).** Drag a line across shapes to cut them apart (**Shift** keeps it to 45° steps): each part becomes a layer. Click a path to cut it open at that point.
 
 **Outline stroke** (**Ctrl+Shift+O**) turns a stroke into a filled shape.
 
@@ -386,6 +400,8 @@ Select two or more shapes and choose one of these from the Object menu, the cont
 | Exclude selection | Ctrl+Alt+X | What an odd number of shapes cover. |
 
 The result is a **boolean group**. The shapes stay inside it and stay editable: move, resize or restyle one and the result follows. You can change the operation in the **Boolean group** section. **Ungroup** releases the shapes; **Flatten to vector** makes the result an ordinary vector.
+
+Lines and text can take part too. A line counts with the width of its stroke, so you can cut a gap into a shape with one; **Include strokes** in the **Boolean group** section makes the strokes of all the shapes count, or none. Text counts with its letters, and stays text you can edit. If Evora can't read the text's font, the text is left out and a message says so.
 
 
 ### Text
@@ -620,7 +636,7 @@ In an instance, the slot first shows the main component's content. Add, remove, 
 
 **Nested instances.** An instance inside a component exposes its slots on instances of that component: they are listed under the inner instance's name in the properties, and its slot can be filled, reset and emptied there as on any instance. What a main component puts into the slot of an instance inside it is shown in every instance of the main component and follows the main, until an instance changes that slot itself.
 
-**Limits.** In a slot property's settings, **Layers** takes a minimum and a maximum number of layers, and **Only allow preferred instances** asks for instances of the preferred components only (the **Add instance…** menu then offers only those). As in Figma these guide rather than block: an instance's slot shows its count and limits with a green ✓ when it keeps them or an orange ⚠ when not, and an edit that breaks a limit says so at the bottom of the screen. Limits are kept in `.fig` files (as Evora's data on the component, since Figma's format has no field for them).
+**Limits.** In a slot property's settings, **Layers** takes a minimum and a maximum number of layers, and **Only allow preferred instances** asks for instances of the preferred components only (the **Add instance…** menu then offers only those). As in Figma these guide rather than block: an instance's slot shows its count and limits with a green ✓ when it keeps them or an orange ⚠ when not, and an edit that breaks a limit says so at the bottom of the screen. Limits are kept in `.fig` files (in Figma's own fields).
 
 ### Styles
 
@@ -1089,6 +1105,8 @@ Limits: a plugin stuck in an endless loop can freeze its tab. A plugin's errors 
 
 **Theme.** View ▸ **Follow system theme** switches between light and dark with your operating system. **Enhanced contrast** makes lines, secondary text, focus rings and the selection colours on the canvas stronger; it comes on by itself when the system asks for more contrast. Selection colours on the canvas follow the theme.
 
+**Language.** View ▸ **Language…**, or the button with the language's letters in the file browser, chooses the language of the interface: English, German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean or Simplified Chinese. Evora saves your work and reloads. The choice is kept on this device and changes nothing in your files: names of new layers and pages are the same in every language. In the desktop app the menus and dialogs change too. The names in this guide are the English ones. Texts without a translation are shown in English.
+
 ---
 
 ## Community
@@ -1225,9 +1243,13 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Tools | Rectangle | `R` | Tool dock |
 | Tools | Ellipse | `O` | Tool dock |
 | Tools | Line | `L` | Tool dock |
+| Tools | Arrow | `Shift+L` | Tool dock |
 | Tools | Text | `T` | Tool dock |
 | Tools | Pen | `P` | Tool dock |
 | Tools | Pencil | `Shift+P` | Tool dock |
+| Tools | Paint bucket | `Shift+B` | Tool dock |
+| Tools | Eraser | `E` | Tool dock |
+| Tools | Knife | `X` | Tool dock |
 | Tools | Comment | `C` | Tool dock |
 | Edit | Undo | `Ctrl+Z` | Main menu ▸ Edit |
 | Edit | Redo | `Ctrl+Shift+Z` | Main menu ▸ Edit |

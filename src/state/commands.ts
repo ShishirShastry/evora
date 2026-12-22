@@ -1,10 +1,12 @@
 import { DRAW_COMMANDS } from './drawCommands';
+import { VECTOR_COMMANDS } from './vectorCommands';
 import { openAnimationExport } from './animationExport';
 import { commandRestricted } from './shareRestrictions';
 import { openDesignExport, openDesignImport } from './designFormats';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
 import { currentSlideId, firstShownSlide, newSlide, onSlidesPage, targetSlides, toggleSkipSlides } from './slides';
+import { prepareExportFonts } from '../engine/export/fontExport';
 import {
   croppedPaint,
   parseTokenClip,
@@ -37,7 +39,9 @@ import {
   canBoolean,
   cornerVertex,
   detachVertex,
+  getDescendantIds,
   getWorldMatrix,
+  textNetwork,
   invert,
   isVector,
   outlineStrokes,
@@ -94,7 +98,6 @@ import {
   type Rect,
   type ReorderMode,
   hasSelectableChildren,
-  SAME_PROPERTY_LABELS,
   selectAllWithSame,
   type SameProperty,
   selectChildren,
@@ -119,6 +122,7 @@ import { openCodeLayer } from './codeLayers';
 import { openWebsite } from './website';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
+import { openLanguageDialog } from '../i18n/language';
 import { getTimeline, toggleTimeline } from './timeline';
 import { isRecording, posedStore } from './motionPose';
 
@@ -376,17 +380,29 @@ export function splitIntersectionsSelection(store: EditorStore): void {
   if (vectorEdit && made.length > 0) store.getState().setVectorEdit({ id: vectorEdit.id, vertices: made });
 }
 
-/** Combines the selected shapes into one vector layer by a boolean operation. */
-export function booleanSelection(store: EditorStore, operation: BooleanOperation): void {
-  const { selection, apply } = store.getState();
-  const created: NodeId[] = [];
-  apply(BOOLEAN_NAMES[operation], (doc) => {
-    const out = booleanNodes(doc, selection, operation);
-    if (!out) return doc;
-    created.push(out.id);
-    return out.doc;
-  });
-  if (created.length > 0) store.getState().setSelection(created);
+/**
+ * Combines the selected shapes in a boolean group. Text takes part with its
+ * letters: the fonts it needs are loaded first, and text whose font can't be
+ * read is left as it is, which `notify` is told.
+ */
+export function booleanSelection(store: EditorStore, operation: BooleanOperation, notify?: (message: string) => void): void {
+  const { doc, selection } = store.getState();
+  const texts = selection.flatMap((id) => [id, ...getDescendantIds(doc, id)]).filter((id) => doc.nodes[id]?.type === 'TEXT');
+  const combine = (): void => {
+    const created: NodeId[] = [];
+    const { selection: now, apply } = store.getState();
+    apply(BOOLEAN_NAMES[operation], (current) => {
+      const out = booleanNodes(current, now, operation);
+      if (!out) return current;
+      created.push(out.id);
+      return out.doc;
+    });
+    if (created.length > 0) store.getState().setSelection(created);
+    const nodes = texts.map((id) => doc.nodes[id]);
+    if (nodes.some((node) => node?.type === 'TEXT' && !textNetwork(node))) notify?.('Text was left out, because its font could not be read.');
+  };
+  if (texts.length === 0) combine();
+  else void prepareExportFonts(doc, texts).then(combine);
 }
 
 function booleanCommand(operation: BooleanOperation, label: string, code: string): Command {
@@ -397,7 +413,7 @@ function booleanCommand(operation: BooleanOperation, label: string, code: string
     shortcut: `Ctrl+Alt+${code.replace('Key', '')}`,
     keys: [{ code, ctrl: true, alt: true }],
     enabled: (state) => canBoolean(state.doc, state.selection),
-    run: ({ store }) => booleanSelection(store, operation),
+    run: ({ store, app }) => booleanSelection(store, operation, (message) => app.notify?.(message, true)),
   };
 }
 
@@ -1112,6 +1128,16 @@ function simulationCommand(kind: VisionSimulation): Command {
   };
 }
 
+const SAME_LABELS: Record<SameProperty, string> = {
+  fill: 'Select all with same fill',
+  stroke: 'Select all with same stroke',
+  effect: 'Select all with same effect',
+  font: 'Select all with same font',
+  type: 'Select all with same layer type',
+  instance: 'Select all with same instance',
+  style: 'Select all with same style or variable',
+};
+
 export const COMMANDS: readonly Command[] = [
   toolCommand('move', 'Move', 'KeyV'),
   toolCommand('scale', 'Scale', 'KeyK'),
@@ -1310,10 +1336,10 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store }) => selectMatching(store, 'ALL'),
   },
   { id: 'edit.selectAllFrames', label: 'Select all frames', group: 'Edit', run: ({ store }) => selectAllFrames(store) },
-  ...(Object.keys(SAME_PROPERTY_LABELS) as SameProperty[]).map(
+  ...(Object.keys(SAME_LABELS) as SameProperty[]).map(
     (property): Command => ({
       id: `edit.selectSame.${property}`,
-      label: `Select all with ${SAME_PROPERTY_LABELS[property].toLowerCase()}`,
+      label: SAME_LABELS[property],
       group: 'Edit',
       enabled: hasSelection,
       run: ({ store }) => {
@@ -1563,6 +1589,7 @@ export const COMMANDS: readonly Command[] = [
     checked: () => enhancedContrast(),
     run: () => setViewModes({ contrast: enhancedContrast() ? 'STANDARD' : 'MORE' }),
   },
+  { id: 'view.language', label: 'Language…', group: 'View', run: () => openLanguageDialog() },
   {
     id: 'view.hideUI',
     label: 'Show / hide UI',
@@ -2100,6 +2127,7 @@ export const COMMANDS: readonly Command[] = [
     run: ({ app }) => app.openShortcuts(),
   },
   ...DRAW_COMMANDS,
+  ...VECTOR_COMMANDS,
 ];
 
 export function getCommand(id: string): Command | undefined {

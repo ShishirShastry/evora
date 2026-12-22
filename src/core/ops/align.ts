@@ -116,6 +116,7 @@ function mirroredLook(node: LayerNode, axis: FlipAxis): LayerPatch {
     if (fills) patch.fills = fills;
     const strokes = mirrorPaints(node.strokes);
     if (strokes) patch.strokes = strokes;
+    if (node.type === 'VECTOR' && node.regionFills) patch.regionFills = node.regionFills.map((each) => ({ ...each, fills: mirrorPaints(each.fills) ?? each.fills }));
   }
 
   if (node.effects.some(isShadow)) {
@@ -136,6 +137,10 @@ function mirroredLook(node: LayerNode, axis: FlipAxis): LayerPatch {
   if (node.type === 'LINE' && across && node.startArrow !== node.endArrow) {
     patch.startArrow = node.endArrow;
     patch.endArrow = node.startArrow;
+  }
+  if (node.type === 'LINE' && across && node.startCap !== node.endCap) {
+    patch.startCap = node.endCap;
+    patch.endCap = node.startCap;
   }
   if (node.type === 'VECTOR') patch.network = mirrorNetwork(node.network, node.width, node.height, axis);
   if (node.type === 'FRAME' && node.guides.length > 0) {

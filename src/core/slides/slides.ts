@@ -349,6 +349,9 @@ export function slideNumber(doc: Document, pageId: NodeId, slideId: NodeId): num
 /** What a file of another application cannot hold of the slides in a document, as a line for the list shown after saving one. */
 export function slidesNotWritten(doc: Document): string[] {
   const slides = getPages(doc).flatMap((page) => slidesOf(doc, page.id));
-  if (!slides.some((slide) => slide.slideNotes || slide.slideTransition || slide.slideSkipped)) return [];
-  return ['Slides: they are written as frames, without their speaker notes, their transitions and which ones the slide show skips.'];
+  const out: string[] = [];
+  if (slides.some((slide) => slide.slideNotes || slide.slideTransition || slide.slideSkipped)) {
+    out.push('Slides: they are written as frames, without their speaker notes, their transitions and which ones the slide show skips.');
+  }
+  return out;
 }

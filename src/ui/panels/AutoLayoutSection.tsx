@@ -124,8 +124,9 @@ function LayoutPreview({ direction, along, across }: { direction: Direction | Mi
 }
 
 interface SpacingFieldProps {
-  /** Accessible name of the field; the button beside it is "Automatic" followed by it. */
+  /** Accessible names of the field, and of the button beside it that makes the spacing automatic. */
   label: string;
+  autoLabel: string;
   prefix: string;
   /** The spacing as it is: a number, or AUTO. */
   value: LayoutSpacing | Mixed;
@@ -141,7 +142,7 @@ interface SpacingFieldProps {
  * number that is no longer in use. Enter, Tab or leaving the field commits;
  * Escape reverts; the arrow keys step a number by 1, or by 10 with Shift.
  */
-function SpacingField({ label, prefix, value, fixed, onCommit }: SpacingFieldProps) {
+function SpacingField({ label, autoLabel, prefix, value, fixed, onCommit }: SpacingFieldProps) {
   const format = (n: number): string => String(Math.round(n * 100) / 100);
   const shown = value === MIXED ? '' : value === 'AUTO' ? 'Auto' : format(value);
   const [text, setText] = useState(shown);
@@ -210,7 +211,7 @@ function SpacingField({ label, prefix, value, fixed, onCommit }: SpacingFieldPro
       <button
         type="button"
         className="ev-icon-button !w-11 flex-none !text-[11px] !font-medium shadow-[inset_0_0_0_1px_var(--ev-line)]"
-        aria-label={`Automatic ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
+        aria-label={autoLabel}
         aria-pressed={value === 'AUTO'}
         title="Automatic spacing: spread from end to end, with whatever is left over as the gaps"
         // Switched off, the frame goes back to the fixed gap it had.
@@ -320,6 +321,7 @@ export function AutoLayoutSection({ frames }: { frames: FrameNode[] }) {
       <Row>
         <SpacingField
           label="Spacing between items"
+          autoLabel="Automatic spacing between items"
           prefix="Gap"
           // Automatic spacing is the alignment "space between" seen from the gap: the two are shown in step.
           value={shared(frames, (frame) => itemSpacingOf(frame as FrameNode))}
@@ -331,6 +333,7 @@ export function AutoLayoutSection({ frames }: { frames: FrameNode[] }) {
         <Row>
           <SpacingField
             label="Spacing between lines"
+            autoLabel="Automatic spacing between lines"
             prefix="Lines"
             value={shared(frames, (frame) => lineSpacingOf(frame as FrameNode))}
             fixed={value('counterAxisSpacing')}
@@ -585,8 +588,9 @@ export function ResizingSection({ layers }: { layers: LayerNode[] }) {
       </Row>
       {(stretched === 'horizontal' || stretched === 'vertical') && (
         <p role="note" aria-label="Stretched by the frame" className={NOTE}>
-          {stretched === 'horizontal' ? 'Width' : 'Height'}: stretched by the frame’s alignment across its layout. The {stretched} sizing above is not used while
-          that alignment is Stretch.
+          {stretched === 'horizontal'
+            ? 'Width: stretched by the frame’s alignment across its layout. The horizontal sizing above is not used while that alignment is Stretch.'
+            : 'Height: stretched by the frame’s alignment across its layout. The vertical sizing above is not used while that alignment is Stretch.'}
         </p>
       )}
       {limited && (

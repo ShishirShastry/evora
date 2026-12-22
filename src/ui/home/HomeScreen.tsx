@@ -27,6 +27,8 @@ import { TextEdit } from '../components/Fields';
 import { Icon, Logo, Wordmark } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { ThumbnailImage } from './Thumbnail';
+import { dateLocale } from '../../i18n/translate';
+import { LanguageButton } from '../LanguageDialog';
 
 interface HomeScreenProps {
   storage: DocumentStorage;
@@ -74,6 +76,9 @@ function FileThumbnail({ file }: { file: FileSummary }) {
   );
 }
 
+/** The menu item that the list view opens a dialog for, rather than editing the name in place. */
+const RENAME = 'Rename';
+
 function formatWhen(iso: string, now: number): string {
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return '';
@@ -82,7 +87,7 @@ function formatWhen(iso: string, now: number): string {
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `${hours} h ago`;
-  return new Date(then).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return new Date(then).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 /**
@@ -191,7 +196,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
     return [
       { label: 'Open', onSelect: () => openLocal(file.id) },
       { label: 'Open in new tab', onSelect: () => openInNewTab({ kind: 'file', id: file.id, title: file.name }) },
-      { label: 'Rename', onSelect: () => setRenaming(file.id) },
+      { label: RENAME, onSelect: () => setRenaming(file.id) },
       {
         label: 'Duplicate',
         onSelect: () =>
@@ -260,6 +265,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
         </button>
         <NewFileMenu onCreate={(kind) => void create(kind)} />
         {account && <NotificationsBell onOpen={onNavigate} />}
+        <LanguageButton />
         <AccountMenu />
       </header>
 
@@ -374,7 +380,7 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
                 favorite: marks.favorites.includes(file.id),
                 shared: false,
                 onOpen: () => openLocal(file.id),
-                menu: () => menuItems(file).map((item) => (item.type !== 'separator' && item.type !== 'submenu' && item.label === 'Rename' ? { ...item, onSelect: () => setRenamingDialog(file) } : item)),
+                menu: () => menuItems(file).map((item) => (item.type !== 'separator' && item.type !== 'submenu' && item.label === RENAME ? { ...item, onSelect: () => setRenamingDialog(file) } : item)),
               }))}
             />
           )}

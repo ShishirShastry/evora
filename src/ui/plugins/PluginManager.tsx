@@ -9,6 +9,7 @@ import type { InstalledPlugin, PluginSource } from '../../plugins/storage';
 import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { clearConsole, log, pluginRegistry, pluginsStore, refreshInstalled, toast, type ManagerTab } from './state';
+import { dateLocale } from '../../i18n/translate';
 
 /** A rounded well pressed into the dialog, which lists sit in. */
 const WELL = 'rounded-[12px] bg-bg/50 shadow-[var(--ev-sunk)]';
@@ -113,7 +114,7 @@ export function InstallDialog({ bundle, source }: { bundle: PluginBundle; source
           </div>
         </div>
         <section aria-label="Permissions" className="flex flex-col gap-2">
-          <h3 className="ev-section-title">{manifest.permissions.length > 0 ? `This ${manifest.kind} asks to` : 'Permissions'}</h3>
+          <h3 className="ev-section-title">{manifest.permissions.length > 0 ? `This ${manifest.kind === 'widget' ? 'widget' : 'plugin'} asks to` : 'Permissions'}</h3>
           {manifest.permissions.length === 0 ? (
             <p className={EMPTY}>It asks for no permissions: it can only show notifications{manifest.kind === 'widget' ? ' and draw its widgets' : ''}.</p>
           ) : (
@@ -236,7 +237,7 @@ function ConsolePanel({ pluginId }: { pluginId: string }) {
         ) : (
           lines.map((line, i) => (
             <div key={i} className={`whitespace-pre-wrap break-words ${line.level === 'error' ? 'text-danger' : line.level === 'warn' ? 'text-warning' : 'text-ink'}`}>
-              <span className="text-faint">{new Date(line.at).toLocaleTimeString()} </span>
+              <span className="text-faint">{new Date(line.at).toLocaleTimeString(dateLocale())} </span>
               {line.text}
             </div>
           ))
@@ -569,7 +570,7 @@ function DevelopmentTab() {
                 <PluginTile name={record.bundle.manifest.name} kind={record.bundle.manifest.kind} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium text-ink">{record.bundle.manifest.name}</div>
-                  <div className="truncate text-[11px] text-dim">Loaded {new Date(record.updatedAt).toLocaleTimeString()}</div>
+                  <div className="truncate text-[11px] text-dim">Loaded {new Date(record.updatedAt).toLocaleTimeString(dateLocale())}</div>
                 </div>
                 <button type="button" className="ev-button !h-7 !px-3" aria-label={`Reload ${record.bundle.manifest.name}`} onClick={() => reload(record)}>
                   Reload

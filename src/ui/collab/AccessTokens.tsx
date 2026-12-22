@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../../collab/api';
 import { tokensApi as defaultApi, type AccessTokenInfo, type TokenScope, type TokensApi } from '../../collab/tokens';
 import { Dialog } from '../components/Dialog';
+import { dateLocale } from '../../i18n/translate';
 
 /**
  * Account settings ▸ Access tokens: personal access tokens for the server's
@@ -10,7 +11,7 @@ import { Dialog } from '../components/Dialog';
  * it was last used and when it expires, with Revoke.
  */
 
-const day = (iso: string | null): string => (iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
+const day = (iso: string | null): string => (iso ? new Date(iso).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'short', day: 'numeric' }) : '');
 
 export function AccessTokensDialog({ onClose, api = defaultApi }: { onClose: () => void; api?: TokensApi }) {
   const [tokens, setTokens] = useState<AccessTokenInfo[] | null>(null);

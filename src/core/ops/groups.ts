@@ -4,6 +4,7 @@ import {
   isContainer,
   isGroup,
   isLayer,
+  type DesignNode,
   type Document,
   type LayerNode,
   type LayerPatch,
@@ -16,11 +17,12 @@ import {
   getChildIds,
   getLocalMatrix,
   getWorldMatrix,
+  shareStructure,
   sortByPaintOrder,
   topLevelIds,
 } from '../scene/tree';
 import { reparentNodes } from './arrange';
-import { refreshBoolean } from './booleans';
+import { booleanPatches, rememberBoolean } from './booleans';
 import { insertionKeys } from './ordering';
 import { clean } from './transform';
 
@@ -87,10 +89,10 @@ export function ungroupNodes(doc: Document, ids: readonly NodeId[]): { doc: Docu
   return { doc: next, ids: released };
 }
 
-/** Shrinks or grows one group's box to exactly contain its children, without moving them on the page. */
-function fitGroup(doc: Document, id: NodeId): Document {
+/** What shrinks or grows one group's box to exactly contain its children, without moving them on the page. */
+function fitPatches(doc: Document, id: NodeId): Record<NodeId, LayerPatch> | null {
   const group = doc.nodes[id];
-  if (!isGroup(group)) return doc;
+  if (!isGroup(group)) return null;
   const children = getChildIds(doc, id);
   const rects: Rect[] = [];
   for (const childId of children) {
@@ -98,14 +100,14 @@ function fitGroup(doc: Document, id: NodeId): Document {
     if (isLayer(child)) rects.push(transformedBounds(getLocalMatrix(child), child.width, child.height));
   }
   const bounds = unionRects(rects);
-  if (!bounds) return doc;
+  if (!bounds) return null;
   if (
     Math.abs(bounds.x) < EPSILON &&
     Math.abs(bounds.y) < EPSILON &&
     Math.abs(bounds.width - group.width) < EPSILON &&
     Math.abs(bounds.height - group.height) < EPSILON
   ) {
-    return doc;
+    return null;
   }
   // The group turns about its own centre, so place the new centre where the
   // old frame of reference says the children's bounds are.
@@ -125,7 +127,7 @@ function fitGroup(doc: Document, id: NodeId): Document {
     const child = doc.nodes[childId];
     if (isLayer(child)) patches[childId] = { x: clean(child.x - bounds.x), y: clean(child.y - bounds.y) };
   }
-  return patchNodes(doc, patches);
+  return patches;
 }
 
 /**
@@ -156,6 +158,25 @@ export function normalizeGroups(doc: Document): Document {
   const depth = new Map<NodeId, number>();
   for (const id of groups) depth.set(id, getAncestorIds(next, id).length);
   groups.sort((a, b) => (depth.get(b) ?? 0) - (depth.get(a) ?? 0));
-  for (const id of groups) next = next.nodes[id]?.type === 'BOOLEAN_OPERATION' ? refreshBoolean(next, id) : fitGroup(next, id);
-  return next;
+  // Each group reads what the ones inside it were given, so the changes are written as they come into a copy of the
+  // nodes that nothing else sees yet, and into the document together: copying a large document once for each of
+  // thousands of icons would take minutes. The tree itself no longer changes here, so its index can be shared.
+  const nodes: Record<NodeId, DesignNode> = { ...next.nodes };
+  getChildIds(next, null);
+  shareStructure(next.nodes, nodes);
+  const working: Document = { ...next, nodes };
+  const changes: Record<NodeId, DesignNode> = {};
+  for (const id of groups) {
+    const boolean = nodes[id]?.type === 'BOOLEAN_OPERATION';
+    const patches = boolean ? booleanPatches(working, id) : fitPatches(working, id);
+    if (!patches) continue;
+    for (const key in patches) {
+      const node = nodes[key] as LayerNode;
+      const patch = patches[key] as LayerPatch;
+      if ((Object.keys(patch) as (keyof LayerPatch)[]).every((name) => Object.is((node as LayerPatch)[name], patch[name]))) continue;
+      changes[key] = nodes[key] = { ...node, ...patch } as DesignNode;
+    }
+    if (boolean) rememberBoolean(working, id);
+  }
+  return setNodes(next, changes);
 }

@@ -1,14 +1,16 @@
 import { hasPaintBlend, withPaintBlend } from './paintBlend';
-import type { ArrowShape, CornerRadii, GradientPaint, ImagePaint, LayerNode, LineNode, Paint, PathStep, PatternPaint, RGB, ShaderPaint, SolidPaint, VectorNetwork, VectorNode } from '../../core';
+import type { ArrowShape, CornerRadii, GradientPaint, ImagePaint, LayerNode, LineNode, Paint, PathStep, PatternPaint, Region, RGB, ShaderPaint, SolidPaint, VectorNetwork, VectorNode } from '../../core';
 import {
   arrowShape,
   arrowTrim,
+  branchJoins,
   effectiveRadii,
   hasArc,
   imagePlacement,
   isStraight,
   networkGeometry,
   openRuns,
+  paintedRegions,
   outlinePoints,
   pathEnds,
   stepCubic,
@@ -59,8 +61,9 @@ export function solidToCss(paint: SolidPaint): string {
   return rgbToCss(paint.color, paint.opacity);
 }
 
-/** The canvas fill rule for a layer's outline. Only vectors can ask for even-odd. */
+/** The canvas fill rule for a layer's outline. Only vectors can ask for even-odd, and those traced region by region need it. */
 export function fillRuleOf(node: LayerNode): CanvasFillRule {
+  if (paintedRegions(node)) return 'evenodd';
   return node.type === 'VECTOR' && node.windingRule === 'EVENODD' ? 'evenodd' : 'nonzero';
 }
 
@@ -85,55 +88,23 @@ export function traceNetwork(ctx: PathContext, network: VectorNetwork, part: Pat
   }
 }
 
-/** How long the two arms of a join piece are, in the layer's units: short enough to stay inside the stroke of the segments it joins. */
-const JOIN_ARM = 0.05;
+/** Adds regions of a network to the current path, to be filled by the even-odd rule. */
+export function traceRegions(ctx: PathContext, regions: readonly Region[]): void {
+  for (const region of regions) for (const loop of region.loops) traceSteps(ctx, region.network, loop, true);
+}
 
 /**
- * Adds the joins of a branching network to the current path. A stroke is
- * drawn as runs that stop where three or more segments meet, so nothing would
- * join them there and the stroke would show a notch on the outside of the
- * point. Of the segments that leave such a point, the two either side of the
- * widest gap between them are where the outline of the stroke turns outwards;
- * when that gap is wider than a half turn, a tiny piece that turns from one to
- * the other is added, so the canvas draws the stroke's own join (miter, bevel
- * or round) there. The piece lies inside the stroke otherwise, and as part of
- * the same path it is painted once with it, so it adds nothing else.
+ * Adds the joins of a branching network to the current path (`branchJoins`),
+ * so the canvas draws the stroke's own join (miter, bevel or round) there. The
+ * pieces lie inside the stroke otherwise, and as part of the same path they
+ * are painted once with it, so they add nothing else.
  */
 export function traceBranchJoins(ctx: PathContext, network: VectorNetwork): void {
-  network.vertices.forEach((vertex, index) => {
-    const directions: { x: number; y: number; angle: number }[] = [];
-    network.segments.forEach((segment, s) => {
-      for (const reversed of [false, true]) {
-        if ((reversed ? segment.end : segment.start) !== index) continue;
-        const c = stepCubic(network, { segment: s, reversed });
-        // The direction the segment leaves the point in: along its handle, or towards where it goes.
-        const toward = [c.p1, c.p2, c.p3].find((p) => Math.hypot(p.x - c.p0.x, p.y - c.p0.y) > 1e-9);
-        if (!toward) continue;
-        const length = Math.hypot(toward.x - c.p0.x, toward.y - c.p0.y);
-        const x = (toward.x - c.p0.x) / length;
-        const y = (toward.y - c.p0.y) / length;
-        directions.push({ x, y, angle: Math.atan2(y, x) });
-      }
-    });
-    if (directions.length < 3) return;
-    directions.sort((a, b) => a.angle - b.angle);
-    let widest = 0;
-    let after = 0;
-    directions.forEach((d, i) => {
-      const next = directions[(i + 1) % directions.length] as (typeof directions)[number];
-      const gap = i === directions.length - 1 ? next.angle + Math.PI * 2 - d.angle : next.angle - d.angle;
-      if (gap > widest) {
-        widest = gap;
-        after = i;
-      }
-    });
-    if (widest <= Math.PI + 1e-6) return;
-    const a = directions[after] as (typeof directions)[number];
-    const b = directions[(after + 1) % directions.length] as (typeof directions)[number];
-    ctx.moveTo(vertex.x + a.x * JOIN_ARM, vertex.y + a.y * JOIN_ARM);
-    ctx.lineTo(vertex.x, vertex.y);
-    ctx.lineTo(vertex.x + b.x * JOIN_ARM, vertex.y + b.y * JOIN_ARM);
-  });
+  for (const [from, at, to] of branchJoins(network)) {
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(at.x, at.y);
+    ctx.lineTo(to.x, to.y);
+  }
 }
 
 function roundedRect(ctx: PathContext, x: number, y: number, w: number, h: number, radii: CornerRadii): void {
@@ -230,7 +201,12 @@ export function traceLayerPath(ctx: PathContext, node: LayerNode, inset = 0, par
     case 'VECTOR':
     case 'BOOLEAN_OPERATION':
       // Rounded corners (the layer's radius or the points' own) are drawn; the stored points stay as edited.
-      traceNetwork(ctx, displayNetworkOf(node), part);
+      {
+        // Of a vector with fills on its regions, the area is what those regions cover.
+        const regions = part === 'fill' ? paintedRegions(node) : null;
+        if (regions) traceRegions(ctx, regions);
+        else traceNetwork(ctx, displayNetworkOf(node), part);
+      }
       break;
   }
 }
@@ -270,7 +246,7 @@ export function arrowHeads(node: LayerNode): ArrowShape[] {
   if (node.type !== 'LINE' && node.type !== 'VECTOR') return [];
   if (node.startArrow === 'NONE' && node.endArrow === 'NONE') return [];
   const heads: ArrowShape[] = [];
-  for (const end of pathEnds(node)) {
+  for (const end of pathEnds(node, node.type === 'VECTOR' ? displayNetworkOf(node) : undefined)) {
     const head = arrowShape(end.at === 'start' ? node.startArrow : node.endArrow, end, node.strokeWeight);
     if (head) heads.push(head);
   }
@@ -291,9 +267,11 @@ function traceTrimmedStroke(ctx: PathContext, node: LineNode | VectorNode): void
     ctx.lineTo(node.width - Math.min(endTrim, room), node.height / 2);
     return;
   }
-  const runs = openRuns(node);
-  for (const chain of networkGeometry(node.network).chains) {
-    const curves = chain.steps.map((step) => stepCubic(node.network, step));
+  // What is drawn: with its corners rounded.
+  const network = displayNetworkOf(node);
+  const runs = openRuns(network);
+  for (const chain of networkGeometry(network).chains) {
+    const curves = chain.steps.map((step) => stepCubic(network, step));
     const run = runs.find((candidate) => candidate.steps === chain.steps);
     const last = curves.length - 1;
     if (run && last >= 0) {
@@ -307,7 +285,7 @@ function traceTrimmedStroke(ctx: PathContext, node: LineNode | VectorNode): void
     });
     if (chain.closed && curves.length > 0) ctx.closePath();
   }
-  traceBranchJoins(ctx, node.network);
+  traceBranchJoins(ctx, network);
 }
 
 /** Traces the path a layer's stroke is drawn along: its outline, made room for arrowheads where it has them. */

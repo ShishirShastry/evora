@@ -98,7 +98,7 @@ export function TextDetails({ layers, font, style, set }: TextDetailsProps) {
           </a>
         )}
       </Row>
-      <Row>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <button type="button" className="ev-icon-button !w-auto px-2 text-[11px]" title="Bulleted list for these paragraphs (Ctrl+Shift+8)" onClick={() => editParagraphs(store, 'Change list', ids, (doc, id, a, b) => toggleParagraphList(doc, id, a, b, 'BULLETED'))}>
           • List
         </button>
@@ -114,7 +114,7 @@ export function TextDetails({ layers, font, style, set }: TextDetailsProps) {
         <button type="button" className="ev-icon-button ml-auto !w-auto px-2 text-[11px]" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? 'Less' : 'Type details'}
         </button>
-      </Row>
+      </div>
       {decoration !== 'NONE' && (
         <Row>
           <SelectField<TextDecorationStyle>

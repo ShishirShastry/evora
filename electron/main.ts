@@ -26,6 +26,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHANNELS, desktopCsp, normalizeServerUrl, type CloseAction, type DesktopInfo, type DiskLink, type DocState, type GoogleSignInResult, type McpReply, type NativeEdit, type RecoveryEntry, type SaveRequest, type ServerCheck } from '../src/persistence/desktopContract.js';
+import { dateLocale } from '../src/i18n/translate.js';
 import { APP_ORIGIN, APP_URL, hasBuiltApp, registerAppScheme, serveApp } from './appProtocol.js';
 import {
   AUTH_SCHEME,
@@ -71,6 +72,7 @@ import { startMcpBridge } from './mcpBridge.js';
 import { loadSettings, rememberWindow, saveSettings, savedWindowState } from './settings.js';
 import { SMOKE_TEST, prepareSmokeTest, runSmokeTest } from './smoke.js';
 import { checkForUpdates, installUpdate, watchUpdates } from './updates.js';
+import { inWords, say, useWords } from './words.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -209,8 +211,8 @@ function createWindow(): WindowRecord {
   window.webContents.on('context-menu', (_event, params) => {
     if (!params.isEditable || !params.misspelledWord) return;
     const items: Electron.MenuItemConstructorOptions[] = params.dictionarySuggestions.slice(0, 6).map((word) => ({ label: word, click: () => window.webContents.replaceMisspelling(word) }));
-    if (items.length === 0) items.push({ label: 'No suggestions', enabled: false });
-    items.push({ type: 'separator' }, { label: 'Add to dictionary', click: () => window.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord) });
+    if (items.length === 0) items.push({ label: say('No suggestions'), enabled: false });
+    items.push({ type: 'separator' }, { label: say('Add to dictionary'), click: () => window.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord) });
     Menu.buildFromTemplate(items).popup({ window });
   });
   window.webContents.once('did-finish-load', reveal);
@@ -246,7 +248,7 @@ function createWindow(): WindowRecord {
     if (details.reason === 'clean-exit' || window.isDestroyed()) return;
     record.ready = false;
     void dialog
-      .showMessageBox(window, {
+      .showMessageBox(window, inWords({
         type: 'error',
         message: 'Evora’s window stopped working.',
         detail: `(${details.reason}) Reload it to carry on: the file you had open is restored from what was saved automatically.`,
@@ -254,7 +256,7 @@ function createWindow(): WindowRecord {
         defaultId: 0,
         cancelId: 1,
         noLink: true,
-      })
+      }))
       .then(({ response }) => {
         if (window.isDestroyed()) return;
         if (response === 0) contents.reload();
@@ -266,7 +268,7 @@ function createWindow(): WindowRecord {
   });
   contents.on('unresponsive', () => {
     void dialog
-      .showMessageBox(window, {
+      .showMessageBox(window, inWords({
         type: 'warning',
         message: 'Evora is not responding.',
         detail: 'You can wait for it, or reload the window. The file you had open is restored from what was saved automatically.',
@@ -274,7 +276,7 @@ function createWindow(): WindowRecord {
         defaultId: 0,
         cancelId: 0,
         noLink: true,
-      })
+      }))
       .then(({ response }) => {
         if (response !== 1 || window.isDestroyed()) return;
         record.ready = false;
@@ -317,7 +319,7 @@ function onClose(record: WindowRecord, event: Electron.Event): void {
     const doc = record.doc;
     if (doc?.editor && doc.dirty && doc.path) {
       bringForward(record.window);
-      const { response } = await dialog.showMessageBox(record.window, {
+      const { response } = await dialog.showMessageBox(record.window, inWords({
         type: 'warning',
         message: `Save the changes to “${basename(doc.path)}” before closing?`,
         detail: 'If you do not save, the changes stay in Evora’s own files on this computer, but the file on disk keeps its last saved version.',
@@ -325,7 +327,7 @@ function onClose(record: WindowRecord, event: Electron.Event): void {
         defaultId: 0,
         cancelId: 2,
         noLink: true,
-      });
+      }));
       if (response === 2) {
         record.closing = false;
         quitting = false;
@@ -356,7 +358,7 @@ function openPath(path: string, target: WindowRecord | null = mainWindow()): voi
   try {
     file = readDiskFile(full);
   } catch (error) {
-    void dialog.showMessageBox({ type: 'error', message: `${basename(full)} could not be opened.`, detail: error instanceof Error ? error.message : String(error) });
+    void dialog.showMessageBox(inWords({ type: 'error', message: `${basename(full)} could not be opened.`, detail: error instanceof Error ? error.message : String(error) }));
     return;
   }
   addRecent(full);
@@ -439,12 +441,12 @@ function runSpecial(window: BrowserWindow | null, id: SpecialItem['id']): void {
       void checkForUpdates(true);
       return;
     case 'about': {
-      const options = {
+      const options = inWords({
         type: 'info' as const,
         message: `Evora ${app.getVersion()}`,
         detail: `A free, open-source, local-first design tool. MIT licence.\n\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
         buttons: ['OK'],
-      };
+      });
       if (window) void dialog.showMessageBox(window, options);
       else void dialog.showMessageBox(options);
       return;
@@ -589,6 +591,10 @@ function registerBridge(): void {
   handle(CHANNELS.setSettings, async (_event, patch: Parameters<typeof saveSettings>[0]) => {
     const before = loadSettings();
     const after = saveSettings(patch);
+    if (after.language !== before.language) {
+      useWords(after.language);
+      rebuildMenu();
+    }
     if (after.serverUrl !== before.serverUrl) {
       // The pages' security policy names the server, and the app reads it when it starts: each window saves and reloads.
       setTimeout(() => {
@@ -692,7 +698,7 @@ function showRefusal(reason: RefusalReason): void {
   if (refusalShowing || !refusalShown(reason)) return;
   refusalShowing = true;
   void dialog
-    .showMessageBox({ type: 'warning', message: 'Signing in with Google', detail: refusalMessage(reason), buttons: ['OK'] })
+    .showMessageBox(inWords({ type: 'warning', message: 'Signing in with Google', detail: refusalMessage(reason), buttons: ['OK'] }))
     .finally(() => {
       refusalShowing = false;
     });
@@ -817,15 +823,15 @@ function secure(): void {
 
 async function offerRecovery(): Promise<void> {
   for (const entry of pendingRecoveries()) {
-    const { response } = await dialog.showMessageBox({
+    const { response } = await dialog.showMessageBox(inWords({
       type: 'question',
       message: `Evora closed unexpectedly. Recover “${entry.name}”?`,
-      detail: `Changes to ${entry.path} that were not saved, as they were at ${new Date(entry.savedAt).toLocaleString()}.`,
+      detail: `Changes to ${entry.path} that were not saved, as they were at ${new Date(entry.savedAt).toLocaleString(dateLocale())}.`,
       buttons: ['Recover', 'Discard'],
       defaultId: 0,
       cancelId: 1,
       noLink: true,
-    });
+    }));
     if (response === 0) {
       grant(entry.path);
       recoveriesAtStart.push(entry);
@@ -875,6 +881,7 @@ function start(): void {
   });
 
   void app.whenReady().then(async () => {
+    useWords(loadSettings().language);
     secure();
     if (!DEV_URL) {
       if (!hasBuiltApp(DIST)) {

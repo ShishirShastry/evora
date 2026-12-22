@@ -179,8 +179,7 @@ export function createPresentGate(): {
 
 /** What Present says when a shared file's changes have not all reached the server after waiting for them. */
 export function unsentWarning(unsent: number): string {
-  const what = unsent === 1 ? '1 change has' : `${unsent} changes have`;
-  return `${what} not reached the server yet. The presentation would show them, but they would be sent only when you open this file in the editor again. Wait for the connection, or press Present again to present anyway.`;
+  return `${unsent} ${unsent === 1 ? 'change has' : 'changes have'} not reached the server yet. The presentation would show them, but they would be sent only when you open this file in the editor again. Wait for the connection, or press Present again to present anyway.`;
 }
 
 /** What a presentation the server refused says, and what the person can do about it. */

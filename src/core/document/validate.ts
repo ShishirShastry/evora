@@ -116,7 +116,7 @@ type Raw = Record<string, unknown>;
 
 /** Imported late in the file's own order only to keep the schema imports together. */
 import { normalizeRanges } from '../text/ranges';
-import { applyLayerExtras, vertexExtras } from './validateExtras';
+import { applyLayerExtras, cleanRegionFills, vertexExtras } from './validateExtras';
 import { applyDrawExtras } from './validateDraw';
 import { motionOf, prototypeSettingsOf } from './motionTypes';
 import { siteSettingsOf } from '../site/settings';
@@ -1172,12 +1172,17 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.endArrow = oneOf(raw.endArrow, ARROW_TYPES, 'NONE');
     const profile = cleanProfile(raw.strokeWidthProfile);
     if (profile) layer.strokeWidthProfile = profile;
+    const regionFills = cleanRegionFills(raw.regionFills, raw.network, layer.network, paints);
+    if (regionFills) layer.regionFills = regionFills;
     // The box of a vector is the bounding box of its curves.
     normalizeLayoutExtras(layer, raw);
     return fitVectorNode(layer);
   } else if (layer.type === 'BOOLEAN_OPERATION') {
     layer.operation = oneOf(raw.operation, BOOLEAN_OPERATIONS, 'UNION');
-    layer.network = vectorNetwork(raw.network);  } else if (layer.type === 'SLICE') {
+    layer.network = vectorNetwork(raw.network);
+    if (raw.includeStrokes === true) layer.includeStrokes = true;
+    if (raw.includeText === true) layer.includeText = true;
+  } else if (layer.type === 'SLICE') {
     // A slice paints nothing.
     layer.fills = [];
     layer.strokes = [];

@@ -471,7 +471,7 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
 
   const stroke = (item: VectorStroke, ctm: Matrix): string => {
     if (item.path.length === 0) return '';
-    const line = `${num(item.lineWidth)} w ${item.cap === 'ROUND' ? 1 : item.cap === 'SQUARE' ? 2 : 0} J ${item.join === 'ROUND' ? 1 : item.join === 'BEVEL' ? 2 : 0} j [${item.dash.map(num).join(' ')}] 0 d\n`;
+    const line = `${num(item.lineWidth)} w ${item.cap === 'ROUND' ? 1 : item.cap === 'SQUARE' ? 2 : 0} J ${item.join === 'ROUND' ? 1 : item.join === 'BEVEL' ? 2 : 0} j ${item.miter === 10 ? '' : `${num(item.miter)} M `}[${item.dash.map(num).join(' ')}] 0 d\n`;
     if (isGradient(item.paint) && drawnAsShapes(item.paint, 'pixels')) {
       // The wedges, shown through a soft mask that is the line drawn in white.
       const area = pathArea(item.path, item.lineWidth + 2) as Area;
