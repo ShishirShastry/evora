@@ -84,17 +84,18 @@ export interface AccountRoutesOptions {
  * Proof that whoever asks is the account's owner and not someone at a session
  * left open: the current password, or for an account without one a recent sign-in.
  */
-export function ownerCheck(kit: ApiKit, emails: EmailService): (ctx: Ctx, user: UserRow, given: unknown, what: string) => Promise<void> {
+export function ownerCheck(kit: ApiKit, emails: EmailService): (ctx: Ctx, user: UserRow, given: unknown, what: 'delete' | 'password') => Promise<void> {
   const wrong = new RateLimiter(10, 15 * 60 * 1000);
   return async (ctx, user, given, what) => {
+    // Whole sentences, so that each can be translated.
     if (!user.password) {
-      if (ctx.who.kind !== 'user' || !emails.signedInRecently(ctx.who.sessionHash)) throw new kit.HttpError(403, `Sign in with Google again to ${what}`);
+      if (ctx.who.kind !== 'user' || !emails.signedInRecently(ctx.who.sessionHash)) throw new kit.HttpError(403, what === 'delete' ? 'Sign in with Google again to delete your account' : 'Sign in with Google again to change your password');
       return;
     }
     if (!wrong.allowed(user.id)) throw new kit.HttpError(429, 'Too many wrong attempts: try again later');
     if (typeof given !== 'string' || !(await verifyPassword(given, user.password))) {
       wrong.hit(user.id);
-      throw new kit.HttpError(403, `Enter your current password to ${what}`);
+      throw new kit.HttpError(403, what === 'delete' ? 'Enter your current password to delete your account' : 'Enter your current password to change your password');
     }
   };
 }
@@ -196,7 +197,7 @@ export function accountRoutes(kit: ApiKit, options: AccountRoutesOptions, check:
     route('DELETE', '/api/me', async (ctx) => {
       const user = kit.requireUser(ctx);
       const body = await ctx.json();
-      await check(ctx, user, body.password, 'delete your account');
+      await check(ctx, user, body.password, 'delete');
       const files: string[] = [];
       const touched: string[] = [];
       store.tx(() => {

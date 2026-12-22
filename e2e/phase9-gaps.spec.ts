@@ -256,10 +256,11 @@ test.describe.serial('Phase 9 gaps, two people on the collaboration server', () 
     await expect(dev.page.getByRole('status').filter({ hasText: 'This branch has been merged into Landing' })).toBeVisible();
     await expect(status(dev.page)).toHaveText('Synced');
 
-    // He tries to change it: move the rectangle, and delete it. Nothing changes, here or on the server.
+    // The fields are only to read. He tries to change it on the canvas: move the rectangle, and delete it. Nothing changes, here or on the server.
     await layer(dev.page, 'Rectangle 1').click();
-    await setField(dev.page, 'X position', '480');
+    await expect(field(dev.page, 'X position')).toBeDisabled();
     await canvas(dev.page).focus();
+    await dev.page.keyboard.press('Shift+ArrowRight');
     await dev.page.keyboard.press('Delete');
     await expect(layer(dev.page, 'Rectangle 1')).toBeVisible();
     await dev.page.reload();
@@ -276,7 +277,7 @@ test.describe.serial('Phase 9 gaps, two people on the collaboration server', () 
       return body.registers.filter((register) => /(^|[:/.])x$/.test(register.k)).map((register) => register.v);
     }, branchId);
     expect(held.length).toBeGreaterThan(0);
-    expect(held).not.toContain(480);
+    expect(held).not.toContain(10);
 
     // In the file browser, the merged branch is no longer listed under Landing.
     await dev.page.goto('/');

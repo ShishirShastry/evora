@@ -757,7 +757,7 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
       if (color === null) throw new HttpError(400, 'color must be written as #rrggbb');
       const secret = body.password === undefined ? undefined : password(body);
       // Whoever finds a session left open cannot take the account over with a password of their own.
-      if (secret !== undefined) await checkOwner(ctx, user, body.currentPassword, 'change your password');
+      if (secret !== undefined) await checkOwner(ctx, user, body.currentPassword, 'password');
       const hashed = secret === undefined ? undefined : await hashPassword(secret);
       store.tx(() => {
         if (name !== undefined) store.run(`UPDATE users SET name = ? WHERE id = ?`, name, user.id);
