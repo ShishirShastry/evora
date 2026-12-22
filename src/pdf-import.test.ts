@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   addLayer,
   approximateMeasurer,
@@ -24,6 +24,12 @@ import { MemoryStorage } from './persistence/storage';
  * PDF import: hand-written PDF files (each object and the cross-reference
  * table written out here), read by PDF.js and turned into layers.
  */
+
+// PDF.js is large and is loaded when it is first needed. On a busy machine that takes
+// longer than a test may, so it is loaded before the first one.
+beforeAll(async () => {
+  await import('pdfjs-dist/legacy/build/pdf.mjs');
+}, 120_000);
 
 /** A PDF file of the given objects (numbered from 1; object 1 is the catalog), with a correct cross-reference table. */
 function pdfFile(objects: (string | Uint8Array)[]): Uint8Array {
