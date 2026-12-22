@@ -15,14 +15,18 @@ import {
   patchNode,
   readFig,
   readZip,
+  restoreLayout,
   sha256Hex,
   writeFig,
+  type Document,
   type FigEnvironment,
   type KiwiObject,
   type LayerPatch,
   type TextNode,
 } from './core';
-import { iconFontFile } from './persistence/fig';
+import { figGlyphCommands } from './core/fig/figIcons';
+import { exportFigBytes, iconFontFile, importFigBytes } from './persistence/fig';
+import type { DocumentStorage } from './persistence/storage';
 
 /** The icons of icon fonts in `.fig` files, shown by the shapes Figma keeps where the font is not installed. */
 
@@ -127,6 +131,59 @@ describe('icon fonts in .fig files', () => {
     expect(file.layout('home').glyphs[0]!.bbox.maxX).toBe(800);
     // A name it has no shape for is boxes, one for each letter.
     expect(drawn('chev')).toEqual([4, 2400]);
+  });
+
+  it('writes the shapes back, beside a text and beside the instance that shows it', async () => {
+    let doc = createDocument('Icons');
+    const page = getPages(doc)[0]!.id;
+    const look = { fontFamily: 'Font Awesome 5 Free', fontWeight: 900, fontSize: 20, lineHeight: 30, textAlign: 'CENTER', textAutoResize: 'NONE', width: 40, height: 50, verticalAlign: 'MIDDLE' };
+    const icon = (base: Document, parent: string, characters: string) => addLayer(base, 'TEXT', parent, { name: 'Icon', characters, ...look } as LayerPatch);
+    // An icon in a button, shown by a card: its instance is two instances deep.
+    const button = addLayer(doc, 'FRAME', page, { name: 'Button', width: 100, height: 60 } as LayerPatch);
+    const inButton = icon(button.doc, button.id, 'chevron-down');
+    const buttonMade = createComponent(inButton.doc, [button.id])!;
+    const card = addLayer(buttonMade.doc, 'FRAME', page, { name: 'Card', width: 200, height: 100 } as LayerPatch);
+    const inCard = createInstance(card.doc, buttonMade.id, { parentId: card.id, at: { x: 0, y: 0 } })!;
+    const cardMade = createComponent(inCard.doc, [card.id])!;
+    const used = createInstance(cardMade.doc, cardMade.id, { parentId: page, at: { x: 0, y: 300 } })!;
+    doc = icon(used.doc, page, 'home').doc;
+    const plain = icon(doc, page, 'home and away');
+    doc = icon(plain.doc, page, 'no-such-icon').doc;
+    // Instances get their layers.
+    doc = restoreLayout({ ...doc, nodes: {} }, doc, approximateMeasurer);
+
+    // The embedded font, as a `.fig` file with these icons leaves it.
+    const file = iconFontFile({ family: 'Font Awesome 5 Free', weight: 900, italic: false, ascent: 950, descent: -200, icons: [['chevron-down', 0.5, 625], ['home', 0.8, 1125]].map(([text, size, advance]) => ({ text: text as string, advance: advance as number, commands: figGlyphCommands(square(size as number))! })) });
+    const hash = await sha256Hex(file);
+    doc = { ...doc, assets: { [hash]: { mimeType: 'font/ttf', width: 1, height: 1, name: 'icons.ttf', font: { family: 'Font Awesome 5 Free', weight: 900, italic: false, source: 'figma' } } } };
+    const kept = new Map([[hash, { mimeType: 'font/ttf', bytes: file.slice().buffer }]]);
+    let saved: Document | null = null;
+    const storage = { loadAsset: async (key: string) => kept.get(key) ?? null, saveAsset: async (key: string, asset: { mimeType: string; bytes: ArrayBuffer }) => void kept.set(key, asset), save: async (next: { document: Document }) => void (saved = next.document) } as unknown as DocumentStorage;
+    const { bytes } = await exportFigBytes(storage, doc);
+
+    const canvas = (await readZip(bytes, env.inflateRaw)).find((entry) => entry.name === 'canvas.fig')!.bytes;
+    const view = new DataView(canvas.buffer, canvas.byteOffset, canvas.byteLength);
+    const first = view.getUint32(12, true);
+    const message = compileSchema(decodeBinarySchema(new Uint8Array(zlib.inflateRawSync(canvas.subarray(16, 16 + first))))).decode('Message', new Uint8Array(zlib.inflateRawSync(canvas.subarray(20 + first))));
+    const changes = message.nodeChanges as KiwiObject[];
+    const drawn = changes.filter((change) => change.derivedTextData).map((change) => [(change.textData as KiwiObject).characters, change.derivedTextData as KiwiObject] as const);
+    expect(drawn.map(([text]) => text).sort()).toEqual(['chevron-down', 'home']);
+    // In the middle of its box and of its line: 27.5 px across (22.5 wide in 40), its own line of 23 px in one of 30.
+    const home = drawn.find(([text]) => text === 'home')![1];
+    expect(home.glyphs).toMatchObject([{ fontSize: 20, advance: 1.125, position: { x: 8.75, y: 32.5 } }]);
+    expect(home.baselines).toMatchObject([{ lineY: 10, lineHeight: 30, width: 22.5 }]);
+    expect(home.fontMetaData).toMatchObject([{ key: { family: 'Font Awesome 5 Free', style: 'Solid' }, fontWeight: 900 }]);
+    // An outline is written once however many texts show it.
+    expect(message.blobs).toHaveLength(2);
+    const outer = changes.filter((change) => change.type === 'INSTANCE').map((change) => (change.derivedSymbolData as KiwiObject[]).map((entry) => ((entry.guidPath as KiwiObject).guids as KiwiObject[]).length));
+    expect(outer.sort()).toEqual([[1], [2]]);
+
+    // Opened again, the file has its icons, though the font is nowhere.
+    await importFigBytes(storage, bytes, 'Icons.fig');
+    const again = Object.entries(saved!.assets).filter(([, asset]) => asset.font);
+    expect(again.map(([, asset]) => asset.font)).toEqual([{ family: 'Font Awesome 5 Free', weight: 900, italic: false, source: 'figma' }]);
+    const opened = fontkit.create(new Uint8Array(kept.get(again[0]![0])!.bytes) as unknown as Buffer) as fontkitModule.Font;
+    expect(['chevron-down', 'home'].map((text) => [opened.layout(text).glyphs.length, opened.layout(text).advanceWidth, opened.layout(text).glyphs[0]!.bbox.maxX])).toEqual([[1, 625, 500], [1, 1125, 800]]);
   });
 
   it('takes nothing from texts in other fonts', async () => {

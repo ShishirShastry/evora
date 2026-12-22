@@ -1,6 +1,7 @@
-import type { TextNode } from '../document/schema';
+import type { Document, FrameNode, NodeId, TextNode } from '../document/schema';
 import type { TextMeasurer, TextStyle } from '../text/layout';
 import { list, num, obj, str } from './figFields';
+import { figFontName } from './figText';
 import type { KiwiObject, KiwiValue } from './kiwi';
 
 /**
@@ -13,6 +14,9 @@ import type { KiwiObject, KiwiValue } from './kiwi';
  * (src/persistence/fig.ts), which is embedded in the document and used where
  * the real one is not installed. An icon shows for as long as its text is a
  * name the file has a shape for, wherever it is used.
+ *
+ * Saving writes the shapes back beside the texts, as Figma keeps them, so
+ * that the icons still show where the font is not installed.
  */
 
 /** One path command of a shape, in thousandths of the font's size, y up. */
@@ -153,5 +157,105 @@ export function* figDrawnTexts(changes: readonly KiwiObject[]): Generator<{ chan
       const entry = obj(item);
       if (entry.derivedTextData && list(obj(entry.derivedTextData).glyphs).length === 1) yield { change, path: list(obj(entry.guidPath).guids), derived: obj(entry.derivedTextData) };
     }
+  }
+}
+
+const isIconText = (node: TextNode): boolean => isIconFamily(node.fontFamily) && ICON_TEXT.test(node.characters) && node.styleRanges.length === 0 && node.textCase === 'ORIGINAL';
+
+/** The icons a document shows, each once: what a font is asked for to write them with their shapes. */
+export function figIconTexts(doc: Document): { family: string; weight: number; italic: boolean; text: string }[] {
+  const found = new Map<string, { family: string; weight: number; italic: boolean; text: string }>();
+  for (const id in doc.nodes) {
+    const node = doc.nodes[id];
+    if (node?.type !== 'TEXT' || !isIconText(node)) continue;
+    const key = `${faceKey(node)}|${node.characters}`;
+    if (!found.has(key)) found.set(key, { family: node.fontFamily, weight: node.fontWeight, italic: node.italic, text: node.characters });
+  }
+  return [...found.values()];
+}
+
+/** The bytes Figma keeps for the outline of a glyph (see `figGlyphCommands`). */
+export function figGlyphBytes(commands: readonly FigIconCommand[]): Uint8Array {
+  const kinds: Record<FigIconCommand['command'], number> = { closePath: 0, moveTo: 1, lineTo: 2, quadraticCurveTo: 3, bezierCurveTo: 4 };
+  const bytes = new Uint8Array(1 + commands.reduce((sum, { args }) => sum + 1 + args.length * 4, 0));
+  const view = new DataView(bytes.buffer);
+  let at = 1;
+  for (const { command, args } of commands) {
+    bytes[at++] = kinds[command];
+    for (const value of args) {
+      view.setFloat32(at, value / 1000, true);
+      at += 4;
+    }
+  }
+  return bytes;
+}
+
+/** Writes icons as Figma keeps them: the shape drawn for each text, beside the text or, in an instance, beside the instance. */
+export class FigIconsOut {
+  private readonly faces = new Map<string, { font: FigIconFont; icons: Map<string, FigIcon & { blob?: number }> }>();
+  private inside: Map<NodeId, TextNode[]> | null = null;
+
+  constructor(
+    private readonly doc: Document,
+    fonts: readonly FigIconFont[],
+    private readonly guid: (id: NodeId) => KiwiObject,
+    private readonly blobs: KiwiObject[],
+  ) {
+    for (const font of fonts) this.faces.set(faceKey({ fontFamily: font.family, fontWeight: font.weight, italic: font.italic }), { font, icons: new Map(font.icons.map((icon) => [icon.text, { ...icon }])) });
+  }
+
+  /** The fields of a text that say how it is drawn; none for a text that is no icon, or one without a known shape. */
+  drawn(node: TextNode): KiwiObject {
+    const face = isIconText(node) ? this.faces.get(faceKey(node)) : undefined;
+    const icon = face?.icons.get(node.characters);
+    if (!face || !icon) return {};
+    if (icon.blob === undefined) icon.blob = this.blobs.push({ bytes: figGlyphBytes(icon.commands) }) - 1;
+    const size = node.fontSize;
+    const { ascent, descent } = face.font;
+    const own = ((ascent - descent) / 1000) * size;
+    const lineHeight = node.lineHeight ?? own;
+    const width = (icon.advance / 1000) * size;
+    const lineY = (node.height - lineHeight) * (node.verticalAlign === 'MIDDLE' ? 0.5 : node.verticalAlign === 'BOTTOM' ? 1 : 0);
+    const position = { x: (node.width - width) * (node.textAlign === 'CENTER' ? 0.5 : node.textAlign === 'RIGHT' ? 1 : 0), y: lineY + (lineHeight - own) / 2 + (ascent / 1000) * size };
+    return {
+      derivedTextData: {
+        layoutSize: { x: node.width, y: node.height },
+        baselines: [{ position, width, lineY, lineHeight, lineAscent: position.y - lineY, firstCharacter: 0, endCharacter: node.characters.length }],
+        glyphs: [{ commandsBlob: icon.blob, position, fontSize: size, firstCharacter: 0, advance: icon.advance / 1000, rotation: 0 }],
+        fontMetaData: [{ key: figFontName(node.fontFamily, node.fontWeight, node.italic), fontLineHeight: (ascent - descent) / 1000, fontStyle: node.italic ? 'ITALIC' : 'NORMAL', fontWeight: node.fontWeight }],
+        truncationStartIndex: -1,
+        truncatedHeight: -1,
+        derivedLines: [{ directionality: 'LTR' }],
+      },
+    };
+  }
+
+  /** The fields of an instance that say how the icons in it are drawn, those in instances inside it too. */
+  drawnInside(instance: FrameNode): KiwiObject {
+    if (this.faces.size === 0) return {};
+    const { nodes } = this.doc;
+    if (!this.inside) {
+      this.inside = new Map();
+      for (const id in nodes) {
+        const text = nodes[id];
+        if (text?.type !== 'TEXT' || text.sourceId === null || !isIconText(text)) continue;
+        let around = nodes[text.parentId];
+        while (around && around.type !== 'PAGE' && !(around.type === 'FRAME' && around.kind === 'INSTANCE' && around.sourceId === null)) around = nodes[around.parentId];
+        if (!around || around.type === 'PAGE') continue;
+        const texts = this.inside.get(around.id);
+        if (texts) texts.push(text);
+        else this.inside.set(around.id, [text]);
+      }
+    }
+    const entries: KiwiObject[] = [];
+    for (const text of this.inside.get(instance.id) ?? []) {
+      const drawn = this.drawn(text);
+      if (!drawn.derivedTextData) continue;
+      // The way to the text: the instances it is in, from the outermost, and the text, each as its component has it.
+      const path = [text.sourceId as NodeId];
+      for (let around = nodes[text.parentId]; around && around.type !== 'PAGE' && around.id !== instance.id; around = nodes[around.parentId]) if (around.type === 'FRAME' && around.kind === 'INSTANCE' && around.sourceId !== null) path.unshift(around.sourceId);
+      entries.push({ guidPath: { guids: path.map((id) => this.guid(id)) }, size: { x: text.width, y: text.height }, ...drawn });
+    }
+    return entries.length > 0 ? { derivedSymbolData: entries, derivedSymbolDataLayoutVersion: 1 } : {};
   }
 }
