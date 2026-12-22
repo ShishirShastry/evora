@@ -337,7 +337,7 @@ export class Hub {
       return;
     }
     const docId = client.docId as string;
-    let result: { seq: number; kept: StoredRegister[] };
+    let result: { seq: number; kept: StoredRegister[]; stale: StoredRegister[] };
     try {
       result = this.store.applyRegisters(docId, message.ops as Register[]);
     } catch (error) {
@@ -348,7 +348,7 @@ export class Hub {
       } else this.send(client, { t: 'rejected', id, reason: 'The document no longer exists' });
       return;
     }
-    this.send(client, { t: 'ack', id, seq: result.seq });
+    this.send(client, { t: 'ack', id, seq: result.seq, ...(result.stale.length > 0 ? { stale: result.stale } : {}) });
     if (result.kept.length > 0) this.broadcast(docId, { t: 'ops', seq: result.seq, ops: result.kept, from: client.clientId }, client);
   }
 

@@ -107,6 +107,27 @@ export interface Register {
   /** Any JSON value; null for "removed". */
   v: unknown;
   c: Clock;
+  /**
+   * For a text's characters and the styles of its parts, sent by a client that merges texts: the clocks of
+   * both registers as the change was made from them (see `textBase`). The server keeps the change only if it
+   * still holds those; otherwise it answers with what it holds, and the client merges the two and sends again.
+   * Left out, the later clock wins as for every other register.
+   */
+  b?: string;
+}
+
+/** The properties that make up a text: changed together, and merged rather than replaced. */
+export const TEXT_PROPS = ['characters', 'styleRanges'] as const;
+
+/** The layer whose text a register is part of, or null for any other register. */
+export function textNodeOf(key: string): string | null {
+  const parsed = parseKey(key);
+  return parsed.kind === 'node' && (TEXT_PROPS as readonly string[]).includes(parsed.prop) ? parsed.nodeId : null;
+}
+
+/** Which version of a text a change was made from: the clocks of its registers. */
+export function textBase(clockOf: (key: string) => Clock | undefined, nodeId: string): string {
+  return TEXT_PROPS.map((prop) => clockOf(nodeKey(nodeId, prop)) ?? '').join('|');
 }
 
 /** A register as the server keeps it: with the server's sequence number of the change that set it. */
@@ -350,8 +371,11 @@ export type ServerMessage =
   | { t: 'welcome'; seq: number; full: boolean; registers: StoredRegister[]; you: Peer; peers: Peer[]; doc: DocInfo }
   /** Changes from someone else, already applied on the server. */
   | { t: 'ops'; seq: number; ops: StoredRegister[]; from: string }
-  /** Your changes with this ID were kept, up to this sequence number. */
-  | { t: 'ack'; id: string; seq: number }
+  /**
+   * Your changes with this ID were kept, up to this sequence number. `stale`: except those to these texts, which someone
+   * else had changed since the version yours were made from (`Register.b`); this is what the server holds of them.
+   */
+  | { t: 'ack'; id: string; seq: number; stale?: StoredRegister[] }
   /** Your changes with this ID were not kept (you may not edit, or they were not valid). */
   | { t: 'rejected'; id: string; reason: string }
   | { t: 'presence'; peer: Peer }

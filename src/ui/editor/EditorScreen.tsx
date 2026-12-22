@@ -56,6 +56,7 @@ import { CollabDialogs, toggleCommentTool } from '../collab/EditorChrome';
 import { useAccount, useGuest } from '../collab/hooks';
 import { GuestPrompt } from '../collab/Screens';
 import { AccessGate } from '../collab/AccessGate';
+import { AccessCover } from '../collab/AccessCover';
 import { SharingSync } from '../collab/SharingSync';
 import { createCollabSession, type CollabSession } from '../collab/session';
 import { PanelResizer } from '../components/PanelResizer';
@@ -1064,6 +1065,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         />
       )}
       <CollabDialogs storage={storage} />
+      <AccessCover signedIn={currentAuth().token !== null} onExit={onExit} />
       </LibraryUpdatesContext.Provider>
       </CollabContext.Provider>
     </EditorContext.Provider>

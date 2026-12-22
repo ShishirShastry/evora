@@ -18,7 +18,7 @@ interface RoleSelectProps {
 export function RoleSelect({ label, value, onChange, roles = ['owner', 'editor', 'viewer'], disabled }: RoleSelectProps) {
   const offered = roles.includes(value) ? roles : [value, ...roles];
   return (
-    <select aria-label={label} className="ev-field !h-7 !w-auto flex-none !pr-1" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as Role)}>
+    <select aria-label={label} className="ev-field !h-7 !w-auto flex-none" value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as Role)}>
       {offered.map((role) => (
         <option key={role} value={role}>
           {ROLE_LABELS[role]}

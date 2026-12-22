@@ -35,6 +35,10 @@ import {
   type User,
   type UserRef,
   type Workspace,
+  TEXT_PROPS,
+  nodeKey,
+  textBase,
+  textNodeOf,
 } from '../src/collab/protocol.ts';
 
 // ------------------------------------------------------------------ rows
@@ -994,7 +998,7 @@ export class Store {
    * changes that were kept (the last for each key) and the document's
    * sequence number afterwards.
    */
-  applyRegisters(docId: string, ops: Register[]): { seq: number; kept: StoredRegister[] } {
+  applyRegisters(docId: string, ops: Register[]): { seq: number; kept: StoredRegister[]; stale: StoredRegister[] } {
     return this.tx(() => {
       const found = this.one<{ seq: number }>(`SELECT seq FROM documents WHERE id = ?`, docId);
       if (!found) throw new Error(`No document ${docId}`);
@@ -1005,8 +1009,16 @@ export class Store {
       const doc = this.one<{ seq: number }>(`SELECT seq FROM documents WHERE id = ?`, docId) as { seq: number };
       let seq = Number(doc.seq);
       const kept = new Map<string, StoredRegister>();
+      // Texts changed by someone else since the version these changes were made from: left as they are, for the client to merge.
+      const outdated = new Set<string>();
+      for (const op of ops) {
+        const node = typeof op.b === 'string' ? textNodeOf(op.k) : null;
+        if (node && !outdated.has(node) && textBase((key) => this.register(docId, key)?.c, node) !== op.b) outdated.add(node);
+      }
+      const stale = [...outdated].flatMap((node) => TEXT_PROPS.map((prop) => this.register(docId, nodeKey(node, prop))).filter((held) => held !== undefined));
       for (const op of ops) {
         observe(this.clock, op.c);
+        if (outdated.size > 0 && op.b !== undefined && outdated.has(textNodeOf(op.k) ?? '')) continue;
         const held = kept.get(op.k) ?? this.register(docId, op.k);
         if (!wins(op, held)) continue;
         seq++;
@@ -1030,7 +1042,7 @@ export class Store {
         for (const hook of this.hooks) hook.afterApply?.(docId, [...kept.values()]);
         this.emit({ type: 'change', docId, keys: [...kept.keys()], seq });
       }
-      return { seq, kept: [...kept.values()].sort((a, b) => a.s - b.s) };
+      return { seq, kept: [...kept.values()].sort((a, b) => a.s - b.s), stale };
     });
   }
 

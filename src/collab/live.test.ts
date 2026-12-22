@@ -21,6 +21,8 @@ import { OfflineStore } from './offline';
 import {
   canEdit,
   makeClock,
+  textBase,
+  textNodeOf,
   wins,
   type ClientMessage,
   type CommentEvent,
@@ -105,6 +107,8 @@ class FakeServer {
   accepting = true;
   reachable = true;
   rejectNext = 0;
+  /** The next batch arrives, but the connection is lost before the answer does. */
+  dropNextAck = false;
   linkAccess: LinkAccess = 'none';
 
   constructor(doc: Document) {
@@ -160,13 +164,26 @@ class FakeServer {
         }
         this.seq++;
         const kept: StoredRegister[] = [];
-        for (const register of message.ops) {
+        const outdated = new Set<string>();
+        for (const { k, b } of message.ops) {
+          const node = b === undefined ? null : textNodeOf(k);
+          if (node && textBase((key) => this.registers.get(key)?.c, node) !== b) outdated.add(node);
+        }
+        const stale = [...this.registers.values()].filter((register) => outdated.has(textNodeOf(register.k) ?? ''));
+        for (const { b, ...register } of message.ops) {
+          if (b !== undefined && outdated.has(textNodeOf(register.k) ?? '')) continue;
           if (!wins(register, this.registers.get(register.k))) continue;
           const stored = { ...register, s: this.seq };
           this.registers.set(register.k, stored);
           kept.push(stored);
         }
-        socket.deliver({ t: 'ack', id: message.id, seq: this.seq });
+        if (this.dropNextAck) {
+          this.dropNextAck = false;
+          for (const other of this.joined) if (other !== socket) other.deliver({ t: 'ops', seq: this.seq, ops: kept, from: socket.clientId as string });
+          socket.close();
+          return;
+        }
+        socket.deliver({ t: 'ack', id: message.id, seq: this.seq, ...(stale.length > 0 ? { stale } : {}) });
         if (kept.length > 0) for (const other of this.joined) if (other !== socket) other.deliver({ t: 'ops', seq: this.seq, ops: kept, from: socket.clientId as string });
         break;
       }
@@ -557,8 +574,48 @@ describe('editing a shared document live', () => {
     await settle();
     expect(alice.live.status()).toBe('denied');
     expect(access).toEqual(['viewer', null]);
-    await settle(30_000);
-    expect(server.connections).toHaveLength(1);
+  });
+
+  it('carries on by itself when access is given back, with what was typed before it went', async () => {
+    const { doc, rect } = base();
+    const server = new FakeServer(doc);
+    server.roles.set('alice', 'editor');
+    const network = new EventTarget();
+    const alice = await join(server, 'alice', { network });
+    await settle();
+    server.setRole('alice', null);
+    alice.store.getState().apply('Rename', (d) => patchNode(d, rect, { name: 'Just before' }));
+    await settle(200);
+    expect(alice.live.status()).toBe('denied');
+    expect(alice.store.getState().readOnly).toBe(true);
+    expect(alice.live.pendingCount()).toBe(1);
+    // It asks now and then, less and less often, and stays refused meanwhile.
+    await settle(60_000);
+    expect(alice.live.status()).toBe('denied');
+    expect(server.connections.length).toBeGreaterThan(2);
+    expect(server.connections.length).toBeLessThan(9);
+    server.setRole('alice', 'editor');
+    network.dispatchEvent(new Event('focus'));
+    await settle(200);
+    expect(alice.live.status()).toBe('online');
+    expect(alice.store.getState().readOnly).toBe(false);
+    expect(alice.live.pendingCount()).toBe(0);
+    expect(server.doc().nodes[rect]).toMatchObject({ name: 'Just before' });
+  });
+
+  it('says how much was lost when edit rights go before it was sent', async () => {
+    const { doc, rect } = base();
+    const server = new FakeServer(doc);
+    server.roles.set('alice', 'editor');
+    const alice = await join(server, 'alice');
+    await settle();
+    const lost: number[] = [];
+    alice.live.onDropped((count) => lost.push(count));
+    server.setRole('alice', 'viewer');
+    alice.store.getState().apply('Rename', (d) => patchNode(d, rect, { name: 'Too late' }));
+    await settle();
+    expect(lost).toEqual([1]);
+    expect(nodeOf(alice, rect)).toMatchObject({ name: 'Box' });
   });
 
   it('shares where everyone is, at most every 30 ms, and forgets those who leave', async () => {
@@ -790,5 +847,119 @@ describe('opening a shared document', () => {
     expect(server.doc().nodes[rect]?.name).toBe('Made offline');
     expect(store.getState().doc).toEqual(server.doc());
     expect(getChildIds(store.getState().doc, null)).toHaveLength(1);
+  });
+});
+
+describe('undoing after someone else changed the same thing', () => {
+  it('leaves their later value, in undo and in redo, and still takes back the rest of the step', async () => {
+    const { doc, rect } = base();
+    const server = new FakeServer(doc);
+    server.roles.set('alice', 'editor');
+    server.roles.set('bob', 'editor');
+    const alice = await join(server, 'alice');
+    const bob = await join(server, 'bob');
+    await settle();
+    alice.store.getState().apply('Change', (d) => patchNode(d, rect, { opacity: 0.5, name: 'Alice' }));
+    await settle();
+    bob.store.getState().apply('Fade', (d) => patchNode(d, rect, { opacity: 0.2 }));
+    await settle();
+    alice.store.getState().undo();
+    await settle();
+    expect(nodeOf(bob, rect)).toMatchObject({ opacity: 0.2, name: 'Box' });
+    alice.store.getState().redo();
+    await settle();
+    expect(nodeOf(bob, rect)).toMatchObject({ opacity: 0.2, name: 'Alice' });
+    expect(alice.store.getState().doc).toEqual(bob.store.getState().doc);
+  });
+});
+
+describe('two people typing in one text', () => {
+  async function together(characters = 'Quarterly figures', options: Parameters<typeof join>[2] = {}): Promise<{ server: FakeServer; alice: Client; bob: Client; text: NodeId; type: (client: Client, at: (now: string) => number, letter: string) => void; read: (client: Client) => string }> {
+    const doc = createDocument('Shared');
+    const added = addLayer(doc, 'TEXT', getPages(doc)[0]!.id, { characters });
+    const server = new FakeServer({ ...added.doc, id: DOC_ID });
+    server.roles.set('alice', 'editor');
+    server.roles.set('bob', 'editor');
+    const alice = await join(server, 'alice', options);
+    const bob = await join(server, 'bob');
+    await settle();
+    const read = (client: Client): string => (nodeOf(client, added.id) as { characters: string }).characters;
+    const type = (client: Client, at: (now: string) => number, letter: string): void => {
+      const now = read(client);
+      const i = at(now);
+      client.store.getState().apply('Type', (d) => patchNode(d, added.id, { characters: now.slice(0, i) + letter + now.slice(i) }));
+    };
+    return { server, alice, bob, text: added.id, type, read };
+  }
+
+  it('keeps every letter of both, at the start and at the end, and ends with the same text everywhere', async () => {
+    const { server, alice, bob, text, type, read } = await together();
+    const first = 'Annual ';
+    const last = ' for the board';
+    for (let i = 0; i < last.length; i++) {
+      if (i < first.length) type(alice, () => i, first[i] as string);
+      type(bob, (now) => now.length, last[i] as string);
+      await settle(i % 3 === 0 ? 1 : 40);
+    }
+    await settle(2000);
+    expect(read(alice)).toBe('Annual Quarterly figures for the board');
+    expect(read(bob)).toBe(read(alice));
+    expect(server.doc().nodes[text]).toMatchObject({ characters: read(alice) });
+    expect(alice.live.pendingCount() + bob.live.pendingCount()).toBe(0);
+
+    // Undoing takes back only one's own letters.
+    while (alice.store.getState().undoStack.length > 0) alice.store.getState().undo();
+    await settle(2000);
+    expect(read(alice)).toBe('Quarterly figures for the board');
+    expect(read(bob)).toBe(read(alice));
+  });
+
+  it('merges what was typed offline', async () => {
+    const { server, alice, bob, type, read } = await together();
+    server.accepting = false;
+    server.drop('alice');
+    await settle(50);
+    for (const letter of 'My ') type(alice, (now) => (now.startsWith('My') ? 2 : now.startsWith('M') ? 1 : 0), letter);
+    for (const letter of ' 2026') type(bob, (now) => now.length, letter);
+    await settle(400);
+    server.accepting = true;
+    await settle(20_000);
+    expect(read(alice)).toBe('My Quarterly figures 2026');
+    expect(read(bob)).toBe(read(alice));
+  });
+
+  it('does not repeat what the server had taken in when the connection was lost before its answer', async () => {
+    const { server, alice, bob, type, read } = await together('Hello');
+    server.dropNextAck = true;
+    type(alice, (now) => now.length, '!');
+    await settle(100);
+    type(bob, () => 0, '>');
+    type(alice, (now) => now.length, '?');
+    await settle(20_000);
+    expect(read(alice)).toBe('>Hello!?');
+    expect(read(bob)).toBe(read(alice));
+  });
+
+  it('merges what this device kept after the page was closed', async () => {
+    vi.useRealTimers();
+    const offline = new OfflineStore(new IDBFactory());
+    const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    const { server, alice, bob, type, read } = await together('Hello', { offline });
+    server.accepting = false;
+    server.drop('alice');
+    await settle(50);
+    type(alice, (now) => now.length, '!');
+    type(bob, () => 0, '>');
+    await settle(3000);
+    vi.useRealTimers();
+    await wait(50);
+    alice.live.close();
+    await wait(50);
+    server.accepting = true;
+    const again = await join(server, 'alice', { offline });
+    await wait(600);
+    expect(read(again)).toBe('>Hello!');
+    expect(read(bob)).toBe('>Hello!');
   });
 });

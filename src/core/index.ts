@@ -38,6 +38,7 @@ export * from './history/diff';
 export * from './text/layout';
 export * from './text/language';
 export * from './text/ranges';
+export * from './text/merge';
 export * from './text/truncate';
 export * from './text/details';
 export * from './text/paragraphs';
