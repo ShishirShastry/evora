@@ -1316,6 +1316,11 @@ cannot be reached) is tried again after 10 s, 1 min, 5 min, 30 min, 2 h and
 after a restart; a `FILE_UPDATE` still waiting for its file to be quiet when the
 server stops is not sent.
 
+**Order.** A webhook gets its events one after the other, in the order they
+happened. An event waiting to be tried again does not hold up those after it, so
+it can come late: `timestamp` says when it happened. Two webhooks do not wait for
+each other.
+
 **Endpoints** are `http` or `https` URLs without a user name or password. The
 server refuses an endpoint whose host is, or resolves to, an address on the
 machine itself or on a private network (loopback, `10/8`, `172.16/12`,

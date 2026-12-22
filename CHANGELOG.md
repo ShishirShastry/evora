@@ -56,6 +56,7 @@ them together with Phase 10.
 
 ### Fixed
 
+- A webhook gets its events in the order they happened. Two that came close together could arrive the wrong way round.
 - Saving as `.fig` keeps the even-odd fill rule of shapes with holes, and texts, switches and swapped components set through the properties of an instance inside another instance.
 - How a layer inside an instance is sized in Auto Layout (fixed, hug, fill), whether it is locked, its corner smoothing and an ellipse's arc can be changed in that instance and stay, also in `.fig` files. Links on texts changed inside instances are read from `.fig` files too.
 - Reading a `.fig` file, an instance inside an instance that has one of its properties changed keeps the values of its others.
