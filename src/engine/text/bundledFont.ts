@@ -39,6 +39,19 @@ function files(): Record<string, string> {
   }
 }
 
+/** Every file of Inter as a font face, still to be loaded: for a worker, which has no style sheet to say what there is. */
+export function bundledFontFaces(): { script: string; face: FontFace }[] {
+  const all = files();
+  const out: { script: string; face: FontFace }[] = [];
+  for (const path in all) {
+    const match = /inter-([a-z-]+)-(\d+)-(normal|italic)\.woff2$/.exec(path);
+    if (!match || !SCRIPTS[match[1] as string]) continue;
+    const url = new URL(all[path] as string, self.location.href).href;
+    out.push({ script: match[1] as string, face: new FontFace('Inter', `url(${JSON.stringify(url)})`, { weight: match[2], style: match[3], unicodeRange: SCRIPTS[match[1] as string] }) });
+  }
+  return out;
+}
+
 /** The files Inter needs for some characters in a weight and slant, scripts less used first. */
 export async function bundledFontFiles(weight: number, italic: boolean, codes: ReadonlySet<number>): Promise<{ weight: number; unicodeRange: string; bytes: Uint8Array }[]> {
   const nearest = Math.min(900, Math.max(100, Math.round(weight / 100) * 100));
