@@ -36,6 +36,8 @@ import { useVersionsUi, versionsActions } from './state';
 
 export const MAIN_SIDE = 'review-main';
 export const BRANCH_SIDE = 'review-branch';
+/** How often the open branch's review is read again (also when the window gets focus), for what others decided meanwhile. */
+export const REVIEW_POLL_MS = 30_000;
 
 const STATUS_TONE: Record<ReviewStatus, string> = {
   draft: 'text-dim',
@@ -332,9 +334,14 @@ export function ReviewMount({ versions, reviews = defaultReviewsApi, outbox = de
   const [waiting, setWaiting] = useState(0);
   const [changedKeys, setChangedKeys] = useState<string[] | null>(null);
 
+  // Counts reads and actions: an answer that something newer has overtaken (another branch, an action of one's own) is dropped.
+  const latest = useRef(0);
   const load = useCallback(() => {
+    const mine = ++latest.current;
     reviews.get(branch.id).then(
-      (info) => versionsActions.setContext({ review: info }),
+      (info) => {
+        if (mine === latest.current) versionsActions.setContext({ review: info });
+      },
       () => undefined,
     );
   }, [reviews, branch.id]);
@@ -342,6 +349,15 @@ export function ReviewMount({ versions, reviews = defaultReviewsApi, outbox = de
   useEffect(() => {
     load();
   }, [load, revision]);
+  useEffect(() => {
+    const timer = setInterval(load, REVIEW_POLL_MS);
+    window.addEventListener('focus', load);
+    return () => {
+      latest.current += 1;
+      clearInterval(timer);
+      window.removeEventListener('focus', load);
+    };
+  }, [load]);
   useEffect(() => () => versionsActions.setContext({ review: null }), []);
 
   // What was done offline is sent when the server can be reached again: now, and whenever the browser is back online.
@@ -396,6 +412,7 @@ export function ReviewMount({ versions, reviews = defaultReviewsApi, outbox = de
         setWaiting(outbox.list(me, branch.id).length);
         say('You are offline: this is sent when the server can be reached again.');
       } else {
+        latest.current += 1;
         versionsActions.setContext({ review: result.review, branch: { ...branch, review: result.review.status } });
         say(done);
       }

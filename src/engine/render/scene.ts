@@ -3,6 +3,7 @@ import { withPaintBlend } from './paintBlend';
 import {
   approximateMeasurer,
   expandRect,
+  childrenNear,
   getChildIds,
   paintOrderChildIds,
   getWorldBounds,
@@ -29,6 +30,7 @@ import {
   type LayerNode,
   type NodeId,
   type NodeMap,
+  type ReachOf,
   type Rect,
   type ShadowEffect,
   type StrokeAlign,
@@ -429,6 +431,15 @@ export function getRenderBounds(doc: Document, id: NodeId): Rect {
   }
   cache.set(id, bounds);
   return bounds;
+}
+
+/** What `childrenNear` goes by when painting. A text on a path paints wherever the path is, so its place is not known from what it is in. */
+const paintReach: ReachOf = (doc, id) => (holdsTextOnPath(doc, id) ? null : getRenderBounds(doc, id));
+
+function holdsTextOnPath(doc: Document, id: NodeId): boolean {
+  const node = doc.nodes[id];
+  if (node?.type === 'FRAME' && node.clipsContent) return false;
+  return (node?.type === 'TEXT' && node.textPath != null) || getChildIds(doc, id).some((child) => holdsTextOnPath(doc, child));
 }
 
 /**
@@ -1489,8 +1500,17 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     scratch.push(content, stencil);
   };
 
+  /** Leaves out of a long list of children those out of view. Not where there is a mask, which goes by all it covers, nor in a frame painted the other way round. */
+  const near = (parentId: NodeId, ids: readonly NodeId[]): readonly NodeId[] => {
+    if (ids !== getChildIds(doc, parentId)) return ids;
+    const found = childrenNear(doc, parentId, visible, paintReach)?.map((i) => ids[i] as NodeId);
+    if (!found || found.some((id) => (doc.nodes[id] as LayerNode).isMask)) return ids;
+    stats.culled += ids.length - found.length;
+    return found;
+  };
+
   const drawChildren = (target: Ctx, parentId: NodeId): void => {
-    const ids = paintOrderChildIds(doc, parentId);
+    const ids = near(parentId, paintOrderChildIds(doc, parentId));
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i] as NodeId;
       const node = doc.nodes[id];
@@ -1566,7 +1586,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
       traceLayerPath(target, node);
       target.stroke();
     }
-    for (const child of getChildIds(doc, id)) drawOutline(target, child);
+    for (const child of near(id, getChildIds(doc, id))) drawOutline(target, child);
   };
 
   const drawLayer = (target: Ctx, id: NodeId): void => {
@@ -1694,7 +1714,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, pixelWidth, pixelHeight);
     }
-    for (const id of options.roots ?? getChildIds(doc, pageId)) drawOutline(ctx, id);
+    for (const id of options.roots ?? near(pageId, getChildIds(doc, pageId))) drawOutline(ctx, id);
   } else if (options.roots) for (const id of options.roots) drawLayer(ctx, id);
   else drawChildren(ctx, pageId);
   ctx.setTransform(1, 0, 0, 1, 0, 0);

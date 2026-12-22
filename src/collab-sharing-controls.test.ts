@@ -51,7 +51,7 @@ describe('viewers who may not copy, export or use Dev Mode', () => {
     setCopyRestricted(true);
     expect(copyRestricted()).toBe(true);
     expect(told).toBe(1);
-    for (const id of ['edit.copy', 'edit.copyAsPng', 'file.export', 'file.saveAs', 'view.inspectTab']) expect(RESTRICTED_COMMANDS.has(id), id).toBe(true);
+    for (const id of ['edit.copy', 'edit.copyAsPng', 'file.export', 'file.exportAnimation', 'file.exportDesign', 'file.saveAs', 'file.saveSketch', 'view.inspectTab']) expect(RESTRICTED_COMMANDS.has(id), id).toBe(true);
     expect(runCommand(getCommand('file.export')!, env)).toBe(false);
     expect(exported).toBe(0);
     expect(runCommand(getCommand('view.inspectTab')!, env)).toBe(false);

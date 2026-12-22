@@ -13,6 +13,7 @@ them together with Phase 10.
 
 ### Added
 
+- **File ▸ Publish as website…** makes a website from the frames of a page: real text, links and images, pages that fit phones and computers when frames of different widths are put together, and prototype links between pages. **Download ZIP** gives files for any web host; a shared file can also be published on your own Evora server at `/site/<name>/`, updated and taken down. Published pages run apart from the app and cannot reach accounts or files. `EVORA_SITES=off` turns publishing off on a server.
 - The Timeline's animation plays on the canvas, and shows there while the playhead is dragged.
 - **Auto-keyframe** in the Timeline: while it is on, what you change on the selected layers (on the canvas, in the Design panel or with a shortcut) becomes keyframes at the playhead, and the design itself stays as it was.
 - **Presets** in the Timeline: fade, move, scale, pop, spin, pulse, shake and bounce, added to the selected layers as ordinary keyframes, with a length, direction, distance and a stagger between layers.
@@ -26,8 +27,16 @@ them together with Phase 10.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
 
+### Changed
+
+- A `duration` in an imported design token file becomes a Timing variable (it was a number), and a `cubicBezier` an Easing variable (it was skipped).
+- Large files are much quicker to work in: pointing at, clicking and dragging a selection box over pages with thousands of layers, and panning them, no longer slow down with every layer on the page.
+
 ### Fixed
 
+- A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
+- **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
+- Granting a request for access lists the person under **People with access** at once.
 - The tools over the canvas no longer cover the lower part of a dialog, such as **Edit variables** with the Timeline open.
 - An animation's CSS colours text with `color` (not `background-color`), and gives layers of the same name a class each.
 
@@ -68,7 +77,6 @@ them together with Phase 10.
 
 ### Changed
 
-- A `duration` in an imported design token file becomes a Timing variable (it was a number), and a `cubicBezier` an Easing variable (it was skipped).
 - The Content-Security-Policy (web server and desktop app) now allows exactly `https://fonts.googleapis.com` and `https://fonts.gstatic.com` in `style-src`, `font-src` and `connect-src`.
 - **File ▸ Place image…** is now **Place image or video…**.
 - A GIF with one frame is a still image: no play button, no playback, no "first frame" export note. GIFs record their frame count when placed (optional `AssetInfo.frames`, no schema change).
