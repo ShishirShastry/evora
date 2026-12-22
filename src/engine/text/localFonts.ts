@@ -78,14 +78,16 @@ export function documentFonts(doc: Pick<Document, 'assets'>): { hash: string; in
  * when it is ready and text is measured again.
  */
 export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, storage: Pick<AssetStore, 'loadAsset'>): Promise<void> {
-  if (typeof document === 'undefined' || typeof FontFace === 'undefined' || !document.fonts) return;
+  // (A worker has a font set of its own.)
+  const fonts = typeof document === 'undefined' ? (globalThis as { fonts?: FontFaceSet }).fonts : document.fonts;
+  if (typeof FontFace === 'undefined' || !fonts) return;
   for (const { hash, info } of documentFonts(doc)) {
     if (!info.font) continue;
     const icons = iconFaces.get(hash);
     if (icons) {
       // Two files can each have some icons of the same font: those of the file that is open are looked in first.
-      document.fonts.delete(icons);
-      document.fonts.add(icons);
+      fonts.delete(icons);
+      fonts.add(icons);
       continue;
     }
     if (registered.has(hash)) continue;
@@ -97,13 +99,13 @@ export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, stora
     // The bytes are kept for shaping (OpenType features, variable axes) and for embedding in PDF and SVG.
     registerFontBytes(info.font.family, info.font.weight, info.font.italic, new Uint8Array(asset.bytes.slice(0)));
     const face = new FontFace(info.font.family, asset.bytes, fontFaceDescriptors(info.font));
-    document.fonts.add(face);
+    fonts.add(face);
     if (info.font.source === 'figma') iconFaces.set(hash, face);
     embeddedFamilies.add(info.font.family);
     try {
       await face.load();
     } catch {
-      document.fonts.delete(face);
+      fonts.delete(face);
       embeddedFamilies.delete(info.font.family);
     }
     for (const listener of listeners) listener();

@@ -2,7 +2,8 @@ import type { Font } from 'fontkit';
 import { needsShaping, type FontFeatures, type FontVariations } from '../../core/text/opentype';
 import { mirrored, type Direction } from '../../core/text/bidi';
 import { openTypeLanguage } from '../../core/text/language';
-import { fontFor, requestFontData } from './fontData';
+import type { Document } from '../../core/document/schema';
+import { fontFor, prepareFontData, requestFontData } from './fontData';
 import type { OutlineCommand } from '../../core/text/sfnt';
 
 /**
@@ -137,6 +138,21 @@ export function shapeRun(text: string, style: ShapeStyle, direction?: Direction)
 /** Whether a style is drawn shaped by Evora rather than by the canvas. */
 export function styleNeedsShaping(style: Pick<ShapeStyle, 'fontFeatures' | 'fontVariations'>): boolean {
   return needsShaping(style.fontFeatures, style.fontVariations);
+}
+
+/** Loads the font files for every text of a document that Evora shapes itself, so that it measures right the first time. */
+export async function prepareShaping(doc: Pick<Document, 'nodes'>): Promise<void> {
+  const styles: { fontFamily: string; fontWeight: number; italic: boolean }[] = [];
+  for (const id in doc.nodes) {
+    const node = doc.nodes[id];
+    if (node?.type !== 'TEXT') continue;
+    if (styleNeedsShaping(node as Partial<ShapeStyle>)) styles.push(node);
+    for (const range of node.styleRanges) {
+      const style = { ...node, ...range } as typeof node;
+      if (styleNeedsShaping(style as Partial<ShapeStyle>)) styles.push(style);
+    }
+  }
+  await prepareFontData(styles);
 }
 
 /** The outline of a glyph in font units (y up). */

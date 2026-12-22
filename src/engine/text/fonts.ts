@@ -95,10 +95,11 @@ const LONGEST_WAIT = 3000;
  * out all text again. While the callback is quick it is called for each font
  * at once. Once it took longer, fonts that arrive together are taken together,
  * so that a file with thirty of them is not laid out thirty times, and are
- * left waiting while `busy` says that something is going on.
+ * left waiting while `busy` says that something is going on. With `slow` the
+ * callback is known to take long from the start.
  */
-export function onFontsSettled(callback: () => void, busy: () => boolean = () => false): () => void {
-  let took = 0;
+export function onFontsSettled(callback: () => void, { busy = () => false, slow = false }: { busy?: () => boolean; slow?: boolean } = {}): () => void {
+  let took = slow ? QUICK : 0;
   let since = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const run = (): void => {
@@ -122,4 +123,9 @@ export function onFontsSettled(callback: () => void, busy: () => boolean = () =>
     stop();
     if (timer !== null) clearTimeout(timer);
   };
+}
+
+/** Waits for something that is worth waiting for, but not for longer than `timeoutMs`, and not to fail with it. */
+export async function soon(work: Promise<unknown>, timeoutMs = 10_000): Promise<void> {
+  await Promise.race([work.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
 }

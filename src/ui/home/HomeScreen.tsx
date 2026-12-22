@@ -114,6 +114,8 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
   const recheckDone = rechecked !== null && rechecked.id === missing && rechecked.list !== workspaces;
   const [files, setFiles] = useState<FileSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The name of the design file that is being read. */
+  const [importing, setImporting] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<FileSummary | null>(null);
   const [figReport, setFigReport] = useState<{ id: string; name: string; lines: string[]; title: string } | null>(null);
@@ -174,7 +176,8 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
   // An Evora, Sketch or Figma file or a PDF, told apart by its name and its first bytes.
   const importOne = async (file: File): Promise<void> => {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const { id, notConverted, kind } = await importDesignFile(storage, { name: file.name, type: file.type, bytes }, getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) });
+    setImporting(file.name);
+    const { id, notConverted, kind } = await importDesignFile(storage, { name: file.name, type: file.type, bytes }, getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) }).finally(() => setImporting(null));
     await refresh();
     // What the file had that could not be brought over is said before it is opened.
     if (notConverted.length > 0) setFigReport({ id, name: file.name, lines: notConverted, title: IMPORT_TITLES[kind] });
@@ -340,6 +343,11 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
           {shown.kind === 'local' && (account || localTab === 'all') && (
           <>
           <h2 className="m-0 mb-5 text-[18px] font-semibold tracking-[-0.015em] text-ink">Files on this device</h2>
+          {importing !== null && (
+            <p role="status" className="m-0 mb-4 rounded-[8px] bg-input px-3 py-2.5 leading-relaxed text-dim">
+              Opening {importing}… A large file can take a minute.
+            </p>
+          )}
           {error && (
             <p role="alert" className="m-0 mb-4 rounded-[8px] bg-danger/10 px-3 py-2.5 leading-relaxed text-danger ring-1 ring-danger/30 ring-inset">
               {error}
