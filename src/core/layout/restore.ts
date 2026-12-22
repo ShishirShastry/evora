@@ -1,4 +1,5 @@
-import { idsOf } from '../document/changes';
+import { sameValue } from '../history/diff';
+import { changedIds, idsOf } from '../document/changes';
 import type { Document } from '../document/schema';
 import { normalizeGroups } from '../ops/groups';
 import { fitVectors } from '../ops/vector';
@@ -37,7 +38,22 @@ export function restoreLayout(previous: Document, next: Document, measurer: Text
     if (again === doc) break;
     synced = again;
     // What the layout resized may need fitting again: a text whose width a constraint changed, a group that was stretched.
-    doc = normalizeGroups(fitVectors(doc, fitTextLayers(doc, again, measurer)));
+    const fitted = normalizeGroups(fitVectors(doc, fitTextLayers(doc, again, measurer)));
+    // Some documents never come to rest: an instance says that a layer fills its frame where there is no room to fill, so
+    // the layout takes that away and the instance puts it back. A round that ends in what it started from would only be
+    // followed by more of the same.
+    if (sameContent(doc, fitted)) break;
+    doc = fitted;
   }
   return doc;
+}
+
+/** Whether two versions of a document say the same of every node. */
+function sameContent(a: Document, b: Document): boolean {
+  for (const key in b) if (key !== 'nodes' && a[key as keyof Document] !== b[key as keyof Document]) return false;
+  for (const id of changedIds(a.nodes, b.nodes)) {
+    const [x, y] = [a.nodes[id], b.nodes[id]];
+    if (!x || !y || !sameValue(x, y)) return false;
+  }
+  return true;
 }
