@@ -31,6 +31,7 @@ export * from './ops/pages';
 export * from './ops/clipboard';
 export * from './history/diff';
 export * from './text/layout';
+export * from './text/language';
 export * from './text/ranges';
 export * from './text/truncate';
 export * from './text/details';

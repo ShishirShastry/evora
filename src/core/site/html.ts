@@ -734,7 +734,7 @@ class SiteWriter {
       }
     } else if (maxLines !== null) limits.push(['max-height', px(layout.height)], ['overflow', 'hidden']);
     const effects = this.effects(node, 'TEXT', false);
-    return element([...place, ...text.declarations, ...limits, ...this.common(node, false, 'TEXT'), ...effects], [html], [], '', blocks ? 'div' : 'p');
+    return element([...place, ...text.declarations, ...limits, ...this.common(node, false, 'TEXT'), ...effects], [html], [], node.language ? ` lang="${escapeHtml(node.language)}"` : '', blocks ? 'div' : 'p');
   }
 
   private box(node: LayerNode, parent: Parent, place: Declarations, inLink: boolean, element: (declarations: Declarations, inner: string[], after?: Declarations, extra?: string) => string[]): string[] {
