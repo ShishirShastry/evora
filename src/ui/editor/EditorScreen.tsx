@@ -24,6 +24,7 @@ import { DEFAULT_PREFERENCES, loadPreferences, PANEL_WIDTH_MAX, PANEL_WIDTH_MIN,
 import { loadSession, saveSession } from '../../persistence/session';
 import type { DocumentStorage } from '../../persistence/storage';
 import { clipboardText, commandForKey, getCommand, pasteClipboardText, pasteTokenClipText, runCommand, zoomToSelection, type AppActions } from '../../state/commands';
+import { boardCommandForKey, onWhiteboard } from '../../state/boardCommands';
 import { imageTypeOf, importImageFiles, placeImages, placeSvgLayers, placePdfPages } from '../../state/images';
 import { looksLikePdf, readPdfBytes, savePdfImages } from '../../persistence/pdf';
 import { importVideoFiles, isVideoFile, placeVideos } from '../../state/media';
@@ -70,6 +71,7 @@ import { GROUP_TITLES, shortcutGroups } from './menus';
 import { useDesktopEditor } from '../desktop/useDesktopEditor';
 import { copyPrototypeLink, createPresentGate, planPrototypeLink, presentFrom, presentHash, SHARE_FIRST_REASON, unsentWarning } from '../prototype/links';
 import { linkOrigin } from '../../collab/endpoint';
+import { BoardDock } from './BoardDock';
 import { FileHeader, ToolDock, ViewControls } from './TopBar';
 import { ActionsPalette } from './ActionsPalette';
 import { useAppearance } from './useAppearance';
@@ -361,6 +363,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const hideUI = useStore(viewModes, (modes) => modes.hideUI);
+  const whiteboard = useStore(store, onWhiteboard);
   useAppearance(store);
   const [librariesOpen, setLibrariesOpen] = useState(false);
   const [libraryTool, setLibraryTool] = useState<LibraryTool | null>(null);
@@ -820,7 +823,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         return;
       }
       if ((event.code === 'Enter' || event.code === 'NumpadEnter') && onControl(event.target)) return;
-      const command = commandForKey(event);
+      const command = boardCommandForKey(event, store.getState()) ?? commandForKey(event);
       if (!command) return;
       // While text is being edited and the keyboard is in the properties panel, only Escape acts on the design.
       if (store.getState().editingTextId !== null && command.id !== 'edit.deselect') {
@@ -984,7 +987,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
           <LibraryUpdatesNotice updates={libraryUpdates} className="ev-panel" />
           <div className="ev-panel relative flex min-h-0 flex-1 overflow-hidden">
             <CanvasView />
-            {!hideUI && <ToolDock />}
+            {!hideUI && (whiteboard ? <BoardDock /> : <ToolDock />)}
           </div>
           {!hideUI && <TimelineMount />}
         </div>

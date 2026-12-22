@@ -1,6 +1,8 @@
 import { createId } from '../ids';
 import { freshKeys } from '../order';
+import { FILE_KINDS, pageKindProps, type FileKind } from './pageKind';
 import type {
+  DesignNode,
   Document,
   GradientPaint,
   GradientType,
@@ -224,7 +226,7 @@ export function glassEffect(): GlassEffect {
   return { type: 'GLASS', lightIntensity: 0.5, lightAngle: -45, refraction: 0.6, depth: 20, dispersion: 0.25, radius: 4, visible: true };
 }
 
-export function createPage(name: string, order: string): PageNode {
+export function createPage(name: string, order: string, kind: FileKind = 'DESIGN'): PageNode {
   return {
     id: createId(),
     type: 'PAGE',
@@ -238,13 +240,17 @@ export function createPage(name: string, order: string): PageNode {
     flows: [],
     prototypeDevice: 'NONE',
     exportSettings: [],
+    ...pageKindProps(kind),
   };
 }
 
-/** A new document with one empty page. */
-export function createDocument(name = 'Untitled'): Document {
-  const page = createPage('Page 1', freshKeys(1)[0] as string);
-  return { id: createId(), name, nodes: { [page.id]: page }, assets: {}, styles: {}, variables: {}, variableCollections: {}, publication: null };
+/** A new document with one page: empty, or with what a file of its kind starts with. */
+export function createDocument(name?: string, kind: FileKind = 'DESIGN'): Document {
+  const page = createPage('Page 1', freshKeys(1)[0] as string, kind);
+  const { fileName, starter } = FILE_KINDS[kind];
+  const nodes: Record<NodeId, DesignNode> = { [page.id]: page };
+  for (const layer of starter?.(page) ?? []) nodes[layer.id] = layer;
+  return { id: createId(), name: name ?? fileName, nodes, assets: {}, styles: {}, variables: {}, variableCollections: {}, publication: null };
 }
 
 /**

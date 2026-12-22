@@ -1,0 +1,253 @@
+import type { BoardItem, BoardShape, BoardSide, Connector, ConnectorRoute } from '../document/boardTypes';
+import { createLayer, solidPaint } from '../document/factory';
+import { patchNodes, setNodes } from '../document/mutate';
+import { isFrame, isText, type DesignNode, type Document, type FrameNode, type LayerPatch, type LayerType, type NodeId, type RGB, type TextNode } from '../document/schema';
+import { rectsIntersect, type Rect } from '../math/geometry';
+import { applyToPoint, invert } from '../math/matrix';
+import { addLayer, duplicateNodes } from '../ops/nodes';
+import { moveNodesBy } from '../ops/transform';
+import { getAncestorIds, getChildIds, getWorldBounds, getWorldMatrix } from '../scene/tree';
+import { addConnector, isConnector } from './connectors';
+
+/**
+ * Sticky notes and shapes with text. Each is a frame that lays out one text
+ * in its middle: a sticky note is as tall as its text needs, and a shape
+ * holds the outline it shows as a layer that stretches with it.
+ */
+
+export type BoardItemNode = FrameNode & { board: BoardItem };
+
+export function isBoardItem(node: DesignNode | undefined): node is BoardItemNode {
+  return isFrame(node) && node.board !== undefined;
+}
+
+/** What a sticky note or shape is called until something is written on it. */
+export function boardItemLabel(item: BoardItem): string {
+  return item.type === 'STICKY' ? 'Sticky note' : SHAPE_LABELS[item.shape];
+}
+
+export interface BoardColor {
+  name: string;
+  fill: RGB;
+  /** The outline of a shape in this colour. */
+  line: RGB;
+}
+
+const hexToRgb = (hex: string): RGB => {
+  const value = parseInt(hex.slice(1), 16);
+  return { r: (value >> 16) / 255, g: ((value >> 8) & 255) / 255, b: (value & 255) / 255 };
+};
+const color = (name: string, fill: string, line: string): BoardColor => ({ name, fill: hexToRgb(fill), line: hexToRgb(line) });
+
+/** The colours of sticky notes and shapes: all light enough for dark writing. */
+export const BOARD_COLORS: readonly BoardColor[] = [
+  color('Yellow', '#ffe08a', '#b98a00'),
+  color('Orange', '#ffc48f', '#c2600c'),
+  color('Red', '#ffb3ab', '#c4382b'),
+  color('Pink', '#ffbde0', '#bd3a85'),
+  color('Purple', '#d9c5ff', '#7647c9'),
+  color('Blue', '#b0dbff', '#1a72bd'),
+  color('Teal', '#aeeadf', '#0f8474'),
+  color('Green', '#bdebb0', '#3a8a24'),
+  color('Gray', '#dcdce0', '#66666f'),
+  color('White', '#ffffff', '#2c2c33'),
+];
+
+export const BOARD_INK: RGB = hexToRgb('#1e1e23');
+export const STICKY_SIZE = 200;
+export const SHAPE_SIZE = { width: 180, height: 110 };
+export const SHAPE_LABELS: Readonly<Record<BoardShape, string>> = { RECTANGLE: 'Rectangle', ROUNDED: 'Rounded rectangle', ELLIPSE: 'Ellipse', DIAMOND: 'Diamond' };
+
+/** What a new connector looks like. Its corners, where it has any, are a little round. */
+export function connectorProps(route: ConnectorRoute): LayerPatch & { connector: Connector } {
+  return {
+    name: 'Connector',
+    strokes: [solidPaint(BOARD_INK)],
+    strokeWeight: 2,
+    strokeAlign: 'CENTER',
+    strokeJoin: 'ROUND',
+    endArrow: 'LINE',
+    connector: { start: null, end: null, route },
+  };
+}
+
+/** The outline layer of a shape. */
+function outlineOf(shape: BoardShape): { type: LayerType; props: LayerPatch } {
+  switch (shape) {
+    case 'ELLIPSE':
+      return { type: 'ELLIPSE', props: {} };
+    case 'DIAMOND':
+      return { type: 'POLYGON', props: { pointCount: 4 } };
+    case 'ROUNDED':
+      return { type: 'RECTANGLE', props: { cornerRadius: 16 } };
+    case 'RECTANGLE':
+      return { type: 'RECTANGLE', props: { cornerRadius: 0 } };
+  }
+}
+
+/** Room round the text: an ellipse and a diamond have less of it in their corners. */
+function paddingOf(item: BoardItem, width: number): LayerPatch {
+  const side = item.type === 'STICKY' ? 20 : item.shape === 'DIAMOND' ? Math.round(width / 4) : item.shape === 'ELLIPSE' ? Math.round(width / 7) : 12;
+  const top = item.type === 'STICKY' ? 20 : 8;
+  return { paddingLeft: side, paddingRight: side, paddingTop: top, paddingBottom: top };
+}
+
+/** Adds a sticky note or a shape over `rect`, given on the page, on top of what is in `parentId`. */
+export function addBoardItem(doc: Document, parentId: NodeId, item: BoardItem, rect: Rect, look: BoardColor): { doc: Document; id: NodeId; textId: NodeId } {
+  const at = applyToPoint(invert(getWorldMatrix(doc, parentId)), rect);
+  const sticky = item.type === 'STICKY';
+  const frame = addLayer(doc, 'FRAME', parentId, {
+    name: boardItemLabel(item),
+    board: item,
+    x: at.x,
+    y: at.y,
+    width: rect.width,
+    height: rect.height,
+    fills: sticky ? [solidPaint(look.fill)] : [],
+    clipsContent: false,
+    cornerRadius: sticky ? 4 : 0,
+    effects: sticky ? [{ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0 }, opacity: 0.18, offsetX: 0, offsetY: 3, blur: 8, spread: 0, visible: true }] : [],
+    layoutMode: 'VERTICAL',
+    primaryAxisAlignItems: 'CENTER',
+    counterAxisAlignItems: 'CENTER',
+    layoutSizingHorizontal: 'FIXED',
+    // A note grows with what is written on it, and is never less than its first size.
+    layoutSizingVertical: sticky ? 'HUG' : 'FIXED',
+    minHeight: sticky ? rect.height : null,
+    ...paddingOf(item, rect.width),
+  });
+  let next = frame.doc;
+  if (item.type === 'SHAPE') {
+    const { type, props } = outlineOf(item.shape);
+    next = addLayer(next, type, frame.id, outlineProps({ width: rect.width, height: rect.height }, props, look)).doc;
+  }
+  const text = addLayer(next, 'TEXT', frame.id, {
+    name: 'Text',
+    characters: '',
+    width: Math.max(1, rect.width - 40),
+    fontSize: sticky ? 20 : 16,
+    fills: [solidPaint(BOARD_INK)],
+    textAlign: 'CENTER',
+    textAutoResize: 'HEIGHT',
+    layoutSizingHorizontal: 'FILL',
+  });
+  return { doc: text.doc, id: frame.id, textId: text.id };
+}
+
+function outlineProps(size: { width: number; height: number }, props: LayerPatch, look: BoardColor): LayerPatch {
+  return {
+    name: 'Shape',
+    x: 0,
+    y: 0,
+    width: size.width,
+    height: size.height,
+    fills: [solidPaint(look.fill)],
+    strokes: [solidPaint(look.line)],
+    strokeWeight: 2,
+    layoutPositioning: 'ABSOLUTE',
+    constraints: { horizontal: 'STRETCH', vertical: 'STRETCH' },
+    ...props,
+  };
+}
+
+/** The text of a sticky note or shape. */
+export function boardTextOf(doc: Document, id: NodeId): TextNode | null {
+  for (const childId of getChildIds(doc, id)) {
+    const child = doc.nodes[childId];
+    if (isText(child)) return child;
+  }
+  return null;
+}
+
+/** The sticky note or shape a layer is, or is in. */
+export function boardItemAt(doc: Document, id: NodeId): NodeId | null {
+  return [id, ...getAncestorIds(doc, id)].find((each) => isBoardItem(doc.nodes[each])) ?? null;
+}
+
+/** The layer that shows a shape's outline: the first in it that is not its text. */
+function outlineId(doc: Document, id: NodeId): NodeId | null {
+  return getChildIds(doc, id).find((childId) => !isText(doc.nodes[childId])) ?? null;
+}
+
+/** The fill of a sticky note or shape, for showing which colour is chosen. */
+export function boardFillOf(doc: Document, id: NodeId): RGB | null {
+  const node = doc.nodes[id];
+  if (!isBoardItem(node)) return null;
+  const from = node.board.type === 'STICKY' ? node : doc.nodes[outlineId(doc, id) ?? ''];
+  const paint = from && from.type !== 'PAGE' ? from.fills.find((fill) => fill.visible) : undefined;
+  return paint?.type === 'SOLID' ? paint.color : null;
+}
+
+export function setBoardColor(doc: Document, ids: readonly NodeId[], look: BoardColor): Document {
+  const patches: Record<NodeId, LayerPatch> = {};
+  for (const id of ids) {
+    const node = doc.nodes[id];
+    if (!isBoardItem(node)) continue;
+    if (node.board.type === 'STICKY') patches[id] = { fills: [solidPaint(look.fill)] };
+    else {
+      const outline = outlineId(doc, id);
+      if (outline) patches[outline] = { fills: [solidPaint(look.fill)], strokes: [solidPaint(look.line)] };
+    }
+  }
+  return patchNodes(doc, patches);
+}
+
+/** Gives shapes another outline, keeping their size, colours and text. */
+export function setBoardShape(doc: Document, ids: readonly NodeId[], shape: BoardShape): Document {
+  let next = doc;
+  for (const id of ids) {
+    const node = next.nodes[id];
+    if (!isBoardItem(node) || node.board.type !== 'SHAPE' || node.board.shape === shape) continue;
+    const old = next.nodes[outlineId(next, id) ?? ''];
+    const item: BoardItem = { type: 'SHAPE', shape };
+    // Still called after its old shape: called after the new one.
+    const renamed = node.name === SHAPE_LABELS[node.board.shape] ? { name: SHAPE_LABELS[shape] } : {};
+    next = patchNodes(next, { [id]: { board: item, ...paddingOf(item, node.width), ...renamed } });
+    if (!old || old.type === 'PAGE') continue;
+    const { type, props } = outlineOf(shape);
+    const made = createLayer(type, id, old.order, {
+      ...outlineProps(node, props, BOARD_COLORS[0] as BoardColor),
+      name: old.name,
+      fills: old.fills,
+      strokes: old.strokes,
+      strokeWeight: old.strokeWeight,
+      strokeAlign: old.strokeAlign,
+      dashPattern: old.dashPattern,
+      effects: old.effects,
+      opacity: old.opacity,
+    });
+    next = setNodes(next, { [old.id]: null, [made.id]: made });
+  }
+  return next;
+}
+
+/** The room between a sticky note or shape and the next one made from it. */
+export const NEXT_GAP = 80;
+
+/** Another sticky note or shape like this one, with nothing written in it, on a side of it and joined to it. */
+export function addNextItem(doc: Document, pageId: NodeId, id: NodeId, side: BoardSide, route: ConnectorRoute): { doc: Document; id: NodeId; textId: NodeId } | null {
+  const node = doc.nodes[id];
+  if (!isBoardItem(node)) return null;
+  const copied = duplicateNodes(doc, [id]);
+  const madeId = copied.ids[0];
+  const text = madeId ? boardTextOf(copied.doc, madeId) : null;
+  if (!madeId || !text) return null;
+  const box = getWorldBounds(doc, id);
+  // A note that has grown with its text is followed by one of the size notes start at.
+  const height = node.layoutSizingVertical === 'HUG' ? Math.min(box.height, node.minHeight ?? box.height) : box.height;
+  const dx = side === 'RIGHT' ? box.width + NEXT_GAP : side === 'LEFT' ? -box.width - NEXT_GAP : 0;
+  const dy = side === 'BOTTOM' ? box.height + NEXT_GAP : side === 'TOP' ? -height - NEXT_GAP : 0;
+  // Beside the ones already made on that side, not over them.
+  const taken = getChildIds(doc, node.parentId).filter((each) => each !== id && !isConnector(doc.nodes[each])).map((each) => getWorldBounds(doc, each));
+  let aside = 0;
+  const across = side === 'LEFT' || side === 'RIGHT';
+  for (let tries = 0; tries < 50; tries++) {
+    const place = { x: box.x + dx + (across ? 0 : aside), y: box.y + dy + (across ? aside : 0), width: box.width, height };
+    if (!taken.some((other) => rectsIntersect(place, other))) break;
+    aside += (across ? height : box.width) + NEXT_GAP / 2;
+  }
+  let next = patchNodes(copied.doc, { [madeId]: { height: node.height - box.height + height, reactions: [], annotations: [], name: boardItemLabel(node.board) }, [text.id]: { characters: '', styleRanges: [] } });
+  next = moveNodesBy(next, [madeId], dx + (across ? 0 : aside), dy + (across ? aside : 0));
+  const opposite = { TOP: 'BOTTOM', BOTTOM: 'TOP', LEFT: 'RIGHT', RIGHT: 'LEFT' } as const;
+  return { doc: addConnector(next, pageId, { nodeId: id, side }, { nodeId: madeId, side: opposite[side] }, connectorProps(route)).doc, id: madeId, textId: text.id };
+}

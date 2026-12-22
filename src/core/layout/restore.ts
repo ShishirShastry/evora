@@ -11,6 +11,7 @@ import { syncInstances } from '../components/instances';
 import { applyMotionTokens } from '../prototype/motionTokens';
 import { applyTokens } from '../tokens/tokens';
 import { applyAutoLayout, restAt } from './autoLayout';
+import { settleConnectors } from '../board/connectors';
 
 /** More rounds than any real nesting needs; a document that has not settled by then is left as it is. */
 const MAX_ROUNDS = 8;
@@ -50,6 +51,9 @@ export function restoreLayout(previous: Document, next: Document, measurer: Text
     }
     doc = fitted;
   }
+  // When every layer is where it stays: the connectors of whiteboards are drawn to the layers they join.
+  const joined = settleConnectors(previous, doc);
+  if (joined !== doc) doc = normalizeGroups(joined);
   // Timelines last: an animation style moves a layer from where it now is.
   return applyMotionTokens(previous, doc);
 }

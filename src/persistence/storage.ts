@@ -1,4 +1,4 @@
-import type { EvoraFile } from '../core';
+import { fileKind, type EvoraFile, type PageKind } from '../core';
 
 /** What the file browser shows for one file, without loading its contents. */
 export interface FileSummary {
@@ -8,6 +8,8 @@ export interface FileSummary {
   updatedAt: string;
   /** Number of layers, shown as a hint in the file browser. */
   layerCount: number;
+  /** What kind of file it is, when it is not a design. */
+  kind?: PageKind;
 }
 
 /** The bytes of an image asset, as they were imported. */
@@ -54,12 +56,14 @@ export function summarize(file: EvoraFile): FileSummary {
     return answer;
   };
   for (const id in nodes) if (nodes[id]?.type !== 'PAGE' && !imported(id)) layerCount++;
+  const kind = fileKind(file.document);
   return {
     id: file.document.id,
     name: file.document.name,
     createdAt: file.meta.createdAt,
     updatedAt: file.meta.updatedAt,
     layerCount,
+    ...(kind === 'DESIGN' ? {} : { kind }),
   };
 }
 

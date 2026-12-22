@@ -1,6 +1,11 @@
 import { useId, type ReactNode } from 'react';
 
 export type IconName =
+  | 'sticky'
+  | 'connector'
+  | 'routeStraight'
+  | 'routeCurved'
+  | 'roundedRectangle'
   | 'component'
   | 'instance'
   | 'layoutRow'
@@ -103,6 +108,11 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   rectangle: <rect {...s} x="2.5" y="3.5" width="11" height="9" rx="1" />,
+  sticky: <path {...s} d="M3.5 2.5h9a1 1 0 0 1 1 1v6l-4 4h-6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM13.5 9.5h-4v4" />,
+  connector: <path {...s} d="M2.5 12.5H8v-9h5M10.8 1.3L13 3.5l-2.2 2.2" />,
+  routeStraight: <path {...s} d="M3 13L13 3M9 3h4v4" />,
+  routeCurved: <path {...s} d="M2.5 12.5c6.5 0 4-9 10.5-9M10.8 1.3L13 3.5l-2.2 2.2" />,
+  roundedRectangle: <rect {...s} x="2.5" y="3.5" width="11" height="9" rx="3" />,
   ellipse: <circle {...s} cx="8" cy="8" r="5.5" />,
   line: <path {...s} d="M3 13L13 3" />,
   arrow: <path {...s} d="M3 13L13 3M7.5 3H13v5.5" />,
