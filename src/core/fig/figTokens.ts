@@ -1,4 +1,5 @@
 import type { Document, LayerNode, LayoutGrid, Paint, Effect, Variable, VariableValue } from '../document/schema';
+import { figBindingFields, figConsumption, figInnerBindingsOut, isInnerBinding } from './figBindings';
 import { FIG_SCHEMA } from './figSchema';
 import { figFontName } from './figText';
 import type { KiwiObject } from './kiwi';
@@ -114,32 +115,6 @@ export function figTokenNodes(parent: KiwiObject, ctx: TokenContext): KiwiObject
   return out;
 }
 
-/** Variable fields of a layer's node, Figma's name for each property here. */
-const FIELDS: Record<string, string> = {
-  cornerRadius: 'CORNER_RADIUS',
-  strokeWeight: 'STROKE_WEIGHT',
-  itemSpacing: 'STACK_SPACING',
-  counterAxisSpacing: 'STACK_COUNTER_SPACING',
-  paddingLeft: 'STACK_PADDING_LEFT',
-  paddingTop: 'STACK_PADDING_TOP',
-  paddingRight: 'STACK_PADDING_RIGHT',
-  paddingBottom: 'STACK_PADDING_BOTTOM',
-  visible: 'VISIBLE',
-  characters: 'TEXT_DATA',
-  width: 'WIDTH',
-  height: 'HEIGHT',
-  opacity: 'OPACITY',
-  fontSize: 'FONT_SIZE',
-  letterSpacing: 'LETTER_SPACING',
-  lineHeight: 'LINE_HEIGHT',
-  fontFamily: 'FONT_FAMILY',
-  paragraphSpacing: 'PARAGRAPH_SPACING',
-  minWidth: 'MIN_WIDTH',
-  maxWidth: 'MAX_WIDTH',
-  minHeight: 'MIN_HEIGHT',
-  maxHeight: 'MAX_HEIGHT',
-};
-
 /**
  * A layer's links to styles, its variable bindings (other than paint
  * colours, which go in the paints) and its modes, as fields of its node.
@@ -158,20 +133,33 @@ export function figLayerTokensOut(node: LayerNode, ctx: Pick<TokenContext, 'doc'
   if (text && node.type === 'TEXT') out.styleIdForText = text;
   if (effect) out.styleIdForEffect = effect;
   if (grid) out.styleIdForGrid = grid;
-  const entries: KiwiObject[] = [];
-  for (const [key, id] of Object.entries(node.boundVariables)) {
-    if (/^(fills|strokes)\.\d+$/.test(key)) continue;
-    const field = FIELDS[key];
-    if (!field || !ctx.doc.variables[id]) {
+  // By field: a corner or a side linked by itself comes after a link of all four.
+  const entries = new Map<string, KiwiObject>();
+  for (const [key, id] of Object.entries(node.boundVariables).sort(([a], [b]) => Number(a.includes('.')) - Number(b.includes('.')))) {
+    if (isInnerBinding(key)) continue;
+    const fields = figBindingFields(node, key);
+    if (fields.length === 0 || !ctx.doc.variables[id]) {
       ctx.miss(`Bindings of “${key}” to variables (the value is kept)`);
       continue;
     }
-    entries.push({ variableField: field, variableData: alias(id, ctx) });
+    for (const field of fields) entries.set(field, { variableField: field, variableData: alias(id, ctx) });
   }
-  if (entries.length > 0) out.variableConsumptionMap = { entries };
+  Object.assign(out, figConsumption([...entries.values()]));
   const modes = Object.entries(node.variableModes).filter(([collection]) => ctx.doc.variableCollections[collection]);
   if (modes.length > 0) out.variableModeBySetMap = { entries: modes.map(([collection, mode]) => ({ variableSetID: { guid: ctx.guid(collection) }, variableModeID: ctx.guid(`mode:${mode}`) })) };
   return out;
+}
+
+/** The links to variables inside a layer's `index`th effect or layout grid. */
+export function figInnerVariables(node: LayerNode, kind: 'effects' | 'layoutGrids', index: number, ctx: Pick<TokenContext, 'doc' | 'guid'>): KiwiObject {
+  return figInnerBindingsOut(kind, index, node.boundVariables, (id) => (ctx.doc.variables[id] ? alias(id, ctx) : undefined));
+}
+
+/** The colours of a gradient's stops with the variables they are bound to, or undefined when none is. */
+export function figStopVariables(node: LayerNode, key: 'fills' | 'strokes', index: number, stops: readonly KiwiObject[], ctx: Pick<TokenContext, 'doc' | 'guid'>): KiwiObject[] | undefined {
+  const ids = stops.map((_, stop) => node.boundVariables[`${key}.${index}.stops.${stop}`]);
+  if (!ids.some((id) => id && ctx.doc.variables[id])) return undefined;
+  return stops.map((stop, i) => ({ ...stop, ...(ids[i] && ctx.doc.variables[ids[i]] ? { colorVar: alias(ids[i], ctx) } : {}) }));
 }
 
 /** The `colorVar` of a solid paint bound to a variable. */

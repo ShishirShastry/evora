@@ -1,12 +1,15 @@
 import type { Document, NodeId, TextRangeStyle } from '../document/schema';
 import { isRangeBindingKey } from '../text/rangeTokenFields';
+import { figConsumption } from './figBindings';
+import { list, obj } from './figFields';
 import type { KiwiObject, KiwiValue } from './kiwi';
 
 /**
  * Text styles and variables on parts of a text in `.fig` files. Each entry
  * of a text's `styleOverrideTable` is a `NodeChange`, so it can carry the
  * fields a layer uses for them: `styleIdForText` (the part's text style),
- * `variableConsumptionMap` (its bound type settings) and, in its solid
+ * `variableConsumptionMap` and `parameterConsumptionMap` (its bound type
+ * settings) and, in its solid
  * `fillPaints`, a `colorVar` (its bound colour). Every field name and type
  * is Figma's; that Figma keeps a part's style and bindings in exactly these
  * fields is not confirmed with a file made by Figma. Figma has no variable
@@ -51,7 +54,7 @@ export function figRangeTokensOut(range: TextRangeStyle, entry: KiwiObject, ctx:
     }
     entries.push({ variableField: field, variableData: alias(id, ctx) });
   }
-  if (entries.length > 0) entry.variableConsumptionMap = { entries };
+  Object.assign(entry, figConsumption(entries));
 }
 
 export interface RangeTokenInContext {
@@ -64,8 +67,6 @@ export interface RangeTokenInContext {
   miss(what: string): void;
 }
 
-const obj = (value: KiwiValue | undefined): KiwiObject => (value && typeof value === 'object' && !Array.isArray(value) ? (value as KiwiObject) : {});
-
 /** A part's text style, bindings and paragraph spacing from its entry of the style table. */
 export function figRangeTokensIn(entry: KiwiObject, ctx: RangeTokenInContext): TextRangeStyle {
   const out: TextRangeStyle = {};
@@ -76,8 +77,8 @@ export function figRangeTokensIn(entry: KiwiObject, ctx: RangeTokenInContext): T
   const fill = Array.isArray(entry.fillPaints) ? obj(entry.fillPaints[0] as KiwiValue) : {};
   const colour = ctx.aliasOf(fill.colorVar);
   if (colour) bound.color = colour;
-  const entries = obj(entry.variableConsumptionMap).entries;
-  for (const item of Array.isArray(entries) ? entries : []) {
+  // Newer files keep them in the second map only; the later entry of a field counts.
+  for (const item of [entry.variableConsumptionMap, entry.parameterConsumptionMap].flatMap((map) => list(obj(map).entries))) {
     const field = String(obj(item as KiwiValue).variableField ?? '');
     const variable = ctx.aliasOf(obj(item as KiwiValue).variableData);
     let key = Object.keys(FIELDS).find((name) => FIELDS[name] === field);
