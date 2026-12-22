@@ -1,6 +1,15 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { difference, hostSite, makeSite, SITE, type MadeSite, type Spec } from './website-helpers';
+
+/**
+ * Windows draws a page's text with coloured edges (ClearType), which a canvas
+ * picture does not have. Both are drawn with grey edges here, so that what is
+ * compared is where the text is and how it looks, not the screen it is on.
+ */
+const test = base.extend<object, object>({
+  launchOptions: [async ({ launchOptions }, use) => use({ ...launchOptions, args: [...(launchOptions.args ?? []), '--disable-lcd-text'] }), { scope: 'worker' }],
+});
 
 const text = (characters: string, props: Record<string, unknown> = {}): Spec => ({ type: 'TEXT', props: { characters, fontSize: 16, ...props } });
 const box = (props: Record<string, unknown>, children: Spec[] = []): Spec => ({ type: 'FRAME', props, children });
