@@ -63,7 +63,9 @@ export function figExpressionOut(source: string, doc: Document, guid: (key: stri
     if (token.kind === 'colour') return { data: { value: { colorValue: { ...token.value, a: 1 } }, dataType: 'COLOR', resolvedDataType: 'COLOR' }, kind: 'COLOR' };
     if (token.kind === 'variable') {
       const variable = variableNamed(doc, token.value);
-      return variable ? { data: { value: { alias: { guid: guid(variable.id) } }, dataType: 'ALIAS', resolvedDataType: variable.type }, kind: variable.type } : null;
+      // An expression has nothing to work out with an easing or a timing.
+      if (!variable || variable.type === 'EASING' || variable.type === 'TIMING') return null;
+      return { data: { value: { alias: { guid: guid(variable.id) } }, dataType: 'ALIAS', resolvedDataType: variable.type }, kind: variable.type };
     }
     if (token.value === 'true' || token.value === 'false') return { data: { value: { boolValue: token.value === 'true' }, dataType: 'BOOLEAN', resolvedDataType: 'BOOLEAN' }, kind: 'BOOLEAN' };
     if (token.value !== '(') return null;

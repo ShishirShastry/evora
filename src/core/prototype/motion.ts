@@ -2,6 +2,7 @@ import { DEFAULT_MOTION, MOTION_MAX_DURATION, type Keyframe, type Motion, type M
 import { isLayer, type DesignNode, type Document, type EasingType, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
 import { getDescendantIds } from '../scene/tree';
 import { EASING_CURVES, isSpring, springOf } from './easing';
+import { variableCodeName } from '../dev/code';
 import { ease } from './stage';
 
 /**
@@ -151,10 +152,53 @@ export function documentAt(doc: Document, frameId: NodeId, time: number): Docume
 const sameValue = (a: number | RGB, b: number | RGB): boolean => JSON.stringify(a) === JSON.stringify(b);
 const clampTime = (motion: Motion, time: number): number => Math.round(Math.min(motion.duration, Math.max(0, time)));
 
+/** A timeline where what a use of an animation style wrote is the timeline's own: it stays as it is and follows the style no more. */
+export function detachMotionStyle(motion: Motion, useId: string): Motion {
+  const { styles, ...rest } = motion;
+  const left = (styles ?? []).filter((entry) => entry.id !== useId);
+  return {
+    ...rest,
+    ...(left.length > 0 ? { styles: left } : {}),
+    tracks: motion.tracks.map((track) =>
+      track.keyframes.some((frame) => frame.style === useId)
+        ? {
+            ...track,
+            keyframes: track.keyframes.map((frame) => {
+              if (frame.style !== useId) return frame;
+              const { style: _style, ...own } = frame;
+              return own;
+            }),
+          }
+        : track,
+    ),
+  };
+}
+
+/** The timeline with the styles let go that wrote any of the keyframes at some moments of a track, as those are about to be edited. */
+function ownKeyframes(motion: Motion, nodeId: NodeId, property: MotionProperty, times: readonly number[]): Motion {
+  let out = motion;
+  for (const frame of motion.tracks.find((track) => track.nodeId === nodeId && track.property === property)?.keyframes ?? []) {
+    if (frame.style && times.includes(frame.time)) out = detachMotionStyle(out, frame.style);
+  }
+  return out;
+}
+
+/**
+ * The moment a keyframe set at `time` goes to: that of the one already there.
+ * A duration that follows a variable can leave keyframes between milliseconds.
+ */
+export function keyframeTime(motion: Motion | undefined, nodeId: NodeId, property: MotionProperty, time: number): number {
+  const at = motion ? clampTime(motion, time) : Math.max(0, Math.round(time));
+  const near = motion?.tracks.find((track) => track.nodeId === nodeId && track.property === property)?.keyframes.find((frame) => Math.abs(frame.time - time) < 0.5 || frame.time === at);
+  return near?.time ?? at;
+}
+
 /** A timeline with a keyframe set at `time` on a layer's property (a new track if it has none); one already at that moment is replaced. */
 export function setKeyframe(motion: Motion | undefined, nodeId: NodeId, property: MotionProperty, time: number, value: number | RGB, easing: EasingType = 'EASE_IN_OUT'): Motion {
-  const base = motion ?? { ...DEFAULT_MOTION, tracks: [] };
-  const at = clampTime(base, time);
+  const given = motion ?? { ...DEFAULT_MOTION, tracks: [] };
+  const at = keyframeTime(given, nodeId, property, time);
+  const there = given.tracks.find((track) => track.nodeId === nodeId && track.property === property)?.keyframes.find((frame) => frame.time === at);
+  const base = there && !sameValue(there.value, value) ? ownKeyframes(given, nodeId, property, [at]) : given;
   const tracks = base.tracks.some((track) => track.nodeId === nodeId && track.property === property) ? base.tracks : [...base.tracks, { nodeId, property, keyframes: [] }];
   return {
     ...base,
@@ -171,12 +215,14 @@ export function setKeyframe(motion: Motion | undefined, nodeId: NodeId, property
 /** A timeline with the keyframe at `from` on a track moved to `to` (it replaces one there). */
 export function moveKeyframe(motion: Motion, nodeId: NodeId, property: MotionProperty, from: number, to: number): Motion {
   const at = clampTime(motion, to);
+  if (from === at) return motion;
+  const base = ownKeyframes(motion, nodeId, property, [from, at]);
   return {
-    ...motion,
-    tracks: motion.tracks.map((track) => {
+    ...base,
+    tracks: base.tracks.map((track) => {
       if (track.nodeId !== nodeId || track.property !== property) return track;
       const moving = track.keyframes.find((frame) => frame.time === from);
-      if (!moving || from === at) return track;
+      if (!moving) return track;
       return { ...track, keyframes: [...track.keyframes.filter((frame) => frame.time !== from && frame.time !== at), { ...moving, time: at }].sort((a, b) => a.time - b.time) };
     }),
   };
@@ -184,9 +230,10 @@ export function moveKeyframe(motion: Motion, nodeId: NodeId, property: MotionPro
 
 /** A timeline without the keyframe at `time` on a track; a track left with none goes too. */
 export function deleteKeyframe(motion: Motion, nodeId: NodeId, property: MotionProperty, time: number): Motion {
+  const base = ownKeyframes(motion, nodeId, property, [time]);
   return {
-    ...motion,
-    tracks: motion.tracks
+    ...base,
+    tracks: base.tracks
       .map((track) => (track.nodeId === nodeId && track.property === property ? { ...track, keyframes: track.keyframes.filter((frame) => frame.time !== time) } : track))
       .filter((track) => track.keyframes.length > 0),
   };
@@ -194,20 +241,23 @@ export function deleteKeyframe(motion: Motion, nodeId: NodeId, property: MotionP
 
 /** A timeline with the easing of the segment that starts at the keyframe at `time`. */
 export function setSegmentEasing(motion: Motion, nodeId: NodeId, property: MotionProperty, time: number, easing: EasingType, extra: Pick<Keyframe, 'bezier' | 'spring'> = {}): Motion {
+  const base = ownKeyframes(motion, nodeId, property, [time]);
+  const own = ({ easingVariable: _variable, ...frame }: Keyframe): Keyframe => frame;
   return {
-    ...motion,
-    tracks: motion.tracks.map((track) =>
+    ...base,
+    tracks: base.tracks.map((track) =>
       track.nodeId === nodeId && track.property === property
-        ? { ...track, keyframes: track.keyframes.map((frame) => (frame.time === time ? { ...frame, easing, ...(extra.bezier ? { bezier: extra.bezier } : {}), ...(extra.spring ? { spring: extra.spring } : {}) } : frame)) }
+        ? { ...track, keyframes: track.keyframes.map((frame) => (frame.time === time ? { ...own(frame), easing, ...(extra.bezier ? { bezier: extra.bezier } : {}), ...(extra.spring ? { spring: extra.spring } : {}) } : frame)) }
         : track,
     ),
   };
 }
 
-/** A timeline of another length: keyframes past the end are pulled back to it. */
+/** A timeline of another length, its own and not a variable's: keyframes past the end are pulled back to it. */
 export function setDuration(motion: Motion, duration: number): Motion {
   const length = Math.round(Math.min(MOTION_MAX_DURATION, Math.max(1, duration)));
-  return { ...motion, duration: length, tracks: motion.tracks.map((track) => ({ ...track, keyframes: dedupe(track.keyframes.map((frame) => ({ ...frame, time: Math.min(frame.time, length) }))) })) };
+  const { durationVariable: _variable, ...rest } = motion;
+  return { ...rest, duration: length, tracks: motion.tracks.map((track) => ({ ...track, keyframes: dedupe(track.keyframes.map((frame) => ({ ...frame, time: Math.min(frame.time, length) }))) })) };
 }
 
 function dedupe(frames: Keyframe[]): Keyframe[] {
@@ -219,7 +269,8 @@ function dedupe(frames: Keyframe[]): Keyframe[] {
 /** A timeline without the tracks of layers that are no longer in the frame. */
 export function pruneMotion(doc: Document, frameId: NodeId, motion: Motion): Motion {
   const inside = new Set([frameId, ...getDescendantIds(doc, frameId)]);
-  return { ...motion, tracks: motion.tracks.filter((track) => inside.has(track.nodeId)) };
+  const styles = motion.styles?.filter((entry) => inside.has(entry.nodeId));
+  return { ...motion, ...(styles ? { styles } : {}), tracks: motion.tracks.filter((track) => inside.has(track.nodeId)) };
 }
 
 // ------------------------------------------------------------------- CSS
@@ -243,6 +294,15 @@ export function cssTiming(frame: Pick<Keyframe, 'easing' | 'bezier' | 'spring'>)
   const curve = frame.easing === 'CUSTOM' ? (frame.bezier ?? [0.42, 0, 0.58, 1]) : (EASING_CURVES[frame.easing] ?? [0.42, 0, 0.58, 1]);
   return `cubic-bezier(${curve.map(cssNumber).join(', ')})`;
 }
+
+/** A value as CSS that reads the variable it follows, as the CSS export names it, with the value itself for a page without it. */
+const cssToken = (doc: Document, variableId: string | undefined, value: string): string => {
+  const variable = variableId ? doc.variables[variableId] : undefined;
+  if (!variable) return value;
+  const code = variableCodeName(variable, 'WEB');
+  const name = /^var\((--[\w-]+)\)$/.exec(code)?.[1];
+  return name ? `var(${name}, ${value})` : value;
+};
 
 function cssDeclarations(node: LayerNode, values: Partial<Record<MotionProperty, number | RGB>>): string[] {
   const out: string[] = [];
@@ -282,19 +342,23 @@ export function motionCss(doc: Document, frameId: NodeId, motion: Motion): strin
     // Layers of the same name each get a class of their own.
     const className = count > 0 ? `${cssName(node.name)}-${count + 1}` : cssName(node.name);
     if (count > 0) name = `${name}-${count + 1}`;
+    const startingAt = (time: number): Keyframe | undefined => tracks.map((track) => track.keyframes.find((frame) => frame.time === time)).find((frame) => frame !== undefined);
+    // Browsers read no variables in the timing of a stop, only in the animation's own, so the variable goes there when all segments follow it.
+    const timed = times.filter((time) => time < motion.duration).flatMap((time) => startingAt(time) ?? []);
+    const shared = timed[0]?.easingVariable && timed.every((frame) => frame.easingVariable === timed[0]?.easingVariable) ? timed[0] : undefined;
     const stops = times.map((time) => {
       const values: Partial<Record<MotionProperty, number | RGB>> = {};
       for (const track of tracks) {
         const value = sampleTrack(track, time);
         if (value !== undefined) values[track.property] = value;
       }
-      const starting = tracks.map((track) => track.keyframes.find((frame) => frame.time === time)).find((frame) => frame !== undefined);
-      const timing = starting && time < motion.duration ? [`    animation-timing-function: ${cssTiming(starting)};`] : [];
+      const starting = startingAt(time);
+      const timing = starting && !shared && time < motion.duration ? [`    animation-timing-function: ${cssTiming(starting)};`] : [];
       const pct = cssNumber((time / Math.max(1, motion.duration)) * 100);
       return [`  ${pct}% {`, ...cssDeclarations(node, values).map((line) => `    ${line}`), ...timing, '  }'].join('\n');
     });
     const origin = tracks.some((track) => track.property === 'rotation' || track.property === 'scale') ? '\n  transform-origin: center;' : '';
-    blocks.push(`@keyframes ${name} {\n${stops.join('\n')}\n}\n.${className} {\n  animation: ${name} ${cssNumber(motion.duration)}ms${motion.trigger === 'AFTER_DELAY' && motion.delay > 0 ? ` ${cssNumber(motion.delay)}ms` : ''} ${motion.loop ? 'infinite' : '1 forwards'};${origin}\n}`);
+    blocks.push(`@keyframes ${name} {\n${stops.join('\n')}\n}\n.${className} {\n  animation: ${name} ${cssToken(doc, motion.durationVariable, `${cssNumber(motion.duration)}ms`)}${motion.trigger === 'AFTER_DELAY' && motion.delay > 0 ? ` ${cssToken(doc, motion.delayVariable, `${cssNumber(motion.delay)}ms`)}` : ''}${shared ? ` ${cssToken(doc, shared.easingVariable, cssTiming(shared))}` : ''} ${motion.loop ? 'infinite' : '1 forwards'};${origin}\n}`);
   }
   return blocks.join('\n\n');
 }

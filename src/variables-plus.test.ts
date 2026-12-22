@@ -307,7 +307,7 @@ describe('modes in expressions', () => {
     const large = make(store, (doc) => addMode(doc, v.collection, 'Large'));
     act(store, (doc) => setVariableValue(doc, v.id, large, 10));
     expect(resolveVariableInMode(now(store), v.id, 'large', pageId)).toBe(10);
-    expect(evaluate('{size:Large} * 2', (name) => (name === 'size:Large' ? resolveVariableInMode(now(store), v.id, 'Large', pageId) : null))).toBe(20);
+    expect(evaluate('{size:Large} * 2', (name) => (name === 'size:Large' ? (resolveVariableInMode(now(store), v.id, 'Large', pageId) as number | null) : null))).toBe(20);
     expect(expressionProblem('{size:Large} + 1', ['size'])).toBeNull();
   });
 });

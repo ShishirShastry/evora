@@ -7,6 +7,7 @@ import { fitTextLayers, type TextMeasurer } from '../text/layout';
 import { fitTextRanges } from '../text/ranges';
 import { applyRangeTokens } from '../text/rangeTokens';
 import { syncInstances } from '../components/instances';
+import { applyMotionTokens } from '../prototype/motionTokens';
 import { applyTokens } from '../tokens/tokens';
 import { applyAutoLayout } from './autoLayout';
 
@@ -45,7 +46,8 @@ export function restoreLayout(previous: Document, next: Document, measurer: Text
     if (sameContent(doc, fitted)) break;
     doc = fitted;
   }
-  return doc;
+  // Timelines last: an animation style moves a layer from where it now is.
+  return applyMotionTokens(previous, doc);
 }
 
 /** Whether two versions of a document say the same of every node. */

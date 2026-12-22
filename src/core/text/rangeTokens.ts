@@ -2,7 +2,7 @@ import { settle } from '../document/changes';
 import { patchNodes } from '../document/mutate';
 import type { Document, LayerPatch, NodeId, TextNode, TextStyleRange, TextStyleValues, Variable } from '../document/schema';
 import { resolveVariable, scopeAllows, styleValues, type Bindable, tokenUsers } from '../tokens/tokens';
-import type { Resolved } from '../tokens/paths';
+import { isEasing, type Resolved } from '../tokens/paths';
 import { normalizeRanges } from './ranges';
 import { isRangeBindingKey, RANGE_BINDING_KEYS, type RangeBindingKey } from './rangeTokenFields';
 
@@ -68,7 +68,7 @@ function writeValue(range: TextStyleRange, key: RangeBindingKey, value: Resolved
       else return false;
       return true;
     case 'color':
-      if (typeof value !== 'object' || value === null || !Number.isFinite(value.r)) return false;
+      if (typeof value !== 'object' || value === null || isEasing(value) || !Number.isFinite(value.r)) return false;
       range.color = { r: value.r, g: value.g, b: value.b };
       return true;
     case 'fontSize':
