@@ -168,7 +168,8 @@ test('a whiteboard with notes and a connector is saved to a file that opens as a
   await page.getByRole('menuitem', { name: 'Whiteboard' }).click();
   const tool = (name: string) => page.getByRole('toolbar', { name: 'Tools', exact: true }).getByRole('button', { name, exact: true });
   await expect(tool('Sticky note')).toBeVisible();
-  for (const [key, at, text] of [['s', [200, 200], 'Collect ideas'], ['r', [560, 200], 'Decide']] as const) {
+  // One below the other: GitHub's Windows machines have a small screen, and so a narrow canvas.
+  for (const [key, at, text] of [['s', [200, 150], 'Collect ideas'], ['r', [200, 420], 'Decide']] as const) {
     await canvas(page).focus();
     await page.keyboard.press(key);
     await click(page, [at[0], at[1]]);
@@ -178,7 +179,7 @@ test('a whiteboard with notes and a connector is saved to a file that opens as a
   }
   await canvas(page).focus();
   await page.keyboard.press('x');
-  await drag(page, [150, 150], [560, 170]);
+  await drag(page, [150, 110], [200, 400]);
   await expect(layer(page, 'Connector')).toBeVisible();
 
   const file = join(folder, 'Ideas.evora');
