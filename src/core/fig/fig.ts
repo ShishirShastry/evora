@@ -120,6 +120,8 @@ export interface FigEnvironment {
   sha256Hex(bytes: Uint8Array): Promise<string>;
   /** Lays text out as the editor does, for converting text and instances. */
   measurer: TextMeasurer;
+  /** Gets the fonts of a document that is about to be laid out, and gives the font files to keep with it. */
+  prepareText?(doc: Document): Promise<Document['assets']>;
 }
 
 export interface FigRead {
@@ -1511,7 +1513,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
 
   // Measurements, slot limits and extended collections (figExtras.ts).
   const measurementPlaces = figExtrasIn(changes, { nodes, collections, variables, idOf, miss });
-  const repaired = repairDocument({ id: createId(), name, nodes, assets, styles, variables, variableCollections: collections, publication: null }).doc;
+  let repaired = repairDocument({ id: createId(), name, nodes, assets, styles, variables, variableCollections: collections, publication: null }).doc;
+  if (env.prepareText) repaired = { ...repaired, assets: { ...repaired.assets, ...(await env.prepareText(repaired)) } };
   // Instances get their component's layers, groups their boxes and boolean groups their shapes, as after any change.
   let doc = restoreLayout({ ...repaired, nodes: {} }, repaired, env.measurer);
   // An instance at a size other than its component's (an icon placed smaller, say) has what is in it placed and sized

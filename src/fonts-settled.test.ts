@@ -50,7 +50,7 @@ describe('fonts that arrive one after another', () => {
   it('wait until what is going on is over', () => {
     let busy = true;
     const taken = vi.fn(() => void (clock += 500));
-    const stop = onFontsSettled(taken, () => busy);
+    const stop = onFontsSettled(taken, { busy: () => busy });
     arrive();
     arrive();
     vi.advanceTimersByTime(5000);

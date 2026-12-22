@@ -8,8 +8,8 @@ import type { DocumentStorage } from './storage';
  * file is written with the bytes of the images it uses.
  */
 
-function environment(measurer?: TextMeasurer): FigEnvironment {
-  return { inflateRaw, deflateRaw, sha256Hex, measurer: measurer ?? approximateMeasurer };
+function environment(measurer?: TextMeasurer, prepareText?: FigEnvironment['prepareText']): FigEnvironment {
+  return { inflateRaw, deflateRaw, sha256Hex, measurer: measurer ?? approximateMeasurer, prepareText };
 }
 
 /** Whether bytes look like a `.fig` file: an archive, or a bare canvas. */
@@ -20,9 +20,9 @@ export function looksLikeFig(name: string, bytes: Uint8Array): boolean {
 }
 
 /** Reads a `.fig` file into a new local file. Returns its ID and what was not converted. Throws a `FigError` when it cannot be read. */
-export async function importFigBytes(storage: DocumentStorage, bytes: Uint8Array, fileName: string, measurer?: TextMeasurer): Promise<{ id: string; notConverted: string[] }> {
+export async function importFigBytes(storage: DocumentStorage, bytes: Uint8Array, fileName: string, measurer?: TextMeasurer, prepareText?: FigEnvironment['prepareText']): Promise<{ id: string; notConverted: string[] }> {
   const name = fileName.replace(/\.(fig|jam)$/i, '') || 'Figma file';
-  const read = await readFig(bytes, name, environment(measurer));
+  const read = await readFig(bytes, name, environment(measurer, prepareText));
   for (const hash in read.images) {
     const image = read.images[hash] as { mimeType: string; bytes: Uint8Array };
     const copy = new Uint8Array(image.bytes.byteLength);

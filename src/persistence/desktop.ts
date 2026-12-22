@@ -1,6 +1,7 @@
 import { diffDocuments, FileFormatError, nameFromFile, type Document, type FileMeta, type TextMeasurer } from '../core';
 import { canSaveInPlace, diskFileKind, type DiskFile, type DiskLink, type EvoraDesktop } from './desktopContract';
-import { exportFigBytes, importFigBytes } from './fig';
+import { exportFigBytes } from './fig';
+import { importFigFile } from './figClient';
 import { importPdfBytes, type ReadPdfOptions } from './pdf';
 import { exportSketchBytes, importSketchBytes } from './sketch';
 import { importDesignBytes } from './formats';
@@ -60,7 +61,7 @@ export async function openDiskFile(storage: DocumentStorage, links: LinkStore, f
     return { id, notConverted, repairs: [], svg: null, reused: false };
   }
   if (kind === 'fig') {
-    const { id, notConverted } = await importFigBytes(storage, file.bytes, file.name, measurer);
+    const { id, notConverted } = await importFigFile(storage, file.bytes, file.name, measurer);
     return { id, notConverted, repairs: [], svg: null, reused: false };
   }
   if (kind === 'sketch') {

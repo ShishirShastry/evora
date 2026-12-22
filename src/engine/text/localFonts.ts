@@ -76,7 +76,9 @@ export function documentFonts(doc: Pick<Document, 'assets'>): { hash: string; in
  * when it is ready and text is measured again.
  */
 export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, storage: Pick<AssetStore, 'loadAsset'>): Promise<void> {
-  if (typeof document === 'undefined' || typeof FontFace === 'undefined' || !document.fonts) return;
+  // (A worker has a font set of its own.)
+  const fonts = typeof document === 'undefined' ? (globalThis as { fonts?: FontFaceSet }).fonts : document.fonts;
+  if (typeof FontFace === 'undefined' || !fonts) return;
   for (const { hash, info } of documentFonts(doc)) {
     if (registered.has(hash) || !info.font) continue;
     registered.add(hash);
@@ -85,12 +87,12 @@ export async function registerEmbeddedFonts(doc: Pick<Document, 'assets'>, stora
     // The bytes are kept for shaping (OpenType features, variable axes) and for embedding in PDF and SVG.
     registerFontBytes(info.font.family, info.font.weight, info.font.italic, new Uint8Array(asset.bytes.slice(0)));
     const face = new FontFace(info.font.family, asset.bytes, fontFaceDescriptors(info.font));
-    document.fonts.add(face);
+    fonts.add(face);
     embeddedFamilies.add(info.font.family);
     try {
       await face.load();
     } catch {
-      document.fonts.delete(face);
+      fonts.delete(face);
       embeddedFamilies.delete(info.font.family);
     }
     for (const listener of listeners) listener();
