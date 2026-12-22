@@ -117,6 +117,7 @@ import { openWebsite } from './website';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
 import { getTimeline, toggleTimeline } from './timeline';
+import { isRecording, posedStore } from './motionPose';
 
 /**
  * Editor commands: everything a menu item, a toolbar button or a keyboard
@@ -2115,7 +2116,8 @@ export function runCommand(command: Command, env: CommandEnv): boolean {
   if (command.enabled && !command.enabled(env.store.getState())) return false;
   // A shared file whose viewers may not copy, export or use Dev Mode (src/state/shareRestrictions.ts).
   if (commandRestricted(command.id)) return false;
-  command.run(env);
+  // While the Timeline records keyframes, commands work on the layers as they are shown at the playhead.
+  command.run(isRecording() ? { ...env, store: posedStore(env.store) } : env);
   return true;
 }
 
