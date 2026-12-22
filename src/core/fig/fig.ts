@@ -1,7 +1,7 @@
 import { figRangeTokensIn, figRangeTokensOut } from './figRangeTokens';
 import { figLayoutChildOut, figLayoutFrameOut, figTextOut } from './figLayout';
 import { evoraData, evoraEntry } from './figEvoraData';
-import { figExtrasIn, figExtrasOut, figExtrasSchema, figMeasurementsPlaced } from './figExtras';
+import { figExtrasIn, figExtrasOut, figExtrasSchema, figMeasurementsPlaced, figVariableValue } from './figExtras';
 import { figStrokeOut, figVectorIn, figVectorOut, figVectorsSchema } from './figVectors';
 import { figGridChildIn, figGridChildOut, figGridFrameIn, figGridFrameOut } from './figGrid';
 import { figDeviceIn, figDeviceOut } from './figDevice';
@@ -76,6 +76,7 @@ import { freshKeys } from '../order';
 import { getChildIds, getLibraryPages, getPages, sortByPaintOrder } from '../scene/tree';
 import type { TextMeasurer } from '../text/layout';
 import { compileSchema, decodeBinarySchema, encodeBinarySchema, KiwiError, parseSchemaText, type KiwiObject, type KiwiValue } from './kiwi';
+import { figMotionIn, figMotionNotes, figMotionOut, figMotionSchema, figMotionStylesIn } from './figMotion';
 import { figBindingsIn, figConsumption, figInnerBindingsIn, figPropRefsIn } from './figBindings';
 import { boundLayers, figAssignmentsIn, figAssignmentsOut, figPropAliases, figPropDefsOut, figPropExtras, figPropRefsOut } from './figComponentProps';
 import { isNoGuid, NO_GUID } from './figFields';
@@ -340,6 +341,9 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     else children.set(key, [change]);
   }
   for (const list of children.values()) list.sort((a, b) => (str(obj(a.parentIndex).position) < str(obj(b.parentIndex).position) ? -1 : str(obj(a.parentIndex).position) > str(obj(b.parentIndex).position) ? 1 : 0));
+
+  // What is animated, taken off the nodes: the rest is read as it is at rest (figMotion.ts).
+  const motion = figMotionNotes(changes, children, miss);
 
   const ids = new Map<string, NodeId>();
   const idOf = (key: string): NodeId => {
@@ -682,7 +686,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     // A variable of a deleted collection is deleted with it.
     if (!collection && softDeleted.has(setKey)) continue;
     const resolved = str(change.variableResolvedType);
-    const type = ({ COLOR: 'COLOR', FLOAT: 'FLOAT', STRING: 'STRING', BOOLEAN: 'BOOLEAN' } as Record<string, Variable['type']>)[resolved];
+    const type = ({ COLOR: 'COLOR', FLOAT: 'FLOAT', STRING: 'STRING', BOOLEAN: 'BOOLEAN', EASING: 'EASING', TIMING: 'TIMING' } as Record<string, Variable['type']>)[resolved];
     if (!collection || !type) {
       miss(collection ? `Variables of the kind “${resolved}”` : 'Variables from other files');
       continue;
@@ -702,7 +706,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       }
       else if (type === 'FLOAT') valuesByMode[modeId] = num(value.floatValue);
       else if (type === 'STRING') valuesByMode[modeId] = str(value.textValue);
-      else valuesByMode[modeId] = value.boolValue === true;
+      else valuesByMode[modeId] = figVariableValue(data, type, idOf);
     }
     // Figma's own scopes are kept as they are: Evora matches them exactly.
     const scopes = [...new Set(list(change.variableScopes).map((scope) => str(scope)).filter((scope) => scope !== 'ALL_SCOPES' && (FIGMA_SCOPES as readonly string[]).includes(scope)))];
@@ -736,6 +740,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     else if (styleType === 'GRID') styles[id] = { ...base, type: 'GRID', grids: gridsOf(change.layoutGrids) };
     else miss(`Shared styles of the kind “${styleType}”`);
   }
+  const motionStyles = figMotionStylesIn(motion, idOf, (id) => variables[id] !== undefined);
+  for (const style of motionStyles.values()) styles[style.id] = style;
   const styleRef = (value: KiwiValue | undefined): string | undefined => {
     const reference = obj(value);
     // A style taken off is written as a reference to none.
@@ -1723,6 +1729,9 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   }
   // Laid out again, as after any change.
   if (Object.keys(moved).length > 0) doc = restoreLayout(before, setNodes(before, moved), env.measurer);
+  // Timelines, now that every layer is where it rests; instances then get their components' again.
+  const moving = figMotionIn(doc, motion, { idOf, styles: motionStyles, miss });
+  if (moving !== doc) doc = restoreLayout(doc, moving, env.measurer);
   doc = figMeasurementsPlaced(doc, measurementPlaces);
   return { doc, images, notConverted: [...missed.entries()].map(([what, count]) => `${what}: ${count}`), version };
 }
@@ -1741,7 +1750,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   const miss = (what: string): void => {
     missed.set(what, (missed.get(what) ?? 0) + 1);
   };
-  const schema = parseSchemaText(figVectorsSchema(figExtrasSchema(FIG_SCHEMA)));
+  const schema = parseSchemaText(figMotionSchema(figVectorsSchema(figExtrasSchema(FIG_SCHEMA))));
   const codec = compileSchema(schema);
   let local = 1;
   const guids = new Map<NodeId, KiwiObject>();
@@ -2053,9 +2062,14 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   });
   // Styles, variables and the components of libraries (which instances show), on Figma's hidden page, where Figma keeps them.
   const libraryRoots = getLibraryPages(doc).flatMap((page) => getChildIds(doc, page.id));
-  if (Object.keys(doc.styles).length > 0 || Object.keys(doc.variableCollections).length > 0 || libraryRoots.length > 0 || slotContents.length > 0) {
+  const hiddenPage = (): KiwiObject => {
+    if (guids.has(hiddenCanvas)) return guid(hiddenCanvas);
     const hidden = guid(hiddenCanvas, 0);
     changes.push({ guid: hidden, phase: 'CREATED', parentIndex: { guid: documentGuid, position: positionKey(getPages(doc).length) }, type: 'CANVAS', name: 'Internal Only Canvas', visible: false, opacity: 1, internalOnly: true, transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 } });
+    return hidden;
+  };
+  if (Object.keys(doc.styles).length > 0 || Object.keys(doc.variableCollections).length > 0 || libraryRoots.length > 0 || slotContents.length > 0) {
+    const hidden = hiddenPage();
     const tokens = figTokenNodes(hidden, { doc, guid: (key) => guid(key), paintsOut: (list) => paintsOut(list), effectsOut, position: positionKey, miss });
     changes.push(...tokens);
     libraryRoots.forEach((id, index) => layerOut(id, hidden, positionKey(tokens.length + index)));
@@ -2065,6 +2079,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
 
   // Measurements, slot limits and extended collections (figExtras.ts).
   figExtrasOut(doc, changes, { guid: (key) => guid(key), miss });
+  figMotionOut(doc, changes, { guid: (key) => guid(key), hidden: hiddenPage, position: positionKey, miss });
   const message = codec.encode('Message', { type: 'NODE_CHANGES', sessionID: 0, ackID: 0, nodeChanges: changes, blobs });
   const schemaBytes = await env.deflateRaw(encodeBinarySchema(schema));
   const messageBytes = await env.deflateRaw(message);

@@ -254,6 +254,36 @@ export function applyMotionTokens(previous: Document, doc: Document): Document {
   return Object.keys(patches).length > 0 ? patchNodes(doc, patches) : doc;
 }
 
+/**
+ * A timeline that was read back from a file whose keyframes do not say which
+ * style wrote them, with its uses of styles again: a use counts when every
+ * keyframe the style gives is there with its value. One changed since stays
+ * as ordinary keyframes.
+ */
+export function linkMotionStyles(doc: Document, frameId: NodeId, motion: Motion, uses: readonly Omit<AppliedMotionStyle, 'id'>[]): Motion {
+  const near = (a: number | RGB, b: number | RGB): boolean =>
+    typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 0.01 : typeof a === 'object' && typeof b === 'object' && Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.01;
+  let out = motion;
+  for (const use of uses) {
+    const style = motionStyle(doc, use.styleId);
+    if (!style || !isLayer(doc.nodes[use.nodeId])) continue;
+    const entry: AppliedMotionStyle = { id: createId(), ...use };
+    const found = new Map<Keyframe, Keyframe>();
+    let whole = true;
+    for (const track of styleTracks(doc, frameId, entry, style.motion, out.duration)) {
+      const own = out.tracks.find((other) => other.nodeId === track.nodeId && other.property === track.property)?.keyframes ?? [];
+      for (const keyframe of track.keyframes) {
+        const same = own.find((other) => Math.abs(other.time - keyframe.time) < 0.01 && near(other.value, keyframe.value));
+        if (same) found.set(same, keyframe);
+        else whole = false;
+      }
+    }
+    if (!whole || found.size === 0) continue;
+    out = { ...out, styles: [...(out.styles ?? []), entry], tracks: out.tracks.map((track) => ({ ...track, keyframes: track.keyframes.map((keyframe) => found.get(keyframe) ?? keyframe) })) };
+  }
+  return out;
+}
+
 // -------------------------------------------------------------- variables
 
 /** A timeline whose duration or delay follows a TIMING variable, or with null no longer does (it keeps the value). */
