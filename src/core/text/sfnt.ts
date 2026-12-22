@@ -106,6 +106,12 @@ export function contoursOf(commands: readonly OutlineCommand[]): OutlinePoint[][
 
 class Writer {
   bytes: number[] = [];
+
+  /** (One by one: spread into one call, the bytes of a large table are more arguments than fit on the stack.) */
+  add(bytes: ArrayLike<number>): this {
+    for (let i = 0; i < bytes.length; i++) this.bytes.push(bytes[i] as number);
+    return this;
+  }
   u8(v: number): this {
     this.bytes.push(v & 0xff);
     return this;
@@ -214,7 +220,7 @@ function nameTable(family: string, style: string): Uint8Array {
     w.u16(3).u16(1).u16(0x409).u16(id).u16(length).u16(offset);
     offset += length;
   });
-  for (const s of strings) w.bytes.push(...s);
+  for (const s of strings) w.add(s);
   return w.done();
 }
 
@@ -244,7 +250,7 @@ function cmapTable(cmap: ReadonlyMap<number, number>): Uint8Array {
   const a = f4.done();
   const b = f12.done();
   const w = new Writer().u16(0).u16(2).u16(3).u16(1).u32(4 + 16).u16(3).u16(10).u32(4 + 16 + a.length);
-  w.bytes.push(...a, ...b);
+  w.add(a).add(b);
   return w.done();
 }
 
@@ -313,7 +319,7 @@ export function buildTrueType(input: SubsetFontInput): Uint8Array {
   const loca = new Writer();
   for (const g of encoded) {
     loca.u32(glyf.bytes.length);
-    glyf.bytes.push(...g.data);
+    glyf.add(g.data);
   }
   loca.u32(glyf.bytes.length);
 
@@ -427,7 +433,7 @@ export function buildTrueType(input: SubsetFontInput): Uint8Array {
   for (const [tag, data] of tables) {
     if (tag === 'head') headOffset = offset;
     dir.tag(tag).u32(checksum(data)).u32(offset).u32(data.length);
-    body.bytes.push(...data);
+    body.add(data);
     body.pad4();
     offset += Math.ceil(data.length / 4) * 4;
   }

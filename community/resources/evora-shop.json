@@ -1,5 +1,6 @@
 {
   "slug": "evora-shop",
+  "order": 7,
   "kind": "file",
   "title": "Online shop: Halm lighting",
   "description": "A made-up shop for lamps and small furniture: home and product page for desktop, and product page and basket for phone. The products are vector drawings. Product cards and buttons are components.",

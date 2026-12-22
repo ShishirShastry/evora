@@ -46,14 +46,14 @@ export function buildIndex(root: string): IncludedIndex {
     .map((slug) => {
       const entry = JSON.parse(readFileSync(join(root, 'community', 'resources', `${slug}.json`), 'utf8')) as Description;
       const where = `community/resources/${slug}.json`;
-      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || entry.slug !== slug) throw new Error(`${where}: "slug" must be the file's name, in lowercase letters, digits and "-".`);
+      if (!/^evora(-[a-z0-9]+)+$/.test(slug) || entry.slug !== slug) throw new Error(`${where}: "slug" must be the file's name, "evora-" and then lowercase letters, digits and "-".`);
       if (!KINDS.includes(entry.kind)) throw new Error(`${where}: "kind" must be one of ${KINDS.join(', ')}.`);
       for (const key of ['title', 'description', 'license', 'createdAt', 'updatedAt'] as const) if (!entry[key]) throw new Error(`${where}: "${key}" is missing.`);
       for (const file of [`files/${slug}.evora`, `covers/${slug}.png`]) if (!existsSync(join(out, file))) throw new Error(`public/community/${file} is missing.`);
       return entry;
     })
     .sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.title.localeCompare(b.title, 'en'))
-    .map(({ slug, kind, title, description, tags, license, createdAt, updatedAt }): IncludedResource => ({ id: `evora-${slug}`, kind, title, description, tags: tags ?? [], license, createdAt, updatedAt }));
+    .map(({ slug, kind, title, description, tags, license, createdAt, updatedAt }): IncludedResource => ({ id: slug, kind, title, description, tags: tags ?? [], license, createdAt, updatedAt }));
 
   // A bundle has no date of its own: a version keeps the date it was first listed with.
   const indexFile = join(out, 'index.json');

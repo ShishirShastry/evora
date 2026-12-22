@@ -1,4 +1,417 @@
 {
-  "resources": [],
-  "plugins": []
+  "resources": [
+    {
+      "id": "evora-web-kit",
+      "kind": "ui-kit",
+      "title": "Plainsight web kit",
+      "description": "A calm, compact kit for web apps and settings pages: buttons, fields, tables, tabs, messages and a dialog, with variants, colour variables in light and dark, text styles and an example page in both modes.",
+      "tags": [
+        "ui kit",
+        "web",
+        "components",
+        "dark mode",
+        "design system",
+        "table"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-travel-app",
+      "kind": "file",
+      "title": "Travel app: Longshore",
+      "description": "Four screens of a made-up travel app: explore, a place, a day-by-day plan and a boarding pass. The landscapes are vector drawings with gradients, so they scale and recolour. The screens are linked.",
+      "tags": [
+        "mobile",
+        "travel",
+        "app",
+        "illustration",
+        "ios"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-dashboard",
+      "kind": "template",
+      "title": "Dashboard: Northline freight",
+      "description": "An operations dashboard for a made-up freight company, in light and dark. The dark screen is the same design with its variables switched to Dark. Sidebar items, tiles, badges and table rows are components.",
+      "tags": [
+        "dashboard",
+        "data",
+        "dark mode",
+        "web app",
+        "template"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-icons",
+      "kind": "icons",
+      "title": "Evora icons",
+      "description": "265 clean 24 px icons for apps and websites, in 14 sections. Every icon is a component with editable strokes, so you can change its size, thickness and colour. Icons by Lucide.",
+      "tags": [
+        "icons",
+        "icon library",
+        "components",
+        "interface",
+        "outline",
+        "lucide"
+      ],
+      "license": "ISC (Lucide); some icons MIT (Feather)",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-landing-page",
+      "kind": "template",
+      "title": "Landing page: Solbruk",
+      "description": "A landing page for a made-up home solar monitor, at desktop and phone width. Every section is in auto layout; colours are variables, type is in text styles, and buttons and cards are components on their own page.",
+      "tags": [
+        "landing page",
+        "website",
+        "marketing",
+        "responsive",
+        "template"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-mobile-kit",
+      "kind": "ui-kit",
+      "title": "Pebble mobile kit",
+      "description": "A soft, rounded kit for phone apps: twelve components with variants and properties, colour variables in light and dark, sizes, text styles, and three example screens in both modes.",
+      "tags": [
+        "ui kit",
+        "mobile",
+        "components",
+        "dark mode",
+        "design system"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-shop",
+      "kind": "file",
+      "title": "Online shop: Halm lighting",
+      "description": "A made-up shop for lamps and small furniture: home and product page for desktop, and product page and basket for phone. The products are vector drawings. Product cards and buttons are components.",
+      "tags": [
+        "shop",
+        "e-commerce",
+        "website",
+        "mobile",
+        "product page"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-proposal-slides",
+      "kind": "template",
+      "title": "Proposal slides: The Tool Library",
+      "description": "Nine slides for asking a room to say yes: an opening, the problem, the idea, how it works, the costs as a chart, a plan and the question. The example is a made-up neighbourhood tool library. Speaker notes are included.",
+      "tags": [
+        "slides",
+        "presentation",
+        "proposal",
+        "pitch",
+        "template"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-retrospective",
+      "kind": "template",
+      "title": "Team retrospective board",
+      "description": "A whiteboard for looking back on a piece of work in 45 minutes: a warm-up, three columns of notes, dots to vote with and a list of what you will do. The notes are examples to write over.",
+      "tags": [
+        "whiteboard",
+        "retrospective",
+        "team",
+        "workshop",
+        "template"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-portfolio",
+      "kind": "template",
+      "title": "Portfolio: Studio Oblong",
+      "description": "A portfolio site for a small design studio that does not exist: a home page and one project page. A strict twelve-column grid, very large type, one colour, and four pieces of geometric artwork drawn as vectors.",
+      "tags": [
+        "portfolio",
+        "website",
+        "studio",
+        "typography",
+        "template"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-basalt-components",
+      "kind": "components",
+      "title": "Basalt components",
+      "description": "Buttons, inputs, cards and menus with thick outlines and one bright colour. Every component has properties for its words, icons and parts, so an instance is changed from the panel, not by digging into layers.",
+      "tags": [
+        "components",
+        "buttons",
+        "inputs",
+        "cards",
+        "menus",
+        "library"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-app-onboarding",
+      "kind": "template",
+      "title": "App onboarding: Sprig",
+      "description": "The first five minutes of a made-up plant care app: seven phone screens linked into a prototype you can click through. Press Present to try it: pick plants, choose a time, switch reminders on.",
+      "tags": [
+        "mobile",
+        "onboarding",
+        "prototype",
+        "app",
+        "template"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    },
+    {
+      "id": "evora-social-posts",
+      "kind": "file",
+      "title": "Social posts: Long Table food night",
+      "description": "Six square posts and two stories for a made-up street food evening. Loud colours, very heavy type and simple food shapes. Change the words and the date and the set still holds together.",
+      "tags": [
+        "social media",
+        "posts",
+        "stories",
+        "event",
+        "poster"
+      ],
+      "license": "MIT",
+      "createdAt": "2026-12-22",
+      "updatedAt": "2026-12-22"
+    }
+  ],
+  "plugins": [
+    {
+      "id": "org.evora.chart-maker",
+      "name": "Chart maker",
+      "description": "Draws column, line and donut charts from numbers you type or paste from a spreadsheet, as ordinary layers you can restyle.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.347Z",
+      "file": "plugins/chart-maker.evora-plugin"
+    },
+    {
+      "id": "org.evora.checklist",
+      "name": "Checklist",
+      "description": "A to-do list for the canvas, with a progress bar. Click a box to tick it, and Edit to change the words.",
+      "version": "1.0.0",
+      "kind": "widget",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.347Z",
+      "file": "plugins/checklist.evora-plugin"
+    },
+    {
+      "id": "org.evora.colour-palette",
+      "name": "Colour palette",
+      "description": "Makes a palette from one colour: eleven shades from light to dark, or colours that go with it. Adds it to the canvas as swatches, or to the file as colour styles.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.347Z",
+      "file": "plugins/colour-palette.evora-plugin"
+    },
+    {
+      "id": "org.evora.colour-blind-preview",
+      "name": "Colour-blind preview",
+      "description": "Shows the selected layer as people with colour-vision deficiency see it, and can put the simulated pictures beside it on the canvas.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.347Z",
+      "file": "plugins/colour-blind-preview.evora-plugin"
+    },
+    {
+      "id": "org.evora.content-filler",
+      "name": "Content filler",
+      "description": "Fills text layers with believable names, emails, prices, dates and more, by hand or by what each layer is called, and makes whole tables of them. Everything is made up.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.347Z",
+      "file": "plugins/content-filler.evora-plugin"
+    },
+    {
+      "id": "org.evora.contrast-checker",
+      "name": "Contrast checker",
+      "description": "Measures the contrast of every text in the selection or on the page against what is behind it, by the WCAG 2.2 thresholds, and moves a colour that fails just far enough to pass.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.347Z",
+      "file": "plugins/contrast-checker.evora-plugin"
+    },
+    {
+      "id": "org.evora.dot-voting",
+      "name": "Dot voting",
+      "description": "Vote on ideas with dots, or leave emoji reactions beside a design. Everyone on a shared file sees the same votes.",
+      "version": "1.0.0",
+      "kind": "widget",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.348Z",
+      "file": "plugins/dot-voting.evora-plugin"
+    },
+    {
+      "id": "org.evora.find-replace-text",
+      "name": "Find and replace text",
+      "description": "Finds words in the texts of the selection, the page or the whole file, shows where they are, and replaces them in one step. Bold words and other styles inside a text stay where they were.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.348Z",
+      "file": "plugins/find-replace-text.evora-plugin"
+    },
+    {
+      "id": "org.evora.icon-inserter",
+      "name": "Icon inserter",
+      "description": "Searches more than 250 open-source icons and puts them on the canvas as editable vectors, in the size, colour and stroke you choose. Icons by Lucide (ISC licence) and Feather (MIT licence).",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.349Z",
+      "file": "plugins/icon-inserter.evora-plugin"
+    },
+    {
+      "id": "org.evora.jsx-codegen",
+      "name": "JSX and HTML code",
+      "description": "A sample codegen plugin: adds React (JSX) and HTML to Dev Mode's Inspect, with lengths in pixels or rem and a choice of style objects or class names.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.349Z",
+      "file": "plugins/jsx-codegen.evora-plugin"
+    },
+    {
+      "id": "org.evora.layer-cleaner",
+      "name": "Layer cleaner",
+      "description": "Tidies the layers of the selection or the page: names left as “Frame 12”, empty frames, hidden layers and positions between pixels. You choose what to clean.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.349Z",
+      "file": "plugins/layer-cleaner.evora-plugin"
+    },
+    {
+      "id": "org.evora.lorem-ipsum",
+      "name": "Lorem ipsum",
+      "description": "Fills the selected text layers with placeholder text of about the same length, or adds a paragraph of it.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.350Z",
+      "file": "plugins/lorem-ipsum.evora-plugin"
+    },
+    {
+      "id": "org.evora.pattern-maker",
+      "name": "Pattern maker",
+      "description": "Makes repeating patterns (dots, grid, stripes, chequers, zigzag, waves, crosses and triangles) as editable vectors, in your colours and at the size of the selected layer.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.350Z",
+      "file": "plugins/pattern-maker.evora-plugin"
+    },
+    {
+      "id": "org.evora.progress-tracker",
+      "name": "Progress tracker",
+      "description": "Shows how far along something is: click a step to set it, and Edit to change the title.",
+      "version": "1.0.0",
+      "kind": "widget",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.350Z",
+      "file": "plugins/progress-tracker.evora-plugin"
+    },
+    {
+      "id": "org.evora.qr-code",
+      "name": "QR code",
+      "description": "Makes a QR code from a link or any text as one crisp, editable vector. It is worked out on your device: nothing is sent anywhere, and the code never expires.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.351Z",
+      "file": "plugins/qr-code.evora-plugin"
+    },
+    {
+      "id": "org.evora.rename-layers",
+      "name": "Rename layers",
+      "description": "Renames the selected layers in one go: a new name with a running number, the old name kept in it, or a word found and replaced.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.351Z",
+      "file": "plugins/rename-layers.evora-plugin"
+    },
+    {
+      "id": "org.evora.simple-table",
+      "name": "Simple table",
+      "description": "A small table for notes and specs. Add and remove rows and columns with a click, and fill in the cells in a window.",
+      "version": "1.0.0",
+      "kind": "widget",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.351Z",
+      "file": "plugins/simple-table.evora-plugin"
+    },
+    {
+      "id": "org.evora.status-label",
+      "name": "Status label",
+      "description": "A label that says how a design is doing: draft, in progress, in review, approved or blocked. Click it for the next status.",
+      "version": "1.0.0",
+      "kind": "widget",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.351Z",
+      "file": "plugins/status-label.evora-plugin"
+    },
+    {
+      "id": "org.evora.tidy-up",
+      "name": "Tidy up",
+      "description": "Arranges the selected layers in a neat grid, or puts their positions and sizes on an 8 px grid. No window: choose a command and it is done.",
+      "version": "1.0.0",
+      "kind": "plugin",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.351Z",
+      "file": "plugins/tidy-up.evora-plugin"
+    },
+    {
+      "id": "org.evora.vote-counter",
+      "name": "Vote counter",
+      "description": "Widgets for the canvas: a counter with − and + buttons, and an upvote note. Everyone on a shared file sees the same count.",
+      "version": "1.0.0",
+      "kind": "widget",
+      "author": "Evora",
+      "updatedAt": "2026-12-22T13:59:40.351Z",
+      "file": "plugins/vote-counter.evora-plugin"
+    }
+  ]
 }

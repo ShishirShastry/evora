@@ -54,7 +54,7 @@ const included: Included = createIncluded({
   base: 'app://evora/community/',
   fetch: async (url) => {
     if (url === 'app://evora/community/index.json') return Response.json(index);
-    if (url === 'app://evora/community/files/mobile-app.evora') return new Response(text);
+    if (url === 'app://evora/community/files/evora-mobile-app.evora') return new Response(text);
     if (url === 'app://evora/community/plugins/rename-layers.evora-plugin') return Response.json(example('rename-layers'));
     return new Response('Not found', { status: 404 });
   },
@@ -204,7 +204,7 @@ describe('what is in public/community', () => {
 
   it('opens: every file is whole, needs no repairs, and has its pictures', async () => {
     for (const resource of buildIndex(root).resources) {
-      const raw = JSON.parse(readFileSync(join(folder, 'files', `${resource.id.slice('evora-'.length)}.evora`), 'utf8')) as unknown;
+      const raw = JSON.parse(readFileSync(join(folder, 'files', `${resource.id}.evora`), 'utf8')) as unknown;
       expect(parseFile(raw).repairs, resource.id).toEqual([]);
       const storage = new MemoryStorage();
       const { copyIncluded } = await import('./ui/community/includedCopy');
@@ -212,7 +212,7 @@ describe('what is in public/community', () => {
       const opened = await openFile(storage, id);
       expect(Object.keys(opened?.doc.nodes ?? {}).length, resource.id).toBeGreaterThan(2);
       for (const hash of Object.keys(opened?.doc.assets ?? {})) expect(await storage.loadAsset(hash), `${resource.id}: ${hash}`).not.toBeNull();
-      expect(existsSync(join(folder, 'covers', `${resource.id.slice('evora-'.length)}.png`))).toBe(true);
+      expect(existsSync(join(folder, 'covers', `${resource.id}.png`))).toBe(true);
     }
   });
 });

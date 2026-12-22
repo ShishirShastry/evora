@@ -4,7 +4,7 @@ import { exportOne } from '/src/engine/export/export.ts';
 import { ImageCache } from '/src/engine/images/imageCache.ts';
 import { getBrowserMeasurer } from '/src/engine/text/measure.ts';
 import { bundledFonts } from '/src/engine/text/fonts.ts';
-import { Kit, compactFile, inspect } from './kit.js';
+import { Kit, wholeFile, inspect } from './kit.js';
 import { DESIGNS } from '../designs/index.js';
 
 const DATE = '2026-12-22T09:00:00.000Z';
@@ -32,7 +32,7 @@ export async function build(slug) {
   const doc = kit.finish();
   const { file, ...meta } = design.meta;
   return {
-    text: compactFile(doc, DATE),
+    text: wholeFile(doc, DATE),
     problems: inspect(doc),
     nodes: Object.keys(doc.nodes).length,
     resource: { slug, kind: meta.kind, title: meta.title, description: meta.description, tags: meta.tags, license: 'MIT', createdAt: '2026-12-22', updatedAt: '2026-12-22' },

@@ -1,5 +1,6 @@
 {
   "slug": "evora-mobile-kit",
+  "order": 6,
   "kind": "ui-kit",
   "title": "Pebble mobile kit",
   "description": "A soft, rounded kit for phone apps: twelve components with variants and properties, colour variables in light and dark, sizes, text styles, and three example screens in both modes.",

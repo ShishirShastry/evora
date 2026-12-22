@@ -3,7 +3,7 @@ import { isEasing } from '../tokens/paths';
 import { figBindingFields, figConsumption, figInnerBindingsOut, isInnerBinding } from './figBindings';
 import { FIG_SCHEMA } from './figSchema';
 import { figEasingOut } from './figMotion';
-import { figFontName } from './figText';
+import { figFontName, figLineHeightOut, figTypeDefaultsOut } from './figText';
 import type { KiwiObject } from './kiwi';
 
 /**
@@ -92,8 +92,9 @@ export function figTokenNodes(parent: KiwiObject, ctx: TokenContext): KiwiObject
         styleDescription: style.description,
         fontName: figFontName(text.fontFamily, text.fontWeight, text.italic),
         fontSize: text.fontSize,
+        ...figTypeDefaultsOut(),
         letterSpacing: { value: text.letterSpacing, units: 'PIXELS' },
-        ...(text.lineHeight !== null ? { lineHeight: { value: text.lineHeight, units: 'PIXELS' } } : {}),
+        lineHeight: figLineHeightOut(text.lineHeight, undefined),
         textDecoration: text.textDecoration,
         textCase: text.textCase,
         ...(text.paragraphSpacing ? { paragraphSpacing: text.paragraphSpacing } : {}),

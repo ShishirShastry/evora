@@ -1,5 +1,6 @@
 {
   "slug": "evora-travel-app",
+  "order": 2,
   "kind": "file",
   "title": "Travel app: Longshore",
   "description": "Four screens of a made-up travel app: explore, a place, a day-by-day plan and a boarding pass. The landscapes are vector drawings with gradients, so they scale and recolour. The screens are linked.",

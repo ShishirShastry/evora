@@ -10,7 +10,7 @@ import { parseBundle, type PluginBundle } from '../../plugins/manifest';
 import type { BrowseQuery, CommunityApi, ResourceDetail, ResourceKind, ResourceSummary } from '../../collab/community';
 
 export interface IncludedResource {
-  /** `evora-<slug>`, which no server gives a resource. */
+  /** Starts with `evora-`, which no server gives a resource. */
   id: string;
   kind: ResourceKind;
   title: string;
@@ -74,13 +74,13 @@ export function createIncluded(options: { fetch?: (url: string) => Promise<Respo
   };
   return {
     index,
-    file: async (resourceId) => new Uint8Array(await (await get(`files/${resourceId.slice(PREFIX.length)}.evora`)).arrayBuffer()),
+    file: async (resourceId) => new Uint8Array(await (await get(`files/${resourceId}.evora`)).arrayBuffer()),
     bundle: async (pluginId) => {
       const entry = (await index()).plugins.find((plugin) => plugin.id === pluginId);
       if (!entry) throw new Error('This plugin does not come with this version of Evora.');
       return parseBundle(await (await get(entry.file)).json());
     },
-    coverUrl: (resourceId) => address(`covers/${resourceId.slice(PREFIX.length)}.png`),
+    coverUrl: (resourceId) => address(`covers/${resourceId}.png`),
   };
 }
 

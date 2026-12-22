@@ -1,5 +1,6 @@
 {
   "slug": "evora-proposal-slides",
+  "order": 8,
   "kind": "template",
   "title": "Proposal slides: The Tool Library",
   "description": "Nine slides for asking a room to say yes: an opening, the problem, the idea, how it works, the costs as a chart, a plan and the question. The example is a made-up neighbourhood tool library. Speaker notes are included.",

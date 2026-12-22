@@ -430,38 +430,10 @@ export class Kit {
 
 // ----------------------------------------------------------------- the file
 
-/** Leaves out of each layer what opening the file puts back by itself, which makes a file several times smaller. */
-export function compactFile(doc, date) {
+/** The file as Evora writes it, with every value in it, so that opening it has nothing to repair. */
+export function wholeFile(doc, date) {
   const file = core.toFile(doc, { createdAt: date, updatedAt: date });
-  const full = core.parseFile(JSON.parse(core.serializeFile(file)));
-  const document = full.file.document;
-  const defaults = {};
-  const defaultsOf = (node) => {
-    const key = node.type;
-    if (!defaults[key]) {
-      const page = core.createPage('Page', 'a0');
-      const bare = node.type === 'PAGE' ? { ...page, id: 'x' } : { id: 'x', type: node.type, name: '', parentId: page.id, order: 'a0' };
-      const parsed = core.repairDocument({ id: 'd', name: 'd', nodes: node.type === 'PAGE' ? { x: { id: 'x', type: 'PAGE', name: 'Page', parentId: null, order: 'a0' } } : { [page.id]: page, x: bare }, assets: {}, styles: {}, variables: {}, variableCollections: {}, publication: null });
-      defaults[key] = parsed.doc.nodes.x ?? {};
-    }
-    return defaults[key];
-  };
-  const keep = new Set(['id', 'type', 'name', 'parentId', 'order', 'x', 'y', 'width', 'height']);
-  const nodes = {};
-  for (const [id, node] of Object.entries(document.nodes)) {
-    const base = defaultsOf(node);
-    nodes[id] = Object.fromEntries(Object.entries(node).filter(([key, value]) => keep.has(key) || JSON.stringify(value) !== JSON.stringify(base[key])));
-  }
-  const small = JSON.stringify({ ...full.file, document: { ...document, nodes } });
-  const back = core.parseFileText(small);
-
-  const same = (a, b) => (a === b ? true : typeof a !== 'object' || typeof b !== 'object' || !a || !b ? false : [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => same(a[k], b[k])));
-  if (!same(back.file.document, document)) {
-    const bad = Object.keys(document.nodes).find((id) => !same(back.file.document.nodes[id], document.nodes[id]));
-    console.warn(`the short file does not read back the same (${bad && document.nodes[bad].name}); writing the long one`);
-    return JSON.stringify(full.file);
-  }
-  return small;
+  return JSON.stringify(core.parseFile(JSON.parse(core.serializeFile(file))).file);
 }
 
 /** Things a careful designer would not leave in: text cut off by its frame, or running into its neighbour. */

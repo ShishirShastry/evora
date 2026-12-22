@@ -31,6 +31,21 @@ describe('finding the texts of the interface', () => {
     expect(texts(source, 'src/ui/sample.ts')).toEqual([]);
   });
 
+  it('takes the parts of a text that is joined, but not the class names', () => {
+    expect(texts("export const f = (library: string) => ['ev-row', `From the library “${library}”.`].filter(Boolean).join(' ');", 'src/ui/sample.ts')).toEqual(['From the library “{0}”.']);
+  });
+
+  it('lets the language decide about capitals in words that are shown, and nowhere else', () => {
+    expect(code('export const A = (p: { name: string }) => <p title={`Add ${p.name.toLowerCase()}`} />;')).toContain('__l(p.name)');
+    const plain = `
+      export function f(query: string, shape: string) {
+        const wanted = query.trim().toLowerCase();
+        const tool = { icon: 'shape', command: \`tool.shape.\${shape.toLowerCase()}\` };
+        return [wanted, tool, query.toLowerCase()];
+      }`;
+    expect(code(plain)).not.toContain('__l(');
+  });
+
   it('leaves CSS and selectors', () => {
     expect(texts(`const A = 'input:not([type="checkbox"]), [contenteditable="true"] and more';`)).toEqual([]);
     expect(texts('const A = <style>{`[data-mode="true"] canvas { cursor: ${cursor} !important; }`}</style>;')).toEqual([]);

@@ -6,6 +6,7 @@ import {
   FILE_EXTENSION,
   FileFormatError,
   parseFile,
+  parseFileInTurns,
   referencedAssetHashes,
   serializeFile,
   sha256Hex,
@@ -44,7 +45,7 @@ export async function createFile(storage: DocumentStorage, name?: string, kind: 
 export async function openFile(storage: DocumentStorage, id: string): Promise<OpenedFile | null> {
   const raw = await storage.load(id);
   if (!raw) return null;
-  const { file, repairs } = parseFile(raw);
+  const { file, repairs } = await parseFileInTurns(raw);
   return { doc: file.document, meta: file.meta, repairs };
 }
 

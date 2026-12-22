@@ -1,8 +1,14 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { CollabContext } from '../collab/CollabContext';
 import { useReadOnly } from '../collab/EditorChrome';
 
 /** Fields that change the design: for someone who may only view, their values to read, plainly not to change. */
 export function ViewerFields({ children }: { children: ReactNode }) {
+  // Without a session (the panel on its own) the file is one's own to change.
+  return useContext(CollabContext) ? <SessionFields>{children}</SessionFields> : children;
+}
+
+function SessionFields({ children }: { children: ReactNode }) {
   const readOnly = useReadOnly();
   if (!readOnly) return children;
   return (

@@ -6,7 +6,7 @@ import {
   type FileMeta,
   type EvoraFile,
 } from './schema';
-import { repairDocument } from './validate';
+import { repairDocument, repairSteps, type RepairResult } from './validate';
 
 /** Thrown when data cannot be opened as an Evora file. The message is safe to show to the user. */
 export class FileFormatError extends Error {
@@ -443,7 +443,26 @@ export interface ParsedFile {
 /** Migrates, validates and repairs raw file data. Throws `FileFormatError` if it cannot be opened. */
 export function parseFile(raw: unknown): ParsedFile {
   const migrated = migrateFile(raw);
-  const { doc, repairs } = repairDocument(migrated.document);
+  return parsed(migrated, repairDocument(migrated.document));
+}
+
+/** The longest the window is held up at a time, in milliseconds, while a file is parsed in turns. */
+const TURN = 30;
+
+/** `parseFile`, letting the window answer in between: a file of 200,000 layers takes seconds. */
+export async function parseFileInTurns(raw: unknown): Promise<ParsedFile> {
+  const migrated = migrateFile(raw);
+  const steps = repairSteps(migrated.document);
+  for (let began = performance.now(); ; ) {
+    const step = steps.next();
+    if (step.done) return parsed(migrated, step.value);
+    if (performance.now() - began < TURN) continue;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    began = performance.now();
+  }
+}
+
+function parsed(migrated: Raw, { doc, repairs }: RepairResult): ParsedFile {
   const now = new Date().toISOString();
   const meta = isObject(migrated.meta) ? migrated.meta : {};
   return {

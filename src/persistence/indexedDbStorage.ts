@@ -51,7 +51,7 @@ export class IndexedDbStorage implements DocumentStorage {
 
   constructor(
     private readonly factory: IDBFactory = indexedDB,
-    private readonly name: string = DB_NAME,
+    readonly name: string = DB_NAME,
     private readonly legacyName: string | null = name === DB_NAME ? LEGACY_DB_NAME : null,
   ) {}
 

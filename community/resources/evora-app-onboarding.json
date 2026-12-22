@@ -1,5 +1,6 @@
 {
   "slug": "evora-app-onboarding",
+  "order": 12,
   "kind": "template",
   "title": "App onboarding: Sprig",
   "description": "The first five minutes of a made-up plant care app: seven phone screens linked into a prototype you can click through. Press Present to try it: pick plants, choose a time, switch reminders on.",

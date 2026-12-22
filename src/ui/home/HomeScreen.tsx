@@ -136,6 +136,8 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
   const recheckDone = rechecked !== null && rechecked.id === missing && rechecked.list !== workspaces;
   const [files, setFiles] = useState<FileSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The name of the design file that is being read. */
+  const [importing, setImporting] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [trashed, setTrashed] = useState<FileSummary[] | null>(null);
   /** What was just done, said at the foot of the window, with a way back when there is one. */
@@ -227,7 +229,8 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
   // An Evora, Sketch or Figma file or a PDF, told apart by its name and its first bytes.
   const readIn = async (file: File): Promise<{ id: string; notConverted: string[]; title: string }> => {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const { id, notConverted, kind } = await importDesignFile(storage, { name: file.name, type: file.type, bytes }, getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) });
+    setImporting(file.name);
+    const { id, notConverted, kind } = await importDesignFile(storage, { name: file.name, type: file.type, bytes }, getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) }).finally(() => setImporting(null));
     if (folder) moveToFolder([id], folder.id);
     return { id, notConverted, title: IMPORT_TITLES[kind] };
   };
@@ -531,6 +534,11 @@ export function HomeScreen({ storage, onOpen, view = { kind: 'local' }, onNaviga
               </button>
             )}
           </div>
+          {importing !== null && (
+            <p role="status" className="m-0 mb-4 rounded-[8px] bg-input px-3 py-2.5 leading-relaxed text-dim">
+              Opening {importing}… A large file can take a minute.
+            </p>
+          )}
           {error && (
             <p role="alert" className="m-0 mb-4 rounded-[8px] bg-danger/10 px-3 py-2.5 leading-relaxed text-danger ring-1 ring-danger/30 ring-inset">
               {error}
