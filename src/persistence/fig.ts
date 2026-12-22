@@ -11,8 +11,8 @@ import { deviceThumbnails } from './thumbnails';
  * file is written with the bytes of the images it uses.
  */
 
-function environment(measurer?: TextMeasurer): FigEnvironment {
-  return { inflateRaw, deflateRaw, sha256Hex, measurer: measurer ?? approximateMeasurer };
+function environment(measurer?: TextMeasurer, prepareText?: FigEnvironment['prepareText']): FigEnvironment {
+  return { inflateRaw, deflateRaw, sha256Hex, measurer: measurer ?? approximateMeasurer, prepareText };
 }
 
 /** Whether bytes look like a `.fig` file: an archive, or a bare canvas. */
@@ -50,9 +50,9 @@ export function iconFontFile(font: FigIconFont): Uint8Array {
 }
 
 /** Reads a `.fig` file into a new local file. Returns its ID and what was not converted. Throws a `FigError` when it cannot be read. */
-export async function importFigBytes(storage: DocumentStorage, bytes: Uint8Array, fileName: string, measurer?: TextMeasurer): Promise<{ id: string; notConverted: string[] }> {
+export async function importFigBytes(storage: DocumentStorage, bytes: Uint8Array, fileName: string, measurer?: TextMeasurer, prepareText?: FigEnvironment['prepareText']): Promise<{ id: string; notConverted: string[]; hasGrids: boolean }> {
   const name = fileName.replace(/\.(fig|jam)$/i, '') || 'Figma file';
-  const read = await readFig(bytes, name, environment(measurer));
+  const read = await readFig(bytes, name, environment(measurer, prepareText));
   for (const hash in read.images) {
     const image = read.images[hash] as { mimeType: string; bytes: Uint8Array };
     const copy = new Uint8Array(image.bytes.byteLength);
@@ -70,8 +70,19 @@ export async function importFigBytes(storage: DocumentStorage, bytes: Uint8Array
   const doc: Document = { ...read.doc, assets, id: createId() };
   await storage.save(toFile(doc, { createdAt: now, updatedAt: now }));
   // Figma opens a file with its layout guides hidden.
-  if (Object.values(doc.nodes).some((node) => node.type === 'FRAME' && node.layoutGrids.length > 0)) hideLayoutGridsAtFirst(doc.id);
-  return { id: doc.id, notConverted: read.notConverted };
+  const hasGrids = Object.values(doc.nodes).some((node) => node.type === 'FRAME' && node.layoutGrids.length > 0);
+  if (hasGrids) hideLayoutGridsAtFirst(doc.id);
+  return { id: doc.id, notConverted: read.notConverted, hasGrids };
+}
+
+/** The picture of a file that the file browser shows, or nothing where there is none to use. */
+async function pictureOf(id: string): Promise<Uint8Array | undefined> {
+  try {
+    const [start, data] = ((await deviceThumbnails().get(id))?.url ?? '').split(',');
+    return start === 'data:image/png;base64' && data ? Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The picture of a file that the file browser shows, or nothing where there is none to use. */

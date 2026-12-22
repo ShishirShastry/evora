@@ -1202,10 +1202,14 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
 
 /** Whether two values are written the same as JSON, but for the order of the keys in objects, which says nothing. */
 function alike(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b)) return true;
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((value, i) => alike(value, b[i]));
-  if (!isObject(a) || !isObject(b)) return false;
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => alike(a[key], b[key]));
+  if (Object.is(a, b)) return true;
+  // (Piece by piece first: in a large file that is much quicker than writing every value out.)
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length === b.length && a.every((value, i) => alike(value, b[i]))) return true;
+  } else if (isObject(a) && isObject(b)) {
+    if (Object.keys(a).every((key) => alike(a[key], b[key])) && Object.keys(b).every((key) => key in a || b[key] === undefined)) return true;
+  }
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /**
@@ -1214,6 +1218,19 @@ function alike(a: unknown, b: unknown): boolean {
  * invariant listed in DOCUMENT_SCHEMA.md §7.
  */
 export function repairDocument(input: unknown): RepairResult {
+  const steps = repairSteps(input);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** How many nodes are looked at between two pauses of `repairSteps`. */
+const STEP = 500;
+
+/** `repairDocument`, pausing now and then, so that a very large document can be done without holding the window up. */
+export function* repairSteps(input: unknown): Generator<void, RepairResult> {
+  let count = 0;
   const repairs: string[] = [];
   const source = isObject(input) ? input : {};
   if (!isObject(input)) repairs.push('The document was not an object; started from an empty document.');
@@ -1240,6 +1257,7 @@ export function repairDocument(input: unknown): RepairResult {
   const nodes: Record<NodeId, DesignNode> = {};
   let dropped = 0;
   for (const key in rawNodes) {
+    if (++count % STEP === 0) yield;
     const raw = rawNodes[key];
     const node = isObject(raw) ? normalizeNode(key, raw) : null;
     if (!node) {
@@ -1254,6 +1272,7 @@ export function repairDocument(input: unknown): RepairResult {
   // Unchanged values must not be reported, so compare what normalisation altered.
   let adjusted = 0;
   for (const key in nodes) {
+    if (++count % STEP === 0) yield;
     const raw = rawNodes[key] as Raw;
     const node = nodes[key] as unknown as Raw;
     for (const prop in node) {
@@ -1303,6 +1322,7 @@ export function repairDocument(input: unknown): RepairResult {
     return 'broken';
   };
   for (const key of Object.keys(nodes)) {
+    if (++count % STEP === 0) yield;
     const node = nodes[key];
     if (!node || node.type === 'PAGE') continue;
     const state = reachesPage(key);
@@ -1320,6 +1340,7 @@ export function repairDocument(input: unknown): RepairResult {
   // Sibling order keys must be non-empty and unique.
   const groups = new Map<string, DesignNode[]>();
   for (const key in nodes) {
+    if (++count % STEP === 0) yield;
     const node = nodes[key] as DesignNode;
     const groupKey = node.parentId ?? '';
     const group = groups.get(groupKey);

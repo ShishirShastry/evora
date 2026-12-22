@@ -177,12 +177,13 @@ export async function requestFontData(family: string, weight: number, italic: bo
   requested.add(name);
   const engine = await ensureFontEngine();
   if (!engine) return;
-  for (const face of faces) parse(face);
+  const read = faces.filter((face) => !face.font && parse(face));
   if (facesFor(family, weight, italic).some((font) => font)) {
     // Here already (embedded, or registered before the parser was loaded).
     const exact = faces.some((face) => key(face.family) === key(family) && face.italic === italic && (face.variable || face.weight === weight));
     if (exact) {
-      changed();
+      // Text that asked for one that could not be read yet can be shaped now.
+      if (read.length > 0) changed();
       return;
     }
   }

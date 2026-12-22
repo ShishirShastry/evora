@@ -1,12 +1,12 @@
 import { nodesThat } from '../scene/facts';
-import { copyNodes, idsOf, settle, touchedSince } from '../document/changes';
+import { Draft } from '../document/draft';
+import { idsOf, settle, touchedSince } from '../document/changes';
 import { createLayer, nextLayerName } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import {
   isContainer,
   isGroup,
   isLayer,
-  type DesignNode,
   type Document,
   type LayerNode,
   type LayerPatch,
@@ -19,7 +19,6 @@ import {
   getChildIds,
   getLocalMatrix,
   getWorldMatrix,
-  shareStructure,
   sortByPaintOrder,
   topLevelIds,
 } from '../scene/tree';
@@ -183,31 +182,15 @@ function normalized(doc: Document, all: NodeId[]): Document {
   const depth = new Map<NodeId, number>();
   for (const id of groups) depth.set(id, getAncestorIds(next, id).length);
   groups.sort((a, b) => (depth.get(b) ?? 0) - (depth.get(a) ?? 0));
-  // Each group reads what the ones inside it were given, so the changes are written as they come into a copy of the
-  // nodes that nothing else sees yet, and into the document together: copying a large document once for each of
-  // thousands of icons would take minutes. The tree itself no longer changes here, so its index can be shared.
-  // (Most edits change no group: the copy is made for the first change.)
-  let working = next;
-  let nodes: Record<NodeId, DesignNode> | null = null;
-  const changes: Record<NodeId, DesignNode> = {};
+  // Each group reads what the ones inside it were given, so the changes are written as they come into one copy of the
+  // document's nodes: copying a large document once for each of thousands of icons would take minutes.
+  const draft = new Draft(next);
   for (const id of groups) {
-    const boolean = working.nodes[id]?.type === 'BOOLEAN_OPERATION';
-    const patches = boolean ? booleanPatches(working, id) : fitPatches(working, id);
+    const boolean = draft.doc.nodes[id]?.type === 'BOOLEAN_OPERATION';
+    const patches = boolean ? booleanPatches(draft.doc, id) : fitPatches(draft.doc, id);
     if (!patches) continue;
-    for (const key in patches) {
-      const node = working.nodes[key] as LayerNode;
-      const patch = patches[key] as LayerPatch;
-      if ((Object.keys(patch) as (keyof LayerPatch)[]).every((name) => Object.is((node as LayerPatch)[name], patch[name]))) continue;
-      if (!nodes) {
-        const copy = copyNodes(next.nodes);
-        getChildIds(next, null);
-        shareStructure(next.nodes, copy);
-        nodes = copy;
-        working = { ...next, nodes: copy };
-      }
-      changes[key] = nodes[key] = { ...node, ...patch } as DesignNode;
-    }
-    if (boolean) rememberBoolean(working, id);
+    draft.patch(patches);
+    if (boolean) rememberBoolean(draft.doc, id);
   }
-  return setNodes(next, changes);
+  return draft.done();
 }

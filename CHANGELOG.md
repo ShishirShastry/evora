@@ -51,12 +51,14 @@ them together with Phase 10.
 - Files with more than 10,000 components can be worked in: moving, dragging, editing and undoing no longer slow down with the size of the whole file, and such files open much faster. The Components list and the component picker make only the rows in view.
 - A file that takes long to save is saved after a longer pause while you work (four seconds at most), so that saving does not hold you up. Closing or hiding the window still saves at once.
 - Files too large for the browser to store in one piece (from about 200,000 layers) can be opened, saved and opened again. A save of a large file writes only the parts that changed, and its versions take less room.
+- Large `.fig` files are read in the background, so the window goes on answering, and the home screen says which file is being opened.
 - A large file no longer stops for a long time after opening while the fonts in it arrive.
 - Figma opens `.fig` files saved by Evora. Before, it refused them (“Internal error during import”), as they had no picture of the file in them. Animation, the height of texts and the background of pages show there too.
 - `.fig` files with thousands of icons made of combined shapes (union, subtract and so on) open. Before, opening a kit like that did not finish.
 
 ### Fixed
 
+- A webhook gets its events in the order they happened. Two that came close together could arrive the wrong way round.
 - Saving as `.fig` keeps the even-odd fill rule of shapes with holes, and texts, switches and swapped components set through the properties of an instance inside another instance.
 - How a layer inside an instance is sized in Auto Layout (fixed, hug, fill), whether it is locked, its corner smoothing and an ellipse's arc can be changed in that instance and stay, also in `.fig` files. Links on texts changed inside instances are read from `.fig` files too.
 - Reading a `.fig` file, an instance inside an instance that has one of its properties changed keeps the values of its others.

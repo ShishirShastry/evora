@@ -1,5 +1,6 @@
 import { FILE_EXTENSION, LEGACY_FILE_EXTENSIONS, type TextMeasurer } from '../core';
-import { importFigBytes, looksLikeFig } from './fig';
+import { looksLikeFig } from './fig';
+import { importFigFile } from '../state/figImport';
 import { importFileText } from './files';
 import { importPdfBytes, looksLikePdf, type ReadPdfOptions } from './pdf';
 import { importSketchBytes, looksLikeSketch } from './sketch';
@@ -34,7 +35,7 @@ export async function importDesignFile(storage: DocumentStorage, file: { name: s
   if (designFormatOf(name, bytes)) return { ...(await importDesignBytes(storage, bytes, name, { measurer, snapshot: (page) => snapshotPage(page) })), kind: 'design' };
   if (looksLikeSketch(name)) return { ...(await importSketchBytes(storage, bytes, name, measurer)), kind: 'sketch' };
   if (looksLikePdf(name, file.type ?? '', bytes)) return { ...(await importPdfBytes(storage, bytes, name, measurer, pdf)), kind: 'pdf' };
-  if (looksLikeFig(name, bytes)) return { ...(await importFigBytes(storage, bytes, name, measurer)), kind: 'fig' };
+  if (looksLikeFig(name, bytes)) return { ...(await importFigFile(storage, bytes, name, measurer)), kind: 'fig' };
   const { id } = await importFileText(storage, new TextDecoder().decode(bytes));
   return { id, notConverted: [], kind: 'evora' };
 }
