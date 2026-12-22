@@ -21,6 +21,31 @@ export function commandItem(id: string, env: CommandEnv, state: EditorState, lab
 
 const separator: MenuItem = { type: 'separator' };
 
+/** The commands "Select all with same …" as the items of a submenu of that name. */
+const SAME_NAMES: Record<string, string> = {
+  'edit.selectSame.fill': 'fill',
+  'edit.selectSame.stroke': 'stroke',
+  'edit.selectSame.effect': 'effect',
+  'edit.selectSame.font': 'font',
+  'edit.selectSame.type': 'layer type',
+  'edit.selectSame.instance': 'instance',
+  'edit.selectSame.style': 'style or variable',
+};
+
+/** What each group of commands is called where they are listed. */
+export const GROUP_TITLES: Record<string, string> = {
+  Tools: 'Tools',
+  File: 'File',
+  Edit: 'Edit',
+  View: 'View',
+  Object: 'Object',
+  Arrange: 'Arrange',
+  Help: 'Help',
+  Plugins: 'Plugins',
+  Components: 'Components',
+  Pages: 'Pages',
+};
+
 const SAME_IDS = ['fill', 'stroke', 'effect', 'font', 'type', 'instance', 'style'].map((p) => `edit.selectSame.${p}`);
 
 function depthOf(state: EditorState, id: string): number {
@@ -52,7 +77,7 @@ export function layerMenu(env: CommandEnv, state: EditorState, under: readonly s
           {
             type: 'submenu',
             label: 'Select all with same',
-            items: SAME_IDS.map((id) => item(id, getCommand(id)?.label.replace('Select all with same ', ''))),
+            items: SAME_IDS.map((id) => item(id, SAME_NAMES[id])),
           },
           separator,
         ]
@@ -60,7 +85,7 @@ export function layerMenu(env: CommandEnv, state: EditorState, under: readonly s
           {
             type: 'submenu',
             label: 'Select all with same',
-            items: SAME_IDS.map((id) => item(id, getCommand(id)?.label.replace('Select all with same ', ''))),
+            items: SAME_IDS.map((id) => item(id, SAME_NAMES[id])),
           },
           separator,
         ];
@@ -195,7 +220,7 @@ const MENU_ORDER: Record<Exclude<CommandGroup, 'Tools'>, string[]> = {
     'edit.findLayers',
     'edit.nudgeAmount',
   ],
-  View: ['view.present', 'view.copyPrototypeLink', 'view.prototypeTab', 'view.timeline', 'view.inspectTab', 'view.annotate', 'view.annotations', 'view.measure', 'view.focus', '-', 'view.zoomIn', 'view.zoomOut', '-', 'view.zoomFit', 'view.zoomSelection', 'view.zoom100', '-', 'view.snapping', 'view.pixelSnap', 'view.rulers', 'view.layoutGrids', 'view.maskOutlines', 'view.outline', 'view.hideUI', '-', 'view.playVideos', 'view.previewVideosOnHover', '-', 'view.simulate.none', 'view.simulate.protanopia', 'view.simulate.deuteranopia', 'view.simulate.tritanopia', 'view.simulate.achromatopsia', '-', 'view.lightTheme', 'view.followSystemTheme', 'view.enhancedContrast'],
+  View: ['view.present', 'view.copyPrototypeLink', 'view.prototypeTab', 'view.timeline', 'view.inspectTab', 'view.annotate', 'view.annotations', 'view.measure', 'view.focus', '-', 'view.zoomIn', 'view.zoomOut', '-', 'view.zoomFit', 'view.zoomSelection', 'view.zoom100', '-', 'view.snapping', 'view.pixelSnap', 'view.rulers', 'view.layoutGrids', 'view.maskOutlines', 'view.outline', 'view.hideUI', '-', 'view.playVideos', 'view.previewVideosOnHover', '-', 'view.simulate.none', 'view.simulate.protanopia', 'view.simulate.deuteranopia', 'view.simulate.tritanopia', 'view.simulate.achromatopsia', '-', 'view.lightTheme', 'view.followSystemTheme', 'view.enhancedContrast', 'view.language'],
   Object: [
     'object.group',
     'object.ungroup',
@@ -322,9 +347,11 @@ export function mainMenu(env: CommandEnv, state: EditorState, extra: { renameFil
   ];
 }
 
+const GROUP_ORDER: CommandGroup[] = ['Tools', 'Edit', 'Object', 'Arrange', 'View', 'File', 'Help'];
+
 /** Commands grouped for the keyboard shortcut reference. Only commands that have a shortcut are listed. */
 export function shortcutGroups(): { group: CommandGroup; commands: Command[] }[] {
-  const order: CommandGroup[] = ['Tools', 'Edit', 'Object', 'Arrange', 'View', 'File', 'Help'];
+  const order: CommandGroup[] = GROUP_ORDER;
   return order
     .map((group) => ({ group, commands: COMMANDS.filter((c) => c.group === group && c.shortcut) }))
     .filter((entry) => entry.commands.length > 0);

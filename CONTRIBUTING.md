@@ -43,7 +43,7 @@ Where things live is in the README's [project layout](README.md#build-with-us), 
 5. Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
 6. Open the pull request and fill in its template. Screenshots or a short screen recording help a lot for interface changes.
 
-Write the interface's words the way the rest of Evora does: plain, short and in sentence case, naming things by what people do with them.
+Write the interface's words the way the rest of Evora does: plain, short and in sentence case, naming things by what people do with them. Write them in English, right where they are used: the build looks up their translations, and [i18n/README.md](i18n/README.md) says how, and how to correct a translation.
 
 ## Licence
 

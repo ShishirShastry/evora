@@ -86,7 +86,7 @@ If your team runs an Evora server, open its address instead (for example `https:
   - **Inspect** (**Shift+D**): developer handoff. Measurements, code and assets.
   - **Comments**: the comment threads of a shared file.
 
-You can drag the inner edge of either side panel to make it wider or narrower (180 to 480 pixels). Double-click the edge to reset it. **Main menu ▸ View ▸ Light theme** switches between the dark and light themes. Both choices are remembered on this device.
+You can drag the inner edge of either side panel to make it wider or narrower (180 to 480 pixels). Double-click the edge to reset it. **Main menu ▸ View ▸ Light theme** switches between the dark and light themes. Both choices are remembered on this device. **View ▸ Language…** changes the language of the interface (see [Finding commands, views and accessibility](#finding-commands-views-and-accessibility)).
 
 **The Main menu** holds File, Edit, View, Object, Arrange, Version history, Plugins and Help. Right-click a layer for its context menu, or the empty canvas for a shorter one. **Help ▸ Keyboard shortcuts** (**Ctrl+/**) lists every shortcut.
 
@@ -1065,6 +1065,8 @@ Limits: a plugin stuck in an endless loop can freeze its tab. A plugin's errors 
 **Contrast.** The colour picker shows the contrast of the colour against what is under the selected layer: the WCAG 2 ratio with AA and AAA verdicts (for normal text, large text or graphics, chosen automatically from the layer), and the APCA Lc proposed for WCAG 3. The backdrop is worked out from the solid fills under the layer; type another colour to check against it. When it fails, **Fix for AA** or **Fix for AAA** changes only the colour's lightness (in OKLCH), keeping its hue. The colour is also shown in OKLCH.
 
 **Theme.** View ▸ **Follow system theme** switches between light and dark with your operating system. **Enhanced contrast** makes lines, secondary text, focus rings and the selection colours on the canvas stronger; it comes on by itself when the system asks for more contrast. Selection colours on the canvas follow the theme.
+
+**Language.** View ▸ **Language…**, or the button with the language's letters in the file browser, chooses the language of the interface: English, German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean or Simplified Chinese. Evora saves your work and reloads. The choice is kept on this device and changes nothing in your files: names of new layers and pages are the same in every language. In the desktop app the menus and dialogs change too. The names in this guide are the English ones. Texts without a translation are shown in English.
 
 ---
 

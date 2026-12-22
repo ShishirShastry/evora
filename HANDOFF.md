@@ -20,6 +20,16 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
+## Interface languages (unreleased, no schema change)
+
+- English, de, es, fr, it, pt-BR, ja, ko, zh-CN (`src/i18n/languages.ts`). `i18n/README.md` explains the whole of it: the source stays plain English, `i18n/plugin.ts` rewrites its texts into look-ups when Vite builds, serves or tests, and `src/i18n/locales/<tag>.json` holds the translations. `npm run i18n` counts, lists and merges them.
+- The choice is `evora:language` in localStorage, English until one is made (the system's language is not looked at). `src/main.tsx` loads the words before it imports the interface (`src/start.tsx`), because many texts are constants; so a change reloads the page. `LanguageDialog` leaves the editor first and waits for `editorsSettled()`, so nothing unsaved is lost.
+- Desktop: `DesktopSettings.language` is the main process's copy, set by the page. `electron/words.ts` translates menus and dialogs as they are shown.
+- `npm run typecheck` ends with `i18n -- --check`: the rewritten source type-checked, which finds code that relies on the English words, comparisons included.
+- Canvases have `lang="en"`, and `lang` is set on the body and not on the root: otherwise the browser picks other shapes for Chinese characters in a design, depending on the interface's language.
+- Tests: `i18n/*.test.ts`, `src/i18n/translate.test.tsx`, `src/ui/LanguageDialog.test.tsx`, `e2e/languages.spec.ts`, and one in `e2e/desktop.spec.ts`.
+- Limits: no native speaker has checked the translations. In English still: plugins' own words, plugin development errors, the server's pages and emails, generated code, values in Inspect that are code, the guide. "Untitled", "Page 1" and layer names are document data and stay English. Shortcuts are written with the English key names. No right-to-left languages.
+
 ## Code layers (unreleased, no schema change)
 
 - **Data**: optional `RectangleNode.code` (`{html, css, js}`), validated by `layerCode`, read with `codeOf` (which checks again, since instance overrides are not checked on reading). In `OVERRIDABLE` for instances; written to `.fig` as Evora plugin data (`figExtras.ts`).

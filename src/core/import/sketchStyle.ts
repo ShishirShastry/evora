@@ -67,7 +67,7 @@ export function paintsOf(items: unknown, kind: 'fill' | 'border', images: ImageL
     const visible = item.isEnabled !== false;
     const context = obj(item.contextSettings);
     const opacity = clamp01(num(context.opacity, 1));
-    if (num(context.blendMode, 0) !== 0) miss(`Blend modes on single ${kind}s (the ${kind} is drawn normally)`);
+    if (num(context.blendMode, 0) !== 0) miss(kind === 'fill' ? 'Blend modes on single fills (the fill is drawn normally)' : 'Blend modes on single borders (the border is drawn normally)');
     const type = num(item.fillType, 0);
     if (type === 0) {
       const c = colour(item.color);

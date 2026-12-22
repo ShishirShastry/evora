@@ -45,6 +45,11 @@ export function forgetClosedEditors(): void {
   for (const key of [...kept.keys()]) if (!tabs.isOpen(key)) kept.delete(key);
 }
 
+/** Resolves once nothing an editor in the background had pending is still being written. */
+export async function editorsSettled(): Promise<void> {
+  await Promise.all([...kept.values()].map((entry) => entry.settled));
+}
+
 /** How many editors are kept (for tests). */
 export function keptEditorCount(): number {
   return kept.size;
