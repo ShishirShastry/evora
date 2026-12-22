@@ -1,8 +1,11 @@
 import { textOnPathSvg } from './textOnPath';
+import type { TextRun } from '../../core';
 import { imagePlacement, isGradient, type Effect, type GradientPaint, type ImagePaint, type Matrix, type Paint, type RGB } from '../../core';
 import { angularWedges, diamondQuadrants, drawnAsShapes, pathArea, type Area, type GradientSpace } from './gradients';
 import type { Clip, Segment, VectorFill, VectorGroup, VectorItem, VectorStroke, VectorText } from './vector';
+import { detectDirection, type Direction } from '../../core/text/bidi';
 import type { CharacterStyle } from '../../core/text/ranges';
+import { needsLetterForms } from '../../core/text/cursive';
 import { featureSettingsCss, needsShaping, variationSettingsCss } from '../../core/text/opentype';
 import { outlineToSvgPath, runOutline, type ShapedRun } from '../text/shaping';
 import type { FaceUse } from './fontExport';
@@ -43,7 +46,7 @@ export interface SvgOptions {
    */
   textMode?: 'TEXT' | 'OUTLINE' | 'EMBED';
   /** Shapes a run with its font's own glyphs (see `fontExport.ts`). */
-  shape?: (text: string, style: CharacterStyle) => ShapedRun | null;
+  shape?: (text: string, style: CharacterStyle, direction?: Direction) => ShapedRun | null;
   /** Writes @font-face rules for the faces used, for EMBED. */
   fontFaces?: (uses: Iterable<FaceUse>) => string;
 }
@@ -65,6 +68,20 @@ const BLENDS: Record<string, string> = {
   COLOR: 'color',
   LUMINOSITY: 'luminosity',
 };
+
+/**
+ * Where a run starts and what says which way it goes. Text that begins and
+ * ends with letters of its own direction needs nothing said, and is then
+ * placed right by programs that do not know these attributes too.
+ */
+function runDirection(run: TextRun): { x: number; attributes: string } {
+  if (!run.direction) return { x: run.x, attributes: '' };
+  const strong = (char: string | undefined): boolean => char !== undefined && detectDirection(char) === run.direction && (run.direction === 'rtl' || /\p{L}/u.test(char));
+  const chars = [...run.text];
+  if (strong(chars[0]) && strong(chars[chars.length - 1])) return { x: run.x, attributes: '' };
+  // Text that runs right to left starts at its right edge.
+  return { x: run.direction === 'rtl' ? run.x + run.width : run.x, attributes: ` direction="${run.direction}" unicode-bidi="embed"` };
+}
 
 const num = (value: number): string => {
   const rounded = Math.round(value * 1000) / 1000;
@@ -245,6 +262,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
     const mode = options.textMode ?? 'TEXT';
     // Outlined (and embedded, which may outline some runs) text is a group, not one <text>.
     const outlined = mode !== 'TEXT' && options.shape !== undefined;
+    const lang = node.language ? ` xml:lang="${escape(node.language)}"` : '';
     const family = (name: string): string => escape(`${name}, Arial, Helvetica, sans-serif`);
     const spans = (colour: (own: RGB | null) => string | null, extra: string): string => {
       let out = '';
@@ -266,7 +284,7 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
           const variations = variationSettingsCss(style.fontVariations);
           if (variations) details.push(`font-variation-settings:${variations.replace(/"/g, "'")}`);
           const css = details.length > 0 ? ` style="${details.join(';')}"` : '';
-          const outline = outlined && (mode === 'OUTLINE' || needsShaping(style.fontFeatures, style.fontVariations)) ? options.shape?.(run.text, style) : null;
+          const outline = outlined && (mode === 'OUTLINE' || needsShaping(style.fontFeatures, style.fontVariations) || needsLetterForms(run.text)) ? options.shape?.(run.text, style, run.direction) : null;
           if (outline) {
             // The glyphs as paths, with an underline or strikethrough as a bar.
             let shapes = `<path d="${outlineToSvgPath(runOutline(outline, run.x, line.baseline))}" ${paint}${extra}/>`;
@@ -281,17 +299,20 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
             if (!use) faceUses.set(faceKey, (use = { family: style.fontFamily, weight: style.fontWeight, italic: style.italic, text: new Set() }));
             for (const char of run.text) use.text.add(char);
           }
-          const span = `<tspan x="${num(run.x)}" y="${num(line.baseline)}" font-family="${family(style.fontFamily)}" font-size="${num(style.fontSize)}" font-weight="${style.fontWeight}"${style.italic ? ' font-style="italic"' : ''}${style.letterSpacing ? ` letter-spacing="${num(style.letterSpacing)}"` : ''}${decoration}${css}${line.direction === 'rtl' ? ' direction="rtl"' : ''} ${paint}${extra}>${escape(run.text)}</tspan>`;
+          const way = runDirection(run);
+          // Spaces that end a right-to-left run are at its left, where they move nothing; some readers would put them at its right.
+          const shown = run.direction === 'rtl' && style.textDecoration === 'NONE' ? run.text.trimEnd() : run.text;
+          const span = `<tspan x="${num(way.x)}" y="${num(line.baseline)}" font-family="${family(style.fontFamily)}" font-size="${num(style.fontSize)}" font-weight="${style.fontWeight}"${style.italic ? ' font-style="italic"' : ''}${style.letterSpacing ? ` letter-spacing="${num(style.letterSpacing)}"` : ''}${decoration}${css}${way.attributes} ${paint}${extra}>${escape(shown)}</tspan>`;
           // A link in the text stays a link in the picture.
           const linked = style.hyperlink && run !== line.marker ? `<a href="${escape(style.hyperlink)}">${span}</a>` : span;
           // Outside a <text> (outlined text is a group of paths), a span needs a <text> of its own.
-          out += outlined ? `<text xml:space="preserve">${linked}</text>` : linked;
+          out += outlined ? `<text xml:space="preserve"${lang}>${linked}</text>` : linked;
         }
       }
       return out;
     };
     const flip = node.flipX || node.flipY ? ` transform="translate(${num(node.flipX ? node.width : 0)} ${num(node.flipY ? node.height : 0)}) scale(${node.flipX ? -1 : 1} ${node.flipY ? -1 : 1})"` : '';
-    const wrap = (inner: string): string => (outlined ? `<g${flip}>${inner}</g>` : `<text xml:space="preserve"${flip}>${inner}</text>`);
+    const wrap = (inner: string): string => (outlined ? `<g${flip}>${inner}</g>` : `<text xml:space="preserve"${lang}${flip}>${inner}</text>`);
     // What is written so far: whole elements, and the spans of a <text> still open.
     let done = '';
     let open = '';

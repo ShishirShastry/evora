@@ -10,7 +10,7 @@ type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
  */
 export function glyphsOnPath(target: Ctx, layout: PathLayout, measurer: TextMeasurer, draw: (run: TextRun, baseline: number) => void): (run: TextRun, baseline: number) => void {
   return (run, baseline) => {
-    for (const glyph of glyphEdges(run.text, run.x, (prefix) => measurer.width(prefix, run.style))) {
+    for (const glyph of glyphEdges(run.text, run.x, (prefix) => measurer.width(prefix, run.style), run.direction)) {
       if (glyph.char.trim() === '') continue;
       const place = layout.place(glyph.x, glyph.advance, baseline);
       if (!place) continue;

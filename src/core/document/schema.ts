@@ -1655,6 +1655,8 @@ export interface TextNode extends LayerBase, TextDetailStyle {
   leadingTrim?: LeadingTrim;
   /** Direction of the text (optional, AUTO). */
   direction?: TextDirection;
+  /** The language of the text, a BCP 47 tag such as "ar" or "pt-BR" (optional; absent or empty when not said). */
+  language?: string;
 }
 
 export type TextTruncation = 'DISABLED' | 'ENDING' | 'MIDDLE';

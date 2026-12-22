@@ -17,6 +17,8 @@ them together with Phase 10.
 - **Resize to fit** (Ctrl+Alt+Shift+R): fits the selected frames to their visible children; Auto Layout frames are set to hug, and sections keep their padding.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
+- Right-to-left text: lines that mix Arabic, Hebrew or another right-to-left script with left-to-right text or numbers are shown in the order they are read, on the canvas, on paths, in outlined text and in SVG and PDF.
+- **Language** for a text layer (Type details): picks a font's letterforms for that language, decides capitals, and goes into SVG and HTML code.
 
 ### Changed
 
@@ -24,6 +26,11 @@ them together with Phase 10.
 
 ### Fixed
 
+- Exported SVGs show right-to-left text where the design has it; before, it was moved left by its own width.
+- PDFs no longer lose Arabic, Hebrew or other text that was cut short with "…" when its font has no "…".
+- Text on a path follows its path in PDFs that embed its font; before, it was written in a straight line.
+- Justified right-to-left text stays inside its box.
+- CSS for right-to-left text says its direction and keeps its alignment.
 - A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
 - Granting a request for access lists the person under **People with access** at once.

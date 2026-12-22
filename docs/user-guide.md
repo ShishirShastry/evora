@@ -406,7 +406,7 @@ The **Text** section sets the font family, weight, size, line height, letter spa
 
 **Links.** Select text and press **Shift+Ctrl+U**, or type in the **Link** field: a web address, `mailto:`, `tel:` or `#layer-id`. Pasting a web address over selected text links it. Links stay clickable in exported SVG and PDF. Typing right after a link does not extend it.
 
-**Lists and paragraphs.** Lists apply per paragraph: **Ctrl+Shift+8** bulleted, **Ctrl+Shift+7** numbered, or type `- ` or `1. ` at the start of a line. **Tab** and **Shift+Tab** (or **Ctrl+]** and **Ctrl+[**) nest an item up to five levels; bullets and numbers change by level (1, a, i). Enter in an empty item ends the list. **Type details** sets line height and letter spacing as a % of the size (per selected part too), a first-line paragraph indent, list spacing, wrap style (auto, balance, or pretty, which avoids a lone last word), vertical trim to cap height, text direction (auto-detects right-to-left scripts) and hanging punctuation.
+**Lists and paragraphs.** Lists apply per paragraph: **Ctrl+Shift+8** bulleted, **Ctrl+Shift+7** numbered, or type `- ` or `1. ` at the start of a line. **Tab** and **Shift+Tab** (or **Ctrl+]** and **Ctrl+[**) nest an item up to five levels; bullets and numbers change by level (1, a, i). Enter in an empty item ends the list. **Type details** sets line height and letter spacing as a % of the size (per selected part too), a first-line paragraph indent, list spacing, wrap style (auto, balance, or pretty, which avoids a lone last word), vertical trim to cap height, text direction (auto-detects right-to-left scripts), hanging punctuation and the text's language.
 
 **Decorations.** With underline or strikethrough on, choose solid, dotted, dashed, wavy or double, a thickness, an underline offset, a colour of its own, and whether the underline skips descenders (on by default). **Ctrl+Shift+X** switches strikethrough.
 
@@ -416,7 +416,11 @@ The **Text** section sets the font family, weight, size, line height, letter spa
 
 Line breaking keeps emoji and Indic conjuncts whole and breaks Chinese and Japanese between characters (never before 。、 and similar). While you edit, the canvas keeps drawing the text exactly as it is laid out; the editor on top only shows the caret and selection.
 
-Limits: right-to-left support places runs right to left but does not yet reorder mixed-direction text within a line. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
+**Right-to-left text.** Arabic, Hebrew and other right-to-left scripts are drawn, wrapped, edited and exported in the order they are read, also when a line mixes them with English or numbers. Each paragraph takes its direction from its first letter; **Text direction** under **Type details** sets it for the whole layer. Text on a path runs right to left too, with Arabic letters joined.
+
+**Language.** **Type details ▸ Language** says what language a layer is in: pick a name or type a code such as `pt-BR`. Fonts with letterforms of their own for a language use them, capitals follow its rules (Turkish İ), the browser can check spelling in it, and it is written to SVG and to HTML code. `.fig` and `.sketch` files do not keep it yet.
+
+Limits: an Arabic word that is styled in parts (one letter in another colour, say) is drawn unjoined where the style changes. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
 
 ### Width profiles and pen pressure
 

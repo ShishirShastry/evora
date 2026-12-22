@@ -7,6 +7,7 @@ import { getChildIds } from '../scene/tree';
 import { interactionCss } from './interactions';
 import { swiftVideoLines, composeVideoLines, videoFiles, videoFillOf, videoObjectFit } from './mediaCode';
 import { activeFeatures, featureSettingsCss, fontFeatureCss, isFeatureOn, tagNumber } from '../text/opentype';
+import { paragraphDirection } from '../text/layout';
 import { composeStyledText, swiftStyledText } from './rangeCode';
 import { codeOptions, composeFont, composeLength, cssLength, iosNumber, outColor, withCodeOptions, type CodeOptions } from './options';
 
@@ -200,7 +201,10 @@ function cssOf(doc: Document, id: NodeId): string {
     if (node.italic) add('font-style', 'italic');
     add('line-height', node.lineHeight === null ? 'normal' : bound(doc, node, 'lineHeight', fpx(node.lineHeight)));
     if (node.letterSpacing !== 0) add('letter-spacing', bound(doc, node, 'letterSpacing', fpx(node.letterSpacing)));
-    if (node.textAlign !== 'LEFT') add('text-align', { CENTER: 'center', RIGHT: 'right', JUSTIFIED: 'justify', LEFT: 'left' }[node.textAlign]);
+    // Evora's alignment is by side; CSS starts right-to-left text at the right unless it is told.
+    const rtl = paragraphDirection(node.characters, node.direction) === 'rtl';
+    if (rtl) add('direction', 'rtl');
+    if (node.textAlign !== 'LEFT' || rtl) add('text-align', { CENTER: 'center', RIGHT: 'right', JUSTIFIED: 'justify', LEFT: 'left' }[node.textAlign]);
     if (node.textDecoration !== 'NONE') add('text-decoration', node.textDecoration === 'UNDERLINE' ? 'underline' : 'line-through');
     if (node.textCase !== 'ORIGINAL') add('text-transform', { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize', ORIGINAL: 'none' }[node.textCase]);
     // OpenType features and variable axes.

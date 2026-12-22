@@ -1,7 +1,9 @@
 import { imagePlacement, isGradient, multiply, type BlendMode, type GradientPaint, type ImagePaint, type Matrix, type Paint, type RGB, type TextMeasurer } from '../../core';
 import { angularWedges, diamondQuadrants, drawnAsShapes, pathArea, type Area, type GradientSpace } from './gradients';
 import type { Clip, Segment, VectorFill, VectorGroup, VectorItem, VectorStroke, VectorText } from './vector';
+import type { Direction } from '../../core/text/bidi';
 import type { CharacterStyle } from '../../core/text/ranges';
+import type { GlyphPlace } from '../../core/text/textOnPath';
 import type { ShapedRun } from '../text/shaping';
 import type { FontSubset } from './fontExport';
 
@@ -70,7 +72,7 @@ export interface PdfOptions {
    * (and `subset`), text is written in its real fonts, embedded as subset
    * TrueType fonts; runs it cannot shape use the standard fonts.
    */
-  shape?: (text: string, style: CharacterStyle) => ShapedRun | null;
+  shape?: (text: string, style: CharacterStyle, direction?: Direction) => ShapedRun | null;
   /** Writes a subset of a font with the given glyphs. */
   subset?: (font: ShapedRun['font'], glyphIds: Iterable<number>, familyName: string) => FontSubset;
   /** Compresses a stream (zlib format). Without it streams are written as they are. */
@@ -509,6 +511,13 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
     }
   };
 
+  /** The text matrix of a glyph on a path. */
+  const turned = (place: GlyphPlace): string => {
+    const cos = num(Math.cos(place.angle));
+    const sin = num(Math.sin(place.angle));
+    return `${cos} ${sin} ${sin} ${num(-Math.cos(place.angle))} ${num(place.x)} ${num(place.y)}`;
+  };
+
   const text = (item: VectorText, ctm: Matrix): string => {
     const { node } = item;
     collectLinks(item, ctm);
@@ -531,7 +540,7 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
           const set = pick(style.color);
           if (set === null) continue;
           ops += `q\n${set}`;
-          const shaped = options.subset ? options.shape?.(run.text, style) : null;
+          const shaped = options.subset ? options.shape?.(run.text, style, run.direction) : null;
           if (shaped) {
             // In the real font, embedded: each glyph by its number, where the shaping put it.
             const entry = embeddedFont(shaped, style.fontFamily);
@@ -539,11 +548,18 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
             for (const glyph of shaped.glyphs) {
               if (glyph.id === 0) continue;
               if (!entry.glyphs.has(glyph.id)) entry.glyphs.set(glyph.id, glyph.text);
-              ops += `1 0 0 -1 ${num(run.x + glyph.x)} ${num(line.baseline + glyph.y)} Tm <${glyph.id.toString(16).padStart(4, '0')}> Tj\n`;
+              const code = glyph.id.toString(16).padStart(4, '0');
+              if (item.onPath) {
+                // Text on a path: the glyph turned onto the path.
+                const place = item.onPath.place(run.x + glyph.x, glyph.advance, line.baseline + glyph.y);
+                if (place) ops += `${turned(place)} Tm <${code}> Tj\n`;
+                continue;
+              }
+              ops += `1 0 0 -1 ${num(run.x + glyph.x)} ${num(line.baseline + glyph.y)} Tm <${code}> Tj\n`;
             }
             ops += 'ET\n';
             const under = style.textDecoration === 'UNDERLINE' ? style.fontSize * 0.12 : style.textDecoration === 'STRIKETHROUGH' ? -style.fontSize * 0.3 : null;
-            if (under !== null) ops += `${num(run.x)} ${num(line.baseline + under)} ${num(run.width)} ${num(Math.max(1, style.fontSize / 16))} re f\n`;
+            if (under !== null && !item.onPath) ops += `${num(run.x)} ${num(line.baseline + under)} ${num(run.width)} ${num(Math.max(1, style.fontSize / 16))} re f\n`;
             ops += 'Q\n';
             continue;
           }
@@ -562,9 +578,7 @@ export async function exportPdf(pages: readonly PdfPage[], options: PdfOptions =
               const advance = measurer ? measurer.width(before, style) - measurer.width(before.slice(0, -char.length), style) : run.width / Math.max(1, [...run.text].length);
               const place = item.onPath.place(x, advance, line.baseline);
               if (!place) continue;
-              const cos = Math.cos(place.angle);
-              const sin = Math.sin(place.angle);
-              ops += `${num(cos)} ${num(sin)} ${num(sin)} ${num(-cos)} ${num(place.x)} ${num(place.y)} Tm (${escaped}) Tj\n`;
+              ops += `${turned(place)} Tm (${escaped}) Tj\n`;
               continue;
             }
             ops += `1 0 0 -1 ${num(x)} ${num(line.baseline)} Tm (${escaped}) Tj\n`;

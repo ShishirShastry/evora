@@ -10,6 +10,7 @@ import {
   type TextNode,
   type TextRangeStyle,
 } from '../document/schema';
+import { readLanguage } from './language';
 import { readFontFeatures, readFontVariations } from './opentype';
 
 /**
@@ -99,5 +100,7 @@ export function readLayerExtras(raw: Raw): Partial<TextNode> {
   if (trim) out.leadingTrim = trim;
   const direction = pick(raw.direction, TEXT_DIRECTIONS);
   if (direction) out.direction = direction;
+  const language = readLanguage(raw.language);
+  if (language) out.language = language;
   return out;
 }
