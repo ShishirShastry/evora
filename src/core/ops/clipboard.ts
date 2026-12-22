@@ -23,6 +23,7 @@ import {
   sortByPaintOrder,
   topLevelIds,
 } from '../scene/tree';
+import { relinkConnectors } from '../board/connectors';
 import { insertionKeys, topIndex } from './ordering';
 import { placementInParent, worldCenterOf } from './transform';
 
@@ -223,6 +224,7 @@ export function pasteNodes(
 
   let next = doc;
   const created: NodeId[] = [];
+  const copies = new Map<NodeId, NodeId>();
   for (const root of payload.roots) {
     const source = root.nodes[0];
     if (!source) continue;
@@ -233,7 +235,11 @@ export function pasteNodes(
         : options.pageId;
 
     const idMap = new Map<NodeId, NodeId>();
-    for (const node of root.nodes) idMap.set(node.id, createId());
+    for (const node of root.nodes) {
+      const id = createId();
+      idMap.set(node.id, id);
+      copies.set(node.id, id);
+    }
 
     const { keys, rekeyed } = insertionKeys(next, parentId, topIndex(next, parentId), 1);
     next = patchNodes(next, rekeyed);
@@ -257,5 +263,5 @@ export function pasteNodes(
     next = setNodes(next, changes);
     created.push(idMap.get(source.id) as NodeId);
   }
-  return { doc: next, ids: created };
+  return { doc: relinkConnectors(next, copies), ids: created };
 }

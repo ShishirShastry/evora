@@ -243,6 +243,8 @@ function CanvasHost() {
         // A vector whose points are being edited shows those instead of the box handles.
         showHandles: !controller.isTransforming && state.editingTextId === null && state.vectorEdit === null,
         vector: controller.vectorOverlay(),
+        // Out of the way while the layer itself is moved or resized.
+        board: controller.isTransforming && !controller.board.isBusy ? null : controller.board.overlay(),
         paintEdit: state.paintEdit,
         images: media,
         prototype: state.rightTab === 'prototype' ? { connecting: controller.connecting } : null,

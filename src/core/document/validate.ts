@@ -8,8 +8,10 @@ import { cleanProfile } from '../vector/widthProfile';
 import { fitVectorNode } from '../vector/fit';
 import { freshKeys } from '../order';
 import { createLayer, createPage, DEFAULT_PAGE_BACKGROUND, textLayoutSizing } from './factory';
+import { boardItemOf, connectorOf } from './boardTypes';
 import { normalizeLayoutExtras } from './layoutExtras';
 import {
+  PAGE_KINDS,
   ARROW_TYPES,
   BLEND_MODES,
   BOOLEAN_OPERATIONS,
@@ -99,6 +101,7 @@ import {
   type LayerType,
   type LayoutGrid,
   type NodeId,
+  type PageKind,
   type PageNode,
   type Paint,
   type RGB,
@@ -1008,6 +1011,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
       prototypeDevice: oneOf(raw.prototypeDevice, PROTOTYPE_DEVICES, 'NONE'),
       exportSettings: exportSettings(raw.exportSettings),
     };
+    if ((PAGE_KINDS as readonly unknown[]).includes(raw.pageKind)) page.pageKind = raw.pageKind as PageKind;
     const settings = prototypeSettingsOf(raw.prototypeSettings);
     if (settings) page.prototypeSettings = settings;
     const website = siteSettingsOf(raw.website);
@@ -1119,6 +1123,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.paddingBottom = finite(raw.paddingBottom, 0, 0, 100000);
     layer.itemsReversed = raw.itemsReversed === true;
     layer.widget = widgetData(raw.widget);
+    const board = boardItemOf(raw.board);
+    if (board) layer.board = board;
   } else if (layer.type === 'RECTANGLE') {
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);
@@ -1164,6 +1170,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.endArrow = oneOf(raw.endArrow, ARROW_TYPES, 'NONE');
     const profile = cleanProfile(raw.strokeWidthProfile);
     if (profile) layer.strokeWidthProfile = profile;
+    const connector = connectorOf(raw.connector);
+    if (connector) layer.connector = connector;
     const regionFills = cleanRegionFills(raw.regionFills, raw.network, layer.network, paints);
     if (regionFills) layer.regionFills = regionFills;
     // The box of a vector is the bounding box of its curves.

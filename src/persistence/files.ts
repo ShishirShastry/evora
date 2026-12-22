@@ -11,9 +11,10 @@ import {
   sha256Hex,
   toFile,
   type Document,
+  type FileKind,
   type FileMeta,
 } from '../core';
-import type { DocumentStorage, FileSummary } from './storage';
+import { summarize, type DocumentStorage, type FileSummary } from './storage';
 
 /** File-level operations of the file browser. Each returns what the caller needs to refresh its list. */
 
@@ -29,11 +30,11 @@ export async function listFiles(storage: DocumentStorage): Promise<FileSummary[]
   return files.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
 }
 
-export async function createFile(storage: DocumentStorage, name = 'Untitled'): Promise<FileSummary> {
+export async function createFile(storage: DocumentStorage, name?: string, kind: FileKind = 'DESIGN'): Promise<FileSummary> {
   const now = new Date().toISOString();
-  const file = toFile(createDocument(name), { createdAt: now, updatedAt: now });
+  const file = toFile(createDocument(name, kind), { createdAt: now, updatedAt: now });
   await storage.save(file);
-  return { id: file.document.id, name, createdAt: now, updatedAt: now, layerCount: 0 };
+  return summarize(file);
 }
 
 /** Loads a stored file through migration, validation and repair. Null when it does not exist. */

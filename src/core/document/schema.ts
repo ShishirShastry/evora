@@ -14,6 +14,9 @@
 import type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 export type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 
+import type { BoardItem, Connector } from './boardTypes';
+export type * from './boardTypes';
+
 import type { MotionStyleValues, Motion, PrototypeSettings } from './motionTypes';
 export type * from './motionTypes';
 
@@ -533,9 +536,15 @@ export interface Guide {
   color?: string;
 }
 
+/** Pages that are not for designs (see document/pageKind.ts). */
+export type PageKind = 'WHITEBOARD';
+export const PAGE_KINDS: readonly PageKind[] = ['WHITEBOARD'];
+
 export interface PageNode extends NodeBase {
   type: 'PAGE';
   parentId: null;
+  /** Optional: what the page is for. Absent: a design. */
+  pageKind?: PageKind;
   backgroundColor: RGB;
   /** Ruler guides. Like layout grids they help while designing and are never exported. */
   guides: Guide[];
@@ -1429,6 +1438,8 @@ export interface FrameNode extends LayerBase {
    * from it. Null for every frame that is not a widget.
    */
   widget: WidgetData | null;
+  /** Optional: a sticky note or a shape with text, of a whiteboard (see board/items.ts). */
+  board?: BoardItem;
 }
 
 /** A JSON value: what a widget's state may hold. */
@@ -1756,6 +1767,8 @@ export interface VectorNode extends LayerBase {
   strokeWidthProfile?: WidthPoint[] | null;
   /** Optional: a stretch or scatter brush painted along the path (Draw tools; absent is a plain stroke). */
   strokeBrush?: StrokeBrush | null;
+  /** Optional: a line of a whiteboard that joins layers and follows them (see board/connectors.ts). */
+  connector?: Connector;
   /** Optional: regions of the network with fills of their own, in place of `fills` (the Paint bucket). */
   regionFills?: RegionFill[];
 }
@@ -1931,6 +1944,8 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   gridColumnSizes?: GridTrackSize[];
   gridRowSizes?: GridTrackSize[];
   widget?: WidgetData | null;
+  board?: BoardItem;
+  connector?: Connector;
   pointCount?: number;
   innerRadius?: number;
   network?: VectorNetwork;

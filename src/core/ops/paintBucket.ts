@@ -1,3 +1,4 @@
+import { isConnector } from '../board/connectors';
 import { patchNodes, setNodes } from '../document/mutate';
 import { isLayer, type Document, type LayerNode, type NodeId, type Paint, type VectorNode } from '../document/schema';
 import type { Point } from '../math/geometry';
@@ -75,7 +76,7 @@ export function bucketTarget(doc: Document, pageId: NodeId, selection: readonly 
 
 function inShape(node: LayerNode, local: Point): BucketTarget | null {
   if (node.type === 'VECTOR') {
-    if ((node as LayerNode & { connector?: unknown }).connector) return null;
+    if (isConnector(node)) return null;
     const region = regionAt(regionsOf(withCrossingsSplit(node)), local);
     return region ? { id: node.id, polygons: region.polygons, region } : null;
   }

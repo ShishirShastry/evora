@@ -23,6 +23,7 @@ import {
   getWorldCorners,
   getWorldMatrix,
   getWorldRotation,
+  isConnector,
   isFrame,
   isLayer,
   isPage,
@@ -49,6 +50,8 @@ import { drawCropOverlay, drawSliceOutlines } from './cropOverlay';
 import type { ImageSource } from '../images/imageCache';
 import { getSelectionFrame } from '../input/selectionFrame';
 import type { VectorOverlay } from '../input/vectorTool';
+import type { BoardOverlay } from '../input/boardTool';
+import { drawBoardOverlay } from './boardOverlay';
 import type { PaintEdit } from '../../state/editorStore';
 import { worldToScreen, type Size, type Viewport } from '../viewport';
 import { drawDrawOverlay } from './drawOverlay';
@@ -120,6 +123,8 @@ export interface OverlayInput {
   contrast?: boolean;
   /** The points, handles and pen preview of a vector that is being edited or drawn. */
   vector?: VectorOverlay | null;
+  /** The dots connectors are pulled from, and where one can be fastened (whiteboards). */
+  board?: BoardOverlay | null;
   /** The paint whose handles are shown on the canvas, if one is being edited there. */
   paintEdit?: PaintEdit | null;
   /** The decoded pictures, for crop mode's view of the whole image (optional). */
@@ -537,7 +542,8 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
   ctx.textBaseline = 'alphabetic';
   for (const id of getChildIds(doc, pageId)) {
     const node = doc.nodes[id];
-    if (!isFrame(node) || !node.visible) continue;
+    // Sticky notes and shapes with text are not places to look for by name.
+    if (!isFrame(node) || !node.visible || node.board) continue;
     const corners = getWorldCorners(doc, id);
     const origin = toScreen(corners[0]);
     const maxWidth = Math.max(24, node.width * viewport.zoom);
@@ -599,25 +605,27 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
         ctx.restore();
       }
 
-      // Size badge under the bottom edge.
       const node = frame.single ? doc.nodes[frame.single] : undefined;
-      const w = isLayer(node) ? node.width : frame.bounds.width;
-      const h = isLayer(node) ? node.height : frame.bounds.height;
-      const text = `${formatSize(w)} × ${formatSize(h)}`;
-      const mid = { x: (s[2].x + s[3].x) / 2, y: (s[2].y + s[3].y) / 2 };
-      ctx.font = LABEL_FONT;
-      const textWidth = ctx.measureText(text).width;
-      ctx.save();
-      ctx.translate(mid.x, mid.y);
-      ctx.rotate((frame.rotation * Math.PI) / 180);
-      ctx.fillStyle = accent;
-      ctx.beginPath();
-      ctx.rect(-textWidth / 2 - 5, 7, textWidth + 10, 17);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, -textWidth / 2, 16);
-      ctx.restore();
+      // Size badge under the bottom edge. A connector has no size of its own, and the dots of a whiteboard take its place.
+      if (!isConnector(node) && !input.board?.dots) {
+        const w = isLayer(node) ? node.width : frame.bounds.width;
+        const h = isLayer(node) ? node.height : frame.bounds.height;
+        const text = `${formatSize(w)} × ${formatSize(h)}`;
+        const mid = { x: (s[2].x + s[3].x) / 2, y: (s[2].y + s[3].y) / 2 };
+        ctx.font = LABEL_FONT;
+        const textWidth = ctx.measureText(text).width;
+        ctx.save();
+        ctx.translate(mid.x, mid.y);
+        ctx.rotate((frame.rotation * Math.PI) / 180);
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.rect(-textWidth / 2 - 5, 7, textWidth + 10, 17);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, -textWidth / 2, 16);
+        ctx.restore();
+      }
     }
   }
 
@@ -681,6 +689,8 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
       ctx.stroke();
     }
   }
+
+  if (input.board) drawBoardOverlay(ctx, input.board, accent);
 
   if (crop) drawCropOverlay(ctx, crop, viewport, accent, input.images);
 
