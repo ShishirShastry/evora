@@ -5,8 +5,8 @@ import { soon } from '../engine/text/fonts';
 import { googleFontAssetsFor } from '../engine/text/googleFontSync';
 import { registerEmbeddedFonts } from '../engine/text/localFonts';
 import { prepareShaping } from '../engine/text/shaping';
-import { importFigBytes } from './fig';
-import { IndexedDbStorage } from './indexedDbStorage';
+import { importFigBytes } from '../persistence/fig';
+import { IndexedDbStorage } from '../persistence/indexedDbStorage';
 
 /**
  * Reads a large `.fig` file off the main thread, so that the window goes on

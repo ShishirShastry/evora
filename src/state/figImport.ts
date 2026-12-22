@@ -1,11 +1,11 @@
 import { FigError, type TextMeasurer } from '../core';
 import { googleFontsEnabled } from '../engine/text/googleFonts';
 import { installedFonts } from '../engine/text/localFonts';
-import { importFigBytes } from './fig';
+import { importFigBytes } from '../persistence/fig';
 import type { FigWorkerReply, FigWorkerRequest } from './fig.worker';
-import { IndexedDbStorage } from './indexedDbStorage';
-import { hideLayoutGridsAtFirst } from './session';
-import type { DocumentStorage } from './storage';
+import { IndexedDbStorage } from '../persistence/indexedDbStorage';
+import { hideLayoutGridsAtFirst } from '../persistence/session';
+import type { DocumentStorage } from '../persistence/storage';
 
 /** From this size on, in bytes, a `.fig` file is read in a worker: it can take a minute, and the window would not answer meanwhile. */
 const LARGE_FIG = 1_000_000;

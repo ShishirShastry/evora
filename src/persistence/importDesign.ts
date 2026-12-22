@@ -1,6 +1,6 @@
 import { FILE_EXTENSION, LEGACY_FILE_EXTENSIONS, type TextMeasurer } from '../core';
 import { looksLikeFig } from './fig';
-import { importFigFile } from './figClient';
+import { importFigFile } from '../state/figImport';
 import { importFileText } from './files';
 import { importPdfBytes, looksLikePdf, type ReadPdfOptions } from './pdf';
 import { importSketchBytes, looksLikeSketch } from './sketch';

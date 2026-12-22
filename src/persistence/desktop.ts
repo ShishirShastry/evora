@@ -1,7 +1,7 @@
 import { diffDocuments, FileFormatError, nameFromFile, type Document, type FileMeta, type TextMeasurer } from '../core';
 import { canSaveInPlace, diskFileKind, type DiskFile, type DiskLink, type EvoraDesktop } from './desktopContract';
 import { exportFigBytes } from './fig';
-import { importFigFile } from './figClient';
+import { importFigFile } from '../state/figImport';
 import { importPdfBytes, type ReadPdfOptions } from './pdf';
 import { exportSketchBytes, importSketchBytes } from './sketch';
 import { importDesignBytes } from './formats';

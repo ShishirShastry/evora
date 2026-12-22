@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as mutate from './core/document/mutate';
+import * as changes from './core/document/changes';
 import * as C from './core/index';
 import type { Document, FrameNode, LayerNode } from './core/document/schema';
 import { normalizeGroups } from './core/ops/groups';
@@ -54,7 +54,7 @@ describe('many boolean groups', () => {
     // Every shape in every icon is moved, so every group has to be fitted again.
     const nodes: Record<string, C.DesignNode> = {};
     for (const [id, node] of Object.entries(doc.nodes)) nodes[id] = node.type === 'ELLIPSE' ? { ...node, x: node.x + 1 } : node;
-    const spy = vi.spyOn(mutate, 'setNodes');
+    const spy = vi.spyOn(changes, 'copyNodes');
     const next = normalizeGroups({ ...doc, nodes });
     expect(next.nodes).not.toBe(nodes);
     expect(spy).toHaveBeenCalledTimes(1);
