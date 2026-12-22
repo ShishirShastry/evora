@@ -109,8 +109,8 @@ describe('writing and reading .fig files', () => {
     const part = async (at: number, length: number) => env.inflateRaw(canvas.slice(at, at + length));
     const message = compileSchema(decodeBinarySchema(await part(16, size))).decode('Message', await part(20 + size, view.getUint32(16 + size, true)));
     const changes = message.nodeChanges as KiwiObject[];
-    // Figma gives lines no height, and a page no background, where these are left out.
-    expect(changes.find((change) => change.name === 'Auto')).toMatchObject({ lineHeight: { value: 100, units: 'PERCENT' } });
+    // Where these are left out, Figma gives lines no height, says a font is “mixed”, and gives a page no background.
+    expect(changes.find((change) => change.name === 'Auto')).toMatchObject({ lineHeight: { value: 100, units: 'PERCENT' }, fontVariations: [], fontVariantCommonLigatures: true, fontVariantContextualLigatures: true });
     expect(changes.find((change) => change.type === 'CANVAS')).toMatchObject({ backgroundEnabled: true, backgroundOpacity: 1 });
   });
 

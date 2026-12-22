@@ -226,12 +226,20 @@ function rangeOut(node: TextNode, range: TextRangeStyle, ctx: TextOutContext): K
 const LINE_TYPES: Record<TextListType, string> = { NONE: 'PLAIN', BULLETED: 'UNORDERED_LIST', NUMBERED: 'ORDERED_LIST' };
 
 /**
+ * What Figma writes for every text and style of text, and shows as “mixed”
+ * where it is left out: the axes of its font, and its two kinds of ligatures.
+ */
+export function figTypeDefaultsOut(features?: Readonly<Record<string, number>>): Fields {
+  return { fontVariations: [], fontVariantCommonLigatures: features?.liga !== 0 || features?.clig !== 0, fontVariantContextualLigatures: features?.calt !== 0 };
+}
+
+/**
  * A text layer's type details, its parts styled apart and its lists, as the
  * fields of its node (`textData` included).
  */
 export function figTextDetailsOut(node: TextNode, ctx: TextOutContext): Fields {
   const out: Fields = { letterSpacing: figLetterSpacingOut(node.letterSpacing, node.letterSpacingPercent), lineHeight: figLineHeightOut(node.lineHeight, node.lineHeightPercent) };
-  Object.assign(out, figFeaturesOut(node.fontFeatures, ctx.miss), figVariationsOut(node.fontVariations));
+  Object.assign(out, figTypeDefaultsOut(node.fontFeatures), figFeaturesOut(node.fontFeatures, ctx.miss), figVariationsOut(node.fontVariations));
   if (node.paragraphIndent) out.paragraphIndent = node.paragraphIndent;
   if (node.listSpacing) out.listSpacing = node.listSpacing;
   if (DECORATION_DETAILS.some((key) => node[key] !== undefined)) ctx.miss('Underline and strikethrough details (style, thickness, offset, colour, skip ink)');
