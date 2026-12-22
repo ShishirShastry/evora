@@ -6,7 +6,7 @@ import { DEFAULT_MITER_ANGLE, miterLimitOfAngle } from '../vector/strokeStyle';
 import { figBindingFields, isInnerBinding } from './figBindings';
 import { NO_GUID, obj } from './figFields';
 import { figFontName } from './figText';
-import { figArcOut, figSizingOut } from './figInside';
+import { FIG_SIZING, figArcOut, figSizingOut } from './figInside';
 import type { KiwiObject } from './kiwi';
 
 /**
@@ -262,7 +262,10 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
       const free = own('layoutSizingHorizontal') && own('layoutSizingVertical') && node.type !== 'GROUP' && node.type !== 'BOOLEAN_OPERATION' && (node.type !== 'TEXT' || node.textAutoResize === 'NONE') && !(inFlow && isFrame(parent) && parent.counterAxisAlignItems === 'STRETCH');
       // An instance shown as another component has that one's size, which is given to be sure of it.
       const swapped = from !== source && (node.width !== source.width || node.height !== source.height);
-      if ((!same || swapped) && free && (settled || inFlow)) entry(here).size = { x: node.width, y: node.height };
+      // One whose sizing is changed here, to a fixed size, has the size it had then.
+      const written = entries.get(here.join('/'));
+      const fixed = written !== undefined && FIG_SIZING.some((field) => written[field] !== undefined) && (node.layoutSizingHorizontal === 'FIXED' || node.layoutSizingVertical === 'FIXED');
+      if ((((!same || swapped) && free) || (fixed && node.type !== 'TEXT')) && (settled || inFlow)) entry(here).size = { x: node.width, y: node.height };
       if (isFrame(node) && node.kind === 'INSTANCE') {
         // What an instance in it holds is that instance's, one step further along the path.
         const shown = node.componentId === null ? undefined : doc.nodes[node.componentId];
