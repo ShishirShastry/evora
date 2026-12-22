@@ -1,0 +1,49 @@
+<!-- include ../window.css -->
+<style>
+  #columns { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+</style>
+<main class="window">
+  <section id="fill" hidden style="display: contents">
+    <label style="flex: none">Fill with<select id="kind"><option value="auto">What each layer is called</option></select></label>
+    <p class="note" id="hint"></p>
+    <div class="preview" style="padding: 0 16px"><span id="count" aria-live="polite" class="note">Nothing selected</span></div>
+    <div class="actions"><button class="button primary" id="apply" disabled>Fill</button></div>
+  </section>
+  <section id="table" hidden style="display: contents">
+    <label style="flex: none">Rows<input type="number" id="rows" min="1" max="50" value="6"></label>
+    <div id="columns"></div>
+    <div class="actions"><button class="button primary" id="make">Make table</button></div>
+  </section>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const send = (message) => parent.postMessage({ pluginMessage: message }, '*');
+  const HINTS = { auto: 'A layer called “Email” gets an email address, “Price” a price, and so on. Texts side by side belong to the same person.' };
+  const hint = () => { $('hint').textContent = HINTS[$('kind').value] ?? 'Each text gets one of its own. Fill again for others.'; };
+  $('kind').onchange = hint;
+  $('apply').onclick = () => send({ type: 'fill', kind: $('kind').value });
+  $('make').onclick = () => send({ type: 'table', rows: Number($('rows').value), columns: [...document.querySelectorAll('#columns select')].map((select) => select.value) });
+  const options = (select, kinds) => { for (const kind of kinds) select.append(new Option(kind.title, kind.id)); };
+  window.onmessage = (event) => {
+    const message = event.data && event.data.pluginMessage;
+    if (!message) return;
+    if (message.type === 'start') {
+      $(message.table ? 'table' : 'fill').hidden = false;
+      options($('kind'), message.kinds);
+      ['name', 'email', 'status', 'price', '', ''].forEach((value, i) => {
+        const label = document.createElement('label');
+        const select = document.createElement('select');
+        select.append(new Option('None', ''));
+        options(select, message.kinds);
+        select.value = value;
+        label.append(`Column ${i + 1}`, select);
+        $('columns').append(label);
+      });
+      hint();
+    }
+    if (message.type === 'count') {
+      $('count').textContent = message.count === 0 ? 'Select texts, or a frame with texts in it.' : `${message.count} text${message.count === 1 ? '' : 's'} selected`;
+      $('apply').disabled = message.count === 0;
+    }
+  };
+</script>

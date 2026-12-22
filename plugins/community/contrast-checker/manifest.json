@@ -1,0 +1,22 @@
+{
+  "id": "org.evora.contrast-checker",
+  "name": "Contrast checker",
+  "version": "1.0.0",
+  "description": "Measures the contrast of every text in the selection or on the page against what is behind it, by the WCAG 2.2 thresholds, and moves a colour that fails just far enough to pass.",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "ui"
+  ],
+  "commands": [
+    {
+      "id": "check",
+      "name": "Check contrast…"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

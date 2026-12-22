@@ -1,0 +1,21 @@
+{
+  "id": "org.evora.colour-palette",
+  "name": "Colour palette",
+  "version": "1.0.0",
+  "description": "Makes a palette from one colour: eleven shades from light to dark, or colours that go with it. Adds it to the canvas as swatches, or to the file as colour styles.",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": [
+    "write",
+    "ui"
+  ],
+  "commands": [
+    {
+      "id": "palette",
+      "name": "Make a palette…"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

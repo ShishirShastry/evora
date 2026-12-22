@@ -1,0 +1,22 @@
+{
+  "id": "org.evora.simple-table",
+  "name": "Simple table",
+  "version": "1.0.0",
+  "description": "A small table for notes and specs. Add and remove rows and columns with a click, and fill in the cells in a window.",
+  "author": "Evora",
+  "kind": "widget",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "ui"
+  ],
+  "widgets": [
+    {
+      "id": "table",
+      "name": "Table"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

@@ -1,0 +1,70 @@
+<!-- include ../window.css -->
+<main class="window">
+  <label style="flex: none">See it with<select id="kind"></select></label>
+  <div class="preview"><canvas id="canvas" hidden></canvas><p class="empty" id="empty">Select a layer to preview.</p></div>
+  <p class="note" id="about"></p>
+  <div class="actions">
+    <button class="button" id="all" disabled>Place all</button>
+    <button class="button primary" id="one" disabled>Place this one</button>
+  </div>
+</main>
+<script>
+  // The matrices of Machado, Oliveira and Fernandes (2009) for complete deficiency, used on linear light.
+  const KINDS = [
+    { name: 'Deuteranopia', about: 'No green cones: about 1 in 100 men, and the milder form in 5 in 100.', matrix: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881] },
+    { name: 'Protanopia', about: 'No red cones: about 1 in 100 men. Reds also look darker.', matrix: [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998] },
+    { name: 'Tritanopia', about: 'No blue cones: rare, and as common in women as in men.', matrix: [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039] },
+    { name: 'Achromatopsia', about: 'No colour at all: very rare, and a good test of light against dark.', matrix: [0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722] },
+  ];
+  const $ = (id) => document.getElementById(id);
+  let picture = null;
+  const LINEAR = Float32Array.from({ length: 256 }, (_, i) => (i <= 10 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
+  const GAMMA = Uint8ClampedArray.from({ length: 4097 }, (_, i) => { const v = i / 4096; return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
+  const back = (v) => GAMMA[Math.round(Math.min(1, Math.max(0, v)) * 4096)];
+
+  function draw(canvas, matrix) {
+    canvas.width = picture.width;
+    canvas.height = picture.height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(picture, 0, 0);
+    const image = context.getImageData(0, 0, canvas.width, canvas.height);
+    const d = image.data;
+    const m = matrix;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, g, b] = [LINEAR[d[i]], LINEAR[d[i + 1]], LINEAR[d[i + 2]]];
+      d[i] = back(m[0] * r + m[1] * g + m[2] * b);
+      d[i + 1] = back(m[3] * r + m[4] * g + m[5] * b);
+      d[i + 2] = back(m[6] * r + m[7] * g + m[8] * b);
+    }
+    context.putImageData(image, 0, 0);
+    return canvas;
+  }
+
+  const kind = () => KINDS[$('kind').selectedIndex];
+  const update = () => {
+    $('about').textContent = kind().about;
+    $('canvas').hidden = !picture;
+    $('empty').hidden = !!picture;
+    $('one').disabled = $('all').disabled = !picture;
+    if (picture) draw($('canvas'), kind().matrix);
+  };
+  async function place(kinds) {
+    const pictures = [];
+    for (const { name, matrix } of kinds) {
+      const blob = await new Promise((done) => draw(document.createElement('canvas'), matrix).toBlob(done, 'image/png'));
+      pictures.push({ name, bytes: new Uint8Array(await blob.arrayBuffer()) });
+    }
+    parent.postMessage({ pluginMessage: { type: 'place', pictures } }, '*');
+  }
+  for (const { name } of KINDS) $('kind').append(new Option(name));
+  $('kind').onchange = update;
+  $('one').onclick = () => place([kind()]);
+  $('all').onclick = () => place(KINDS);
+  window.onmessage = async (event) => {
+    const message = event.data && event.data.pluginMessage;
+    if (!message) return;
+    picture = message.type === 'picture' ? await createImageBitmap(new Blob([message.bytes], { type: 'image/png' })) : null;
+    update();
+  };
+  update();
+</script>

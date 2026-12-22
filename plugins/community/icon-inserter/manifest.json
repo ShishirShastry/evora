@@ -1,0 +1,22 @@
+{
+  "id": "org.evora.icon-inserter",
+  "name": "Icon inserter",
+  "version": "1.0.0",
+  "description": "Searches more than 250 open-source icons and puts them on the canvas as editable vectors, in the size, colour and stroke you choose. Icons by Lucide (ISC licence) and Feather (MIT licence).",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "ui"
+  ],
+  "commands": [
+    {
+      "id": "icons",
+      "name": "Insert an icon…"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

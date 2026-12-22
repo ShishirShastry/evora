@@ -1,0 +1,22 @@
+{
+  "id": "org.evora.layer-cleaner",
+  "name": "Layer cleaner",
+  "version": "1.0.0",
+  "description": "Tidies the layers of the selection or the page: names left as “Frame 12”, empty frames, hidden layers and positions between pixels. You choose what to clean.",
+  "author": "Evora",
+  "kind": "plugin",
+  "api": 1,
+  "permissions": [
+    "read",
+    "write",
+    "ui"
+  ],
+  "commands": [
+    {
+      "id": "clean",
+      "name": "Clean up layers…"
+    }
+  ],
+  "main": "main.js",
+  "ui": "ui.html"
+}

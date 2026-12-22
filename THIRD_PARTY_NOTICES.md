@@ -24,6 +24,13 @@ Evora ships with the following third-party material. Libraries used only to buil
 - Copyright: 2016 Agamnentzar.
 - Licence: MIT; the licence text is in `node_modules/ag-psd/LICENSE`.
 
+## Lucide and Feather (icons in the Community library)
+
+- What: 265 icons of the Lucide icon set, in the Community page's icon library (`public/community/files/evora-icons.evora`, with its cover) and in the Icon inserter plugin (`public/community/plugins/icon-inserter.evora-plugin`). Some of Lucide's icons come from the Feather project.
+- Where it comes from: the npm package `lucide-static` 1.95.0 (https://github.com/lucide-icons/lucide). `community/build-icons.mjs` takes the drawings from it into `community/icons/icons.json` and turns them into Evora components; the outlines are not changed. The package is not a dependency of the application.
+- Copyright: 2026 Lucide Icons and Contributors; for the icons from Feather, 2013-present Cole Bemis.
+- Licences: Lucide, ISC License; the icons from Feather, MIT License. Both texts, with the list of the icons that come from Feather, are in [`public/licenses/Lucide-ISC-and-Feather-MIT.txt`](public/licenses/Lucide-ISC-and-Feather-MIT.txt) and are served with the application at `/licenses/Lucide-ISC-and-Feather-MIT.txt`.
+
 ## resvg and Inter on the collaboration server
 
 - What: `@resvg/resvg-wasm` (resvg compiled to WebAssembly) draws PNG pictures for the server's developer API, with Inter's TrueType files from `@expo-google-fonts/inter`. They are copied unmodified into the server's Docker image and bundle.
