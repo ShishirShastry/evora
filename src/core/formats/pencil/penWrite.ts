@@ -1,3 +1,4 @@
+import { splitRegionFills } from '../../ops/regionLayers';
 import { isLayer, type Document, type Effect, type FrameNode, type LayerNode, type NodeId, type Paint, type TextNode } from '../../document/schema';
 import { getChildIds, getPages } from '../../scene/tree';
 import { shapeNetwork } from '../../vector/shapes';
@@ -220,7 +221,8 @@ async function nodeOut(ctx: Ctx, node: LayerNode): Promise<Json | null> {
 }
 
 /** The whole document (or some pages) as a .pen file. */
-export async function writePenJson(doc: Document, env: PenWriteEnvironment, pageIds?: readonly NodeId[]): Promise<{ json: Json; warnings: string[] }> {
+export async function writePenJson(source: Document, env: PenWriteEnvironment, pageIds?: readonly NodeId[]): Promise<{ json: Json; warnings: string[] }> {
+  const doc = splitRegionFills(source);
   const ctx: Ctx = { doc, env, warnings: [], ids: new Set() };
   const pages: Json[] = [];
   for (const page of getPages(doc)) {

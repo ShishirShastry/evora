@@ -2,6 +2,7 @@ import { mergeOverrides, mirrorId, ROOT_OVERRIDABLE } from '../components/instan
 import { getChildIds } from '../scene/tree';
 import { isFrame, isLayer, type Document, type Effect, type FrameNode, type InstanceOverrides, type LayerNode, type LayoutGrid, type NodeId, type Reaction, type StyleRefs, type TextNode } from '../document/schema';
 import { refsBeside } from '../tokens/tokens';
+import { DEFAULT_MITER_ANGLE, miterLimitOfAngle } from '../vector/strokeStyle';
 import { figBindingFields, isInnerBinding } from './figBindings';
 import { NO_GUID, obj } from './figFields';
 import { figFontName } from './figText';
@@ -65,6 +66,8 @@ function fieldsOf(node: LayerNode, changed: ReadonlySet<string>, owner: string, 
   if (any('cornerRadius', 'cornerRadii') && (node.type === 'FRAME' || node.type === 'RECTANGLE')) Object.assign(out, figCornersOut(node));
   if (any('layoutPositioning')) out.stackPositioning = node.layoutPositioning === 'ABSOLUTE' ? 'ABSOLUTE' : 'AUTO';
   if (any('reactions')) out.prototypeInteractions = ctx.reactions(node.reactions, owner);
+  if (any('strokeMiterAngle')) out.miterLimit = miterLimitOfAngle((node as { strokeMiterAngle?: number }).strokeMiterAngle ?? DEFAULT_MITER_ANGLE);
+  if (any('startCap', 'endCap', 'dashCap', 'regionFills')) ctx.miss('Line ends, dash ends and fills of single areas changed inside instances (opens with the component’s)');
   if (any('code')) ctx.miss('Code changed on code layers inside instances (opens with the component’s code)');
   if (any('variableModes')) out.variableModeBySetMap = ctx.tokens(node).variableModeBySetMap ?? { entries: [] };
   if (node.type === 'FRAME') {

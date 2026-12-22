@@ -3,6 +3,7 @@ import { isFrame, isLayer, type DesignNode, type LayerNode, type NodeId, type St
 import { refsBeside, STYLE_TARGETS } from '../tokens/tokens';
 import { figBindingsIn } from './figBindings';
 import type { FigAssignments } from './figComponentProps';
+import { miterAngleOfLimit } from '../vector/strokeStyle';
 import { guidKey, isNoGuid, list, num, obj, str } from './figFields';
 import type { KiwiObject, KiwiValue } from './kiwi';
 
@@ -179,6 +180,7 @@ async function convert(override: KiwiObject, before: KiwiObject, target: LayerNo
   if (has('strokeAlign')) props.strokeAlign = ['INSIDE', 'OUTSIDE', 'CENTER'].includes(str(override.strokeAlign)) ? str(override.strokeAlign) : 'INSIDE';
   if (has('strokeCap')) props.strokeCap = ['ROUND', 'SQUARE'].includes(str(override.strokeCap)) ? str(override.strokeCap) : 'NONE';
   if (has('strokeJoin')) props.strokeJoin = ['ROUND', 'BEVEL'].includes(str(override.strokeJoin)) ? str(override.strokeJoin) : 'MITER';
+  if (has('miterLimit')) props.strokeMiterAngle = Math.round(miterAngleOfLimit(Math.max(1, num(override.miterLimit, 10))) * 1000) / 1000;
   if (has('dashPattern')) props.dashPattern = list(override.dashPattern).map((value) => num(value));
   if (has('stackPositioning')) props.layoutPositioning = str(override.stackPositioning) === 'ABSOLUTE' ? 'ABSOLUTE' : 'AUTO';
   if (has('frameMaskDisabled')) props.clipsContent = override.frameMaskDisabled !== true;

@@ -43,6 +43,11 @@ export const OVERRIDABLE: readonly string[] = [
   'strokeCap',
   'strokeJoin',
   'dashPattern',
+  'regionFills',
+  'strokeMiterAngle',
+  'dashCap',
+  'startCap',
+  'endCap',
   'effects',
   'blendMode',
   'cornerRadius',
@@ -155,6 +160,8 @@ export const ROOT_OVERRIDABLE: readonly string[] = [
   'paddingTop',
   'paddingBottom',
   'itemsReversed',
+  'strokeMiterAngle',
+  'dashCap',
 ];
 
 /** What a layer inside an instance does not take from the layer it mirrors: who it is, and where the layout has put it. */
@@ -477,6 +484,12 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
       }
       if (key === 'overrides') next[key] = mergeOverrides(from[key] as InstanceOverrides, override[key] as InstanceOverrides | undefined);
       else next[key] = key in override && OVERRIDABLE.includes(key) ? override[key] : from[key];
+    }
+    // A setting that layers may do without: the instance's own where the component has none, and none once both have none.
+    for (const key of OVERRIDABLE) {
+      if (key in from) continue;
+      if (key in override) next[key] = override[key];
+      else if (key in next) delete next[key];
     }
     // A property of the component that this layer is bound to decides it, where the instance has set the property.
     for (const [key, type] of BOUND) {

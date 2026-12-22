@@ -2,6 +2,7 @@ import { figRangeTokensIn, figRangeTokensOut } from './figRangeTokens';
 import { figLayoutChildOut, figLayoutFrameOut, figTextOut } from './figLayout';
 import { evoraData, evoraEntry } from './figEvoraData';
 import { figExtrasIn, figExtrasOut, figExtrasSchema, figMeasurementsPlaced } from './figExtras';
+import { figStrokeOut, figVectorIn, figVectorOut, figVectorsSchema } from './figVectors';
 import { figGridChildIn, figGridChildOut, figGridFrameIn, figGridFrameOut } from './figGrid';
 import { figDeviceIn, figDeviceOut } from './figDevice';
 import { figFeaturesIn, figFontName, figHyperlinkIn, figListsIn, figPercentsIn, figRangeDetailsIn, figTextDetailsOut, figVariationsIn, withoutStyleAxes } from './figText';
@@ -232,6 +233,15 @@ export function readVectorBlob(bytes: Uint8Array, scaleX: number, scaleY: number
     segments.push({ start, end, tangentStart: { x: view.getFloat32(at + 8, true) * scaleX, y: view.getFloat32(at + 12, true) * scaleY }, tangentEnd: { x: view.getFloat32(at + 20, true) * scaleX, y: view.getFloat32(at + 24, true) * scaleY } });
   }
   return { vertices, segments };
+}
+
+/** The points of a line that has them (its ends may differ), or null when they can't be read. Only which is which matters. */
+function lineNetwork(blob: Uint8Array): VectorNetwork | null {
+  try {
+    return readVectorBlob(blob, 1, 1);
+  } catch {
+    return null;
+  }
 }
 
 /** A vector network as a Figma blob, with no regions (a region is worked out from the curves when there is none). */
@@ -1343,13 +1353,20 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
         return;
       }
       props.network = network;
-      if (flipped) props.network = mirrorNetwork(network, width, height, 'vertical');
     }
+    {
+      // Arrowheads, the ends and corners of strokes, and areas with colours of their own.
+      const blob = blobs[num(obj(change.vectorData).vectorNetworkBlob, -1)];
+      const drawn = type === 'VECTOR' ? (props.network ?? null) : type === 'LINE' && blob ? lineNetwork(blob) : null;
+      Object.assign(props, await figVectorIn(change, { type, network: drawn, blob, evora: evoraData(change), paints }));
+    }
+    if (flipped && props.network) props.network = mirrorNetwork(props.network, width, height, 'vertical');
     if (flipped && type !== 'TEXT') {
       // Pictures and gradients are turned over. What a frame or a group holds is turned over by the transform passed to it, below.
       const turn = (paint: Paint): Paint => (paint.type === 'IMAGE' ? { ...paint, flipY: !paint.flipY } : isGradient(paint) ? { ...paint, from: { x: paint.from.x, y: 1 - paint.from.y }, to: { x: paint.to.x, y: 1 - paint.to.y } } : paint);
       props.fills = (props.fills ?? []).map(turn);
       props.strokes = (props.strokes ?? []).map(turn);
+      if (props.regionFills) props.regionFills = props.regionFills.map((region) => ({ ...region, fills: region.fills.map(turn) }));
       // The stroke's top side is now at the bottom.
       const sides = props.strokeSides as { top: number; right: number; bottom: number; left: number } | undefined;
       if (sides) props.strokeSides = { ...sides, top: sides.bottom, bottom: sides.top };
@@ -1362,6 +1379,15 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     if (type === 'BOOLEAN_OPERATION') {
       const operation = str(change.booleanOperation, 'UNION');
       props.operation = operation === 'XOR' ? 'EXCLUDE' : operation === 'INTERSECT' ? 'INTERSECT' : operation === 'SUBTRACT' ? 'SUBTRACT' : 'UNION';
+      // Figma counts lines and text in. The outline it keeps shows until the letters can be worked out here.
+      const within = (key: string): string[] => (children.get(key) ?? []).flatMap((child) => [str(child.type), ...(str(child.type) === 'GROUP' || (str(child.type) === 'FRAME' && child.resizeToFit === true) ? within(guidKey(child.guid)) : [])]);
+      const parts = within(guidKey(change.guid));
+      if (parts.includes('LINE') || evoraData(change).includeStrokes === true) props.includeStrokes = true;
+      if (parts.includes('TEXT')) {
+        props.includeText = true;
+        const outline = geometryOf(change.fillGeometry);
+        if (outline.length > 0) props.network = flipped ? mirrorNetwork(networkFromSubpaths(outline), width, height, 'vertical') : networkFromSubpaths(outline);
+      }
     }
     const refs: StyleRefs = {};
     const fillStyle = styleRef(change.styleIdForFill) ?? styleRef(change.inheritFillStyleID ? { guid: change.inheritFillStyleID } : undefined);
@@ -1712,7 +1738,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   const miss = (what: string): void => {
     missed.set(what, (missed.get(what) ?? 0) + 1);
   };
-  const schema = parseSchemaText(figExtrasSchema(FIG_SCHEMA));
+  const schema = parseSchemaText(figVectorsSchema(figExtrasSchema(FIG_SCHEMA)));
   const codec = compileSchema(schema);
   let local = 1;
   const guids = new Map<NodeId, KiwiObject>();
@@ -1983,11 +2009,19 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       Object.assign(change, figTextOut(node));
       if (node.textTruncation === 'MIDDLE') miss('Text cut short in the middle (written as cut at the end)');
     }
+    const extra = node.type === 'VECTOR' || node.type === 'LINE' ? figVectorOut(node, (list) => paintsOut(list), writeVectorBlob) : { ...figStrokeOut(node), data: null };
+    Object.assign(change, extra.fields);
+    plugin.push(...extra.plugin);
+    if (extra.data) {
+      blobs.push({ bytes: extra.data.blob });
+      change.vectorData = { vectorNetworkBlob: blobs.length - 1, normalizedSize: { x: node.width, y: node.type === 'LINE' ? 0 : node.height }, ...(extra.data.table.length > 0 ? { styleOverrideTable: extra.data.table } : {}) };
+    }
     if (node.type === 'VECTOR' || node.type === 'BOOLEAN_OPERATION') {
-      if (node.type === 'BOOLEAN_OPERATION') change.booleanOperation = node.operation === 'EXCLUDE' ? 'XOR' : node.operation;
+      if (node.type === 'BOOLEAN_OPERATION') {
+        change.booleanOperation = node.operation === 'EXCLUDE' ? 'XOR' : node.operation;
+        if (node.includeStrokes) plugin.push(evoraEntry('includeStrokes', true));
+      }
       else {
-        blobs.push({ bytes: writeVectorBlob(node.network) });
-        change.vectorData = { vectorNetworkBlob: blobs.length - 1, normalizedSize: { x: node.width, y: node.height } };
         // Figma's variable width points are not mapped (what their positions and widths count from is not confirmed).
         if (node.strokeWidthProfile && node.strokeWidthProfile.length > 0) {
           miss('Variable-width strokes (Figma shows an even stroke; kept for Evora)');
