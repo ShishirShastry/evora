@@ -114,6 +114,7 @@ with a message saying which setting was wrong (exit code 1).
 | `--trust-proxy` | `EVORA_TRUST_PROXY` | off | Read the client's address from `X-Forwarded-For` (see [below](#trust-proxy)). Off by default. |
 | `--shutdown-seconds` | `EVORA_SHUTDOWN_SECONDS` | `10` | On SIGTERM or SIGINT, how long requests under way may take to finish before they are dropped (0 to 600). |
 | `--webhooks-allow-private` | `EVORA_WEBHOOKS_ALLOW_PRIVATE` | off | Lets [webhooks](api.md#webhooks) be sent to this machine and private networks (`1`, `true`, `yes` or `on`). Off, such endpoints are refused, so that someone who can make a webhook cannot use the server to reach services inside your network. |
+| (variable only) | `EVORA_SITES` | on | Whether shared files can be [published as websites](api.md#websites) here, under `/site/`. `off`, `0`, `false` or `no` turns it off: none can be published, and those already published are not served. |
 | (variable only) | `EVORA_SMTP_URL` | (email off) | The mail relay that sends Evora's email, with its account: `smtps://user:password@smtp.example.com:465` or `smtp://user:password@smtp.example.com:587` (see [Sending email](#sending-email)). Only ever read from the environment, because it holds a password. |
 | (variable only) | `EVORA_MAIL_FROM` | (email off) | The sender of that email: `noreply@example.com` or `Evora <noreply@example.com>`. Needed with `EVORA_SMTP_URL`, and both need `EVORA_PUBLIC_URL` for the links. |
 | (variable only) | `EVORA_MAIL_DAILY_LIMIT` | `100` | At most this many emails in any 24 hours, of every kind together; beyond it an email is not sent (the log says so) and nothing else changes. Keeps a relay billed by the message at its free tier. |
@@ -403,6 +404,11 @@ benchmarks.
   small packages for the developer API (`fractional-indexing`,
   `@resvg/resvg-wasm`, Inter's fonts): keep Node 24 (or the image) up to date,
   and update those with the app.
+- Anyone who can edit a shared file can publish a website from it at
+  `/site/<name>/`, open to everyone who reaches the server. Its pages cannot
+  reach the app, accounts or files, but they are on your server's address:
+  on a server that people you do not know may sign up to, turn this off with
+  `EVORA_SITES=off`, since a page can be made to look like anything.
 - Webhooks send requests from the server to addresses people with an account
   give. Endpoints on the server's machine and private networks are refused
   unless `EVORA_WEBHOOKS_ALLOW_PRIVATE` is on; turn it on only when everyone
