@@ -405,8 +405,7 @@ export function textLayoutSizing(
 }
 
 /** "Rectangle 3": the type label followed by the next unused number in the document. */
-export function nextLayerName(doc: Document, type: LayerType): string {
-  const label = TYPE_LABELS[type];
+export function nextLayerName(doc: Document, type: LayerType, label: string = TYPE_LABELS[type]): string {
   const pattern = new RegExp(`^${label} (\\d+)$`);
   let max = 0;
   for (const id in doc.nodes) {

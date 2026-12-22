@@ -8,6 +8,7 @@ import { NetworkBuilder, networkGeometry, stepCubic } from './network';
 import { shapeNetwork } from './shapes';
 import { variableStrokePolygons, widthProfileOf } from './widthProfile';
 import { brushPolygons, strokeBrushOf } from './brushes';
+import { DEFAULT_MITER_LIMIT, endCapOf, miterLimitOf, strokeCapOf } from './strokeStyle';
 
 /**
  * Turning a stroke into a shape: the outline of everything a stroke paints,
@@ -16,8 +17,6 @@ import { brushPolygons, strokeBrushOf } from './brushes';
  * of the result are turned back into curves.
  */
 
-/** As the canvas draws them: a sharper corner than this is cut off instead of pointed. */
-const MITER_LIMIT = 10;
 /** How far the straight pieces that stand in for curves may be from them. */
 const FLATNESS = 0.02;
 
@@ -71,7 +70,7 @@ function withoutRepeats(points: readonly Point[], closed: boolean): Point[] {
  * One side of a stroke: the path moved sideways by `h`, to the left for
  * `side` 1 and to the right for -1, with its corners joined.
  */
-function offsetSide(points: readonly Point[], closed: boolean, h: number, side: 1 | -1, join: StrokeJoin): Point[] {
+function offsetSide(points: readonly Point[], closed: boolean, h: number, side: 1 | -1, join: StrokeJoin, miterLimit: number): Point[] {
   const n = points.length;
   const count = closed ? n : n - 1;
   const directions: Point[] = [];
@@ -107,7 +106,7 @@ function offsetSide(points: readonly Point[], closed: boolean, h: number, side: 
       out.push(from, ...arcBetween(vertex, a, b, h), to);
     } else {
       const cosHalf = Math.sqrt(Math.max(0, (1 + dot(a, b)) / 2));
-      if (join === 'MITER' && cosHalf > 1e-6 && 1 / cosHalf <= MITER_LIMIT) out.push(add(vertex, { x: a.x + b.x, y: a.y + b.y }, h / (1 + dot(a, b))));
+      if (join === 'MITER' && cosHalf > 1e-6 && 1 / cosHalf <= miterLimit) out.push(add(vertex, { x: a.x + b.x, y: a.y + b.y }, h / (1 + dot(a, b))));
       else out.push(from, to);
     }
   };
@@ -124,9 +123,10 @@ function offsetSide(points: readonly Point[], closed: boolean, h: number, side: 
 /**
  * Closed polygons that together, filled by the non-zero rule, cover what a
  * stroke of `weight` along a polyline paints. An open path gives one, with
- * its caps; a closed path gives two, one for each side of the stroke.
+ * its caps (`endCap` is the one at its end, when that is another); a closed
+ * path gives two, one for each side of the stroke.
  */
-export function strokePolyline(path: readonly Point[], closed: boolean, weight: number, cap: StrokeCap, join: StrokeJoin): Point[][] {
+export function strokePolyline(path: readonly Point[], closed: boolean, weight: number, cap: StrokeCap, join: StrokeJoin, miterLimit = DEFAULT_MITER_LIMIT, endCap: StrokeCap = cap): Point[][] {
   const points = withoutRepeats(path, closed);
   const h = weight / 2;
   if (h <= 0 || points.length === 0) return [];
@@ -137,10 +137,10 @@ export function strokePolyline(path: readonly Point[], closed: boolean, weight: 
     if (cap === 'SQUARE') return [[add(first, { x: -h, y: -h }), add(first, { x: h, y: -h }), add(first, { x: h, y: h }), add(first, { x: -h, y: h })]];
     return [];
   }
-  if (closed && points.length > 2) return [offsetSide(points, true, h, 1, join), offsetSide(points, true, h, -1, join).reverse()];
+  if (closed && points.length > 2) return [offsetSide(points, true, h, 1, join, miterLimit), offsetSide(points, true, h, -1, join, miterLimit).reverse()];
 
-  const left = offsetSide(points, false, h, 1, join);
-  const right = offsetSide(points, false, h, -1, join);
+  const left = offsetSide(points, false, h, 1, join, miterLimit);
+  const right = offsetSide(points, false, h, -1, join, miterLimit);
   const last = points[points.length - 1] as Point;
   const before = points[points.length - 2] as Point;
   const second = points[1] as Point;
@@ -150,16 +150,13 @@ export function strokePolyline(path: readonly Point[], closed: boolean, weight: 
   };
   const endDirection = unit(before, last);
   const startDirection = unit(second, first);
-  const endCap: Point[] = [];
-  const startCap: Point[] = [];
-  if (cap === 'SQUARE') {
-    endCap.push(add(left[left.length - 1] as Point, endDirection, h), add(right[right.length - 1] as Point, endDirection, h));
-    startCap.push(add(right[0] as Point, startDirection, h), add(left[0] as Point, startDirection, h));
-  } else if (cap === 'ROUND') {
-    endCap.push(...halfTurn(last, { x: -endDirection.y, y: endDirection.x }, endDirection, h));
-    startCap.push(...halfTurn(first, { x: -startDirection.y, y: startDirection.x }, startDirection, h));
-  }
-  return [[...left, ...endCap, ...right.reverse(), ...startCap]];
+  const atEnd: Point[] = [];
+  const atStart: Point[] = [];
+  if (endCap === 'SQUARE') atEnd.push(add(left[left.length - 1] as Point, endDirection, h), add(right[right.length - 1] as Point, endDirection, h));
+  else if (endCap === 'ROUND') atEnd.push(...halfTurn(last, { x: -endDirection.y, y: endDirection.x }, endDirection, h));
+  if (cap === 'SQUARE') atStart.push(add(right[0] as Point, startDirection, h), add(left[0] as Point, startDirection, h));
+  else if (cap === 'ROUND') atStart.push(...halfTurn(first, { x: -startDirection.y, y: startDirection.x }, startDirection, h));
+  return [[...left, ...atEnd, ...right.reverse(), ...atStart]];
 }
 
 /**
@@ -185,7 +182,9 @@ export function dashPolyline(path: readonly Point[], closed: boolean, pattern: r
       const t = left / remaining;
       const at = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
       if (on) {
-        current.push(at);
+        // A dash of no length is a dot, or a square turned the way the path runs there.
+        if (left === 0 && current.length === 1) current.push({ x: at.x + ((to.x - from.x) / remaining) * 1e-6, y: at.y + ((to.y - from.y) / remaining) * 1e-6 });
+        else current.push(at);
         out.push({ points: current, closed: false });
       }
       remaining -= left;
@@ -203,25 +202,25 @@ export function dashPolyline(path: readonly Point[], closed: boolean, pattern: r
 }
 
 /** The runs of curves a layer's stroke follows, cut short where an arrowhead needs room. */
-function strokeRuns(node: LayerNode, network: VectorNetwork): { curves: Cubic[]; closed: boolean }[] {
+function strokeRuns(node: LayerNode, network: VectorNetwork): { curves: Cubic[]; closed: boolean; startLoose: boolean; endLoose: boolean }[] {
   const arrows = node.type === 'LINE' || node.type === 'VECTOR';
   const startTrim = arrows ? arrowTrim(node.startArrow, node.strokeWeight) : 0;
   const endTrim = arrows ? arrowTrim(node.endArrow, node.strokeWeight) : 0;
-  const loose = node.type === 'VECTOR' ? openRuns(node) : [];
+  const loose = node.type === 'VECTOR' ? openRuns(network) : [];
   return networkGeometry(network).chains.map((chain) => {
     const curves = chain.steps.map((step) => stepCubic(network, step));
     const last = curves.length - 1;
+    const run = loose.find((candidate) => candidate.steps === chain.steps);
+    const startLoose = !chain.closed && (node.type === 'LINE' || run?.startLoose === true);
+    const endLoose = !chain.closed && (node.type === 'LINE' || run?.endLoose === true);
     if (!chain.closed && last >= 0) {
-      const run = loose.find((candidate) => candidate.steps === chain.steps);
-      const startLoose = node.type === 'LINE' || run?.startLoose === true;
-      const endLoose = node.type === 'LINE' || run?.endLoose === true;
       if (startLoose && startTrim > 0) curves[0] = trimStart(curves[0] as Cubic, startTrim);
       if (endLoose && endTrim > 0) curves[last] = trimEnd(curves[last] as Cubic, endTrim);
     }
     // Dashes are counted from where the stroke is drawn from. A whole ellipse is drawn
     // from three o'clock, though its outline is kept from twelve.
     if (node.type === 'ELLIPSE' && chain.closed && curves.length === 4 && node.arcSweep >= 360 && node.arcRatio <= 0) curves.push(curves.shift() as Cubic);
-    return { curves, closed: chain.closed };
+    return { curves, closed: chain.closed, startLoose, endLoose };
   });
 }
 
@@ -297,6 +296,131 @@ function smoothOutlines(network: VectorNetwork): VectorNetwork {
   return path.build();
 }
 
+/** Twice the signed area of a polygon: its sign tells which way round it runs. */
+function signedArea(points: readonly Point[]): number {
+  let sum = 0;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) sum += cross(points[j] as Point, points[i] as Point);
+  return sum;
+}
+
+/** Turns polygons that belong together so that what they cover is wound the same way as every other piece of a stroke. */
+function sameWayRound(polygons: Point[][]): Point[][] {
+  return polygons.reduce((sum, polygon) => sum + signedArea(polygon), 0) > 0 ? polygons.map((polygon) => [...polygon].reverse()) : polygons;
+}
+
+/** How long the two arms of a join piece are, in the layer's units: short enough to stay inside the stroke of the segments it joins. */
+const JOIN_ARM = 0.05;
+
+/**
+ * The joins of a branching network. A stroke is drawn as runs that stop where
+ * three or more segments meet, so nothing would join them there and the stroke
+ * would show a notch on the outside of the point. Of the segments that leave
+ * such a point, the two either side of the widest gap between them are where
+ * the outline of the stroke turns outwards; when that gap is wider than a half
+ * turn, a tiny piece that turns from one to the other is given, to be stroked
+ * with the rest.
+ */
+export function branchJoins(network: VectorNetwork): [Point, Point, Point][] {
+  const out: [Point, Point, Point][] = [];
+  const leaving = new Map<number, { x: number; y: number; angle: number }[]>();
+  network.segments.forEach((segment, s) => {
+    for (const reversed of [false, true]) {
+      const c = stepCubic(network, { segment: s, reversed });
+      // The direction the segment leaves the point in: along its handle, or towards where it goes.
+      const toward = [c.p1, c.p2, c.p3].find((p) => Math.hypot(p.x - c.p0.x, p.y - c.p0.y) > 1e-9);
+      if (!toward) continue;
+      const length = Math.hypot(toward.x - c.p0.x, toward.y - c.p0.y);
+      const x = (toward.x - c.p0.x) / length;
+      const y = (toward.y - c.p0.y) / length;
+      const index = reversed ? segment.end : segment.start;
+      const list = leaving.get(index);
+      const direction = { x, y, angle: Math.atan2(y, x) };
+      if (list) list.push(direction);
+      else leaving.set(index, [direction]);
+    }
+  });
+  network.vertices.forEach((vertex, index) => {
+    const directions = leaving.get(index) ?? [];
+    if (directions.length < 3) return;
+    directions.sort((a, b) => a.angle - b.angle);
+    let widest = 0;
+    let after = 0;
+    directions.forEach((d, i) => {
+      const next = directions[(i + 1) % directions.length] as (typeof directions)[number];
+      const gap = i === directions.length - 1 ? next.angle + Math.PI * 2 - d.angle : next.angle - d.angle;
+      if (gap > widest) {
+        widest = gap;
+        after = i;
+      }
+    });
+    if (widest <= Math.PI + 1e-6) return;
+    const a = directions[after] as (typeof directions)[number];
+    const b = directions[(after + 1) % directions.length] as (typeof directions)[number];
+    out.push([add(vertex, a, JOIN_ARM), { x: vertex.x, y: vertex.y }, add(vertex, b, JOIN_ARM)]);
+  });
+  return out;
+}
+
+/** What a stroke covers, as polygons to be filled by the non-zero rule, before one that is inside or outside is cut to its side. */
+interface StrokePolygons {
+  polygons: Point[][];
+  align: StrokeAlign;
+}
+
+const polygonCache = new WeakMap<LayerNode, StrokePolygons>();
+
+/**
+ * The polygons a plain stroke (one of even width) paints: its runs or its
+ * dashes, with their joins and ends, and its arrowheads. They all run the same
+ * way round, so that filled together they never cancel each other out. A
+ * stroke that is inside or outside is twice as wide here: the half on the
+ * wanted side of the outline is what shows.
+ */
+export function strokePolygons(node: LayerNode): StrokePolygons | null {
+  const cached = polygonCache.get(node);
+  if (cached) return cached;
+  const network = shapeNetwork(node);
+  if (!network || network.segments.length === 0 || node.strokeWeight <= 0) return null;
+  const align = alignOf(node, network);
+  const weight = node.strokeWeight * (align === 'CENTER' ? 1 : 2);
+  const cap = strokeCapOf(node);
+  const miterLimit = miterLimitOf(node);
+  const polygons: Point[][] = [];
+  for (const run of strokeRuns(node, network)) {
+    const points: Point[] = [];
+    run.curves.forEach((c, i) => {
+      if (i === 0) points.push(c.p0);
+      flattenCubic(c, FLATNESS, points);
+    });
+    const pieces = dashPolyline(points, run.closed, node.dashPattern);
+    const end = points[points.length - 1] as Point;
+    pieces.forEach((piece, i) => {
+      // The first piece starts where the path does; the last ends where it does, unless the path ends in a gap.
+      const tail = piece.points[piece.points.length - 1];
+      const atEnd = i === pieces.length - 1 && tail !== undefined && Math.hypot(tail.x - end.x, tail.y - end.y) < 1e-5;
+      const startsWith = run.startLoose && i === 0 ? endCapOf(node, 'start') : cap;
+      polygons.push(...sameWayRound(strokePolyline(piece.points, piece.closed, weight, startsWith, node.strokeJoin, miterLimit, run.endLoose && atEnd ? endCapOf(node, 'end') : cap)));
+    });
+  }
+  if (node.type === 'VECTOR' || node.type === 'BOOLEAN_OPERATION') {
+    for (const join of branchJoins(network)) polygons.push(...sameWayRound(strokePolyline(join, false, weight, 'NONE', node.strokeJoin, miterLimit)));
+  }
+  if (node.type === 'LINE' || node.type === 'VECTOR') {
+    for (const end of pathEnds(node, network)) {
+      const head = arrowShape(end.at === 'start' ? node.startArrow : node.endArrow, end, node.strokeWeight);
+      if (!head) continue;
+      if (head.circle) {
+        const { center, radius } = head.circle;
+        polygons.push(...sameWayRound([[add(center, { x: 1, y: 0 }, radius), ...halfTurn(center, { x: 1, y: 0 }, { x: 0, y: 1 }, radius), add(center, { x: -1, y: 0 }, radius), ...halfTurn(center, { x: -1, y: 0 }, { x: 0, y: -1 }, radius)]]));
+      } else if (head.filled) polygons.push(...sameWayRound([head.points]));
+      else polygons.push(...sameWayRound(strokePolyline(head.points, false, node.strokeWeight, cap, node.strokeJoin, miterLimit)));
+    }
+  }
+  const out = { polygons, align };
+  polygonCache.set(node, out);
+  return out;
+}
+
 /**
  * The outline of a layer's stroke as a vector network in the layer's own
  * space: what its stroke paints, including dashes, caps, joins, arrowheads
@@ -322,31 +446,10 @@ export function strokeOutline(node: LayerNode): VectorNetwork | null {
     const merged = booleanNetworks(runs, 'UNION');
     return merged.segments.length === 0 ? null : smoothOutlines(merged);
   }
-  const align = alignOf(node, network);
-  const weight = node.strokeWeight * (align === 'CENTER' ? 1 : 2);
-  const polygons: Point[][] = [];
-  for (const run of strokeRuns(node, network)) {
-    const points: Point[] = [];
-    run.curves.forEach((c, i) => {
-      if (i === 0) points.push(c.p0);
-      flattenCubic(c, FLATNESS, points);
-    });
-    for (const piece of dashPolyline(points, run.closed, node.dashPattern)) {
-      polygons.push(...strokePolyline(piece.points, piece.closed, weight, node.strokeCap, node.strokeJoin));
-    }
-  }
-  if (node.type === 'LINE' || node.type === 'VECTOR') {
-    for (const end of pathEnds(node)) {
-      const head = arrowShape(end.at === 'start' ? node.startArrow : node.endArrow, end, node.strokeWeight);
-      if (!head) continue;
-      if (head.circle) {
-        const { center, radius } = head.circle;
-        polygons.push([add(center, { x: 1, y: 0 }, radius), ...halfTurn(center, { x: 1, y: 0 }, { x: 0, y: 1 }, radius), add(center, { x: -1, y: 0 }, radius), ...halfTurn(center, { x: -1, y: 0 }, { x: 0, y: -1 }, radius)]);
-      } else if (head.filled) polygons.push(head.points);
-      else polygons.push(...strokePolyline(head.points, false, node.strokeWeight, node.strokeCap, node.strokeJoin));
-    }
-  }
-  const raw = polygonNetwork(polygons);
+  const painted = strokePolygons(node);
+  if (!painted) return null;
+  const { align } = painted;
+  const raw = polygonNetwork(painted.polygons);
   if (raw.segments.length === 0) return null;
   // Merge the pieces, which overlap each other and themselves, into clean outlines.
   let outline = booleanNetworks([{ network: raw, windingRule: 'NONZERO' }], 'UNION');
