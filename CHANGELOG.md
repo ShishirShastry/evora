@@ -40,6 +40,7 @@ them together with Phase 10.
 - Large files open much faster: laying out many Auto Layout frames at once no longer slows down with the size of the whole file.
 - Files with more than 10,000 components can be worked in: moving, dragging, editing and undoing no longer slow down with the size of the whole file, and such files open much faster. The Components list and the component picker make only the rows in view.
 - A file that takes long to save is saved after a longer pause while you work (four seconds at most), so that saving does not hold you up. Closing or hiding the window still saves at once.
+- `.fig` files with thousands of icons made of combined shapes (union, subtract and so on) open. Before, opening a kit like that did not finish.
 
 ### Fixed
 
