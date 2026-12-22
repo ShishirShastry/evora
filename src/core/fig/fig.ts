@@ -1903,7 +1903,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   const blobs: KiwiObject[] = [];
   const changes: KiwiObject[] = [];
   const documentGuid = { sessionID: 0, localID: 0 };
-  changes.push({ guid: documentGuid, phase: 'CREATED', type: 'DOCUMENT', name: 'Document', visible: true, opacity: 1, transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 } });
+  changes.push({ guid: documentGuid, phase: 'CREATED', type: 'DOCUMENT', name: 'Document', documentColorProfile: 'SRGB', visible: true, opacity: 1, transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 } });
   const color = (c: RGB, a = 1): KiwiObject => ({ r: c.r, g: c.g, b: c.b, a });
 
   const stopsOut = (paint: GradientPaint): KiwiObject[] => paint.stops.map((stop) => ({ color: color(stop.color, stop.opacity), position: stop.position }));
@@ -2193,7 +2193,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
     if (!isPage(page)) return;
     const pageGuid = guid(page.id, 0);
     const device = figDeviceOut(page);
-    changes.push({ guid: pageGuid, phase: 'CREATED', parentIndex: { guid: documentGuid, position: positionKey(index) }, type: 'CANVAS', name: page.name, visible: true, opacity: 1, backgroundColor: color(page.backgroundColor), transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }, ...device.fields, ...(device.plugin.length > 0 ? { pluginData: device.plugin } : {}) });
+    changes.push({ guid: pageGuid, phase: 'CREATED', parentIndex: { guid: documentGuid, position: positionKey(index) }, type: 'CANVAS', name: page.name, visible: true, opacity: 1, backgroundColor: color(page.backgroundColor), backgroundOpacity: 1, backgroundEnabled: true, transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }, ...device.fields, ...(device.plugin.length > 0 ? { pluginData: device.plugin } : {}) });
     getChildIds(doc, page.id).forEach((id, childIndex) => layerOut(id, pageGuid, positionKey(childIndex)));
   });
   // Styles, variables and the components of libraries (which instances show), on Figma's hidden page, where Figma keeps them.
@@ -2234,6 +2234,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
 
 /** A position among siblings, as a string that sorts in their order. */
 function positionKey(index: number): string {
-  // Printable characters from "!" on, two to a place: enough for any number of siblings in order.
-  return String.fromCharCode(33 + Math.floor(index / 90)) + String.fromCharCode(33 + (index % 90));
+  // Printable characters from "!" on, two to a place; past 8,100 siblings four, after a "~" that sorts them behind the rest.
+  const pair = (value: number): string => String.fromCharCode(33 + Math.floor(value / 90)) + String.fromCharCode(33 + (value % 90));
+  return index < 8100 ? pair(index) : `~${String.fromCharCode(33 + Math.floor(index / 8100))}${pair(index % 8100)}`;
 }

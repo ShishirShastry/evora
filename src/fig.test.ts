@@ -6,6 +6,7 @@ import {
   createComponent,
   createDocument,
   createInstance,
+  decodeBinarySchema,
   encodeBinarySchema,
   FigError,
   getChildIds,
@@ -97,6 +98,34 @@ function byName(doc: Document): Map<string, LayerNode> {
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='), (ch) => ch.charCodeAt(0));
 
 describe('writing and reading .fig files', () => {
+  it('writes what Figma does not fill in: a text without a line height of its own, and a page’s background', async () => {
+    const store = createEditorStore(createDocument('Defaults'));
+    const page = getPages(now(store))[0]!.id;
+    add(store, 'TEXT', page, { characters: 'Auto', name: 'Auto' });
+    const { bytes } = await writeFig(now(store), {}, env);
+    const canvas = (await readZip(bytes, env.inflateRaw)).find((entry) => entry.name === 'canvas.fig')!.bytes;
+    const view = new DataView(canvas.buffer, canvas.byteOffset);
+    const size = view.getUint32(12, true);
+    const part = async (at: number, length: number) => env.inflateRaw(canvas.slice(at, at + length));
+    const message = compileSchema(decodeBinarySchema(await part(16, size))).decode('Message', await part(20 + size, view.getUint32(16 + size, true)));
+    const changes = message.nodeChanges as KiwiObject[];
+    // Figma gives lines no height, and a page no background, where these are left out.
+    expect(changes.find((change) => change.name === 'Auto')).toMatchObject({ lineHeight: { value: 100, units: 'PERCENT' } });
+    expect(changes.find((change) => change.type === 'CANVAS')).toMatchObject({ backgroundEnabled: true, backgroundOpacity: 1 });
+  });
+
+  it('keeps the order of more than 8,100 layers beside each other', async () => {
+    let doc = createDocument('Many');
+    const page = getPages(doc)[0]!.id;
+    const first = addLayer(doc, 'RECTANGLE', page, { name: '0' });
+    const nodes = { ...first.doc.nodes };
+    for (let i = 1; i < 9000; i++) nodes[`n${i}`] = { ...(nodes[first.id] as LayerNode), id: `n${i}`, name: String(i), order: `z${String(i).padStart(5, '0')}` } as LayerNode;
+    doc = { ...first.doc, nodes };
+    const read = await readFig((await writeFig(doc, {}, env)).bytes, 'Many', env);
+    const names = (from: Document) => getChildIds(from, getPages(from)[0]!.id).map((id) => getLayer(from, id)?.name);
+    expect(names(read.doc)).toEqual(names(doc));
+  });
+
   it('saves with the picture the file browser shows, or a plain one where there is none', async () => {
     const doc = createDocument('With a picture');
     const picture = async () => (await readZip((await exportFigBytes({} as DocumentStorage, doc)).bytes, env.inflateRaw)).find((entry) => entry.name === 'thumbnail.png')!.bytes;

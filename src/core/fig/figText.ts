@@ -173,10 +173,10 @@ export function figLetterSpacingOut(px: number, percent: number | undefined): Ki
   return percent !== undefined ? { value: percent, units: 'PERCENT' } : { value: px, units: 'PIXELS' };
 }
 
-/** Line height: in % when it is kept so (100 % as a multiple, since Figma's 100 % is its "Auto"), in px, or none for auto. */
-export function figLineHeightOut(px: number | null | undefined, percent: number | undefined): KiwiObject | undefined {
+/** Line height: in % when it is kept so (100 % as a multiple, since Figma's 100 % is its "Auto"), in px, or 100 % for auto: without one Figma gives its lines no height. */
+export function figLineHeightOut(px: number | null | undefined, percent: number | undefined): KiwiObject {
   if (percent !== undefined) return percent === 100 ? { value: 1, units: 'RAW' } : { value: percent, units: 'PERCENT' };
-  return px !== null && px !== undefined ? { value: px, units: 'PIXELS' } : undefined;
+  return px !== null && px !== undefined ? { value: px, units: 'PIXELS' } : { value: 100, units: 'PERCENT' };
 }
 
 /** Line height and letter spacing kept as percentages in a Figma `Number`. */
@@ -208,8 +208,7 @@ function rangeOut(node: TextNode, range: TextRangeStyle, ctx: TextOutContext): K
   if (range.textDecoration !== undefined) out.textDecoration = range.textDecoration;
   if (range.color) out.fillPaints = [{ type: 'SOLID', color: { ...range.color, a: 1 }, opacity: 1, visible: true, blendMode: 'NORMAL' }];
   if (range.letterSpacingPercent !== undefined || range.letterSpacing !== undefined) out.letterSpacing = figLetterSpacingOut(range.letterSpacing ?? node.letterSpacing, range.letterSpacingPercent);
-  const leading = range.lineHeightPercent !== undefined || range.lineHeight !== undefined ? figLineHeightOut(range.lineHeight, range.lineHeightPercent) : undefined;
-  if (leading) out.lineHeight = leading;
+  if (range.lineHeightPercent !== undefined || range.lineHeight !== undefined) out.lineHeight = figLineHeightOut(range.lineHeight, range.lineHeightPercent);
   if (range.hyperlink) {
     const link = figHyperlinkOut(range.hyperlink, ctx.guidOf);
     if (link) out.hyperlink = link;
@@ -231,9 +230,7 @@ const LINE_TYPES: Record<TextListType, string> = { NONE: 'PLAIN', BULLETED: 'UNO
  * fields of its node (`textData` included).
  */
 export function figTextDetailsOut(node: TextNode, ctx: TextOutContext): Fields {
-  const out: Fields = { letterSpacing: figLetterSpacingOut(node.letterSpacing, node.letterSpacingPercent) };
-  const leading = figLineHeightOut(node.lineHeight, node.lineHeightPercent);
-  if (leading) out.lineHeight = leading;
+  const out: Fields = { letterSpacing: figLetterSpacingOut(node.letterSpacing, node.letterSpacingPercent), lineHeight: figLineHeightOut(node.lineHeight, node.lineHeightPercent) };
   Object.assign(out, figFeaturesOut(node.fontFeatures, ctx.miss), figVariationsOut(node.fontVariations));
   if (node.paragraphIndent) out.paragraphIndent = node.paragraphIndent;
   if (node.listSpacing) out.listSpacing = node.listSpacing;
