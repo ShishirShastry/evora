@@ -162,7 +162,7 @@ describe('exports of right-to-left text', () => {
   });
 
   it('does not write a PDF text as text when a run of it would lose characters', async () => {
-    // The Arabic font has no ellipsis: on main the whole run was lost with it.
+    // The Arabic font has no ellipsis, and the whole run was once lost with it.
     const whole = text('مرحبا بالعالم', arabic).node;
     expect(writtenAsText(whole, approximateMeasurer, writableAsPdfText)).toBe(true);
     const cut = text('مرحبا بالعالم وأهلا', { ...arabic, textAutoResize: 'NONE', width: 100, height: 24, maxLines: 1, textTruncation: 'ENDING' }).node;
