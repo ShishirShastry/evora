@@ -1648,6 +1648,24 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     return isLayer(component) && (component.width !== node.width || component.height !== node.height);
   });
   sizedInstances.sort((a, b) => depthOf(a.id) - depthOf(b.id));
+  // How much the scale tool scaled each instance, where the file says so (files of current versions of Figma do).
+  const factors = new Map<NodeId, number>();
+  for (const { id, change } of instances) {
+    const factor = obj(change.symbolData).uniformScaleFactor;
+    if (typeof factor === 'number' && factor > 0) factors.set(id, factor);
+  }
+  const toolFactor = (id: NodeId): number | undefined => {
+    let node = nodeOf(id);
+    for (let step = 0; step < 100 && isLayer(node) && node.sourceId !== null; step++) node = nodeOf(node.sourceId);
+    return node ? factors.get(node.id) : undefined;
+  };
+  // An instance the file says was not scaled, in none that was, has the size its layout or its constraints gave it.
+  const mayBeScaled = (id: NodeId): boolean => {
+    for (let node = nodeOf(id); isLayer(node); node = nodeOf(node.parentId)) {
+      if (node.type === 'FRAME' && node.kind === 'INSTANCE' && toolFactor(node.id) !== 1) return true;
+    }
+    return false;
+  };
   for (const { id } of sizedInstances) {
     const instance = nodeOf(id);
     const component = isLayer(instance) && instance.type === 'FRAME' && instance.componentId ? nodeOf(instance.componentId) : undefined;
@@ -1673,6 +1691,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       back(id);
       const part = patchNodes(whole, reset);
       const placed = applyConstraints(part, id, component.width, component.height, instance.width, instance.height);
+      if (!mayBeScaled(id)) return placed;
       // Scaled with Figma's scale tool, an instance has everything in it scaled with it, whatever their constraints:
       // that is taken to be so when it is exactly in proportion to its component and its constraints would leave what
       // it holds sticking out of it, which the designer would have seen in Figma.
@@ -1684,7 +1703,9 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           const child = doc2.nodes[childId];
           return isLayer(child) && child.visible && child.rotation === 0 && (child.x < -0.5 || child.y < -0.5 || child.x + child.width > frame.width + 0.5 || child.y + child.height > frame.height + 0.5);
         });
-      if (!outside(placed, instance) || outside(part, component)) return placed;
+      if (Math.abs((toolFactor(id) ?? 1) - sx) > 0.005 * sx || sx === 1) {
+        if (!outside(placed, instance) || outside(part, component)) return placed;
+      }
       const patches: Record<NodeId, LayerPatch> = {};
       const scale = (parentId: NodeId): void => {
         for (const childId of getChildIds(part, parentId)) {
