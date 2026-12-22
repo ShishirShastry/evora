@@ -1,0 +1,135 @@
+# Cut a release: the one deliberate step that puts a new version of Evora out.
+# Actions -> Cut a release -> Run workflow, on main. It
+#
+# 1. checks that CI passed on the newest commit of main;
+# 2. sets the version, dates the release notes in CHANGELOG.md, commits that to
+#    main and tags it vX.Y.Z;
+# 3. starts the Release workflow on the tag, which builds and smoke-tests the
+#    installers and, with "publish" ticked, publishes the release once every
+#    job has passed. release-links.yml then updates the download links.
+#
+# Nothing starts this by itself: a merge to main never makes a release.
+name: Cut a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'What to release. "minor": new features (1.3.0 to 1.4.0). "patch": fixes only (1.3.0 to 1.3.1). "again": the version in package.json, whose build failed'
+        required: true
+        default: minor
+        type: choice
+        options: [minor, patch, major, again]
+      publish:
+        description: 'Publish it when every check has passed (untick to get a draft to look at first)'
+        required: false
+        default: true
+        type: boolean
+      dry_run:
+        description: 'Only show the version and the notes; change nothing'
+        required: false
+        default: false
+        type: boolean
+
+# Nothing by default; the job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    name: Set the version, tag it and start the builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # commit to main, push the tag, delete a failed draft
+      actions: write # read CI's result, start the Release and CI workflows
+    env:
+      GH_TOKEN: ${{ github.token }}
+      STEP: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main' && !inputs.dry_run
+        run: |
+          echo "::error::Releases are cut from main. Choose the branch main under \"Use workflow from\"."
+          exit 1
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true # the last step pushes
+
+      - name: Set up Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Has CI passed on this commit?
+        run: |
+          sha=$(git rev-parse HEAD)
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=1" \
+            --jq '.workflow_runs[0] | if . == null then "none" else (.conclusion // .status) end')
+          echo "CI on $sha: $result"
+          if [ "$result" != success ]; then
+            if [ "$DRY_RUN" = true ]; then
+              echo "::warning::CI on this commit: $result. A real release would stop here."
+            else
+              echo "::error::CI has not passed on the newest commit of main ($result). Wait for it, fix it, or start it with Actions -> CI -> Run workflow; then cut the release again."
+              exit 1
+            fi
+          fi
+
+      - name: Set the version and the release notes
+        id: version
+        run: |
+          if [ "$STEP" = again ]; then
+            version=$(node -p "require('./package.json').version")
+          else
+            version=$(node scripts/release.ts cut "$STEP")
+          fi
+          tag="v$version"
+          # The list has drafts too. A failure to read it stops the run.
+          state=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq "[.[] | select(.tag_name == \"$tag\") | if .draft then \"draft\" else \"published\" end] | first // \"none\"")
+          if [ "$state" = published ]; then
+            echo "::error::$version is published already. Choose patch, minor or major."
+            exit 1
+          fi
+          node scripts/release.ts notes "$version" > "$RUNNER_TEMP/notes.md"
+          { echo "version=$version"; echo "state=$state"; } >> "$GITHUB_OUTPUT"
+          { echo "## Evora $version"; echo; cat "$RUNNER_TEMP/notes.md"; } >> "$GITHUB_STEP_SUMMARY"
+          git diff --stat
+
+      - name: Commit and tag
+        if: ${{ !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          STATE: ${{ steps.version.outputs.state }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          tag="v$VERSION"
+          if [ "$STEP" = again ]; then
+            # Never published, so nobody has it: the draft and the tag make way for new ones.
+            if [ "$STATE" = draft ]; then gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes; fi
+            if git ls-remote --exit-code origin "refs/tags/$tag" > /dev/null; then git push origin ":refs/tags/$tag"; fi
+          else
+            git commit -am "Release $VERSION"
+          fi
+          git tag -f "$tag" # -f: a copy of the old tag may have come with the checkout
+          # Both or neither: when main has moved on meanwhile, nothing is pushed.
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+
+      # A push made with the workflow's own token starts no other workflow, so
+      # they are started here.
+      - name: Start the builds
+        if: ${{ !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION" -f publish="$PUBLISH"
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
