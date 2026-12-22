@@ -574,13 +574,14 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     if (onPath) draw = glyphsOnPath(target, onPath, measurer, draw);
     let style: TextRun['style'] | null = null;
     for (const line of layout.lines) {
-      if ('direction' in target) (target as Ctx & { direction: CanvasDirection }).direction = line.direction ?? 'ltr';
       for (const run of line.marker ? [line.marker, ...line.runs] : line.runs) {
         if (run.text === '' || !wanted(run)) continue;
         if (run.style !== style) {
           applyTextStyle(target, run.style);
           style = run.style;
         }
+        // Each run is all one way, which also turns its brackets the right way round.
+        if ('direction' in target) (target as Ctx & { direction: CanvasDirection }).direction = run.direction ?? 'ltr';
         draw(run, line.baseline);
       }
     }

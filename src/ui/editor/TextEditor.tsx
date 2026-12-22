@@ -640,13 +640,16 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
         suppressContentEditableWarning
         spellCheck
         dir={node.direction === 'RTL' ? 'rtl' : node.direction === 'LTR' ? 'ltr' : 'auto'}
+        lang={node.language || undefined}
         // The selected text is marked as strongly here as it is while the properties panel has the keyboard.
         className="selection:bg-accent/40"
         style={{
           boxSizing: 'border-box',
           width: '100%',
           minHeight: Math.max(node.height, lineHeight),
-          paddingLeft: layout.indent,
+          // Each paragraph goes its own way, as it does on the canvas.
+          unicodeBidi: (node.direction ?? 'AUTO') === 'AUTO' ? 'plaintext' : undefined,
+          [layout.lines[0]?.direction === 'rtl' ? 'paddingRight' : 'paddingLeft']: layout.indent,
           font: fontString(node),
           lineHeight: `${lineHeight}px`,
           letterSpacing: `${baseCharacterStyle(node).letterSpacing}px`,

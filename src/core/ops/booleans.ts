@@ -108,6 +108,23 @@ interface Remembered {
 
 /** The last result for each boolean group, so that an edit elsewhere does not work it out again. */
 const remembered = new Map<NodeId, Remembered>();
+/** How many results are kept before those of groups that no longer exist are looked for. */
+const FEW = 2000;
+let limit = FEW;
+
+/** Results by what was combined: the same icon in a thousand instances is worked out once. */
+const combined = new Map<string, VectorNetwork>();
+
+function combine(operands: readonly BooleanOperand[], operation: BooleanOperation): VectorNetwork {
+  const key = operation + JSON.stringify(operands);
+  let network = combined.get(key);
+  if (!network) {
+    network = booleanNetworks(operands, operation);
+    if (combined.size >= FEW) combined.clear();
+    combined.set(key, network);
+  }
+  return network;
+}
 
 function sameList(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((item, i) => item === b[i]);
@@ -119,14 +136,14 @@ const lettersOf = (node: BooleanOperationNode, parts: readonly DesignNode[]): (V
 const partsOf = (doc: Document, id: NodeId): DesignNode[] => getDescendantIds(doc, id).map((child) => doc.nodes[child] as DesignNode);
 
 /**
- * Brings a boolean group up to date with its children: works out the
+ * What brings a boolean group up to date with its children: works out the
  * combined outline, and makes the group's box the bounding box of that
  * outline (or of the children, when nothing is left of them) without moving
- * anything on the page. Returns the same document when nothing changed.
+ * anything on the page. `null` when there is nothing to work it out from.
  */
-export function refreshBoolean(doc: Document, id: NodeId): Document {
+export function booleanPatches(doc: Document, id: NodeId): Record<NodeId, LayerPatch> | null {
   const node = doc.nodes[id];
-  if (!node || node.type !== 'BOOLEAN_OPERATION') return doc;
+  if (!node || node.type !== 'BOOLEAN_OPERATION') return null;
   const parts = partsOf(doc, id);
   const known = remembered.get(id);
   const strokes = node.includeStrokes === true;
@@ -139,12 +156,12 @@ export function refreshBoolean(doc: Document, id: NodeId): Document {
       let operand = outlineInParent(doc, childId, node);
       if (operand === undefined) {
         // Without the letters there is nothing better to show than what was worked out where the font was.
-        if (node.network.segments.length > 0) return doc;
+        if (node.network.segments.length > 0) return null;
         operand = outlineInParent(doc, childId, { includeStrokes: strokes });
       }
       if (operand) operands.push(operand);
     }
-    network = booleanNetworks(operands, node.operation);
+    network = combine(operands, node.operation);
   }
   // An unchanged result keeps the object the group already has, so that nothing appears to have changed.
   if (sameNetwork(network, node.network)) network = node.network;
@@ -159,39 +176,53 @@ export function refreshBoolean(doc: Document, id: NodeId): Document {
     }
     bounds = unionRects(rects);
   }
-  let next = doc;
   const fits =
     !bounds ||
     (Math.abs(bounds.x) < EPSILON &&
       Math.abs(bounds.y) < EPSILON &&
       Math.abs(bounds.width - node.width) < EPSILON &&
       Math.abs(bounds.height - node.height) < EPSILON);
-  if (fits || !bounds) {
-    if (network !== node.network) next = patchNodes(doc, { [id]: { network } });
-  } else {
-    const shifted = translateNetwork(network, -bounds.x, -bounds.y);
-    const center = applyToPoint(getLocalMatrix(node), { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 });
-    const patches: Record<NodeId, LayerPatch> = {
-      [id]: {
-        x: clean(center.x - bounds.width / 2),
-        y: clean(center.y - bounds.height / 2),
-        width: clean(bounds.width),
-        height: clean(bounds.height),
-        network: shifted,
-      },
-    };
-    for (const childId of getChildIds(doc, id)) {
-      const child = doc.nodes[childId];
-      if (isLayer(child)) patches[childId] = { x: clean(child.x - bounds.x), y: clean(child.y - bounds.y) };
-    }
-    next = patchNodes(doc, patches);
+  if (fits || !bounds) return network === node.network ? {} : { [id]: { network } };
+  const shifted = translateNetwork(network, -bounds.x, -bounds.y);
+  const center = applyToPoint(getLocalMatrix(node), { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 });
+  const patches: Record<NodeId, LayerPatch> = {
+    [id]: {
+      x: clean(center.x - bounds.width / 2),
+      y: clean(center.y - bounds.height / 2),
+      width: clean(bounds.width),
+      height: clean(bounds.height),
+      network: shifted,
+    },
+  };
+  for (const childId of getChildIds(doc, id)) {
+    const child = doc.nodes[childId];
+    if (isLayer(child)) patches[childId] = { x: clean(child.x - bounds.x), y: clean(child.y - bounds.y) };
   }
-  const current = next.nodes[id] as BooleanOperationNode;
-  const settled = partsOf(next, id);
-  remembered.set(id, { parts: settled, operation: current.operation, strokes, letters: lettersOf(node, settled), network: current.network });
-  if (remembered.size > 2000) {
-    // Entries for groups that no longer exist are of no use to anyone.
-    for (const key of remembered.keys()) if (!next.nodes[key]) remembered.delete(key);
+  return patches;
+}
+
+/** Keeps what was worked out for a boolean group, once `booleanPatches` has been written into the document. */
+export function rememberBoolean(doc: Document, id: NodeId): void {
+  const node = doc.nodes[id];
+  if (!node || node.type !== 'BOOLEAN_OPERATION') return;
+  const parts = partsOf(doc, id);
+  remembered.set(id, { parts, operation: node.operation, strokes: node.includeStrokes === true, letters: lettersOf(node, parts), network: node.network });
+  if (remembered.size > limit) {
+    // Entries for groups that no longer exist are of no use to anyone. A document with a great many groups keeps
+    // them all, and they are not all looked at again for each one that is added.
+    for (const key of remembered.keys()) if (!doc.nodes[key]) remembered.delete(key);
+    limit = Math.max(FEW, remembered.size * 2);
   }
+}
+
+/**
+ * Brings a boolean group up to date with its children (see `booleanPatches`).
+ * Returns the same document when nothing changed.
+ */
+export function refreshBoolean(doc: Document, id: NodeId): Document {
+  const patches = booleanPatches(doc, id);
+  if (!patches) return doc;
+  const next = patchNodes(doc, patches);
+  rememberBoolean(next, id);
   return next;
 }

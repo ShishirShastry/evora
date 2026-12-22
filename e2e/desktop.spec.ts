@@ -453,3 +453,32 @@ test('"Host a team server" starts the collaboration server, which answers /api/h
   // Quitting stops it in any case.
   await expect.poll(async () => fetch(`http://127.0.0.1:${HOST_PORT}/api/health`).then(() => 'up', () => 'down')).toBe('down');
 });
+
+test('another language: the native menus and dialogs follow the one chosen in the window, also at the next start', async () => {
+  const data = tempFolder();
+  const menuLabels = (app: ElectronApplication): Promise<string[]> => app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.map((item) => item.label) ?? []);
+  const first = await launch(data);
+  await expect(first.page.getByRole('button', { name: 'New design file' })).toBeVisible();
+  expect(await menuLabels(first.app)).toContain('File');
+  await menuClick(first.app, 'View', 'Language…');
+  await first.page.getByRole('radio', { name: 'Deutsch' }).check();
+  await first.page.getByRole('button', { name: 'Change language' }).click();
+  await expect(first.page.getByRole('button', { name: 'Neue Designdatei' })).toBeVisible();
+  await expect.poll(() => menuLabels(first.app)).toEqual(expect.arrayContaining(['Datei', 'Bearbeiten', 'Ansicht', 'Hilfe']));
+  // A menu item still runs its command, and a system dialog has the words too.
+  await first.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      (globalThis as unknown as { asked: unknown }).asked = args[args.length - 1];
+      return { response: 0, checkboxChecked: false };
+    }) as typeof dialog.showMessageBox;
+  });
+  await menuClick(first.app, 'Hilfe', 'Über Evora');
+  expect(await first.app.evaluate(() => (globalThis as unknown as { asked: { detail: string } }).asked.detail)).toContain('MIT-Lizenz');
+  expect(first.errors).toEqual([]);
+  await first.app.close();
+
+  const second = await launch(data);
+  await expect(second.page.getByRole('button', { name: 'Neue Designdatei' })).toBeVisible();
+  expect(await menuLabels(second.app)).toContain('Datei');
+  await second.app.close();
+});

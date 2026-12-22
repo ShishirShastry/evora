@@ -187,7 +187,7 @@ export function VersionCanvas({ doc, pageId, images, viewport, onViewport, highl
         drag.current = null;
       }}
     >
-      <canvas ref={canvasRef} role="img" aria-label={label} className="absolute inset-0 block h-full w-full" />
+      <canvas lang="en" ref={canvasRef} role="img" aria-label={label} className="absolute inset-0 block h-full w-full" />
     </div>
   );
 }

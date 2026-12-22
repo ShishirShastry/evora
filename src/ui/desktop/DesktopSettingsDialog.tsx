@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { normalizeServerUrl, type DesktopSettings, type EvoraDesktop, type HostStatus } from '../../persistence/desktopContract';
+import { translateMessage } from '../../i18n/translate';
 import { Dialog } from '../components/Dialog';
 
 /**
@@ -44,7 +45,7 @@ export function DesktopSettingsDialog({ bridge, onClose }: { bridge: EvoraDeskto
     const check = await bridge.checkServer(origin);
     setChecking(false);
     if (!check.ok) {
-      setServerMessage({ ok: false, text: `No Evora server answered at ${origin}. ${check.message ?? ''}` });
+      setServerMessage({ ok: false, text: `No Evora server answered at ${origin}. ${check.message ? translateMessage(check.message) : ''}` });
       return;
     }
     await applyServer(origin);
@@ -173,7 +174,7 @@ export function DesktopSettingsDialog({ bridge, onClose }: { bridge: EvoraDeskto
             </>
           )}
           {host?.state === 'stopped' && <p className="m-0">Not running.</p>}
-          {host?.state === 'error' && <p className="m-0 text-danger">{host.message}</p>}
+          {host?.state === 'error' && <p className="m-0 text-danger">{host.message && translateMessage(host.message)}</p>}
         </div>
       </section>
     </Dialog>

@@ -1,5 +1,5 @@
 import { lockedHeightFor, lockedWidthFor } from './aspectLock';
-import { patchNodes } from '../document/mutate';
+import { patchNodes, setNodes } from '../document/mutate';
 import {
   isFrame,
   isLayer,
@@ -748,6 +748,44 @@ function layoutAll(doc: Document, measurer: TextMeasurer): Document {
     roots.push({ id, depth: getAncestorIds(next, id).length });
   }
   roots.sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : 1));
-  for (const { id } of roots) next = (next.nodes[id] as FrameNode).layoutMode === 'GRID' ? layoutGridFrame(next, id, measurer) : layoutTree(next, id, measurer);
+  const pass = (from: Document, id: NodeId): Document => ((from.nodes[id] as FrameNode).layoutMode === 'GRID' ? layoutGridFrame(from, id, measurer) : layoutTree(from, id, measurer));
+  // A pass that changes something copies the document's map. After a few (an edit changes one or two frames; opening
+  // a file, or fonts arriving, may change thousands) the rest are done on small documents of one frame's layers each,
+  // and the whole document is changed once for all the frames of a depth: none of those is inside another.
+  let copies = 0;
+  for (let at = 0; at < roots.length; ) {
+    const { depth } = roots[at] as { depth: number };
+    const changes: Record<NodeId, DesignNode> = {};
+    for (; at < roots.length && roots[at]?.depth === depth; at++) {
+      const { id } = roots[at] as { id: NodeId };
+      if (copies < MAX_WHOLE_PASSES) {
+        const after = pass(next, id);
+        if (after !== next) copies++;
+        next = after;
+        continue;
+      }
+      const part = partOf(next, id);
+      const after = pass(part, id);
+      if (after === part) continue;
+      for (const changed in after.nodes) if (after.nodes[changed] !== part.nodes[changed]) changes[changed] = after.nodes[changed] as DesignNode;
+    }
+    next = setNodes(next, changes);
+  }
   return next;
+}
+
+/** How many frames may be laid out on the whole document before the rest are done apart. */
+const MAX_WHOLE_PASSES = 4;
+
+/** A document with only a layer, what is in it, and what it is in: all that laying it out looks at. */
+function partOf(doc: Document, rootId: NodeId): Document {
+  const nodes: Record<NodeId, DesignNode> = {};
+  for (const id of [...getAncestorIds(doc, rootId), rootId]) if (doc.nodes[id]) nodes[id] = doc.nodes[id] as DesignNode;
+  const stack = [...getChildIds(doc, rootId)];
+  while (stack.length > 0) {
+    const id = stack.pop() as NodeId;
+    nodes[id] = doc.nodes[id] as DesignNode;
+    for (const childId of getChildIds(doc, id)) stack.push(childId);
+  }
+  return { ...doc, nodes };
 }

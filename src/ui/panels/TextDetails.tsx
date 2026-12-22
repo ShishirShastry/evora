@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
+  languageFromTyped,
+  languageName,
   nestParagraphs,
   normalizeHyperlink,
+  TEXT_LANGUAGES,
   toggleParagraphList,
   type CharacterStyle,
   type LayerPatch,
@@ -37,7 +40,7 @@ const CHECK = 'h-3.5 w-3.5 flex-none cursor-pointer accent-[var(--ev-accent)]';
  * The finer type settings under the Text section: line height and letter
  * spacing as a % of the size, paragraph indent and list spacing, list items
  * and nesting for the paragraphs being edited, wrapping, vertical trim,
- * direction, hanging punctuation, how decorations look, and a link.
+ * direction, language, hanging punctuation, how decorations look, and a link.
  */
 export function TextDetails({ layers, font, style, set }: TextDetailsProps) {
   const { store } = useEditorContext();
@@ -98,7 +101,7 @@ export function TextDetails({ layers, font, style, set }: TextDetailsProps) {
           </a>
         )}
       </Row>
-      <Row>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <button type="button" className="ev-icon-button !w-auto px-2 text-[11px]" title="Bulleted list for these paragraphs (Ctrl+Shift+8)" onClick={() => editParagraphs(store, 'Change list', ids, (doc, id, a, b) => toggleParagraphList(doc, id, a, b, 'BULLETED'))}>
           • List
         </button>
@@ -114,7 +117,7 @@ export function TextDetails({ layers, font, style, set }: TextDetailsProps) {
         <button type="button" className="ev-icon-button ml-auto !w-auto px-2 text-[11px]" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? 'Less' : 'Type details'}
         </button>
-      </Row>
+      </div>
       {decoration !== 'NONE' && (
         <Row>
           <SelectField<TextDecorationStyle>
@@ -211,9 +214,51 @@ export function TextDetails({ layers, font, style, set }: TextDetailsProps) {
               Hang punctuation
             </label>
           </Row>
+          <LanguageField value={shared(layers, (l) => (l as TextNode).language ?? '')} onChange={(value) => set('Change text language', { language: value })} />
           <OpenTypeDetails font={font} style={style} />
         </>
       )}
     </div>
+  );
+}
+
+/** The language of the text, picked from a list or typed by name or tag; blank says none. */
+function LanguageField({ value, onChange }: { value: string | Mixed; onChange: (value: string) => void }) {
+  const list = useId();
+  const shown = value === MIXED ? '' : languageName(value);
+  const [typed, setTyped] = useState(shown);
+  useEffect(() => setTyped(shown), [shown]);
+  const commit = (): void => {
+    if (typed.trim() === shown) return;
+    const next = typed.trim() === '' ? '' : languageFromTyped(typed);
+    if (next === null || next === value) setTyped(shown);
+    else onChange(next);
+  };
+  return (
+    <Row>
+      <span className={DETAIL_LABEL}>Language</span>
+      <input
+        aria-label="Text language"
+        className="ev-field min-w-0 flex-1"
+        title="The language of the text, by name or by code (pt-BR). Fonts, capitals, spell check and exports use it."
+        placeholder={value === MIXED ? 'Mixed' : 'Not set'}
+        list={list}
+        value={typed}
+        onChange={(event) => setTyped(event.currentTarget.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+          }
+          event.stopPropagation();
+        }}
+      />
+      <datalist id={list}>
+        {TEXT_LANGUAGES.map(([tag, name]) => (
+          <option key={tag} value={name} />
+        ))}
+      </datalist>
+    </Row>
   );
 }

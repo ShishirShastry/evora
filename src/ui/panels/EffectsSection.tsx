@@ -1,6 +1,5 @@
 import {
   BLACK,
-  BLEND_MODES,
   blurEffect,
   dropShadow,
   glassEffect,
@@ -30,6 +29,7 @@ import { NumberField } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useEditorContext } from '../editor/EditorContext';
 import { applyLive, Row, sameList, Section, SelectField } from './panelParts';
+import { BLEND_NAMES } from './blendNames';
 
 const EFFECT_NAMES: readonly (readonly [EffectType, string])[] = [
   ['DROP_SHADOW', 'Drop shadow'],
@@ -42,7 +42,6 @@ const EFFECT_NAMES: readonly (readonly [EffectType, string])[] = [
 ];
 
 const NOISE_NAMES: Record<NoiseType, string> = { MONOTONE: 'Mono', DUOTONE: 'Duo', MULTITONE: 'Multi' };
-const BLEND_NAMES: readonly (readonly [BlendMode, string])[] = BLEND_MODES.map((mode) => [mode, mode.charAt(0) + mode.slice(1).toLowerCase().replace(/_/g, ' ')] as const);
 const CHECK_ROW = 'flex min-h-6 cursor-pointer select-none items-center gap-2 text-[11px]';
 const CHECKBOX = 'h-3.5 w-3.5 flex-none cursor-pointer accent-[var(--ev-accent)]';
 

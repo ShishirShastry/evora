@@ -467,6 +467,7 @@ function CanvasHost() {
   return (
     <div ref={hostRef} className="relative h-full min-w-0 flex-1 overflow-hidden bg-bg">
       <canvas
+        lang="en"
         ref={sceneRef}
         className="absolute left-0 top-0 block"
         aria-hidden="true"
@@ -489,6 +490,7 @@ function CanvasHost() {
         </div>
       )}
       <canvas
+        lang="en"
         ref={overlayRef}
         className="absolute left-0 top-0 block touch-none outline-none"
         role="application"

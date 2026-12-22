@@ -57,7 +57,6 @@ export const BOARD_INK: RGB = hexToRgb('#1e1e23');
 export const STICKY_SIZE = 200;
 export const SHAPE_SIZE = { width: 180, height: 110 };
 export const SHAPE_LABELS: Readonly<Record<BoardShape, string>> = { RECTANGLE: 'Rectangle', ROUNDED: 'Rounded rectangle', ELLIPSE: 'Ellipse', DIAMOND: 'Diamond' };
-export const ROUTE_LABELS: Readonly<Record<ConnectorRoute, string>> = { ELBOW: 'Elbow', STRAIGHT: 'Straight', CURVED: 'Curved' };
 
 /** What a new connector looks like. Its corners, where it has any, are a little round. */
 export function connectorProps(route: ConnectorRoute): LayerPatch & { connector: Connector } {

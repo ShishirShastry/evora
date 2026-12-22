@@ -1,5 +1,5 @@
-import { BOARD_COLORS, boardFillOf, boardItemLabel, isBoardItem, isConnector, patchNodes, setBoardColor, setBoardShape, type LayerNode, type LayerPatch, type NodeId } from '../../core';
-import { BoardColors, BoardShapes, ConnectorRoutes } from '../components/BoardOptions';
+import { BOARD_COLORS, boardFillOf, isBoardItem, isConnector, patchNodes, setBoardColor, setBoardShape, type LayerNode, type LayerPatch, type NodeId } from '../../core';
+import { BoardColors, BoardShapes, ConnectorRoutes, shapeName } from '../components/BoardOptions';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { Section } from './panelParts';
 
@@ -8,7 +8,8 @@ export const isBoardLayer = (layer: LayerNode): boolean => isBoardItem(layer) ||
 /** What a layer made with a whiteboard tool is called, or null for any other layer. */
 export function boardLabel(layer: LayerNode): string | null {
   if (isConnector(layer)) return 'Connector';
-  return isBoardItem(layer) ? boardItemLabel(layer.board) : null;
+  if (!isBoardItem(layer)) return null;
+  return layer.board.type === 'STICKY' ? 'Sticky note' : shapeName(layer.board.shape);
 }
 
 /** The one value all have, or null where they differ or there are none. */

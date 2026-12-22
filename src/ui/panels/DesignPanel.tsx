@@ -3,7 +3,6 @@ import { DashFields, EndFields, MiterAngleField } from './StrokeStyleFields';
 import { WidthProfileField } from './WidthProfileField';
 import {
   BLACK,
-  BLEND_MODES,
   BOOLEAN_NAMES,
   clean,
   codeOf,
@@ -77,13 +76,11 @@ import { BoardSection, boardLabel, isBoardLayer } from './BoardSection';
 import { VectorSection } from './VectorSection';
 import { TextFitRow } from './TextFitRow';
 import { AspectLockButton, FramePresetRow, FramePresetsPanel, useFrameToolActive } from './FramePresets';
+import { translateMessage } from '../../i18n/translate';
+import { BLEND_NAMES } from './blendNames';
 
+const SIDE_WEIGHT_LABELS = { top: 'Stroke weight, top', right: 'Stroke weight, right', bottom: 'Stroke weight, bottom', left: 'Stroke weight, left' };
 const CORNER_NAMES = ['Top left', 'Top right', 'Bottom right', 'Bottom left'] as const;
-
-const BLEND_NAMES: readonly (readonly [BlendMode, string])[] = BLEND_MODES.map((mode) => {
-  const words = mode.toLowerCase().replace(/_/g, ' ');
-  return [mode, words.charAt(0).toUpperCase() + words.slice(1)] as const;
-});
 
 const CAP_NAMES: readonly (readonly [StrokeCap, string])[] = [
   ['NONE', 'Flat ends'],
@@ -651,7 +648,7 @@ export function DesignPanel() {
     });
   };
 
-  const title = layers.length === 1 ? (codeOf(first) ? 'Code layer' : (boardLabel(first) ?? TYPE_LABELS[first.type])) : `${layers.length} layers`;
+  const title = layers.length === 1 ? (codeOf(first) ? 'Code layer' : translateMessage(boardLabel(first) ?? TYPE_LABELS[first.type])) : `${layers.length} layers`;
   // The heading shows the kind of the selected layers as the layers panel draws it, or a stack where kinds differ.
   const icons = layers.map(layerIcon);
   const icon = icons.every((name) => name === icons[0]) ? (icons[0] as IconName) : 'group';
@@ -998,7 +995,7 @@ export function DesignPanel() {
                 {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
                   <NumberField
                     key={side}
-                    label={`Stroke weight, ${side}`}
+                    label={SIDE_WEIGHT_LABELS[side]}
                     prefix={side[0]!.toUpperCase()}
                     min={0}
                     value={shared(layers, (l) => l.strokeSides?.[side] ?? 0)}

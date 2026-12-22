@@ -10,9 +10,9 @@ import type { EditorState, ToolId } from './editorStore';
 
 export const onWhiteboard = (state: Pick<EditorState, 'doc' | 'pageId'>): boolean => pageKindById(state.doc, state.pageId) === 'WHITEBOARD';
 
-function boardTool(tool: ToolId, label: string, shortcut?: string, shape?: BoardShape): Command {
+function tool(id: ToolId, label: string, shortcut?: string, shape?: BoardShape): Command {
   return {
-    id: shape ? `tool.${tool}.${shape.toLowerCase()}` : `tool.${tool}`,
+    id: shape ? `tool.${id}.${shape.toLowerCase()}` : `tool.${id}`,
     label,
     group: 'Tools',
     ...(shortcut ? { shortcut } : {}),
@@ -20,18 +20,18 @@ function boardTool(tool: ToolId, label: string, shortcut?: string, shape?: Board
     run: ({ store, app }) => {
       app.cancelInteraction();
       if (shape) boardSettings.setState({ shape });
-      store.getState().setTool(tool);
+      store.getState().setTool(id);
     },
   };
 }
 
 export const BOARD_COMMANDS: readonly Command[] = [
-  boardTool('sticky', 'Sticky note', 'S'),
-  boardTool('boardShape', 'Rectangle with text', 'R', 'RECTANGLE'),
-  boardTool('boardShape', 'Ellipse with text', 'O', 'ELLIPSE'),
-  boardTool('boardShape', 'Rounded rectangle with text', undefined, 'ROUNDED'),
-  boardTool('boardShape', 'Diamond with text', undefined, 'DIAMOND'),
-  boardTool('connector', 'Connector', 'X'),
+  tool('sticky', 'Sticky note', 'S'),
+  tool('boardShape', 'Rectangle with text', 'R', 'RECTANGLE'),
+  tool('boardShape', 'Ellipse with text', 'O', 'ELLIPSE'),
+  tool('boardShape', 'Rounded rectangle with text', undefined, 'ROUNDED'),
+  tool('boardShape', 'Diamond with text', undefined, 'DIAMOND'),
+  tool('connector', 'Connector', 'X'),
 ];
 
 const KEYS: Readonly<Record<string, string>> = { KeyS: 'tool.sticky', KeyR: 'tool.boardShape.rectangle', KeyO: 'tool.boardShape.ellipse', KeyX: 'tool.connector' };

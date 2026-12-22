@@ -67,7 +67,7 @@ import { applyTheme } from '../theme';
 import { CanvasView } from './CanvasView';
 import { TimelineMount } from '../motion/TimelinePanel';
 import { EditorContext, type EditorContextValue } from './EditorContext';
-import { shortcutGroups } from './menus';
+import { GROUP_TITLES, shortcutGroups } from './menus';
 import { useDesktopEditor } from '../desktop/useDesktopEditor';
 import { copyPrototypeLink, createPresentGate, planPrototypeLink, presentFrom, presentHash, SHARE_FIRST_REASON, unsentWarning } from '../prototype/links';
 import { linkOrigin } from '../../collab/endpoint';
@@ -1137,8 +1137,8 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     <Dialog title="Keyboard shortcuts" onClose={onClose} width={640}>
       <div className="grid grid-cols-2 gap-x-8 gap-y-4">
         {shortcutGroups().map(({ group, commands }) => (
-          <section key={group} aria-label={group}>
-            <h3 className="m-0 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-dim">{group}</h3>
+          <section key={group} aria-label={GROUP_TITLES[group]}>
+            <h3 className="m-0 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-dim">{GROUP_TITLES[group]}</h3>
             <dl className="m-0">
               {commands.map((command) => (
                 <div key={command.id} className="flex h-6 items-center justify-between gap-4">
