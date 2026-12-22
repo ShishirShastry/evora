@@ -18,6 +18,10 @@ them together with Phase 10.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
 
+### Changed
+
+- Large files are much quicker to work in: pointing at, clicking and dragging a selection box over pages with thousands of layers, and panning them, no longer slow down with every layer on the page.
+
 ## [1.3.0] - 2026-12-21
 
 ### Added
