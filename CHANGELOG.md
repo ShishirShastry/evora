@@ -60,6 +60,7 @@ them together with Phase 10.
 - Skewed shapes in a `.fig` file, such as the tops of 3D bars, keep their look.
 - Files opened from Figma keep Auto Layout padding that is on the left or top side only. Before, the other side was given the same.
 - Texts in files opened from Figma have the line height of their text style, also where the file still holds an older percentage.
+- Groups and boolean shapes in `.fig` files follow the constraints of the layers in them, as in Figma, where a group has none of its own; saving writes them there.
 - A file opened from Figma starts with its layout guides hidden, as in Figma. **View > Layout guides** shows them.
 - A border on only some sides in a `.fig` file (the line under an active tab, between table rows) no longer shows on all four.
 - Opening a file no longer says layers were repaired when only the order of their links to styles differed.

@@ -291,6 +291,46 @@ function gradientTransform(paint: GradientPaint): Matrix {
 }
 
 /**
+ * In Figma a group or boolean has no constraints of its own: what is in it
+ * follows those it has itself, against the frame around the group. Here the
+ * group has them, so it takes what its layers agree on. Where they differ it
+ * keeps what the file says for it.
+ */
+function constrainGroups(nodes: Record<NodeId, DesignNode>): void {
+  const inside = new Map<NodeId, LayerNode[]>();
+  for (const node of Object.values(nodes)) {
+    const parent = isLayer(node) ? nodes[node.parentId] : undefined;
+    if (!isLayer(node) || (parent?.type !== 'GROUP' && parent?.type !== 'BOOLEAN_OPERATION')) continue;
+    const list = inside.get(parent.id);
+    if (list) list.push(node);
+    else inside.set(parent.id, [node]);
+  }
+  const done = new Map<NodeId, Constraints>();
+  const settle = (node: LayerNode): Constraints => {
+    const layers = inside.get(node.id);
+    if (!layers) return node.constraints;
+    const known = done.get(node.id);
+    if (known) return known;
+    const theirs = layers.map(settle);
+    const agreed = <K extends keyof Constraints>(axis: K): Constraints[K] => (theirs.every((c) => c[axis] === theirs[0]?.[axis]) ? (theirs[0] as Constraints)[axis] : node.constraints[axis]);
+    const constraints = { horizontal: agreed('horizontal'), vertical: agreed('vertical') };
+    done.set(node.id, constraints);
+    return constraints;
+  };
+  for (const id of inside.keys()) {
+    const node = nodes[id] as LayerNode;
+    nodes[id] = { ...node, constraints: settle(node) } as DesignNode;
+  }
+}
+
+/** The outermost group or boolean a layer is in, or the layer itself: the one whose constraints it follows here, which Figma keeps on the layer. */
+function outermostGroup(doc: Document, node: LayerNode): LayerNode {
+  let found = node;
+  for (let around = doc.nodes[node.parentId]; around && (around.type === 'GROUP' || around.type === 'BOOLEAN_OPERATION'); around = doc.nodes[around.parentId]) found = around;
+  return found;
+}
+
+/**
  * Reads a `.fig` file: a ZIP archive or a bare `canvas.fig`. Throws a
  * `FigError` that says what is wrong when it cannot be read.
  */
@@ -1476,6 +1516,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       for (const id in nodes) if (!known.has(id)) slotLayers.add(id);
     }
   }
+  constrainGroups(nodes);
   const overridesIn = new FigOverrideReader({
     tree,
     nodes,
@@ -1932,8 +1973,8 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       transform: { m00: cos, m01: -sin, m02: cx - cos * (node.width / 2) + sin * (node.height / 2), m10: sin, m11: cos, m12: cy - sin * (node.width / 2) - cos * (node.height / 2) },
       fillPaints: paintsOut(node.fills, { node, key: 'fills' }),
       strokePaints: paintsOut(node.strokes, { node, key: 'strokes' }),
-      horizontalConstraint: node.constraints.horizontal,
-      verticalConstraint: node.constraints.vertical,
+      horizontalConstraint: outermostGroup(doc, node).constraints.horizontal,
+      verticalConstraint: outermostGroup(doc, node).constraints.vertical,
       strokeWeight: node.strokeWeight,
       strokeAlign: node.strokeAlign,
       strokeCap: node.strokeCap,

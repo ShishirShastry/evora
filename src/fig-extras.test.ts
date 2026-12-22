@@ -308,4 +308,19 @@ describe('what a .fig file leaves out', () => {
     expect(old.styleRefs.text).toBeDefined();
     expect((byName(read.doc, 'Same') as TextNode).lineHeightPercent).toBe(120);
   });
+
+  it('has a group follow the constraints of what is in it, which is where Figma keeps them', async () => {
+    const inside = (name: string, id: number, group: number, vertical: string): KiwiObject => ({ ...box(name, id, 0), parentIndex: { guid: g(1, group), position: String(id) }, horizontalConstraint: 'SCALE', verticalConstraint: vertical });
+    const group = (name: string, id: number): KiwiObject => ({ ...box(name, id, 0), type: 'BOOLEAN_OPERATION', booleanOperation: 'INTERSECT', parentIndex: { guid: g(1, 2), position: String(id) }, horizontalConstraint: 'SCALE', verticalConstraint: 'SCALE' });
+    const read = await readFig(
+      fileOf({ ...box('Frame', 2, 0), type: 'FRAME', size: { x: 40, y: 200 } }, group('Agree', 3), inside('A', 4, 3, 'MAX'), inside('B', 5, 3, 'MAX'), group('Differ', 6), inside('C', 7, 6, 'MAX'), inside('D', 8, 6, 'MIN')),
+      'Groups',
+      env,
+    );
+    expect(byName(read.doc, 'Agree').constraints).toEqual({ horizontal: 'SCALE', vertical: 'MAX' });
+    expect(byName(read.doc, 'Differ').constraints).toEqual({ horizontal: 'SCALE', vertical: 'SCALE' });
+    const changes = await written((await writeFig(read.doc, {}, env)).bytes);
+    expect(named(changes, 'A')).toMatchObject({ horizontalConstraint: 'SCALE', verticalConstraint: 'MAX' });
+    expect(named(changes, 'D')).toMatchObject({ verticalConstraint: 'SCALE' });
+  });
 });
