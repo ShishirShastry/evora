@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
-import { arrive, button, canvas, checkErrors, draw, inviteToWorkspace, layer, newSharedFile, signUp, status, type Person } from './v13-people';
+import { arrive, button, canvas, checkErrors, comeBack, draw, inviteToWorkspace, layer, newSharedFile, openAsGuest, signUp, status, type Person } from './v13-people';
 
 /**
  * Working on one file at the same moment (2.0): two people typing in one text,
@@ -145,4 +146,115 @@ test('undoing leaves what someone else changed since', async () => {
   await ada.page.keyboard.press('ControlOrMeta+z');
   await ada.page.waitForTimeout(500);
   await expect(x(ben.page)).toHaveValue('55');
+});
+
+test('Share names the people of the workspace and the guests who are here', async ({ browser }) => {
+  const { page } = ada;
+  await button(page, 'Share').click();
+  const share = page.getByRole('dialog', { name: /^Share/ });
+  await expect(share.getByRole('list', { name: 'Access through the workspace' })).toContainText('Ben');
+  await share.getByRole('radio', { name: /Anyone with the link can view/ }).click();
+  const gil = await arrive(browser, 'Gil');
+  await openAsGuest(gil, file);
+  await expect(status(gil.page)).toHaveText('Synced');
+  await expect(share.getByRole('list', { name: 'Guests in the file now' })).toContainText('Gil');
+  // An invitation can be taken back.
+  await share.getByRole('textbox', { name: 'Email address to invite' }).fill('wrong-address@example.test');
+  await share.getByRole('button', { name: 'Invite', exact: true }).click();
+  await share.getByRole('button', { name: 'Cancel the invitation to wrong-address@example.test' }).click();
+  await expect(share.getByText('wrong-address@example.test')).toHaveCount(0);
+  await gil.context.close();
+  await expect(share.getByRole('list', { name: 'Guests in the file now' })).toHaveCount(0);
+  await share.getByRole('button', { name: 'Close' }).click();
+});
+
+test('notifications are there in the editor too', async () => {
+  const { page } = ben;
+  await comeBack(page);
+  await button(page, 'Notifications').click();
+  const list = page.getByRole('dialog', { name: 'Notifications' });
+  await list.getByRole('button', { name: /Ada mentioned you/ }).click();
+  await expect(page.getByText('Please look').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
+test('a new invite link ends the one before', async () => {
+  const { page } = ada;
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name: /^Ada's workspace/ }).click();
+  await button(page, 'Members').click();
+  const members = page.getByRole('dialog', { name: /^Members of/ });
+  const link = members.getByRole('textbox', { name: 'Invite link' });
+  await members.getByRole('button', { name: 'New invite link' }).click();
+  const first = await link.inputValue();
+  await members.getByRole('combobox', { name: 'How long the invite link works' }).selectOption('7 days');
+  await members.getByRole('button', { name: 'New invite link' }).click();
+  await expect(link).not.toHaveValue(first);
+  await expect(members.getByText(/An invite link works until/)).toBeVisible();
+  const second = await link.inputValue();
+  const works = (url: string): Promise<number> => page.evaluate(async (token) => (await fetch(`/api/invites/${token}`)).status, url.split('/').at(-1));
+  expect([await works(first), await works(second)]).toEqual([404, 200]);
+  await members.getByRole('button', { name: 'End it now' }).click();
+  await expect(members.getByText(/An invite link works/)).toHaveCount(0);
+  expect(await works(second)).toBe(404);
+  expected.set(ada, [/404/]);
+});
+
+test('changing the password, a link for a forgotten one, signing out everywhere, and deleting the account', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const eve = await arrive(browser, 'Eve');
+  const { page } = eve;
+  await signUp(eve);
+  const menu = async (item: string): Promise<void> => {
+    await button(page, 'Account: Eve').click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+  const signIn = async (password: string): Promise<void> => {
+    await button(page, 'Sign in').first().click();
+    const dialog = page.getByRole('dialog', { name: 'Sign in' });
+    await dialog.getByLabel('Email').fill(eve.email);
+    await dialog.getByLabel('Password').fill(password);
+    await dialog.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(button(page, 'Account: Eve')).toBeVisible({ timeout: 20_000 });
+  };
+
+  await menu('Change password…');
+  const change = page.getByRole('dialog', { name: 'Change password' });
+  await change.getByLabel('Current password').fill('not it at all');
+  await change.getByLabel('New password', { exact: true }).fill('the second password');
+  await change.getByLabel('New password again').fill('the second password');
+  await change.getByRole('button', { name: 'Change password' }).click();
+  await expect(change.getByRole('alert')).toContainText('Enter your current password');
+  await change.getByLabel('Current password').fill('a long enough password');
+  await change.getByRole('button', { name: 'Change password' }).click();
+  await expect(change.getByRole('status')).toContainText('Your password is changed');
+  await change.getByRole('button', { name: 'Done' }).click();
+
+  await menu('Sign out everywhere…');
+  await page.getByRole('dialog', { name: 'Sign out everywhere' }).getByRole('button', { name: 'Sign out everywhere' }).click();
+  await button(page, 'Sign in').first().click();
+  await page.getByRole('button', { name: 'Forgot your password?' }).click();
+  await expect(page.getByRole('dialog', { name: 'Forgot your password?' })).toContainText('does not send email');
+  await page.getByRole('dialog', { name: 'Forgot your password?' }).getByRole('button', { name: 'Close' }).click();
+  await page.keyboard.press('Escape');
+
+  // The server's owner makes a link on the command line, with the server running.
+  const folder = `${process.env.EVORA_E2E_PORT ? `test-results/${process.env.EVORA_E2E_PORT}` : 'test-results'}/evora-server`;
+  const out = execFileSync(process.execPath, ['server/reset-link.ts', '--data', folder, '--email', eve.email, '--url', new URL(page.url()).origin], { encoding: 'utf8' });
+  await page.goto(out.split('\n')[0] as string);
+  await page.getByLabel('New password', { exact: true }).fill('the third password');
+  await page.getByLabel('New password again').fill('the third password');
+  await button(page, 'Set the password').click();
+  await expect(page.getByRole('status')).toContainText(eve.email);
+  await button(page, 'Go to your files').click();
+  await signIn('the third password');
+
+  await menu('Delete account…');
+  const remove = page.getByRole('dialog', { name: 'Delete account' });
+  await expect(remove.getByRole('list', { name: 'Workspaces that are deleted' })).toContainText("Eve's workspace");
+  await remove.getByLabel('Your password').fill('the third password');
+  await remove.getByRole('checkbox').check();
+  await remove.getByRole('button', { name: 'Delete my account' }).click();
+  await expect(button(page, 'Sign in').first()).toBeVisible();
+  await eve.context.close();
 });

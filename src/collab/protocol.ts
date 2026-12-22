@@ -450,6 +450,8 @@ export interface AuthResult {
 /** The other ways of signing in that the server offers. */
 export interface AuthProviders {
   google: boolean;
+  /** Whether a forgotten password can be set anew with a link by email (absent from older servers). */
+  resetByEmail?: boolean;
 }
 
 /** Where the app's Google sign-in comes back to, with `?ticket=` or `?error=`. */

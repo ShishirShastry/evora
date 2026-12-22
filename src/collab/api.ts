@@ -156,6 +156,16 @@ export function createApi(options: ApiOptions = {}) {
     createGuest: (name: string) => json<GuestResult>('POST', '/guests', { name }),
     me: () => json<{ user: User; workspaces: Workspace[] }>('GET', '/me'),
     updateMe: (changes: { name?: string; password?: string; color?: string }) => json<User>('PATCH', '/me', changes),
+    /** A new password, which ends every other session; `current` is empty for an account made with Google that has none yet. */
+    changePassword: (current: string, password: string) => json<User>('PATCH', '/me', { password, currentPassword: current }),
+    /** Ends every session of the account, this one too. */
+    logoutEverywhere: () => json<Record<string, never>>('POST', '/auth/logout-all'),
+    /** What deleting the account would delete, and the workspaces that need another owner first. */
+    accountDeletion: () => json<{ workspaces: { id: string; name: string; files: number }[]; blocked: { id: string; name: string }[]; password: boolean }>('GET', '/me/deletion'),
+    deleteAccount: (password: string) => json<Record<string, never>>('DELETE', '/me', { password }),
+    /** Asks for a link that sets a new password; answered the same whether or not there is such an account. */
+    forgotPassword: (email: string) => json<{ sent: true }>('POST', '/auth/forgot-password', { email }),
+    resetPassword: (token: string, password: string) => json<{ email: string }>('POST', '/auth/reset-password', { token, password }),
     /** The other ways of signing in the server offers (Google, when it is set up there). */
     authProviders: () => json<AuthProviders>('GET', '/auth/providers'),
     /** Trades the one-time ticket from coming back from Google for a session. */
@@ -173,7 +183,12 @@ export function createApi(options: ApiOptions = {}) {
     /** Removes a member, or with one's own ID leaves the workspace. */
     removeWorkspaceMember: (workspaceId: string, userId: string) => json<Record<string, never>>('DELETE', `/workspaces/${id(workspaceId)}/members/${id(userId)}`),
     /** Makes an invite link (`#/invite/<token>`) that gives whoever follows it this role. */
-    createInviteLink: (workspaceId: string, role: Role) => json<{ token: string }>('POST', `/workspaces/${id(workspaceId)}/invites`, { role }),
+    createInviteLink: (workspaceId: string, role: Role, options: { expiresInDays?: number | null; replace?: boolean } = {}) =>
+      json<{ token: string; expiresAt?: string | null }>('POST', `/workspaces/${id(workspaceId)}/invites`, { role, ...options }),
+    /** The workspace's invite links that work now (their addresses are not kept). */
+    inviteLinks: (workspaceId: string) => json<{ role: Role; createdAt: string; expiresAt: string | null }[]>('GET', `/workspaces/${id(workspaceId)}/invites`),
+    /** Ends every invite link of the workspace. */
+    endInviteLinks: (workspaceId: string) => json<Record<string, never>>('DELETE', `/workspaces/${id(workspaceId)}/invites`),
     getInvite: (token: string) => json<InviteInfo>('GET', `/invites/${id(token)}`),
     acceptInvite: (token: string) => json<Workspace>('POST', `/invites/${id(token)}/accept`),
     /** A workspace's documents, branches listed with their main file. */

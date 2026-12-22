@@ -740,11 +740,21 @@ interface WorkspaceMembersDialogProps {
   onLeft: () => void;
 }
 
+/** That there is an invite link, and until when it works. */
+function linkState(links: readonly { expiresAt: string | null }[]): string {
+  if (links.length > 1) return `${links.length} invite links work now.`;
+  const until = links[0]?.expiresAt;
+  return until ? `An invite link works until ${new Date(until).toLocaleDateString()}.` : 'An invite link works, with no end.';
+}
+
 /** A workspace's members: invite by email with a role, change roles, remove people, and copy an invite link. */
 export function WorkspaceMembersDialog({ api, workspace, meId, onClose, onChanged, onLeft }: WorkspaceMembersDialogProps) {
   const [members, setMembers] = useState<MembersResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [linkRole, setLinkRole] = useState<Role>('editor');
+  /** Days the next link works; 0 for no end. */
+  const [linkDays, setLinkDays] = useState(30);
+  const [links, setLinks] = useState<{ expiresAt: string | null }[]>([]);
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const owner = workspace.role === 'owner';
@@ -756,7 +766,9 @@ export function WorkspaceMembersDialog({ api, workspace, meId, onClose, onChange
       .workspaceMembers(workspace.id)
       .then(setMembers)
       .catch((cause: unknown) => setError(errorMessage(cause)));
-  }, [api, workspace.id]);
+    // A server from before links could end does not say; nothing is shown then.
+    if (canInvite) Promise.resolve(api.inviteLinks?.(workspace.id)).then((found) => setLinks(found ?? []), () => undefined);
+  }, [api, workspace.id, canInvite]);
 
   const act = (action: () => Promise<void>): void => {
     setError(null);
@@ -791,6 +803,15 @@ export function WorkspaceMembersDialog({ api, workspace, meId, onClose, onChange
             canManage={owner}
             roles={roles}
             leaveLabel={owner ? undefined : 'Leave'}
+            onCancelInvite={
+              canInvite
+                ? (email) =>
+                    act(async () => {
+                      await api.removeWorkspaceMember(workspace.id, email);
+                      setMembers(await api.workspaceMembers(workspace.id));
+                    })
+                : undefined
+            }
             onRole={(member, role) => act(async () => setMembers(await api.setWorkspaceMemberRole(workspace.id, member.user.id, role)))}
             onRemove={(member) =>
               act(async () => {
@@ -811,27 +832,53 @@ export function WorkspaceMembersDialog({ api, workspace, meId, onClose, onChange
             <p className="m-0 text-dim">Anyone who opens it and signs in joins the workspace with this role.</p>
             <div className="flex items-center gap-1.5">
               <RoleSelect label="Role given by the invite link" value={linkRole} roles={roles} onChange={setLinkRole} />
+              <select aria-label="How long the invite link works" className="ev-field !h-7 !w-auto flex-none" value={linkDays} onChange={(event) => setLinkDays(Number(event.target.value))}>
+                <option value={1}>1 day</option>
+                <option value={7}>7 days</option>
+                <option value={30}>30 days</option>
+                <option value={0}>No end</option>
+              </select>
               <button
                 type="button"
                 className="ev-button !h-7"
                 onClick={() =>
                   act(async () => {
-                    const { token } = await api.createInviteLink(workspace.id, linkRole);
+                    const { token } = await api.createInviteLink(workspace.id, linkRole, { expiresInDays: linkDays || null, replace: true });
                     const url = inviteLink(token);
                     setLink(url);
                     setCopied(await copyText(url));
+                    setLinks(await api.inviteLinks(workspace.id));
                   })
                 }
               >
                 <Icon name="link" size={14} />
-                Copy invite link
+                New invite link
               </button>
             </div>
             {link && <input className="ev-field !h-7 text-dim" readOnly aria-label="Invite link" value={link} onFocus={(event) => event.currentTarget.select()} />}
             {copied && (
               <p role="status" className="m-0 text-success">
-                Invite link copied.
+                Invite link copied. Earlier links no longer work.
               </p>
+            )}
+            {links.length > 0 && (
+              <div className="flex items-center gap-2 text-dim">
+                <span className="min-w-0 flex-1">{linkState(links)}</span>
+                <button
+                  type="button"
+                  className="ev-button !h-7 flex-none"
+                  onClick={() =>
+                    act(async () => {
+                      await api.endInviteLinks(workspace.id);
+                      setLinks([]);
+                      setLink(null);
+                      setCopied(false);
+                    })
+                  }
+                >
+                  End it now
+                </button>
+              </div>
             )}
           </section>
         )}

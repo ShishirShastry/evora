@@ -13,6 +13,8 @@ import { AccountMenu } from './AccountMenu';
 import { Avatar } from './Avatar';
 import { useCollab, useCollabState } from './CollabContext';
 import { useAccount, useGuest } from './hooks';
+import { NotificationsBell } from './NotificationsBell';
+import { goToThread } from './CommentsPanel';
 import { peopleHere } from './session';
 import { DocumentShareDialog, LocalShareDialog } from './ShareDialog';
 import { uploadDocument } from './upload';
@@ -33,6 +35,22 @@ export function useReadOnly(): boolean {
   return fromStore || (shared && role === 'viewer');
 }
 
+/** Notifications without leaving the file, for someone with an account. */
+function EditorBell() {
+  const session = useCollab();
+  const { store } = useEditorContext();
+  const account = useAccount();
+  if (!account) return null;
+  const open = (hash: string): void => {
+    // A comment in this very file, whose address may be the one already shown: gone to here.
+    const [, docId, threadId] = /^#\/doc\/([^/]+)\/comment\/([^/]+)$/.exec(hash) ?? [];
+    const thread = docId === session.docId && threadId ? session.store.getState().threads[threadId] : undefined;
+    if (thread) goToThread(store, session, thread);
+    else window.location.hash = hash;
+  };
+  return <NotificationsBell onOpen={open} />;
+}
+
 /**
  * The people in the document, in the properties panel's header: you first
  * (your avatar opens your account menu), then everyone else stacked, each
@@ -49,7 +67,13 @@ export function PresenceAvatars() {
   const more = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; peer?: Peer } | null>(null);
 
-  if (session.docId === null) return <AccountMenu compact />;
+  if (session.docId === null)
+    return (
+      <div className="flex items-center">
+        <AccountMenu compact />
+        <EditorBell />
+      </div>
+    );
   const people = peopleHere(you, peers);
   const others = people.filter((peer) => !you || peer.user.id !== you.user.id);
   const shown = others.slice(0, MAX_AVATARS);
@@ -59,6 +83,7 @@ export function PresenceAvatars() {
   return (
     <div className="flex min-w-0 items-center" role="group" aria-label="People in this file">
       <AccountMenu compact />
+      <EditorBell />
       <div className="ml-1 flex items-center">
         {shown.map((peer, index) => (
           <button
@@ -158,6 +183,7 @@ export function CollabDialogs({ storage }: { storage: DocumentStorage }) {
   const info = useCollabState((s) => s.info);
   const role = useCollabState((s) => s.role);
   const you = useCollabState((s) => s.you);
+  const peers = useCollabState((s) => s.peers);
   const name = useEditor((s) => s.doc.name);
   const account = useAccount();
   const guest = useGuest();
@@ -181,6 +207,7 @@ export function CollabDialogs({ storage }: { storage: DocumentStorage }) {
         signedIn={account !== null}
         onInfo={(next) => session.setInfo(next)}
         onClose={() => session.closeShare()}
+        here={you ? [you, ...peers] : peers}
         prototypeStartId={presentFrom(store.getState())}
       />
     );

@@ -451,8 +451,11 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   // Opened by a link to layers or a page: go there once they are in (src/state/fileLinks.ts).
   useEffect(() => followFileLinks(store), [store]);
   // Opened from a notification: once the comments are read, go to the one it is about.
-  const threadToOpen = useRef(shared?.threadId ?? null);
+  const askedThread = shared?.threadId ?? null;
+  const threadToOpen = useRef<string | null>(null);
   useEffect(() => {
+    // Also in a file that is open already, from the bell in the editor.
+    threadToOpen.current = askedThread;
     if (threadToOpen.current === null) return;
     const goWhenRead = (): boolean => {
       const thread = threadToOpen.current ? session.store.getState().threads[threadToOpen.current] : undefined;
@@ -468,7 +471,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       stopThreads();
       stopEditor();
     };
-  }, [session, store]);
+  }, [session, store, askedThread]);
 
   /** A design file (Sketch, Figma, PDF, Evora) opened as a new file of its own, with what it left out said there. */
   const openImported = useCallback(

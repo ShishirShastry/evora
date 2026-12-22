@@ -580,7 +580,19 @@ export class Store {
       created_at INTEGER NOT NULL,
       expires_at INTEGER NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens(user_id);`);
+    CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens(user_id);
+    -- Links that set a new password (server/accounts.ts); mailed: sent to the address, not made on the command line.
+    CREATE TABLE IF NOT EXISTS password_resets (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      mailed INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id);`);
+    // When an invite link stops working (milliseconds); links from before this last until they are replaced.
+    const links = (this.db.prepare(`PRAGMA table_info(invite_links)`).all() as { name: string }[]).map((column) => column.name);
+    if (!links.includes('expires_at')) this.db.exec(`ALTER TABLE invite_links ADD COLUMN expires_at INTEGER`);
   }
 
   close(): void {
@@ -731,6 +743,11 @@ export class Store {
   }
 
   // -------------------------------------------------------------- workspaces
+
+  /** The workspace and role an invite link gives, by its token's hash; undefined for one that is wrong, ended or expired. */
+  inviteLink(tokenHash: string): { workspace_id: string; role: Role; created_by: string } | undefined {
+    return this.one(`SELECT workspace_id, role, created_by FROM invite_links WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > ?)`, tokenHash, Date.now());
+  }
 
   workspaceById(id: string): WorkspaceRow | undefined {
     return this.one<WorkspaceRow>(`SELECT * FROM workspaces WHERE id = ?`, id);

@@ -183,10 +183,10 @@ async function signInWithGoogle(who: Profile, query: Record<string, string> = {}
 
 describe('Continue with Google', () => {
   it('says Google is offered when it is configured, and not when it is not', async () => {
-    expect((await call(server, 'GET', '/api/auth/providers')).body).toEqual({ google: true });
+    expect((await call(server, 'GET', '/api/auth/providers')).body).toEqual({ google: true, resetByEmail: false });
     const plain = await testServer();
     try {
-      expect((await call(plain, 'GET', '/api/auth/providers')).body).toEqual({ google: false });
+      expect((await call(plain, 'GET', '/api/auth/providers')).body).toEqual({ google: false, resetByEmail: false });
       const res = await fetch(`${plain.url}/api/auth/google/start?origin=${encodeURIComponent(plain.url)}&mode=login`, { redirect: 'manual' });
       expect(res.status).toBe(404);
     } finally {

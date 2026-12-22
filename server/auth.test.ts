@@ -109,7 +109,7 @@ describe('accounts', () => {
     expect(named.body).toMatchObject({ name: 'After', color: '#00b5ce' });
     expect((await call(server, 'PATCH', '/api/me', { token: one.body.token, body: { color: 'blue' } })).status).toBe(400);
 
-    expect((await call(server, 'PATCH', '/api/me', { token: one.body.token, body: { password: 'new password' } })).status).toBe(200);
+    expect((await call(server, 'PATCH', '/api/me', { token: one.body.token, body: { password: 'new password', currentPassword: 'old password' } })).status).toBe(200);
     expect((await call(server, 'GET', '/api/me', { token: one.body.token })).status).toBe(200);
     expect((await call(server, 'GET', '/api/me', { token: two.body.token })).status).toBe(401);
     expect((await call(server, 'POST', '/api/auth/login', { body: { email: 'change@example.com', password: 'old password' } })).status).toBe(401);
