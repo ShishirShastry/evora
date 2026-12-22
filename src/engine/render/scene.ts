@@ -1570,6 +1570,10 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
       for (const shadow of innerShadows) drawInnerShadow(target, id, node, shadow);
       if (innerShadows.length > 0) setLayerTransform(target, id);
     }
+    // As in Figma, the border of a frame that does not clip is under what the frame holds: a badge sticking out of an
+    // avatar covers it. One that clips has its border over its content.
+    const under = node.type === 'FRAME' && !node.clipsContent;
+    if (under) stroke(target, node);
     if (node.type === 'FRAME' || node.type === 'GROUP') {
       if (getChildIds(doc, id).length > 0) {
         target.save();
@@ -1584,7 +1588,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
         setLayerTransform(target, id);
       }
     }
-    stroke(target, node);
+    if (!under) stroke(target, node);
   };
 
   /** Outline mode: a hairline along each layer's outline, then its children, with nothing filled. */

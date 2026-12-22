@@ -1,0 +1,63 @@
+# Waits for a Mac. GitHub has few of them, and cancels a job that got none after
+# 15 minutes, which looks like a failure of the code. When that is the only
+# thing wrong with a run, this asks for the Mac again, for up to five hours, and
+# the check shows as waiting instead.
+#
+# It never touches a run in which anything failed after it started: those stay
+# red. It changes no result either: the Mac tests still have to pass.
+name: Wait for a Mac
+
+on:
+  workflow_run:
+    workflows: [Desktop app, Release]
+    types: [completed]
+
+permissions: {}
+
+# One of these per run: the attempts it starts end in this event too.
+concurrency:
+  group: wait-for-mac-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  wait:
+    name: Ask for a Mac again
+    # A run replaced by a newer push ends as "cancelled", not "failure".
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      actions: write # read the run's jobs and start those that never ran
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+    steps:
+      - name: Start the jobs that never got a machine, until they do
+        run: |
+          deadline=$((SECONDS + 5 * 3600))
+          while :; do
+            read -r status conclusion < <(gh api "$RUN" --jq '"\(.status) \(.conclusion)"')
+            if [ "$status" != completed ]; then
+              sleep 60
+              continue
+            fi
+            if [ "$conclusion" != failure ]; then
+              echo "The run ended: $conclusion."
+              exit 0
+            fi
+            jobs=$(gh api "$RUN/jobs?per_page=100")
+            # A job that never got a machine was cancelled before its first step.
+            broken=$(jq -r '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or (.conclusion == "cancelled" and (.steps | length) > 0)) | .name' <<< "$jobs")
+            waiting=$(jq -r '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .name' <<< "$jobs")
+            if [ -n "$broken" ] || [ -z "$waiting" ]; then
+              echo "Not only a lack of machines, so nothing was started again: ${broken:-no job was waiting}"
+              exit 0
+            fi
+            if [ "$SECONDS" -gt "$deadline" ]; then
+              echo "::warning::GitHub had no machine for five hours: ${waiting//$'\n'/, }. Re-run the failed jobs later."
+              exit 0
+            fi
+            echo "No machine yet for: ${waiting//$'\n'/, }. Asking again."
+            gh api -X POST "$RUN/rerun-failed-jobs" > /dev/null
+            sleep 60
+          done

@@ -56,6 +56,7 @@ them together with Phase 10.
 
 ### Fixed
 
+- A webhook gets its events in the order they happened. Two that came close together could arrive the wrong way round.
 - Saving as `.fig` keeps the even-odd fill rule of shapes with holes, and texts, switches and swapped components set through the properties of an instance inside another instance.
 - How a layer inside an instance is sized in Auto Layout (fixed, hug, fill), whether it is locked, its corner smoothing and an ellipse's arc can be changed in that instance and stay, also in `.fig` files. Links on texts changed inside instances are read from `.fig` files too.
 - Reading a `.fig` file, an instance inside an instance that has one of its properties changed keeps the values of its others.
@@ -71,6 +72,9 @@ them together with Phase 10.
 - Groups and boolean shapes in `.fig` files follow the constraints of the layers in them, as in Figma, where a group has none of its own; saving writes them there.
 - An icon swapped inside an instance in a `.fig` file keeps the size it has in Figma. Some showed at two to three times their size.
 - Instances in `.fig` files are scaled as a whole only where the file says the scale tool was used. Before, a button with less padding could have its icon shrunk too.
+- The border of a frame that does not clip its content is drawn under that content, as in Figma, on the canvas and in exports. Before, an avatar's border ran across the badge on it.
+- Icons and frames in a boolean group count with their shapes, as in Figma. Before, a group made of icons was empty.
+- `.fig` files: charts in cards keep their size, turned layers that keep a picture's proportions are as large as in Figma, menus keep their width, and a component swapped in no longer takes the fill of the one it replaced. What is in a mirrored frame stays at its edge.
 - A file opened from Figma starts with its layout guides hidden, as in Figma. **View > Layout guides** shows them.
 - A border on only some sides in a `.fig` file (the line under an active tab, between table rows) no longer shows on all four.
 - Opening a file no longer says layers were repaired when only the order of their links to styles differed.

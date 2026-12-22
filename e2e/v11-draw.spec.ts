@@ -226,9 +226,9 @@ test('repeat: a live row of copies, its count and step, then flattened into laye
       if (data) for (let i = 0; i < data.length; i += 4) if ((data[i] as number) < 60 && (data[i + 2] as number) > 200) n++;
       return n / (ratio * ratio);
     });
-  expect(await blue()).toBeGreaterThan(400 * 4);
+  await expect.poll(blue).toBeGreaterThan(400 * 4);
   // Two copies: much less.
   await set(page, 'Repeat count', '2');
-  expect(await blue()).toBeLessThan(400 * 2 + 50);
+  await expect.poll(blue).toBeLessThan(400 * 2 + 50);
   expect(errors).toEqual([]);
 });
