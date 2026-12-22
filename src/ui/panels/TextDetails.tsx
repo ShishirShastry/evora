@@ -15,6 +15,7 @@ import {
   type TextNode,
   type TextWrapStyle,
 } from '../../core';
+import { currentLanguage, dateLocale } from '../../i18n/translate';
 import { editParagraphs } from '../../state/commands';
 import { ColorField } from '../components/ColorField';
 import { MIXED, NumberField, type Mixed } from '../components/Fields';
@@ -225,12 +226,12 @@ export function TextDetails({ layers, font, style, set }: TextDetailsProps) {
 /** The language of the text, picked from a list or typed by name or tag; blank says none. */
 function LanguageField({ value, onChange }: { value: string | Mixed; onChange: (value: string) => void }) {
   const list = useId();
-  const shown = value === MIXED ? '' : languageName(value);
+  const shown = value === MIXED ? '' : languageName(value, currentLanguage());
   const [typed, setTyped] = useState(shown);
   useEffect(() => setTyped(shown), [shown]);
   const commit = (): void => {
     if (typed.trim() === shown) return;
-    const next = typed.trim() === '' ? '' : languageFromTyped(typed);
+    const next = typed.trim() === '' ? '' : languageFromTyped(typed, currentLanguage());
     if (next === null || next === value) setTyped(shown);
     else onChange(next);
   };
@@ -255,8 +256,8 @@ function LanguageField({ value, onChange }: { value: string | Mixed; onChange: (
         }}
       />
       <datalist id={list}>
-        {TEXT_LANGUAGES.map(([tag, name]) => (
-          <option key={tag} value={name} />
+        {TEXT_LANGUAGES.map(([tag]) => languageName(tag, currentLanguage())).sort((a, b) => a.localeCompare(b, dateLocale())).map((name) => (
+          <option key={name} value={name} />
         ))}
       </datalist>
     </Row>

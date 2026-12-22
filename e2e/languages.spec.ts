@@ -50,3 +50,19 @@ test('choose a language in the file browser and in an open file, and come back t
   await expect(page.getByRole('button', { name: 'New design file' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a new whiteboard and new slides open in another language', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => localStorage.setItem('evora:language', 'de'));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Neue Datei einer anderen Art' }).click();
+  await page.getByRole('menuitem', { name: 'Whiteboard', exact: true }).click();
+  await expect(page.getByRole('toolbar', { name: 'Werkzeuge', exact: true }).getByRole('button', { name: 'Form mit Text', exact: true })).toBeVisible();
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Neue Datei einer anderen Art' }).click();
+  await page.getByRole('menuitem', { name: 'Folien', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Folien' }).getByRole('option')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

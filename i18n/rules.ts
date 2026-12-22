@@ -9,7 +9,7 @@
 /** Attributes of interface components and elements that hold words to read. */
 export const TEXT_ATTRIBUTES = new Set([
   'aria-label', 'aria-description', 'aria-roledescription', 'aria-valuetext', 'title', 'label', 'placeholder', 'alt', 'prefix', 'suffix',
-  'hint', 'reason', 'submitLabel', 'exitLabel', 'leaveLabel', 'empty', 'note', 'text', 'action', 'detail', 'message', 'description',
+  'hint', 'reason', 'submitLabel', 'exitLabel', 'autoLabel', 'leaveLabel', 'empty', 'note', 'text', 'action', 'detail', 'message', 'description',
 ]);
 
 /** Properties whose text is never shown as it is: identifiers, keys, CSS, and names that are saved in a file. */
@@ -114,7 +114,7 @@ export function readsAsWords(text: string): boolean {
   // One word: capitalised like "Centred", so not CENTER, KeyA, dataType or a unit.
   if (!/\s/.test(bare)) return /^[A-Z][a-z]+(-[a-z]+)*[….:]?$/.test(bare);
   // Several: at least one is an ordinary lower-case word, or each begins with a capital.
-  return /(^|[\s“(])[a-z’']{2,}([\s.,;:…”)?!]|$)/.test(bare) || /^([A-Z][a-z]+\s?)+…?$/.test(bare);
+  return /(^|[\s“(])[a-z’']{2,}([\s.,;:…”")?!]|$)/.test(bare) || /^([A-Z][a-z]+\s?)+…?$/.test(bare);
 }
 
 /** Whether text noted by an import or export is a remark for people: a sentence or a phrase that begins as one, on one line. */

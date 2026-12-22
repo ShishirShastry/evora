@@ -228,8 +228,9 @@ export function transformSource(file: string, source: string, runtime = '/src/i1
         return;
       case 'CallExpression': {
         // `${name.toLowerCase()}` in a sentence: German keeps its nouns' capitals, so the language decides.
+        // Only where words are sure to be shown: elsewhere it may be a search, a file's name or a command's id.
         const callee = node.callee as Node;
-        if (callee.type === 'MemberExpression' && !callee.computed && !callee.optional && (callee.property as Node).name === 'toLowerCase' && (node.arguments as Node[]).length === 0) {
+        if (wanted === hasWords && callee.type === 'MemberExpression' && !callee.computed && !callee.optional && (callee.property as Node).name === 'toLowerCase' && (node.arguments as Node[]).length === 0) {
           usesLower = true;
           out.appendLeft(node.start, '__l(');
           out.overwrite((callee.object as Node).end, node.end, ')');
@@ -505,8 +506,8 @@ export function transformSource(file: string, source: string, runtime = '/src/i1
         return;
       }
       case 'MemberExpression':
-        // ['Enter', 'Escape'].includes(key): a list to look in, not to show. One that is mapped is made into something.
-        if ((node.object as Node).type === 'ArrayExpression' && (node.property as Node).name !== 'map') visitCode(node.object as Node);
+        // ['Enter', 'Escape'].includes(key): a list to look in, not to show. One that is mapped, filtered or joined is made into something.
+        if ((node.object as Node).type === 'ArrayExpression' && !['map', 'filter', 'join'].includes((node.property as Node).name as string)) visitCode(node.object as Node);
         else visit(node.object as Node);
         if (node.computed) visit(node.property as Node);
         return;
