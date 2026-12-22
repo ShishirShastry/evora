@@ -228,7 +228,13 @@ export function mirrorId(instanceId: NodeId, sourceId: NodeId): NodeId {
 function mergeOverrides(base: InstanceOverrides, extra: InstanceOverrides | undefined): InstanceOverrides {
   if (!extra) return base;
   const merged: Record<NodeId, Props> = { ...base };
-  for (const id in extra) merged[id] = { ...(base[id] ?? {}), ...extra[id] };
+  for (const id in extra) {
+    const own = base[id] ?? {};
+    const props: Props = { ...own, ...extra[id] };
+    // What is changed further in is laid over in the same way, at every depth.
+    if (own.overrides && extra[id]?.overrides) props.overrides = mergeOverrides(own.overrides as InstanceOverrides, extra[id].overrides as InstanceOverrides);
+    merged[id] = props;
+  }
   return merged;
 }
 
@@ -237,7 +243,16 @@ function overridesBeyond(now: InstanceOverrides, base: InstanceOverrides): Insta
   const out: Record<NodeId, Props> = {};
   for (const id in now) {
     const props: Props = {};
-    for (const key in now[id]) if (!same((now[id] as Props)[key], base[id]?.[key])) props[key] = (now[id] as Props)[key];
+    for (const key in now[id]) {
+      const value = (now[id] as Props)[key];
+      const before = base[id]?.[key];
+      if (same(value, before)) continue;
+      if (key !== 'overrides' || !before) props[key] = value;
+      else {
+        const deeper = overridesBeyond(value as InstanceOverrides, before as InstanceOverrides);
+        if (Object.keys(deeper).length > 0) props[key] = deeper;
+      }
+    }
     if (Object.keys(props).length > 0) out[id] = props;
   }
   return out;
@@ -473,8 +488,10 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
       const replaced = had === null ? undefined : doc.nodes[had];
       const swapped = doc.nodes[next.componentId];
       if (isFrame(replaced) && isFrame(swapped)) {
-        if (next.width === replaced.width) next.width = swapped.width;
-        if (next.height === replaced.height) next.height = swapped.height;
+        // A size that came from hugging the old content is not one the designer gave it.
+        const hugged = replaced.layoutMode !== 'NONE';
+        if (next.width === replaced.width || (hugged && next.layoutSizingHorizontal === 'HUG')) next.width = swapped.width;
+        if (next.height === replaced.height || (hugged && next.layoutSizingVertical === 'HUG')) next.height = swapped.height;
       }
     }
     // Where the instance has its own value, the component's style or variable for it does not apply.

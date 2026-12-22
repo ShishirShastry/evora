@@ -29,6 +29,9 @@ them together with Phase 10.
 
 - Variable links in files saved by current versions of Figma were lost on opening.
 - A hidden layer in an Auto Layout frame keeps its size when the frame is resized.
+- A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
+- **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
+- Granting a request for access lists the person under **People with access** at once.
 
 ## [1.3.0] - 2026-12-21
 

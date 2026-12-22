@@ -16,8 +16,11 @@ export const RESTRICTED_COMMANDS: ReadonlySet<string> = new Set([
   'edit.copyAsCss',
   'edit.copyProperties',
   'file.export',
+  'file.exportAnimation',
+  'file.exportDesign',
   'file.save',
   'file.saveAs',
+  'file.saveSketch',
   'file.tokens',
   'view.inspectTab',
 ]);

@@ -239,8 +239,12 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
       const same = Math.abs(node.width - from.width) < 0.01 && Math.abs(node.height - from.height) < 0.01;
       const parent = doc.nodes[mirrorOf];
       const inFlow = isFrame(parent) && parent.layoutMode !== 'NONE' && node.layoutPositioning !== 'ABSOLUTE';
-      // Hugging its content sizes only what lays its content out.
-      const hugs = isFrame(node) && node.layoutMode === 'NONE' ? ['FIXED', 'HUG'] : ['FIXED'];
+      // Hugging its content sizes only what lays out content that shows.
+      const empty = isFrame(node) && getChildIds(doc, node.id).every((id) => {
+        const child = doc.nodes[id];
+        return isLayer(child) && (!child.visible || child.layoutPositioning === 'ABSOLUTE');
+      });
+      const hugs = isFrame(node) && (node.layoutMode === 'NONE' || empty) ? ['FIXED', 'HUG'] : ['FIXED'];
       const free = hugs.includes(node.layoutSizingHorizontal) && hugs.includes(node.layoutSizingVertical) && node.type !== 'GROUP' && node.type !== 'BOOLEAN_OPERATION' && (node.type !== 'TEXT' || node.textAutoResize === 'NONE') && !(inFlow && isFrame(parent) && parent.counterAxisAlignItems === 'STRETCH');
       // An instance shown as another component has that one's size, which is given to be sure of it.
       const swapped = from !== source && (node.width !== source.width || node.height !== source.height);
