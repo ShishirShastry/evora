@@ -239,8 +239,12 @@ export function figOverridesOut(instance: FrameNode, ctx: FigOverrideOutContext)
       const same = Math.abs(node.width - from.width) < 0.01 && Math.abs(node.height - from.height) < 0.01;
       const parent = doc.nodes[mirrorOf];
       const inFlow = isFrame(parent) && parent.layoutMode !== 'NONE' && node.layoutPositioning !== 'ABSOLUTE';
-      const free = node.layoutSizingHorizontal === 'FIXED' && node.layoutSizingVertical === 'FIXED' && node.type !== 'GROUP' && node.type !== 'BOOLEAN_OPERATION' && (node.type !== 'TEXT' || node.textAutoResize === 'NONE') && !(inFlow && isFrame(parent) && parent.counterAxisAlignItems === 'STRETCH');
-      if (!same && free && (settled || inFlow)) entry(here).size = { x: node.width, y: node.height };
+      // Hugging its content sizes only what lays its content out.
+      const hugs = isFrame(node) && node.layoutMode === 'NONE' ? ['FIXED', 'HUG'] : ['FIXED'];
+      const free = hugs.includes(node.layoutSizingHorizontal) && hugs.includes(node.layoutSizingVertical) && node.type !== 'GROUP' && node.type !== 'BOOLEAN_OPERATION' && (node.type !== 'TEXT' || node.textAutoResize === 'NONE') && !(inFlow && isFrame(parent) && parent.counterAxisAlignItems === 'STRETCH');
+      // An instance shown as another component has that one's size, which is given to be sure of it.
+      const swapped = from !== source && (node.width !== source.width || node.height !== source.height);
+      if ((!same || swapped) && free && (settled || inFlow)) entry(here).size = { x: node.width, y: node.height };
       if (isFrame(node) && node.kind === 'INSTANCE') {
         // What an instance in it holds is that instance's, one step further along the path.
         const shown = node.componentId === null ? undefined : doc.nodes[node.componentId];

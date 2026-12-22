@@ -24,7 +24,7 @@ type Changes = Record<string, Record<string, unknown>>;
 /** Changes inside an instance, without their links: some are only implied by the change, and all show in the instance's layers. */
 function changesOnly(changes: Changes): Changes {
   const out: Changes = {};
-  for (const [id, { boundVariables: _bound, styleRefs: _styles, overrides, ...rest }] of Object.entries(changes)) out[id] = { ...rest, ...(overrides ? { overrides: changesOnly(overrides as Changes) } : {}) };
+  for (const [id, { boundVariables: _bound, styleRefs: _styles, overrides, ...rest }] of Object.entries(changes)) out[id] = { ...rest, ...(overrides && Object.keys(overrides).length > 0 ? { overrides: changesOnly(overrides as Changes) } : {}) };
   return out;
 }
 

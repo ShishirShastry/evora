@@ -1507,6 +1507,17 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     const result = change({ ...before, nodes: part });
     for (const id in result.nodes) if (result.nodes[id] !== part[id]) moved[id] = result.nodes[id] as DesignNode;
   };
+  // An instance inside another that is given a size of its own has it from the start: what it holds is placed from
+  // where its component has it, once, and not from where the size it had by its source would have moved it.
+  const given = new Map<NodeId, { width: number; height: number }>();
+  for (const { chain, width, height } of resized) {
+    let id = chain[0] as NodeId;
+    for (const step of chain.slice(1)) id = mirrorId(id, step);
+    const node = nodeOf(id);
+    if (!isLayer(node) || node.type !== 'FRAME' || node.kind !== 'INSTANCE') continue;
+    given.set(id, { width, height });
+    moved[id] = { ...node, width, height };
+  }
   const scaledByTool: { id: NodeId; factor: number }[] = [];
   const depth = new Map<NodeId, number>();
   const depthOf = (id: NodeId): number => {
@@ -1517,7 +1528,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     depth.set(id, value);
     return value;
   };
-  const sizedInstances = Object.values(doc.nodes).filter((node): node is LayerNode => {
+  const sizedInstances = Object.keys(doc.nodes).map((id) => nodeOf(id) as DesignNode).filter((node): node is LayerNode => {
     if (!isLayer(node) || node.type !== 'FRAME' || node.kind !== 'INSTANCE' || !node.componentId) return false;
     const component = doc.nodes[node.componentId];
     return isLayer(component) && (component.width !== node.width || component.height !== node.height);
@@ -1536,7 +1547,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           const child = whole.nodes[childId];
           const source = isLayer(child) && child.sourceId ? nodeOf(child.sourceId) : undefined;
           if (isLayer(child) && isLayer(source)) {
-            reset[childId] = { x: source.x, y: source.y, width: source.width, height: source.height, ...(child.type === 'VECTOR' && source.type === 'VECTOR' ? { network: source.network } : {}) };
+            reset[childId] = { x: source.x, y: source.y, width: source.width, height: source.height, ...given.get(childId), ...(child.type === 'VECTOR' && source.type === 'VECTOR' ? { network: source.network } : {}) };
           }
           back(childId);
         }

@@ -449,16 +449,16 @@ export class FigOverrideReader {
         if (entry.assignments.slots.length > 0) ctx.miss('Slots filled in instances inside other instances (shown as their component has them)');
       }
 
-      // Figma changes a font, or a text with its lists, as one: what is as in the component is not a change here.
+      // Figma changes a font, or a text with its lists, as one: what stays as it was is not a change here.
       const component = shown ? ctx.nodes[ctx.idOf(shown)] : undefined;
       for (const bundle of TOGETHER) {
         const alike: string[] = [];
         for (const key of bundle) {
           if (!(key in props)) continue;
-          const value = JSON.stringify(((component && ROOT_OVERRIDABLE.includes(key) ? component : source) as unknown as Props)[key]);
-          let plain = JSON.stringify(props[key]) === value;
-          for (const level of levels) if (plain && level.converted && key in level.converted.props) plain = JSON.stringify(level.converted.props[key]) === value;
-          if (plain) alike.push(key);
+          // What it is before this change: as an instance further in has it, or as in the component.
+          let value = ((component && ROOT_OVERRIDABLE.includes(key) ? component : source) as unknown as Props)[key];
+          for (const level of levels) if (level.converted && key in level.converted.props) value = level.converted.props[key];
+          if (JSON.stringify(props[key]) === JSON.stringify(value)) alike.push(key);
         }
         if (alike.length < bundle.filter((key) => key in props).length) for (const key of alike) delete props[key];
       }

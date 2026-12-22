@@ -338,7 +338,8 @@ export function applyConstraints(
   for (const childId of getChildIds(doc, frameId)) {
     const child = doc.nodes[childId];
     if (!isLayer(child)) continue;
-    if (flows && child.visible && child.layoutPositioning === 'AUTO') continue;
+    // (A hidden one keeps its size and place for when it is shown and takes its turn in the flow again.)
+    if (flows && child.layoutPositioning === 'AUTO') continue;
     const h = constrainAxis(child.constraints.horizontal, child.x, child.width, beforeWidth, afterWidth);
     const v = constrainAxis(child.constraints.vertical, child.y, child.height, beforeHeight, afterHeight);
     const box: Partial<Box> = {};

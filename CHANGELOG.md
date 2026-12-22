@@ -18,6 +18,18 @@ them together with Phase 10.
 - **Tidy up** (Ctrl+Alt+Shift+T): arranges the selected layers in an even row, column or grid.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
 
+- Saving as `.fig` keeps prototypes (click, drag and every other trigger, actions, transitions, overlays, scrolling and flows), changes made inside instances, component properties, variants, slots, constraints, guides, smoothed corners, and links to variables on corners, border sides, shadows, gradients and layout grids, all in Figma's own fields. Slot limits, measurement positions and grid size limits now use Figma's fields too.
+- Opening a `.fig` file reads instance slots, links and changes at every depth inside library components, and video interactions.
+
+### Changed
+
+- Large files open much faster: laying out many Auto Layout frames at once no longer slows down with the size of the whole file.
+
+### Fixed
+
+- Variable links in files saved by current versions of Figma were lost on opening.
+- A hidden layer in an Auto Layout frame keeps its size when the frame is resized.
+
 ## [1.3.0] - 2026-12-21
 
 ### Added

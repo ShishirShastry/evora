@@ -402,6 +402,21 @@ describe('components in .fig files', () => {
     expect(named(changes, 'Picture')).toMatchObject({ horizontalConstraint: 'STRETCH', verticalConstraint: 'SCALE' });
   });
 
+  it('keeps the size and layers of an instance swapped for a bigger component inside another, and of a hidden layer in a layout', async () => {
+    const s = setup();
+    const big = s.component(s.add('FRAME', s.page, { name: 'Big', x: 0, y: 500, width: 90, height: 50, fills: [solidPaint(GREEN)] }));
+    const dot = s.add('RECTANGLE', big, { name: 'Dot', x: 10, y: 10, width: 30, height: 30, fills: [solidPaint(RED)], constraints: { horizontal: 'SCALE', vertical: 'STRETCH' } });
+    s.act((doc) => patchNode(doc, s.button, { layoutMode: 'HORIZONTAL', itemSpacing: 4, counterAxisSpacing: 4, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }));
+    s.act((doc) => patchNode(doc, s.label, { constraints: { horizontal: 'STRETCH', vertical: 'STRETCH' } }));
+    const use = s.instance(s.button, s.page, { x: 500, y: 0 });
+    s.act((doc) => patchNodes(doc, { [use]: { name: 'Use' }, [mirrorId(use, s.label)]: { visible: false } }));
+    s.act((doc) => swapInstances(doc, [mirrorId(use, s.glyph)], big));
+    const { doc } = await trip(s.doc());
+    const shown = Object.values(doc.nodes).filter((node): node is LayerNode => node.type !== 'PAGE' && node.name === 'Dot');
+    expect(shown.map((node) => [node.x, node.y, node.width, node.height])).toEqual([[10, 10, 30, 30], [10, 10, 30, 30]]);
+    expect((s.doc().nodes[dot] as LayerNode).width).toBe(30);
+  });
+
   it('keeps component properties: what they are, what is bound to them and what instances give them', async () => {
     const s = setup();
     const show = s.made((doc) => addComponentProp(doc, s.button, 'BOOLEAN', 'Has icon'));
