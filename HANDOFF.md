@@ -112,8 +112,9 @@ How to run and check the project: [README.md](README.md).
 - **Letters one at a time** (`cursive.ts`, used by `glyphEdges`): zero-width joiners keep Arabic letters in their joined form along a path. Chrome only heeds a joiner at the end of a string when the text is right to left, hence the mark in `JOINS_NEXT`.
 - **PDF**: `writtenAsText` checks the runs as laid out (markers and ellipsis included); a layer with a run neither its font nor the standard fonts can write becomes a picture.
 - **Language**: optional `TextNode.language` (BCP 47, `language.ts`; empty = not said), carried in `CharacterStyle.language` to the canvas's `lang`, fontkit's language system, `xml:lang`, HTML `lang` and the editor.
+- **Files and plugins**: `.fig` holds the direction per paragraph (`TextLineData.sourceDirectionality`; paragraphs that disagree are read as AUTO, with a note). Figma's `textLanguage` is read but not written, because no file seen has a value in it to copy the form of; Evora's own goes in its plugin data (`figLanguageOut`). `.sketch` keeps both in the layer's `userInfo.evora` (`sketchEvora.ts`). Both can be overridden in instances (`OVERRIDABLE`). Plugins: `evora.setProperties` with `direction`, `language`.
 - **Tests**: `src/right-to-left.test.ts`, `e2e/right-to-left.spec.ts`; the Noto Sans Arabic subset in `e2e/fixtures/fonts` (OFL) is for tests only.
-- **Not done**: joining across a style change inside a word, hyphenation, language in `.fig`/`.sketch`, setting `direction`/`language` from Figma plugins, SwiftUI/Compose direction, hanging punctuation for right-to-left lines.
+- **Not done**: joining across a style change inside a word, hyphenation, setting `direction`/`language` through MCP or the `figma` object (Figma's plugin API has neither), SwiftUI/Compose direction, hanging punctuation for right-to-left lines.
 
 ## Motion: canvas playback, auto-keyframing, presets, code, animated SVG (unreleased, no schema change)
 

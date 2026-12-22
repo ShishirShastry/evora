@@ -31,6 +31,7 @@ them together with Phase 10.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
 - Right-to-left text: lines that mix Arabic, Hebrew or another right-to-left script with left-to-right text or numbers are shown in the order they are read, on the canvas, on paths, in outlined text and in SVG and PDF.
 - **Language** for a text layer (Type details): picks a font's letterforms for that language, decides capitals, and goes into SVG and HTML code.
+- A text's direction and language can be changed in one instance of a component, stay in `.fig` and `.sketch` files saved here (Figma and Sketch do not show the language), and can be set by plugins. Plugins made for Figma can also set `textWrapStyle` and `leadingTrim`.
 - **Interface languages**: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese beside English. Choose one with View ▸ **Language…** or the button in the file browser; the desktop app's menus and dialogs follow. The translations have not been checked by native speakers yet; corrections are welcome (`i18n/README.md`).
 - **Arrow** tool (Shift+L), and an end of its own for each end of a line: an arrowhead (a reversed triangle is new), or a flat, round or square end.
 - **Line style** for strokes: dashed, dotted, or a dash pattern of your own, with a choice of dash ends; and a **Miter angle** for pointed corners.

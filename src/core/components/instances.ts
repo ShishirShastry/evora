@@ -71,6 +71,9 @@ export const OVERRIDABLE: readonly string[] = [
   'listType',
   'paragraphSpacing',
   'styleRanges',
+  // An instance may hold a translation of its component's text.
+  'direction',
+  'language',
   // A component used inside the component: which one it is, what was changed in it, and what its properties are set to.
   'componentId',
   'overrides',

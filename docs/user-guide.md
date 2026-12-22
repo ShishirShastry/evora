@@ -436,7 +436,7 @@ Line breaking keeps emoji and Indic conjuncts whole and breaks Chinese and Japan
 
 **Right-to-left text.** Arabic, Hebrew and other right-to-left scripts are drawn, wrapped, edited and exported in the order they are read, also when a line mixes them with English or numbers. Each paragraph takes its direction from its first letter; **Text direction** under **Type details** sets it for the whole layer. Text on a path runs right to left too, with Arabic letters joined.
 
-**Language.** **Type details ▸ Language** says what language a layer is in: pick a name or type a code such as `pt-BR`. Fonts with letterforms of their own for a language use them, capitals follow its rules (Turkish İ), the browser can check spelling in it, and it is written to SVG and to HTML code. `.fig` and `.sketch` files do not keep it yet.
+**Language.** **Type details ▸ Language** says what language a layer is in: pick a name or type a code such as `pt-BR`. Fonts with letterforms of their own for a language use them, capitals follow its rules (Turkish İ), the browser can check spelling in it, and it is written to SVG and to HTML code. An instance of a component can have a language and a direction of its own, for a translated text. Both are kept in `.fig` and `.sketch` files you save and open again here; Figma and Sketch do not show the language.
 
 Limits: an Arabic word that is styled in parts (one letter in another colour, say) is drawn unjoined where the style changes. Typing with an input method (for Chinese, Japanese, Korean and similar) is built but untested.
 

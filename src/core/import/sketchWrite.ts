@@ -18,6 +18,7 @@ import {
 } from '../document/schema';
 import { writeZip, type ZipEntry } from '../files/zip';
 import { getChildIds } from '../scene/tree';
+import { evoraTextOut } from './sketchEvora';
 import { shapeNetwork } from '../vector/shapes';
 import { miterLimitOf, strokeCapOf } from '../vector/strokeStyle';
 
@@ -322,6 +323,7 @@ export function writeSketch(source: Document, images: Readonly<Record<string, { 
       ...common(node, 'text'),
       style,
       attributedString: { _class: 'attributedString', string: node.characters, attributes: runs },
+      ...evoraTextOut(node),
       automaticallyDrawOnUnderlyingPath: false,
       dontSynchroniseWithSymbol: false,
       glyphBounds: `{{0, 0}, {${round(node.width)}, ${round(node.height)}}}`,
