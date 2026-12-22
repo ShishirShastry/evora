@@ -908,10 +908,14 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   // text measures: what was measured is forgotten, and text layers are sized to their content again.
   useEffect(
     () =>
-      onFontsSettled(() => {
-        resetTextMeasurements();
-        store.getState().refitText();
-      }),
+      onFontsSettled(
+        () => {
+          resetTextMeasurements();
+          store.getState().refitText();
+        },
+        // Not in the middle of a drag, which works from the document as it began. Text being typed is to be seen in its font.
+        () => store.getState().gesture !== null && store.getState().editingTextId === null,
+      ),
     [store],
   );
 

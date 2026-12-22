@@ -94,13 +94,18 @@ const LONGEST_WAIT = 3000;
  * Like `onFontsLoaded`, for work that can take long: in a large file, laying
  * out all text again. While the callback is quick it is called for each font
  * at once. Once it took longer, fonts that arrive together are taken together,
- * so that a file with thirty of them is not laid out thirty times.
+ * so that a file with thirty of them is not laid out thirty times, and are
+ * left waiting while `busy` says that something is going on.
  */
-export function onFontsSettled(callback: () => void): () => void {
+export function onFontsSettled(callback: () => void, busy: () => boolean = () => false): () => void {
   let took = 0;
   let since = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const run = (): void => {
+    if (took >= QUICK && busy()) {
+      timer = setTimeout(run, QUIET);
+      return;
+    }
     timer = null;
     const start = performance.now();
     callback();
