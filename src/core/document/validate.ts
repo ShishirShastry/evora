@@ -116,6 +116,7 @@ import { normalizeRanges } from '../text/ranges';
 import { applyLayerExtras, cleanRegionFills, vertexExtras } from './validateExtras';
 import { applyDrawExtras } from './validateDraw';
 import { motionOf, prototypeSettingsOf } from './motionTypes';
+import { siteSettingsOf } from '../site/settings';
 
 export interface RepairResult {
   doc: Document;
@@ -1005,6 +1006,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     };
     const settings = prototypeSettingsOf(raw.prototypeSettings);
     if (settings) page.prototypeSettings = settings;
+    const website = siteSettingsOf(raw.website);
+    if (website) page.website = website;
     const measurements = measurementsOf(raw.measurements);
     if (measurements && measurements.length > 0) page.measurements = measurements;
     const categories = annotationCategoriesOf(raw.annotationCategories);
