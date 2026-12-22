@@ -48,6 +48,7 @@ export type IconName =
   | 'textMiddle'
   | 'textBottom'
   | 'corners'
+  | 'code'
   | 'vector'
   | 'pen'
   | 'pencil'
@@ -158,6 +159,7 @@ const PATHS: Record<IconName, ReactNode> = {
   textTop: <path {...s} d="M2.5 2.5h11M8 13.5V6M5.5 8.5L8 6l2.5 2.5" />,
   textMiddle: <path {...s} d="M2.5 8h11M8 2v3.5M6.3 4L8 5.5 9.7 4M8 14v-3.5M6.3 12L8 10.5 9.7 12" />,
   textBottom: <path {...s} d="M2.5 13.5h11M8 2.5V10M5.5 7.5L8 10l2.5-2.5" />,
+  code: <path {...s} d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5M9 3.5l-2 9" />,
   corners: <path {...s} d="M2.5 6V4.5a2 2 0 0 1 2-2H6M10 2.5h1.5a2 2 0 0 1 2 2V6M13.5 10v1.5a2 2 0 0 1-2 2H10M6 13.5H4.5a2 2 0 0 1-2-2V10" />,
   vector: (
     <>

@@ -112,6 +112,7 @@ import { canvasMedia, setCanvasMedia, setPlayAll } from './canvasMedia';
 import { openBatchRename } from './batchRename';
 import { frameSelection, resizeSelectionToFit, tidyUpSelection } from './layoutShortcuts';
 import { nudgeAmounts, openNudgeAmount } from './nudge';
+import { openCodeLayer } from './codeLayers';
 import { openWebsite } from './website';
 import { openLayerSearch } from './layerSearch';
 import type { VisionSimulation } from '../core';
@@ -1177,6 +1178,7 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyK', ctrl: true, shift: true }],
     run: ({ app }) => app.placeImage(),
   },
+  { id: 'file.codeLayer', label: 'Add code layer…', group: 'File', enabled: (state) => !state.readOnly, run: () => openCodeLayer(null) },
   { id: 'file.import', label: 'Import file…', group: 'File', run: ({ app }) => app.importFile?.() },
   { id: 'file.saveSketch', label: 'Save a copy as .sketch…', group: 'File', run: ({ app }) => app.saveSketch?.() },
   { id: 'file.home', label: 'Back to files', group: 'File', run: ({ app }) => app.goHome() },
