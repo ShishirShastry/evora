@@ -94,6 +94,8 @@ export interface VectorGroup {
   items: VectorItem[];
   /** For a layer: how many of the first items are its own fills, which an inner shadow is painted over. */
   fills?: number;
+  /** For SVG: the CSS class of the group's element (animated SVG). */
+  className?: string;
 }
 
 export type VectorItem = VectorFill | VectorStroke | VectorText | VectorGroup;
