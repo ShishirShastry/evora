@@ -38,6 +38,8 @@ interface Settled {
   from: Version;
   /** What the outcome depended on beside the nodes. */
   basis: readonly unknown[];
+  /** Nodes the pass changes every time, and another changes back (see `settle`). */
+  resting: readonly NodeId[];
 }
 
 /** Things kept for all versions of a document together (see `familyOf`). */
@@ -219,6 +221,8 @@ export interface Touched {
   ids: NodeId[];
   deep: NodeId[];
   left: NodeId[];
+  /** The nodes that were said to be at rest when the pass was settled. */
+  resting: readonly NodeId[];
 }
 
 /**
@@ -226,17 +230,22 @@ export interface Touched {
  * it had nothing to do): on any later version it has nothing to do either for
  * a layer when nothing the outcome for that layer depends on changed after
  * `from`. `basis` is what else the outcome depended on.
+ *
+ * `resting` are nodes for which that is not so: the pass would change them,
+ * and what follows it would change them back. The pass may leave them alone
+ * for as long as nothing round them changes, and has to look at them when
+ * something does.
  */
-export function settle(pass: string, from: NodeMap, to: NodeMap, basis: readonly unknown[] = []): void {
+export function settle(pass: string, from: NodeMap, to: NodeMap, basis: readonly unknown[] = [], resting: readonly NodeId[] = []): void {
   const at = versionOf(from);
   const version = versionOf(to);
   if (at.family !== version.family) return;
-  (version.settled ??= new Map()).set(pass, { from: at, basis });
+  (version.settled ??= new Map()).set(pass, { from: at, basis, resting });
 }
 
 /** Everything that changed since a pass was last settled on the same basis, or null when it has to look at the whole document. */
 export function touchedSince(pass: string, nodes: NodeMap, basis: readonly unknown[] = []): Touched | null {
-  const touched: Touched = { ids: [], deep: [], left: [] };
+  const touched: Touched = { ids: [], deep: [], left: [], resting: [] };
   let end: Version | null = null;
   for (let version: Version | null = versions.get(nodes) ?? null; version; version = version.parent) {
     if (version === end) return touched;
@@ -244,6 +253,7 @@ export function touchedSince(pass: string, nodes: NodeMap, basis: readonly unkno
       const mark: Settled | undefined = version.settled?.get(pass);
       if (mark && mark.basis.length === basis.length && mark.basis.every((value, i) => value === basis[i])) {
         end = mark.from;
+        touched.resting = mark.resting;
         if (version === end) return touched;
       }
     }

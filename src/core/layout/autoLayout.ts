@@ -735,6 +735,7 @@ export function applyAutoLayout(doc: Document, measurer: TextMeasurer, everythin
   if (touched) {
     changed = new Set([...touched.ids, ...touched.left]);
     if (changed.size === 0) return doc;
+    for (const id of besides(doc, changed, touched.resting)) changed.add(id);
   } else if (!hasLayout(doc)) {
     settle(PASS, doc.nodes, doc.nodes, basis);
     return doc;
@@ -752,8 +753,30 @@ export function applyAutoLayout(doc: Document, measurer: TextMeasurer, everythin
     }
     return next;
   });
-  settle(PASS, doc.nodes, result.nodes, basis);
+  settle(PASS, doc.nodes, result.nodes, basis, touched?.resting);
   return result;
+}
+
+/**
+ * Remembers that a document is at rest although a layout would change it: it
+ * would be changed back by what follows the layout (`restoreLayout`). `laid`
+ * is the document as the layout leaves it.
+ */
+export function restAt(doc: Document, laid: Document, measurer: TextMeasurer): void {
+  const basis = [measurer, textLayoutEpoch()];
+  const known = touchedSince(PASS, doc.nodes, basis)?.resting ?? [];
+  settle(PASS, doc.nodes, doc.nodes, basis, [...new Set([...known, ...changedIds(doc.nodes, laid.nodes)])]);
+}
+
+/** The nodes at rest that share the outermost layer they are in with something that changed: a layout reads nothing further away. */
+function besides(doc: Document, changed: ReadonlySet<NodeId>, resting: readonly NodeId[]): NodeId[] {
+  if (resting.length === 0) return [];
+  const outermost = (id: NodeId): NodeId => {
+    const above = getAncestorIds(doc, id);
+    return above.length < 2 ? id : (above[above.length - 2] as NodeId);
+  };
+  const near = new Set([...changed].map(outermost));
+  return resting.filter((id) => doc.nodes[id] && near.has(outermost(id)));
 }
 
 /** The name under which it is remembered that a document's layouts are in order. */

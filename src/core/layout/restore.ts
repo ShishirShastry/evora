@@ -8,7 +8,7 @@ import { fitTextRanges } from '../text/ranges';
 import { applyRangeTokens } from '../text/rangeTokens';
 import { syncInstances } from '../components/instances';
 import { applyTokens } from '../tokens/tokens';
-import { applyAutoLayout } from './autoLayout';
+import { applyAutoLayout, restAt } from './autoLayout';
 
 /** More rounds than any real nesting needs; a document that has not settled by then is left as it is. */
 const MAX_ROUNDS = 8;
@@ -42,7 +42,10 @@ export function restoreLayout(previous: Document, next: Document, measurer: Text
     // Some documents never come to rest: an instance says that a layer fills its frame where there is no room to fill, so
     // the layout takes that away and the instance puts it back. A round that ends in what it started from would only be
     // followed by more of the same.
-    if (sameContent(doc, fitted)) break;
+    if (sameContent(doc, fitted)) {
+      restAt(doc, laid, measurer);
+      break;
+    }
     doc = fitted;
   }
   return doc;
