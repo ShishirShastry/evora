@@ -18,12 +18,13 @@ export type Value = number | string | boolean | RGB;
 
 export class ExpressionError extends Error {}
 
-type Token = { kind: 'number'; value: number } | { kind: 'string'; value: string } | { kind: 'variable'; value: string } | { kind: 'colour'; value: RGB } | { kind: 'word'; value: string } | { kind: 'op'; value: string };
+export type ExpressionToken = { kind: 'number'; value: number } | { kind: 'string'; value: string } | { kind: 'variable'; value: string } | { kind: 'colour'; value: RGB } | { kind: 'word'; value: string } | { kind: 'op'; value: string };
 
 const OPERATORS = ['==', '!=', '<=', '>=', '&&', '||', '+', '-', '*', '/', '%', '<', '>', '!', '(', ')'];
 
-function tokenize(source: string): Token[] {
-  const tokens: Token[] = [];
+/** The words, numbers, names and signs of an expression, in order. */
+export function expressionTokens(source: string): ExpressionToken[] {
+  const tokens: ExpressionToken[] = [];
   let i = 0;
   while (i < source.length) {
     const ch = source[i] as string;
@@ -112,10 +113,10 @@ function number(value: Value, what: string): number {
  * says what is wrong when the expression cannot be read or worked out.
  */
 export function evaluate(source: string, lookup: (name: string) => Value | null): Value {
-  const tokens = tokenize(source);
+  const tokens = expressionTokens(source);
   if (tokens.length === 0) throw new ExpressionError('The expression is empty');
   let at = 0;
-  const peek = (): Token | undefined => tokens[at];
+  const peek = (): ExpressionToken | undefined => tokens[at];
   const takeOp = (...ops: string[]): string | null => {
     const token = peek();
     if (token && ((token.kind === 'op' && ops.includes(token.value)) || (token.kind === 'word' && ops.includes(token.value)))) {

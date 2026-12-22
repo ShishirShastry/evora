@@ -26,16 +26,21 @@ them together with Phase 10.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
 - Right-to-left text: lines that mix Arabic, Hebrew or another right-to-left script with left-to-right text or numbers are shown in the order they are read, on the canvas, on paths, in outlined text and in SVG and PDF.
 - **Language** for a text layer (Type details): picks a font's letterforms for that language, decides capitals, and goes into SVG and HTML code.
+- **Interface languages**: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese beside English. Choose one with View ▸ **Language…** or the button in the file browser; the desktop app's menus and dialogs follow. The translations have not been checked by native speakers yet; corrections are welcome (`i18n/README.md`).
 - **Arrow** tool (Shift+L), and an end of its own for each end of a line: an arrowhead (a reversed triangle is new), or a flat, round or square end.
 - **Line style** for strokes: dashed, dotted, or a dash pattern of your own, with a choice of dash ends; and a **Miter angle** for pointed corners.
 - **Paint bucket** (Shift+B): click or drag over the areas of a shape to give each a colour of its own.
 - **Eraser** (E) rubs parts out of shapes and lines, and **Knife** (X) cuts them apart along a dragged line, or at a click.
 - Lines and text can take part in boolean groups: a line with the width of its stroke, text with its letters. **Include strokes** and **Include text** in the Boolean group section turn that on and off.
 - `.fig` files keep arrowheads and the ends of lines, corner radii of vectors and their points, miter limits, and the colours of a vector's areas, in both directions.
+- Saving as `.fig` keeps prototypes (click, drag and every other trigger, actions, transitions, overlays, scrolling and flows), changes made inside instances, component properties, variants, slots, constraints, guides, smoothed corners, and links to variables on corners, border sides, shadows, gradients and layout grids, all in Figma's own fields. Slot limits, measurement positions and grid size limits now use Figma's fields too.
+- Opening a `.fig` file reads instance slots, links and changes at every depth inside library components, and video interactions.
 
 ### Changed
 
 - Large files are much quicker to work in: pointing at, clicking and dragging a selection box over pages with thousands of layers, and panning them, no longer slow down with every layer on the page.
+- Large files open much faster: laying out many Auto Layout frames at once no longer slows down with the size of the whole file.
+- `.fig` files with thousands of icons made of combined shapes (union, subtract and so on) open. Before, opening a kit like that did not finish.
 
 ### Fixed
 
@@ -49,6 +54,13 @@ them together with Phase 10.
 - **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
 - Granting a request for access lists the person under **People with access** at once.
 - An animation's CSS colours text with `color` (not `background-color`), and gives layers of the same name a class each.
+- Variable links in files saved by current versions of Figma were lost on opening.
+- A hidden layer in an Auto Layout frame keeps its size when the frame is resized.
+- An instance keeps what its component changed two or more instances deep when the instance changes something else there; before, the component's changes at that depth were lost in it.
+- Swapping an instance that hugged its content gives it the size of the new component.
+- An instance resized inside a component holds its layers in the right places wherever that component is used, and after a swap that keeps its size; before, they were placed as if it had never been resized.
+- An instance swapped for another component keeps its size when the layer it replaced is resized in the main component.
+- A setting that only an instance has, such as how sharp a corner may be, is kept when the instance is rebuilt.
 
 ## [1.3.0] - 2026-12-21
 

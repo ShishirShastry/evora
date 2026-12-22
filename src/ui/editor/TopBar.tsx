@@ -173,7 +173,7 @@ export function FileHeader() {
         >
           <span
             aria-hidden="true"
-            className={`inline-block h-1.5 w-1.5 rounded-full transition-colors duration-300 ${tone === 'bad' ? 'bg-danger' : tone === 'ok' ? 'bg-success' : 'bg-[#f5a524]'}`}
+            className={`inline-block h-1.5 w-1.5 flex-none rounded-full transition-colors duration-300 ${tone === 'bad' ? 'bg-danger' : tone === 'ok' ? 'bg-success' : 'bg-[#f5a524]'}`}
           />
           {shared ? statusLabel(liveStatus, pending) : SAVE_LABELS[saveStatus]}
         </span>
@@ -254,8 +254,8 @@ export function ViewControls() {
 
   return (
     <header className="flex flex-none flex-col gap-3 border-b border-line px-2 py-2">
-      {/* Who is here, sharing and presenting, as Figma heads its properties panel. */}
-      <div className="flex min-w-0 items-center gap-1">
+      {/* Who is here, sharing and presenting, as Figma heads its properties panel. Longer words (German's) go on to a second line. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1 gap-y-1.5">
         <PresenceAvatars />
         <div className="flex-1" />
         <ShareButton />

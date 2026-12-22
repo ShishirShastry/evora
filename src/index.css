@@ -385,8 +385,11 @@ select.ev-field option {
   box-shadow: var(--ev-sunk);
 }
 .ev-segment {
+  /* As wide as each other, unless a longer word needs more. */
   flex: 1 1 0%;
   height: 26px;
+  padding: 0 4px;
+  white-space: nowrap;
   border: 0;
   border-radius: 7px;
   background: transparent;

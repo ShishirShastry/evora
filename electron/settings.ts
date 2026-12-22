@@ -1,11 +1,12 @@
 import { app, screen, type BrowserWindow, type Rectangle } from 'electron';
 import { join } from 'node:path';
 import { normalizeServerUrl, type DesktopSettings } from '../src/persistence/desktopContract.js';
+import { isLanguage } from '../src/i18n/languages.js';
 import { readJson, writeJson } from './jsonStore.js';
 
 /** The desktop app's own settings, in its data folder. */
 
-const DEFAULTS: DesktopSettings = { serverUrl: null, hostPort: 8787, checkUpdates: true };
+const DEFAULTS: DesktopSettings = { serverUrl: null, hostPort: 8787, checkUpdates: true, language: 'en' };
 const settingsPath = (): string => join(app.getPath('userData'), 'settings.json');
 
 export function loadSettings(): DesktopSettings {
@@ -16,7 +17,7 @@ export function loadSettings(): DesktopSettings {
 function sanitize(settings: DesktopSettings): DesktopSettings {
   const serverUrl = typeof settings.serverUrl === 'string' ? normalizeServerUrl(settings.serverUrl) : null;
   const hostPort = Number.isInteger(settings.hostPort) && settings.hostPort >= 1024 && settings.hostPort <= 65535 ? settings.hostPort : DEFAULTS.hostPort;
-  return { serverUrl, hostPort, checkUpdates: settings.checkUpdates !== false };
+  return { serverUrl, hostPort, checkUpdates: settings.checkUpdates !== false, language: isLanguage(settings.language) ? settings.language : 'en' };
 }
 
 export function saveSettings(patch: Partial<DesktopSettings>): DesktopSettings {
@@ -30,6 +31,7 @@ function pick(patch: Partial<DesktopSettings>): Partial<DesktopSettings> {
   if ('serverUrl' in patch) out.serverUrl = patch.serverUrl ?? null;
   if (typeof patch.hostPort === 'number') out.hostPort = patch.hostPort;
   if (typeof patch.checkUpdates === 'boolean') out.checkUpdates = patch.checkUpdates;
+  if (typeof patch.language === 'string') out.language = patch.language;
   return out;
 }
 

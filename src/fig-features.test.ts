@@ -418,7 +418,8 @@ describe('styles and variables in .fig files', () => {
     expect(named(changes, 'Primary')).toMatchObject({ styleType: 'FILL', styleDescription: 'Primary style' });
     const card = named(changes, 'Card');
     expect(((card.fillPaints as KiwiObject[])[0]!.colorVar as KiwiObject).dataType).toBe('ALIAS');
-    expect((card.variableConsumptionMap as KiwiObject).entries).toMatchObject([{ variableField: 'CORNER_RADIUS' }]);
+    expect((card.variableConsumptionMap as KiwiObject).entries).toMatchObject(['TOP_LEFT', 'TOP_RIGHT', 'BOTTOM_RIGHT', 'BOTTOM_LEFT'].map((corner) => ({ variableField: `RECTANGLE_${corner}_CORNER_RADIUS` })));
+    expect(card.parameterConsumptionMap).toEqual(card.variableConsumptionMap);
     expect(card.styleIdForEffect).toEqual({ guid: named(changes, 'Shadow').guid });
 
     const read = await readFig(out.bytes, 'Tokens', env);

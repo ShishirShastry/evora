@@ -55,6 +55,20 @@ function across(a0: number, a1: number, b0: number, b1: number): number {
   return lo <= hi ? (lo + hi) / 2 : ((a0 + a1) / 2 + (b0 + b1) / 2) / 2;
 }
 
+/**
+ * What a measurement's `offset` counts from, across its edges, and the place
+ * and half length there of the edge it starts on: from these a file that
+ * keeps the line's place by that edge (Figma's) is written and read. Null
+ * when a layer is gone.
+ */
+export function measurementPlace(doc: Document, { start, end }: Pick<Measurement, 'start' | 'end'>): { middle: number; edgeMiddle: number; edgeHalf: number } | null {
+  if (!isLayer(doc.nodes[start.nodeId]) || !isLayer(doc.nodes[end.nodeId])) return null;
+  const a = getWorldBounds(doc, start.nodeId);
+  const b = getWorldBounds(doc, end.nodeId);
+  if (isUprightSide(start.side)) return { middle: across(a.y, a.y + a.height, b.y, b.y + b.height), edgeMiddle: a.y + a.height / 2, edgeHalf: a.height / 2 };
+  return { middle: across(a.x, a.x + a.width, b.x, b.x + b.width), edgeMiddle: a.x + a.width / 2, edgeHalf: a.width / 2 };
+}
+
 /** The line, distance and label of a measurement, from where its layers are now. Null when a layer is gone or the edges are not parallel. */
 export function measurementGeometry(doc: Document, measurement: Measurement): MeasurementGeometry | null {
   const { start, end } = measurement;
