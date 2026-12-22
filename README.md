@@ -59,7 +59,7 @@ It is **free for everyone, for good**: no plans, no seats to count, no "upgrade 
 - **✏️ More drawing tools**: arrows, paint bucket, eraser and knife, dashed and dotted lines, and an end of its own for each end of a line.
 - **🗣️ Eight more languages** for the interface: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese. Native speakers haven't checked them yet, and [corrections are welcome](i18n/README.md).
 - **↔️ Right-to-left text**: lines that mix Arabic or Hebrew with left-to-right text read in the right order, on the canvas and in SVG and PDF.
-- **📂 More of your Figma files**: instance changes at every depth, slots, links and video interactions come in, and large files open much faster.
+- **📂 More of your Figma files**: instance changes at every depth, slots, links, video interactions and animations come in, icons from icon fonts you don't have still show, and large files open much faster.
 
 Everything that changed is in the [changelog](CHANGELOG.md).
 
@@ -96,7 +96,7 @@ Everything that changed is in the [changelog](CHANGELOG.md).
 
 <p align="center">
   <img src="website/assets/screenshots/prototype.jpg" width="32%" alt="Evora's prototype view, with Smart Animate connections drawn between four app screens" />
-  <img src="website/assets/screenshots/devmode.jpg" width="32%" alt="Evora's Inspect panel showing colours, effects and CSS for a selected card, with screens marked Ready for dev" />
+  <img src="website/assets/screenshots/devmode.jpg" width="32%" alt="Evora's Inspect panel showing the CSS and export buttons for a selected card, with screens marked Ready for dev" />
   <img src="website/assets/screenshots/variables.jpg" width="32%" alt="The same app screen in light and dark themes, switched with a variable mode in Evora" />
 </p>
 
@@ -192,7 +192,7 @@ It runs at http://localhost:8787. For Docker, systemd, HTTPS behind nginx or Cad
 
 Evora is young and moving fast. The editor, design systems, prototyping, handoff, collaboration, version history, plugins and community library are built, and more than 2,500 automated tests, plus tests in a real browser, check them. The desktop app and self-hosting arrived with the **first public release, 0.1.0**. Every known gap is listed openly in [HANDOFF.md](HANDOFF.md).
 
-**Coming next:** animations kept in `.fig` files, signed installers, the VS Code extension in the marketplace, and integrations with GitHub, Storybook and Jira.
+**Coming next:** signed installers, the VS Code extension in the marketplace, and integrations with GitHub, Storybook and Jira.
 
 ## Build with us
 
