@@ -1192,6 +1192,14 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
   return layer;
 }
 
+/** Whether two values are written the same as JSON, but for the order of the keys in objects, which says nothing. */
+function alike(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((value, i) => alike(value, b[i]));
+  if (!isObject(a) || !isObject(b)) return false;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => alike(a[key], b[key]));
+}
+
 /**
  * Validates untrusted document data against the schema and repairs it where
  * that can be done without guessing: the result always satisfies every
@@ -1242,7 +1250,7 @@ export function repairDocument(input: unknown): RepairResult {
     const node = nodes[key] as unknown as Raw;
     for (const prop in node) {
       if (prop === 'id' || prop === 'parentId' || prop === 'order') continue;
-      if (JSON.stringify(node[prop]) !== JSON.stringify(raw[prop])) {
+      if (!alike(node[prop], raw[prop])) {
         adjusted++;
         break;
       }

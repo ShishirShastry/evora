@@ -80,6 +80,7 @@ import { figBindingsIn, figConsumption, figInnerBindingsIn, figPropRefsIn } from
 import { boundLayers, figAssignmentsIn, figAssignmentsOut, figPropAliases, figPropDefsOut, figPropExtras, figPropRefsOut } from './figComponentProps';
 import { isNoGuid, NO_GUID } from './figFields';
 import { variableNamed } from './figExpression';
+import { figArcIn, figArcOut } from './figInside';
 import { FigOverrideReader, FigTree } from './figOverridesIn';
 import { placeSlotFrame, slotFramesIn } from './figSlots';
 import { figPrototypeWriter, figReactionsOut, keyOf, MEDIA_ACTIONS } from './figPrototype';
@@ -939,7 +940,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
             duration: Math.round(num(action.transitionDuration, 0.3) * 1000),
             delay: 0,
             easing,
-            bezier: curve.length === 4 ? (curve as [number, number, number, number]) : [0.42, 0, 0.58, 1],
+            bezier: easing === 'CUSTOM' && curve.length === 4 ? (curve as [number, number, number, number]) : [0.42, 0, 0.58, 1],
             ...spring,
             ...(directional && action.transitionShouldSmartAnimate === true ? { matchLayers: true } : {}),
           },
@@ -1098,7 +1099,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       reactions: reactionsOf(change.prototypeInteractions),
     };
     if (change.borderStrokeWeightsIndependent === true) {
-      props.strokeSides = { top: num(change.borderTopWeight, num(change.strokeWeight)), right: num(change.borderRightWeight, num(change.strokeWeight)), bottom: num(change.borderBottomWeight, num(change.strokeWeight)), left: num(change.borderLeftWeight, num(change.strokeWeight)) };
+      // Figma leaves out the sides without a stroke; its `strokeWeight` beside them is only what they had together before.
+      props.strokeSides = { top: num(change.borderTopWeight), right: num(change.borderRightWeight), bottom: num(change.borderBottomWeight), left: num(change.borderLeftWeight) };
       if (type !== 'FRAME' && type !== 'RECTANGLE') miss('Strokes of a different weight on each side of layers other than frames and rectangles (drawn with one weight)');
     }
     if (num(change.cornerSmoothing) > 0) (props as Record<string, unknown>).cornerSmoothing = Math.min(1, num(change.cornerSmoothing));
@@ -1288,15 +1290,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     // Newer files keep these beside the links to variables.
     for (const { field, defId } of figPropRefsIn(change)) refer(field, propOf(defId));
     if (Object.keys(references).length > 0) props.propRefs = references;
-    if (type === 'ELLIPSE' && change.arcData) {
-      const arc = obj(change.arcData);
-      const start = (num(arc.startingAngle) * 180) / Math.PI;
-      const end = (num(arc.endingAngle, Math.PI * 2) * 180) / Math.PI;
-      props.arcSweep = Math.min(360, Math.max(1, end - start));
-      // Mirrored top to bottom, an arc from one angle to another runs back from the second's mirror to the first's.
-      props.arcStart = flipped ? (((-(start + (props.arcSweep as number))) % 360) + 360) % 360 : start;
-      props.arcRatio = Math.min(0.99, Math.max(0, num(arc.innerRadius)));
-    }
+    if (type === 'ELLIPSE' && change.arcData) Object.assign(props, figArcIn(change, flipped));
     if (type === 'POLYGON' || type === 'STAR') props.pointCount = Math.max(3, Math.round(num(change.count, type === 'STAR' ? 5 : 3)));
     if (type === 'STAR') props.innerRadius = Math.min(1, Math.max(0, num(change.starInnerScale, 0.38)));
     if (type === 'LINE') props.height = 0;
@@ -1469,12 +1463,13 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     text: async (change) => {
       const characters = str(obj(change.textData).characters);
       const lists = figListsIn(obj(change.textData).lines, characters);
+      const link = figHyperlinkIn(change.hyperlink, (guid) => idOf(guidKey(guid)));
       const align = str(change.textAlignHorizontal);
       return {
         ...typeSettings(change),
         characters,
         listType: lists.listType ?? 'NONE',
-        styleRanges: normalizeRanges([...(await styleRangesOf(change, characters)), ...lists.ranges], characters.length),
+        styleRanges: normalizeRanges([...(await styleRangesOf(change, characters)), ...lists.ranges, ...(link && characters.length > 0 ? [{ start: 0, end: characters.length, hyperlink: link }] : [])], characters.length),
         textAlign: ['CENTER', 'RIGHT', 'JUSTIFIED'].includes(align) ? align : 'LEFT',
         verticalAlign: str(change.textAlignVertical) === 'CENTER' ? 'MIDDLE' : str(change.textAlignVertical) === 'BOTTOM' ? 'BOTTOM' : 'TOP',
         textAutoResize: ['WIDTH_AND_HEIGHT', 'HEIGHT'].includes(str(change.textAutoResize)) ? str(change.textAutoResize) : 'NONE',
@@ -1707,7 +1702,9 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       let id = instance.id;
       for (const step of place.path) id = mirrorId(id, idOf(step));
       const node = nodeOf(id);
-      if (isLayer(node) && node.type === 'TEXT' && holdsFor(place, node)) moved[id] = { ...node, x: place.x, y: place.y };
+      // (One in an instance of another size was put back to its component's size above, and has yet to grow again.)
+      const made = before.nodes[id];
+      if (isLayer(node) && node.type === 'TEXT' && (holdsFor(place, node) || (isLayer(made) && holdsFor(place, made)))) moved[id] = { ...node, x: place.x, y: place.y, width: place.width, height: place.height };
     }
   }
   // What a slot holds is the instance's own, placed as the file says whatever the size of the instance.
@@ -1990,7 +1987,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
       }
       if (slot) Object.assign(change, { isSlotContent: true, overrideKey: NO_GUID });
     }
-    if (node.type === 'ELLIPSE' && (node.arcSweep < 360 || node.arcRatio > 0)) change.arcData = { startingAngle: (node.arcStart * Math.PI) / 180, endingAngle: ((node.arcStart + node.arcSweep) * Math.PI) / 180, innerRadius: node.arcRatio };
+    if (node.type === 'ELLIPSE' && (node.arcSweep < 360 || node.arcRatio > 0)) change.arcData = figArcOut(node);
     if (node.type === 'POLYGON' || node.type === 'STAR') change.count = node.pointCount;
     if (node.type === 'STAR') change.starInnerScale = node.innerRadius;
     if (node.type === 'TEXT') {
