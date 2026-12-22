@@ -323,4 +323,28 @@ describe('what a .fig file leaves out', () => {
     expect(named(changes, 'A')).toMatchObject({ horizontalConstraint: 'SCALE', verticalConstraint: 'MAX' });
     expect(named(changes, 'D')).toMatchObject({ verticalConstraint: 'SCALE' });
   });
+
+  it('keeps the size of a hugging instance swapped for a component without Auto Layout', async () => {
+    const hugs = { stackMode: 'VERTICAL', stackPrimarySizing: 'RESIZE_TO_FIT', stackCounterSizing: 'RESIZE_TO_FIT' };
+    const icon = (name: string, id: number, x: number, size: number, more: KiwiObject = {}): KiwiObject[] => [
+      { ...box(name, id, x), type: 'SYMBOL', size: { x: size, y: size }, ...more },
+      { ...box(`${name} shape`, id + 1, 0), parentIndex: { guid: g(1, id), position: 'a' }, size: { x: size, y: size }, horizontalConstraint: 'SCALE', verticalConstraint: 'SCALE' },
+    ];
+    const read = await readFig(
+      fileOf(
+        ...icon('Small', 10, 0, 14, hugs),
+        ...icon('Large', 12, 100, 36),
+        { ...box('Button', 14, 200), type: 'SYMBOL' },
+        { ...box('Icon', 15, 5), type: 'INSTANCE', parentIndex: { guid: g(1, 14), position: 'a' }, size: { x: 14, y: 14 }, ...hugs, symbolData: { symbolID: g(1, 10) } },
+        { ...box('Use', 16, 300), type: 'INSTANCE', symbolData: { symbolID: g(1, 14), symbolOverrides: [{ guidPath: { guids: [g(1, 15)] }, overriddenSymbolID: g(1, 12) }] } },
+      ),
+      'Swapped',
+      env,
+    );
+    const use = byName(read.doc, 'Use');
+    const inside = Object.values(read.doc.nodes).filter((node): node is LayerNode => node.type !== 'PAGE' && node.parentId === use.id);
+    expect(inside.map((node) => [node.width, node.height])).toEqual([[14, 14]]);
+    const shape = Object.values(read.doc.nodes).filter((node): node is LayerNode => node.type !== 'PAGE' && node.parentId === inside[0]?.id);
+    expect(shape.map((node) => [node.name, node.width, node.height])).toEqual([['Large shape', 14, 14]]);
+  });
 });
