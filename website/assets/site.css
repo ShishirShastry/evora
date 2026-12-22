@@ -233,7 +233,7 @@ code, kbd { font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consol
 }
 .pill:hover { background: rgba(255, 255, 255, 0.08); }
 .pill b {
-  color: #fff; font-weight: 650; font-size: 12.5px; padding: 3px 10px; border-radius: 999px;
+  color: #fff; font-weight: 650; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
   background: var(--grad-warm);
 }
 .pill svg { width: 15px; height: 15px; }
@@ -246,6 +246,7 @@ code, kbd { font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consol
   margin-bottom: 24px;
 }
 .hero-lede {
+  text-wrap: pretty;
   font-size: clamp(18px, 2.1vw, 21px);
   color: var(--muted);
   max-width: 720px;
@@ -372,6 +373,7 @@ code, kbd { font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consol
 .mini svg { width: 22px; height: 22px; color: #c9b8ff; margin-bottom: 14px; }
 .mini h4 { font-size: 16.5px; margin-bottom: 6px; letter-spacing: -0.01em; }
 .mini p { font-size: 14.5px; color: var(--muted); margin: 0; line-height: 1.5; }
+.mini a { color: #c9b8ff; text-underline-offset: 3px; }
 
 /* ---------- Comparison ---------- */
 

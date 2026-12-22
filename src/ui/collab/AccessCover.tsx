@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Dialog } from '../components/Dialog';
+import { Dialog, DialogOverCover } from '../components/Dialog';
 import { Logo } from '../components/Icon';
 import { AccessGate } from './AccessGate';
 import { useCollab, useCollabState } from './CollabContext';
@@ -44,7 +44,9 @@ export function AccessCover({ signedIn, onExit }: { signedIn: boolean; onExit: (
             </p>
           )}
         </div>
-        <AccessGate docId={session.docId} signedIn={signedIn} onUnlocked={() => window.location.reload()} />
+        <DialogOverCover.Provider value>
+          <AccessGate docId={session.docId} signedIn={signedIn} onUnlocked={() => window.location.reload()} />
+        </DialogOverCover.Provider>
         <button type="button" className="ev-button" onClick={onExit}>
           Back to files
         </button>

@@ -27,6 +27,7 @@ import { Confirm, Glyph } from '../files/parts';
 import { InstallButton, installListed, PluginInstaller } from '../plugins/PluginManager';
 import { copyIncluded, shareIncluded } from './includedCopy';
 import { isListed, type ListedResource } from './listFormat';
+import { BackButton } from '../components/BackButton';
 import { PublicListSetting, ReportLink, usePublicList } from './PublicListParts';
 
 interface CommunityScreenProps {
@@ -53,15 +54,13 @@ interface CommunityScreenProps {
 export function CommunityScreen({ storage, resourceId = null, onNavigate, api = defaultApi, community = defaultCommunity, files = defaultFiles, included = defaultIncluded }: CommunityScreenProps) {
   return (
     <main className="flex h-full flex-col gap-1.5 overflow-hidden bg-bg p-1.5">
-      <header className="ev-panel flex h-12 flex-none items-center gap-2 pl-3.5 pr-2">
+      <header className="ev-panel flex h-12 flex-none items-center gap-3 px-2">
+        <BackButton label="Back to home" onClick={() => onNavigate('#/')} />
         <h1 className="m-0 flex items-center gap-3 text-[15px] leading-none">
           <Wordmark size={24} />
           <span className="text-[13px] font-semibold text-dim">Community</span>
         </h1>
         <div className="flex-1" />
-        <button type="button" className="ev-button" onClick={() => onNavigate('#/')}>
-          Back to files
-        </button>
         <AccountMenu />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -91,9 +90,26 @@ function TabButton({ selected, onClick, children }: { selected: boolean; onClick
   );
 }
 
+/** What was chosen in the Community (its tab, search, filters and order), kept while the app is open: going to a file or a resource and back finds it as it was. */
+const kept = new Map<string, unknown>();
+export function forgetCommunityChoices(): void {
+  kept.clear();
+}
+function useKept<T>(key: string, initial: T): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : initial));
+  const set = useCallback(
+    (next: T): void => {
+      kept.set(key, next);
+      setValue(next);
+    },
+    [key],
+  );
+  return [value, set];
+}
+
 export function BrowsePage({ community, included, onNavigate }: { community: CommunityApi; included: Included; onNavigate: (hash: string) => void }) {
   const account = useAccount();
-  const [tab, setTab] = useState<Tab>('resources');
+  const [tab, setTab] = useKept<Tab>('tab', 'resources');
   const shown: Tab = tab === 'mine' && !account ? 'resources' : tab;
   return (
     <>
@@ -150,11 +166,12 @@ const PAGE = 24;
 const kindLabel = (kind: ResourceKind): string => translateMessage(KIND_LABELS[kind]);
 
 function ResourcesTab({ community, included, onNavigate }: { community: CommunityApi; included: Included; onNavigate: (hash: string) => void }) {
-  const [text, setText] = useState('');
-  const [query, setQuery] = useState('');
-  const [kind, setKind] = useState<ResourceKind | null>(null);
-  const [tag, setTag] = useState<string | null>(null);
-  const [sort, setSort] = useState<'newest' | 'popular'>('newest');
+  const [text, setText] = useKept('resources.text', '');
+  const [query, setQuery] = useState(text);
+  const [kind, setKind] = useKept<ResourceKind | null>('resources.kind', null);
+  const [tag, setTag] = useKept<string | null>('resources.tag', null);
+  /** Null until one is chosen: the newest first, or without a server what is recommended. */
+  const [sort, setSort] = useKept<'newest' | 'popular' | null>('resources.sort', null);
   const [items, setItems] = useState<ResourceSummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [tags, setTags] = useState<{ tag: string; count: number }[]>([]);
@@ -173,7 +190,7 @@ function ResourcesTab({ community, included, onNavigate }: { community: Communit
 
   useEffect(() => {
     const question = ++asked.current;
-    void browseCommunity(community, included, { q: query, kind, tag, sort, limit: PAGE }, kindLabel).then((result) => {
+    void browseCommunity(community, included, { q: query, kind, tag, sort: sort ?? undefined, limit: PAGE }, kindLabel).then((result) => {
       if (asked.current !== question) return;
       setItems(result.items);
       setTotal(result.total);
@@ -197,7 +214,7 @@ function ResourcesTab({ community, included, onNavigate }: { community: Communit
     if (!items || loadingMore) return;
     const question = asked.current;
     setLoadingMore(true);
-    void browseCommunity(community, included, { q: query, kind, tag, sort, limit: PAGE, offset: items.length }, kindLabel)
+    void browseCommunity(community, included, { q: query, kind, tag, sort: sort ?? undefined, limit: PAGE, offset: items.length }, kindLabel)
       .then((result) => {
         if (asked.current !== question) return;
         setServer(result.server);
@@ -223,7 +240,7 @@ function ResourcesTab({ community, included, onNavigate }: { community: Communit
             onChange={(event) => setText(event.target.value)}
           />
         </label>
-        <select aria-label="Sort by" className="ev-field !h-8 !w-auto" value={sort} onChange={(event) => setSort(event.target.value as 'newest' | 'popular')}>
+        <select aria-label="Sort by" className="ev-field !h-8 !w-auto" value={sort ?? (server === 'none' ? 'popular' : 'newest')} onChange={(event) => setSort(event.target.value as 'newest' | 'popular')}>
           <option value="newest">Newest</option>
           {/* Without a server nobody counts duplicates: what comes with Evora is in an order of its own. */}
           <option value="popular">{server === 'none' ? 'Recommended' : 'Most duplicated'}</option>
@@ -333,9 +350,9 @@ export function ResourceGrid({ items, community, included = defaultIncluded, onO
 }
 
 function PluginsTab({ community, included }: { community: CommunityApi; included: Included }) {
-  const [text, setText] = useState('');
-  const [kind, setKind] = useState<'' | 'plugin' | 'widget'>('');
-  const [sort, setSort] = useState<'newest' | 'popular'>('newest');
+  const [text, setText] = useKept('plugins.text', '');
+  const [kind, setKind] = useKept<'' | 'plugin' | 'widget'>('plugins.kind', '');
+  const [sort, setSort] = useKept<'newest' | 'popular'>('plugins.sort', 'newest');
   const [entries, setEntries] = useState<ListedPlugin[] | null>(null);
   const [server, setServer] = useState<ServerState | null>(null);
   const [error, setError] = useState<unknown>(null);

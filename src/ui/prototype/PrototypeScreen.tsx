@@ -5,6 +5,7 @@ import { linkOrigin } from '../../collab/endpoint';
 import { cloudAssetLoader, loadSharedDocument } from '../../collab/live';
 import type { LinkAccess } from '../../collab/protocol';
 import type { StoredAsset, DocumentStorage } from '../../persistence/storage';
+import { SlowBack } from '../components/BackButton';
 import { AccountDialog } from '../collab/AccountDialog';
 import { useAccount, useGuest } from '../collab/hooks';
 import { GuestPrompt } from '../collab/Screens';
@@ -187,6 +188,7 @@ function LocalPrototypeScreen({ storage, fileId, startId, onExit, onShare }: Pro
   return (
     <Backdrop pulse={load.status === 'loading'}>
       {load.status === 'loading' && <p className="m-0 text-dim">Opening prototype…</p>}
+      {load.status === 'loading' && <SlowBack label="Back to files" onClick={onExit} />}
       {load.status === 'missing' && (
         <p className="m-0 max-w-md leading-[1.5]">
           This file does not exist on this device. A link to a file on a device opens only in the browser that holds the file; to show a prototype to others, share the file and copy its prototype link.
@@ -287,6 +289,7 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
   return (
     <Backdrop pulse={load.status === 'loading'}>
       {load.status === 'loading' && <p className="m-0 text-dim">Opening prototype…</p>}
+      {load.status === 'loading' && <SlowBack label="Back to files" onClick={home} />}
       {notice && (
         <div role="alert" aria-label="Prototype not opened" className="flex max-w-md flex-col items-center gap-1.5">
           <p className="m-0 font-semibold text-ink">{notice.title}</p>
@@ -309,7 +312,7 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
         </div>
       )}
       {load.status === 'refused' && (load.code === 401 || load.code === 403) && (
-        <AccessGate docId={docId} api={api} signedIn={account !== null} onUnlocked={() => setAttempt((count) => count + 1)} />
+        <AccessGate docId={docId} api={api} signedIn={account !== null} offerSignIn={false} onUnlocked={() => setAttempt((count) => count + 1)} />
       )}
       {signIn && (
         <AccountDialog

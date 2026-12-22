@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { isLayer, type Document } from '../../core';
+import { getPages, isLayer, rgbCss, type Document } from '../../core';
 import { deviceThumbnails, onThumbnailChange, thumbnailChanged, type ThumbnailStore } from '../../persistence/thumbnails';
 import type { EditorStore } from '../../state/editorStore';
 import { renderCover } from '../community/cover';
 
 /** The width of a file thumbnail, in pixels. */
 export const THUMBNAIL_WIDTH = 400;
+/** Its height: a card's picture is 16 by 10. */
+export const THUMBNAIL_HEIGHT = 250;
 /** How long the file must be still before its thumbnail is drawn again, and how often at most. */
 export const THUMBNAIL_IDLE_MS = 5000;
 export const THUMBNAIL_MIN_INTERVAL_MS = 30_000;
@@ -35,7 +37,7 @@ export function ThumbnailImage({ id, store = deviceThumbnails() }: { id: string;
     };
   }, [id, store]);
   if (!url) return null;
-  return <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} data-thumbnail={id} />;
+  return <img src={url} alt="" className="absolute inset-0 h-full w-full bg-field object-contain" draggable={false} data-thumbnail={id} />;
 }
 
 function toDataUrl(bytes: Uint8Array): string {
@@ -101,7 +103,50 @@ export async function setThumbnailFrame(fileId: string, nodeId: string | null, w
   await writer?.draw();
 }
 
+/** The colour of the first page's canvas, as the picture has it. */
+function pageColor(doc: Document): string {
+  const page = getPages(doc).find((candidate) => !candidate.library) ?? getPages(doc)[0];
+  return page ? rgbCss(page.backgroundColor) : 'transparent';
+}
+
+/** Where a picture goes on a card: all of it, in the middle, never larger than it is. */
+export function placeOnCard(width: number, height: number): { x: number; y: number; width: number; height: number } {
+  const scale = Math.min(1, THUMBNAIL_WIDTH / width, THUMBNAIL_HEIGHT / height);
+  const w = width * scale;
+  const h = height * scale;
+  return { x: (THUMBNAIL_WIDTH - w) / 2, y: (THUMBNAIL_HEIGHT - h) / 2, width: w, height: h };
+}
+
+/** The whole picture on a card's shape, with the page's colour around it. */
+async function fitToCard(picture: Uint8Array, color: string): Promise<Uint8Array> {
+  const bitmap = await createImageBitmap(new Blob([picture as BlobPart], { type: 'image/png' }));
+  const canvas = document.createElement('canvas');
+  canvas.width = THUMBNAIL_WIDTH;
+  canvas.height = THUMBNAIL_HEIGHT;
+  const context = canvas.getContext('2d');
+  if (!context) return picture;
+  context.fillStyle = color;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingQuality = 'high';
+  const at = placeOnCard(bitmap.width, bitmap.height);
+  context.drawImage(bitmap, at.x, at.y, at.width, at.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  return blob ? new Uint8Array(await blob.arrayBuffer()) : picture;
+}
+
+/** Gives a copy of a file the picture of the file it was made from, until it has one of its own. */
+export async function copyThumbnail(from: string, to: string, store: ThumbnailStore = deviceThumbnails()): Promise<void> {
+  const held = await store.get(from).catch(() => null);
+  if (!held?.url) return;
+  await store.put({ ...held, id: to }).catch(() => undefined);
+  thumbnailChanged(to);
+}
+
 /** The renderer the editor uses: the app's own PNG export, as for Community covers. */
 export function exportRenderer(loadAsset: (hash: string) => Promise<{ mimeType: string; bytes: ArrayBuffer } | null>): ThumbnailRenderer {
-  return (doc, nodeId) => renderCover(doc, loadAsset, { nodeId, width: THUMBNAIL_WIDTH });
+  return async (doc, nodeId) => {
+    const picture = await renderCover(doc, loadAsset, { nodeId, width: THUMBNAIL_WIDTH });
+    return picture && fitToCard(picture, pageColor(doc)).catch(() => picture);
+  };
 }

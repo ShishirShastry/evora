@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { setAccount, setGuest } from '../../collab/account';
 import { api as defaultApi, errorMessage, type EvoraApi, type InviteInfo } from '../../collab/api';
 import type { AuthResult, Workspace } from '../../collab/protocol';
+import { sharingApi } from '../../collab/sharing';
 import { Logo } from '../components/Icon';
 import { AccountDialog, useFocusSoon, type AccountMode } from './AccountDialog';
 import { Avatar } from './Avatar';
@@ -110,19 +111,45 @@ export function InviteScreen({ token, api = defaultApi, onAccepted, onHome }: In
 
 interface GuestPromptProps {
   api?: EvoraApi;
+  /** The shared file. Given, a file that is not open to its link is not offered to guests, who would only be refused. */
+  docId?: string;
+  /** Whether the person has just signed out here: signing in again then comes first. */
+  signedOut?: boolean;
   /** Called once there is an identity to open the document with: a guest name, or an account. */
   onReady: () => void;
   onBack: () => void;
 }
 
 /** Opening a shared link without an account: a name to be seen by (a guest), or signing in. Either is free. */
-export function GuestPrompt({ api = defaultApi, onReady, onBack }: GuestPromptProps) {
+export function GuestPrompt({ api = defaultApi, docId, signedOut = false, onReady, onBack }: GuestPromptProps) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<AccountMode | null>(null);
+  /** Whether the file opens for anyone with its link; null while the server is asked. Unknown (no answer) counts as open: the file itself then says what is wrong. */
+  const [open, setOpen] = useState<boolean | null>(docId === undefined ? true : null);
+  const [asked, setAsked] = useState(0);
   const field = useRef<HTMLInputElement>(null);
-  useFocusSoon(field, null);
+  useFocusSoon(field, open);
+
+  useEffect(() => {
+    if (docId === undefined) return;
+    let current = true;
+    const answer = (value: boolean): void => {
+      if (current) setOpen(value);
+      current = false;
+    };
+    // A server that takes long does not hold the choice back.
+    const timer = setTimeout(() => answer(true), 3000);
+    sharingApi(api)
+      .linkStatus(docId)
+      .then((status) => answer(status.available !== false))
+      .catch(() => answer(true));
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [api, docId, asked]);
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
@@ -141,13 +168,55 @@ export function GuestPrompt({ api = defaultApi, onReady, onBack }: GuestPromptPr
       });
   };
 
+  if (open === null) return <Card label="Open this shared file"><p className="m-0 text-dim">Opening shared file…</p></Card>;
+
+  const accountDialog = dialog && <AccountDialog mode={dialog} onClose={() => setDialog(null)} onDone={onReady} api={api} />;
+  const signInFirst = (
+    <div className="flex w-full flex-col gap-2">
+      <button type="button" className="ev-button ev-button-primary" onClick={() => setDialog('signin')}>
+        Sign in
+      </button>
+      <button type="button" className="ev-button" onClick={() => setDialog('signup')}>
+        Create an account
+      </button>
+    </div>
+  );
+
+  if (!open)
+    return (
+      <Card label="Sign in to open this file">
+        <h1 className="m-0 text-[16px] font-semibold">Sign in to open this file</h1>
+        <p className="m-0 leading-relaxed text-dim">
+          {signedOut ? 'You are signed out. ' : ''}
+          Only people it is shared with can open this file, so it does not open for guests.
+        </p>
+        {signInFirst}
+        <p className="m-0 text-[11px] text-dim">{FREE_NOTE}</p>
+        <div className="flex gap-2">
+          <button type="button" className="ev-button" onClick={() => setAsked((count) => count + 1)}>
+            Try again
+          </button>
+          <button type="button" className="ev-button" onClick={onBack}>
+            Back to files
+          </button>
+        </div>
+        {accountDialog}
+      </Card>
+    );
+
   return (
     <Card label="Join as a guest">
       <h1 className="m-0 text-[16px] font-semibold">Open this shared file</h1>
+      {signedOut && (
+        <>
+          <p className="m-0 leading-relaxed text-dim">You are signed out. Sign in again, or go on as a guest.</p>
+          {signInFirst}
+        </>
+      )}
       <p className="m-0 leading-relaxed text-dim">Say what name the others will see on your cursor and comments. No account is needed.</p>
       <form className="flex w-full flex-col gap-2" onSubmit={submit}>
         <input ref={field} className="ev-field" aria-label="Your name" placeholder="Your name" value={name} onChange={(event) => setName(event.target.value)} />
-        <button type="submit" className="ev-button ev-button-primary" disabled={busy || !name.trim()}>
+        <button type="submit" className={`ev-button ${signedOut ? '' : 'ev-button-primary'}`} disabled={busy || !name.trim()}>
           Continue as a guest
         </button>
       </form>
@@ -156,22 +225,24 @@ export function GuestPrompt({ api = defaultApi, onReady, onBack }: GuestPromptPr
           {error}
         </p>
       )}
-      <p className="m-0 text-dim">
-        Have an account?{' '}
-        <button type="button" className="border-0 bg-transparent p-0 text-accent underline-offset-2 hover:underline" onClick={() => setDialog('signin')}>
-          Sign in
-        </button>{' '}
-        or{' '}
-        <button type="button" className="border-0 bg-transparent p-0 text-accent underline-offset-2 hover:underline" onClick={() => setDialog('signup')}>
-          create one
-        </button>
-        .
-      </p>
+      {!signedOut && (
+        <p className="m-0 text-dim">
+          Have an account?{' '}
+          <button type="button" className="border-0 bg-transparent p-0 text-accent underline-offset-2 hover:underline" onClick={() => setDialog('signin')}>
+            Sign in
+          </button>{' '}
+          or{' '}
+          <button type="button" className="border-0 bg-transparent p-0 text-accent underline-offset-2 hover:underline" onClick={() => setDialog('signup')}>
+            create one
+          </button>
+          .
+        </p>
+      )}
       <p className="m-0 text-[11px] text-dim">{FREE_NOTE}</p>
       <button type="button" className="ev-button" onClick={onBack}>
         Back to files
       </button>
-      {dialog && <AccountDialog mode={dialog} onClose={() => setDialog(null)} onDone={onReady} api={api} />}
+      {accountDialog}
     </Card>
   );
 }

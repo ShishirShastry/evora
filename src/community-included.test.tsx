@@ -14,7 +14,7 @@ import { createFile, openFile } from './persistence/files';
 import { MemoryStorage } from './persistence/storage';
 import { example } from './plugins/testing';
 import { PluginRegistry } from './plugins/storage';
-import { CommunityScreen } from './ui/community/CommunityScreen';
+import { CommunityScreen, forgetCommunityChoices } from './ui/community/CommunityScreen';
 import { PublishDialog } from './ui/community/PublishDialog';
 import { pluginsStore, refreshInstalled, setPluginRegistry } from './ui/plugins/state';
 
@@ -78,6 +78,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   cleanup();
+  forgetCommunityChoices();
   setPluginRegistry(null);
 });
 
@@ -86,7 +87,9 @@ describe('browsing with and without a server', () => {
     const { community } = clients(none);
     const all = await browseCommunity(community, included, {}, label);
     expect(all).toMatchObject({ total: 3, server: 'none' });
-    expect(titles(all)).toEqual(['Line icons', 'Wireframes', 'Mobile app']);
+    // Nothing chosen: in the order they are recommended in.
+    expect(titles(all)).toEqual(['Mobile app', 'Line icons', 'Wireframes']);
+    expect(titles(await browseCommunity(community, included, { sort: 'newest' }, label))).toEqual(['Line icons', 'Wireframes', 'Mobile app']);
     expect(titles(await browseCommunity(community, included, { sort: 'popular' }, label))).toEqual(['Mobile app', 'Line icons', 'Wireframes']);
     expect(titles(await browseCommunity(community, included, { q: 'TRAVEL mobile' }, label))).toEqual(['Mobile app']);
     expect(titles(await browseCommunity(community, included, { q: 'icon library' }, label))).toEqual(['Line icons']);

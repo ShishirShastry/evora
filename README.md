@@ -10,7 +10,8 @@
 
 <p align="center">
   A real desktop app for Windows, macOS and Linux that <b>works offline</b>, with <b>free real-time teamwork</b>,<br />
-  <b>opens your Figma <code>.fig</code> files</b>, and <b>lets your AI agent design with you</b>. Nothing behind a paywall.
+  <b>whiteboards, slides and websites</b> beside your designs. It <b>opens your Figma <code>.fig</code> files</b>,<br />
+  and <b>lets your AI agent design with you</b>. Nothing behind a paywall.
 </p>
 
 <p align="center">
@@ -41,18 +42,41 @@ It is **free for everyone, for good**: no plans, no seats to count, no "upgrade 
 
 | | |
 |---|---|
-| **Everything included** | Vectors, layout, components, variables, prototyping, developer handoff, collaboration, version history and plugins. All of it, for everyone. |
+| **Everything included** | Vectors, layout, components, variables, prototyping, motion, whiteboards, slides, websites, developer handoff, collaboration, version history and plugins. All of it, for everyone. |
 | **Truly collaborative** | Edit together live with cursors, comments and @mentions. Invite as many people as you like; every seat is free. |
 | **Yours to keep** | Local-first: files stay on your device and keep working offline. Host your own team server with one command. No lock-in. |
-| **Fast on big files** | A canvas renderer built for the job, and a layers panel that stays quick with thousands of layers. |
+| **Fast on big files** | A canvas renderer built for the job, and lists that stay quick with thousands of layers. |
 | **Made to be extended** | Sandboxed plugins and live widgets with a documented API, plus a community library of templates and UI kits. |
 | **Open source** | MIT licensed. Read the code, fork it, improve it. |
+
+## New in 1.4.1
+
+- **🗒️ Whiteboards** for ideas and diagrams: sticky notes, shapes with text, and connectors that follow what they join, alone or live with your team.
+- **📽️ Slides**: build a deck from eight layouts with the same tools you design with, then present it with speaker notes, the next slide and a timer in a second window. Export it as a PDF.
+- **🌍 Websites from your designs**: publish the frames of a page as a site with real text, links and pages that fit phones and computers. Download it as a ZIP for any web host, or publish it on your own Evora server.
+- **🧪 Code layers**: put your own HTML, CSS and JavaScript on the canvas. It runs apart from Evora and cannot reach your files, account or the internet.
+- **🎬 Motion on the canvas**: watch the timeline play in your design, record keyframes as you work, start from presets, save your own animation styles, and hand over React or JavaScript code or an animated SVG.
+- **✏️ More drawing tools**: arrows, paint bucket, eraser and knife, dashed and dotted lines, and an end of its own for each end of a line.
+- **🗣️ Eight more languages** for the interface: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese. Native speakers haven't checked them yet, anything not translated shows in English, and [corrections are welcome](i18n/README.md).
+- **↔️ Right-to-left text**: lines that mix Arabic or Hebrew with left-to-right text read in the right order, on the canvas and in SVG and PDF.
+- **📂 More of your Figma files**: instance changes at every depth, slots, links, video interactions and animations come in, icons from icon fonts you don't have still show, and large files open much faster. In our test, an icon library with 19,845 components opened in under 30 seconds.
+
+Everything that changed is in the [changelog](CHANGELOG.md).
+
+<p align="center">
+  <img src="website/assets/screenshots/whiteboard.jpg" width="49%" alt="An Evora whiteboard with coloured sticky notes and a flow of shapes joined by connectors" />
+  <img src="website/assets/screenshots/slides.jpg" width="49%" alt="A slide deck in Evora: the list of slides on the left, the title slide on the canvas and speaker notes under it" />
+</p>
+<p align="center">
+  <img src="website/assets/screenshots/motion.jpg" width="49%" alt="Evora's Timeline under two app screens, with keyframes for the sun, the mountains and a button" />
+  <img src="website/assets/screenshots/websites.jpg" width="49%" alt="Evora's Publish as website dialog, with a preview of a travel site made from a computer frame and a phone frame" />
+</p>
 
 ## What you can do
 
 **🎨 Design anything.** Frames, shapes, pen and pencil, boolean shapes that stay editable, rich text with any font, gradients, image fills, shadows, blurs and blend modes, on an infinite canvas with smart guides, snapping and measurements.
 
-**✨ Glass, grain and shaders.** Liquid glass, progressive blur, noise and texture effects, pattern fills that repeat any layer, and GPU shader fills (built-in or your own GLSL) that can play in prototypes. The canvas redraws only what changed and blurs on the GPU, so large files stay smooth.
+**✨ Glass, grain and shaders.** Liquid glass, progressive blur, noise and texture effects, pattern fills that repeat any layer, and GPU shader fills (built-in or your own GLSL) that can play in prototypes. The canvas redraws only what changed and blurs on the GPU, so large files pan smoothly.
 
 **📐 Lay out like real code.** Responsive auto layout with wrapping rows and columns, padding, gaps, hug and fill sizing, constraints and nesting: designs that resize the way the finished product will.
 
@@ -72,7 +96,7 @@ It is **free for everyone, for good**: no plans, no seats to count, no "upgrade 
 
 <p align="center">
   <img src="website/assets/screenshots/prototype.jpg" width="32%" alt="Evora's prototype view, with Smart Animate connections drawn between four app screens" />
-  <img src="website/assets/screenshots/devmode.jpg" width="32%" alt="Evora's Inspect panel showing colours, effects and CSS for a selected card, with screens marked Ready for dev" />
+  <img src="website/assets/screenshots/devmode.jpg" width="32%" alt="Evora's Inspect panel showing the CSS and export buttons for a selected card, with screens marked Ready for dev" />
   <img src="website/assets/screenshots/variables.jpg" width="32%" alt="The same app screen in light and dark themes, switched with a variable mode in Evora" />
 </p>
 
@@ -166,9 +190,9 @@ It runs at http://localhost:8787. For Docker, systemd, HTTPS behind nginx or Cad
 
 ## Where Evora is today
 
-Evora is young and moving fast. The editor, design systems, prototyping, handoff, collaboration, version history, plugins and community library are built, and more than eleven hundred automated tests and dozens of real-browser tests check them. The desktop app and self-hosting arrived with the **first public release, 0.1.0**. Every known gap is listed openly in [HANDOFF.md](HANDOFF.md).
+Evora is young and moving fast. The editor, design systems, prototyping, handoff, collaboration, version history, plugins and community library are built, and more than 2,500 automated tests, plus tests in a real browser, check them. The desktop app and self-hosting arrived with the **first public release, 0.1.0**. Every known gap is listed openly in [HANDOFF.md](HANDOFF.md).
 
-**Coming next:** signed installers, a VS Code extension and public REST API, and integrations with GitHub, Storybook and Jira. Also on the list: text on a path, variable-width strokes, video in prototypes, and audio and cursor chat.
+**Coming next:** signed installers, the VS Code extension in the marketplace, and integrations with GitHub, Storybook and Jira.
 
 ## Build with us
 

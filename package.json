@@ -1,6 +1,6 @@
 {
   "name": "evora",
-  "version": "2.0.0-test.1",
+  "version": "2.0.0-test.2",
   "private": true,
   "description": "Evora - a free, open-source, local-first design and prototyping application.",
   "author": {
@@ -125,7 +125,8 @@
       "shortcutName": "Evora 2 Test",
       "deleteAppDataOnUninstall": false,
       "artifactName": "Evora-2-Test-Setup.${ext}",
-      "license": "LICENSE"
+      "license": "LICENSE",
+      "include": "build/installer.nsh"
     },
     "portable": {
       "artifactName": "Evora-2-Test-portable.${ext}"

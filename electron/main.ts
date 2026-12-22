@@ -91,6 +91,8 @@ const DEV_URL = process.env.EVORA_DEV_URL ? new URL(process.env.EVORA_DEV_URL).o
  * input does not depend on where the window is.
  */
 const QUIET = process.env.EVORA_DESKTOP_E2E === '1';
+/** What the windows are called. */
+const APP_TITLE = QUIET ? 'Evora' : 'Evora 2 Test';
 const DIST = join(APP_ROOT, 'dist');
 const PRELOAD = join(here, 'preload.cjs');
 
@@ -182,7 +184,7 @@ function createWindow(): WindowRecord {
     minWidth: 640,
     minHeight: 480,
     show: false,
-    title: 'Evora',
+    title: APP_TITLE,
     backgroundColor: '#0b0b0d',
     // The Evora logo in the title bar and taskbar, also when running in development or unpacked (macOS takes the bundle's icon instead).
     icon: existsSync(join(APP_ROOT, 'build', 'icon.png')) ? join(APP_ROOT, 'build', 'icon.png') : undefined,
@@ -226,9 +228,8 @@ function createWindow(): WindowRecord {
   setTimeout(reveal, 3000).unref?.();
 
   // The window's title: the open file, with a mark while its disk file has unsaved changes.
-  window.on('page-title-updated', (event) => {
-    if (record.doc?.editor) event.preventDefault();
-  });
+  // It is set from the document's state (CHANNELS.docState), never by the page.
+  window.on('page-title-updated', (event) => event.preventDefault());
 
   // The Window menu shows the focused window's tabs.
   window.on('focus', () => rebuildMenu());
@@ -572,7 +573,7 @@ function registerBridge(): void {
     if (tabsChanged) rebuildMenu();
     const window = record.window;
     const name = state.editor && state.title ? state.title : null;
-    window.setTitle(name ? `${state.dirty ? '• ' : ''}${name} — Evora` : 'Evora');
+    window.setTitle(name ? `${state.dirty ? '• ' : ''}${name} — ${APP_TITLE}` : APP_TITLE);
     if (process.platform === 'darwin') {
       // The title bar's dot and the file's icon in it (macOS only).
       window.setDocumentEdited(state.dirty);
@@ -776,7 +777,7 @@ function presenterWindow(): Electron.BrowserWindowConstructorOptions {
     height: 760,
     minWidth: 640,
     minHeight: 480,
-    title: 'Evora',
+    title: APP_TITLE,
     backgroundColor: '#0b0b0d',
     icon: existsSync(join(APP_ROOT, 'build', 'icon.png')) ? join(APP_ROOT, 'build', 'icon.png') : undefined,
     webPreferences: { preload: undefined, contextIsolation: true, sandbox: true, nodeIntegration: false, nodeIntegrationInSubFrames: false, webSecurity: true, allowRunningInsecureContent: false, navigateOnDragDrop: false, backgroundThrottling: !QUIET },

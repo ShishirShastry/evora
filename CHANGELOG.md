@@ -15,6 +15,15 @@ them together with Phase 10.
 
 - **The Community's public list.** Offer a file or a plugin to everyone who uses Evora, free, with no server: **Publish to Community…** saves one .zip and opens a form on GitHub to drop it on. A person looks at it before it is listed. Entries show who made them and can be reported, and plugins say before installing that someone else wrote them. The list is read from GitHub only when you open the Community or the plugins' **Browse** tab; turn it off there, or for a whole server with `EVORA_PUBLIC_LIST=off`.
 
+- **A way back on every screen.** The Community, folders, the trash, recent and favourite files, shared files, projects and search results have a back button at the top left, and so do comparing versions and files that take long to open.
+
+### Changed
+
+- After signing out of an open shared file, **Sign in** comes first. A file that is not open to its link is no longer offered to guests, and guests who are refused are told that they are guests and can sign in there.
+- The Windows installer takes a whole drive, such as `D:\`, and puts Evora in a folder of its own there. Before, **Install** went grey without a reason.
+- The Community keeps its tab, search and filters when you go to a file and back. Without a server it starts in the recommended order, and **Newest** is an order of its own.
+- A file's picture in the file browser shows the whole design, and a duplicated file has its picture at once.
+
 ## [1.4.1] - 2026-12-22
 
 ### Added

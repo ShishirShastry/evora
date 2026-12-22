@@ -1,13 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api as defaultApi, errorMessage, type EvoraApi } from '../../collab/api';
 import { sharingApi, type LinkStatus } from '../../collab/sharing';
+import { AccountDialog } from './AccountDialog';
 
 interface AccessGateProps {
   docId: string;
   api?: EvoraApi;
   /** Whether the person has an account (only an account can ask for access). */
   signedIn: boolean;
-  /** Called once the password was given: open the file again. */
+  /** Whether to offer signing in to someone without an account here; false where the screen has its own button for it. */
+  offerSignIn?: boolean;
+  /** Called once the password was given, or the person signed in: open the file again. */
   onUnlocked: () => void;
 }
 
@@ -16,7 +19,7 @@ interface AccessGateProps {
  * needs one, word that the link has expired, or a request for access sent to
  * the file's owners. Shown under the refusal by the editor and the prototype.
  */
-export function AccessGate({ docId, api = defaultApi, signedIn, onUnlocked }: AccessGateProps) {
+export function AccessGate({ docId, api = defaultApi, signedIn, offerSignIn = true, onUnlocked }: AccessGateProps) {
   const sharing = sharingApi(api);
   const [status, setStatus] = useState<LinkStatus | null>(null);
   const [password, setPassword] = useState('');
@@ -25,6 +28,7 @@ export function AccessGate({ docId, api = defaultApi, signedIn, onUnlocked }: Ac
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -106,13 +110,21 @@ export function AccessGate({ docId, api = defaultApi, signedIn, onUnlocked }: Ac
           </form>
         )
       ) : (
-        <p className="m-0 text-center text-[11px] text-dim">Sign in to ask the owner for access.</p>
+        <div className="flex flex-col items-center gap-2">
+          <p className="m-0 text-center text-[11px] text-dim">Sign in to ask the owner for access.</p>
+          {offerSignIn && (
+            <button type="button" className="ev-button ev-button-primary !h-8 !px-4" onClick={() => setSigningIn(true)}>
+              Sign in
+            </button>
+          )}
+        </div>
       )}
       {error && (
         <p role="alert" className="m-0 text-center text-danger">
           {error}
         </p>
       )}
+      {signingIn && <AccountDialog api={api} reason="Sign in with the account this file is shared with, or to ask its owner for access." onClose={() => setSigningIn(false)} onDone={onUnlocked} />}
     </div>
   );
 }

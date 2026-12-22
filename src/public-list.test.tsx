@@ -11,7 +11,7 @@ import { createFile } from './persistence/files';
 import { MemoryStorage } from './persistence/storage';
 import { example } from './plugins/testing';
 import { PluginRegistry } from './plugins/storage';
-import { CommunityScreen } from './ui/community/CommunityScreen';
+import { CommunityScreen, forgetCommunityChoices } from './ui/community/CommunityScreen';
 import { browseCommunity, communityTags, createIncluded, listPlugins } from './ui/community/included';
 import { LIST_URL, reportUrl, submissionUrl } from './ui/community/listFormat';
 import { createPublicList, publicListAllowed, withPublicList } from './ui/community/publicList';
@@ -60,6 +60,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   cleanup();
+  forgetCommunityChoices();
   setPluginRegistry(null);
 });
 
