@@ -38,6 +38,7 @@ them together with Phase 10.
 
 - Large files are much quicker to work in: pointing at, clicking and dragging a selection box over pages with thousands of layers, and panning them, no longer slow down with every layer on the page.
 - Large files open much faster: laying out many Auto Layout frames at once no longer slows down with the size of the whole file.
+- `.fig` files with thousands of icons made of combined shapes (union, subtract and so on) open. Before, opening a kit like that did not finish.
 
 ### Fixed
 
