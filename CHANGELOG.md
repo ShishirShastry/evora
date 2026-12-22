@@ -19,6 +19,12 @@ them together with Phase 10.
 - **Edit ▸ Nudge amount…** sets how far the arrow keys move layers and points, and how far with Shift, on this device. The "Nudge … by 10" commands are now called "Big nudge …".
 - **Interface languages**: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese beside English. Choose one with View ▸ **Language…** or the button in the file browser; the desktop app's menus and dialogs follow. The translations have not been checked by native speakers yet; corrections are welcome (`i18n/README.md`).
 
+### Fixed
+
+- A branch that is open shows a reviewer's decision when you come back to its window, or within 30 seconds; before, its banner kept the old review status until a reload.
+- **Viewers can't copy, export or use Dev Mode** now also turns off **Export animation…**, **Export to Photoshop, After Effects, Framer, Pencil…** and **Save a copy as .sketch…**, and saving a copy from the desktop app's menu.
+- Granting a request for access lists the person under **People with access** at once.
+
 ## [1.3.0] - 2026-12-21
 
 ### Added
