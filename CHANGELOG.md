@@ -11,6 +11,8 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-22
+
 ### Added
 
 - **Slides**: a new kind of file (the arrow beside **New design file** ▸ **Slides**) for making and giving presentations. The left panel lists the slides, to add with eight layouts, reorder, rename, duplicate, skip and delete; each has speaker notes and a transition to the next one. **Present** shows them as a slide show that fills the window, and its **Presenter view** opens your notes, the next slide and a timer in a second window. **Slides ▸ Export slides as PDF** writes a page for each slide. Speaker notes are not sent to people whose link opens the prototype only.
