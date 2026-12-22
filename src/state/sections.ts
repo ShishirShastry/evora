@@ -1,4 +1,4 @@
-import { addLayer, getWorldBounds, isFrame, isLayer, isPage, reparentNodes, solidPaint, topLevelIds, unionRects, type Document, type DesignNode, type NodeId } from '../core';
+import { addLayer, getWorldBounds, isFrame, isLayer, isPage, reparentNodes, SECTION_PADDING, solidPaint, topLevelIds, unionRects, type Document, type DesignNode, type NodeId } from '../core';
 import type { EditorStore } from './editorStore';
 
 /**
@@ -9,8 +9,7 @@ import type { EditorStore } from './editorStore';
  * "Delete section only" is Ungroup (Ctrl+Shift+G), which releases a frame's children in place.
  */
 
-/** Space round the layers a new section wraps, in page units. */
-export const SECTION_PADDING = 40;
+export { SECTION_PADDING };
 
 export function isSection(node: DesignNode | undefined): boolean {
   return isFrame(node) && node.kind === 'SECTION';

@@ -21,11 +21,18 @@ export interface Preferences {
   /** Widths of the panels beside the canvas, in pixels. */
   leftPanelWidth: number;
   rightPanelWidth: number;
+  /** How far the arrow keys move layers, and with Shift, in pixels. */
+  nudgeSmall: number;
+  nudgeBig: number;
 }
 
 /** The narrowest and widest a side panel can be dragged. */
 export const PANEL_WIDTH_MIN = 180;
 export const PANEL_WIDTH_MAX = 480;
+
+/** The smallest and largest distance a nudge can be. */
+export const NUDGE_MIN = 0.01;
+export const NUDGE_MAX = 1000;
 
 export const DEFAULT_PREFERENCES: Preferences = {
   snapping: true,
@@ -37,6 +44,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   contrast: 'AUTO',
   leftPanelWidth: 240,
   rightPanelWidth: 252,
+  nudgeSmall: 1,
+  nudgeBig: 10,
 };
 
 const KEY = 'evora:preferences';
@@ -57,6 +66,12 @@ export function clampPanelWidth(value: unknown, fallback: number): number {
   return Math.round(Math.min(PANEL_WIDTH_MAX, Math.max(PANEL_WIDTH_MIN, value)));
 }
 
+/** A nudge distance kept within its limits, to hundredths of a pixel; anything that is not a positive number is the fallback. */
+export function clampNudge(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return fallback;
+  return Math.round(Math.min(NUDGE_MAX, Math.max(NUDGE_MIN, value)) * 100) / 100;
+}
+
 export function loadPreferences(storage: Storage | undefined = safeLocalStorage()): Preferences {
   if (!storage) return { ...DEFAULT_PREFERENCES };
   try {
@@ -73,6 +88,8 @@ export function loadPreferences(storage: Storage | undefined = safeLocalStorage(
       contrast: parsed.contrast === 'MORE' || parsed.contrast === 'STANDARD' ? parsed.contrast : 'AUTO',
       leftPanelWidth: clampPanelWidth(parsed.leftPanelWidth, DEFAULT_PREFERENCES.leftPanelWidth),
       rightPanelWidth: clampPanelWidth(parsed.rightPanelWidth, DEFAULT_PREFERENCES.rightPanelWidth),
+      nudgeSmall: clampNudge(parsed.nudgeSmall, DEFAULT_PREFERENCES.nudgeSmall),
+      nudgeBig: clampNudge(parsed.nudgeBig, DEFAULT_PREFERENCES.nudgeBig),
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
