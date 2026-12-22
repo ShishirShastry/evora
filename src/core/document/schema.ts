@@ -1727,6 +1727,15 @@ export interface VectorNode extends LayerBase {
   strokeWidthProfile?: WidthPoint[] | null;
   /** Optional: a stretch or scatter brush painted along the path (Draw tools; absent is a plain stroke). */
   strokeBrush?: StrokeBrush | null;
+  /** Optional: regions of the network with fills of their own, in place of `fills` (the Paint bucket). */
+  regionFills?: RegionFill[];
+}
+
+/** The fills of one region of a vector network: solid colours and gradients, or none at all. */
+export interface RegionFill {
+  /** The segments that bound the region, those of the holes in it included: indices into the network's `segments`, ascending. */
+  segments: number[];
+  fills: Paint[];
 }
 
 /** A point of a width profile: how far along the path (0..1), and the width there as a multiple of the stroke weight (0..20). */
@@ -1902,6 +1911,7 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   endCap?: StrokeCap;
   strokeWidthProfile?: WidthPoint[] | null;
   strokeBrush?: StrokeBrush | null;
+  regionFills?: RegionFill[];
 } & Partial<Omit<TextNode, keyof LayerBase>>;
 
 export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'exportSettings' | 'measurements' | 'annotationCategories'>>;

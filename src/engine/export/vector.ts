@@ -6,6 +6,7 @@ import {
   isLayer,
   layoutText,
   miterLimitOf,
+  regionPainting,
   multiply,
   strokeCapOf,
   translation,
@@ -26,7 +27,7 @@ import {
 import { strokeIsFilled, traceVariableStroke } from '../render/variableStroke';
 import { expandRepeats } from '../../core/ops/repeat';
 import { textPathLayout, type PathLayout } from '../../core/text/textOnPath';
-import { strokeSideBands, arrowHeads, fillRuleOf, traceArrowHead, traceLayerPath, traceStrokePath, type PathContext } from '../render/paint';
+import { strokeSideBands, arrowHeads, fillRuleOf, traceArrowHead, traceLayerPath, traceRegions, traceStrokePath, type PathContext } from '../render/paint';
 import { strokeAlignOf } from '../render/scene';
 
 /**
@@ -252,9 +253,14 @@ function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: R
   }
   const rule = fillRuleOf(node);
   if (node.type !== 'LINE') {
-    const outline = hasVisiblePaint(node.fills) ? record((ctx) => traceLayerPath(ctx, node)) : [];
-    for (const paint of node.fills) {
-      if (visible(paint)) group.items.push({ kind: 'fill', path: outline, rule, paint, width: node.width, height: node.height });
+    const painting = regionPainting(node);
+    const parts = painting ? [{ regions: painting.plain, fills: node.fills }, ...painting.own.map((own) => ({ regions: [own.region], fills: own.fills }))] : [{ regions: null, fills: node.fills }];
+    for (const { regions, fills } of parts) {
+      if (!hasVisiblePaint(fills) || regions?.length === 0) continue;
+      const outline = record((ctx) => (regions ? (ctx.beginPath(), traceRegions(ctx, regions)) : traceLayerPath(ctx, node)));
+      for (const paint of fills) {
+        if (visible(paint)) group.items.push({ kind: 'fill', path: outline, rule, paint, width: node.width, height: node.height });
+      }
     }
   }
   group.fills = group.items.length;

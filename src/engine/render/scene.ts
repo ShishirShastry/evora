@@ -6,6 +6,8 @@ import {
   childrenNear,
   getChildIds,
   paintOrderChildIds,
+  paintsArea,
+  regionPainting,
   getWorldBounds,
   getWorldMatrix,
   getWorldRotation,
@@ -71,6 +73,7 @@ import {
   paintStyle,
   rgbToCss,
   type PaintPictures,
+  traceRegions,
   imagePaintPattern,
   traceArrowHead,
   traceLayerPath,
@@ -695,10 +698,19 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     if (node.type === 'LINE' || node.type === 'TEXT') return;
     drawingId = node.id;
     const images = imagesOf(node.id);
-    for (const paint of node.fills) {
-      if (!paint.visible || paint.opacity <= 0) continue;
-      traceLayerPath(target, node);
-      fillWithPaint(target, paint, node.width, node.height, images, fillRuleOf(node), pictures);
+    // The regions that show the layer's fills are painted together, then each with fills of its own.
+    const painting = regionPainting(node);
+    const parts = painting ? [{ regions: painting.plain, fills: node.fills }, ...painting.own.map((own) => ({ regions: [own.region], fills: own.fills }))] : [{ regions: null, fills: node.fills }];
+    for (const { regions, fills } of parts) {
+      if (regions?.length === 0) continue;
+      for (const paint of fills) {
+        if (!paint.visible || paint.opacity <= 0) continue;
+        if (regions) {
+          target.beginPath();
+          traceRegions(target, regions);
+        } else traceLayerPath(target, node);
+        fillWithPaint(target, paint, node.width, node.height, images, fillRuleOf(node), pictures);
+      }
     }
   };
 
@@ -836,7 +848,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
         if (mirrored) target.restore();
       }
     } else {
-      const filled = node.type !== 'LINE' && hasVisiblePaint(node.fills);
+      const filled = node.type !== 'LINE' && paintsArea(node);
       const bands = strokeSideBands(node);
       const stroked = strokeWidthOf(node) > 0 && hasVisiblePaint(node.strokes);
       const boxLike = spreadsByInset(node);
@@ -1628,7 +1640,7 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
 
     const hasChildren = (node.type === 'FRAME' || node.type === 'GROUP') && getChildIds(doc, id).length > 0;
     const paintCount =
-      (node.type !== 'LINE' && hasVisiblePaint(node.fills) ? node.fills.length : 0) +
+      (node.type !== 'LINE' && paintsArea(node) ? Math.max(1, node.fills.length) : 0) +
       (strokeWidthOf(node) > 0 ? node.strokes.length : 0);
     // A shadow can be cast from the outline alone unless what is inside sticks out of it or shows through it.
     const outlineIsSilhouette = !hasChildren || (node.type === 'FRAME' && node.clipsContent && hasVisiblePaint(node.fills));

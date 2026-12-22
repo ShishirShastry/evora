@@ -3,7 +3,7 @@
  * vector work, December 2026): validated here so `validate.ts` only calls in.
  * Absent fields stay absent, so older files read and save unchanged.
  */
-import { STROKE_CAPS, type LayerNode } from './schema';
+import { STROKE_CAPS, type LayerNode, type Paint, type RegionFill, type VectorNetwork } from './schema';
 
 
 type Raw = Record<string, unknown>;
@@ -42,6 +42,26 @@ export function applyLayerExtras(layer: LayerNode, raw: Raw): void {
   }
   if (raw.maskType === 'VECTOR' || raw.maskType === 'LUMINANCE') out.maskType = raw.maskType;
   if (raw.maskInverted === true) out.maskInverted = true;
+}
+
+/** The fills of single regions of a vector. They go by the numbers of segments, so they are dropped where a segment had to be. */
+export function cleanRegionFills(value: unknown, rawNetwork: unknown, network: VectorNetwork, paints: (value: unknown) => Paint[]): RegionFill[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const count = network.segments.length;
+  const before = (rawNetwork as { segments?: unknown } | null | undefined)?.segments;
+  if (!Array.isArray(before) || before.length !== count) return undefined;
+  const out: RegionFill[] = [];
+  const seen = new Set<string>();
+  for (const item of value.slice(0, 10000)) {
+    const raw = item as Raw | null;
+    if (!Array.isArray(raw?.segments)) continue;
+    const segments = [...new Set(raw.segments as unknown[])].filter((s): s is number => Number.isInteger(s) && (s as number) >= 0 && (s as number) < count).sort((a, b) => a - b);
+    const key = segments.join(',');
+    if (segments.length === 0 || segments.length !== raw.segments.length || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ segments, fills: paints(raw.fills).filter((paint) => paint.type === 'SOLID' || paint.type.startsWith('GRADIENT_')) });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 /** A point of a vector network: its own corner radius, when it has one. */

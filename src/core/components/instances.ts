@@ -40,6 +40,7 @@ export const OVERRIDABLE: readonly string[] = [
   'strokeCap',
   'strokeJoin',
   'dashPattern',
+  'regionFills',
   'strokeMiterAngle',
   'dashCap',
   'startCap',

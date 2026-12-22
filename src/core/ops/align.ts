@@ -116,6 +116,7 @@ function mirroredLook(node: LayerNode, axis: FlipAxis): LayerPatch {
     if (fills) patch.fills = fills;
     const strokes = mirrorPaints(node.strokes);
     if (strokes) patch.strokes = strokes;
+    if (node.type === 'VECTOR' && node.regionFills) patch.regionFills = node.regionFills.map((each) => ({ ...each, fills: mirrorPaints(each.fills) ?? each.fills }));
   }
 
   if (node.effects.some(isShadow)) {

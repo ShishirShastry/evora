@@ -8,6 +8,7 @@ import {
   type LayerNode,
   type LayerPatch,
   type NodeId,
+  type RegionFill,
   type VectorNetwork,
   type VectorNode,
 } from '../document/schema';
@@ -16,6 +17,8 @@ import { getChildIds, getDescendantIds, getWorldMatrix, sortByPaintOrder, topLev
 import { splitAtCrossings, type BooleanOperand } from '../vector/boolean';
 import { fitVectorNode } from '../vector/fit';
 import { mapNetwork, segmentsOfPaths } from '../vector/network';
+import { pathEffectsOf } from '../vector/pathEffects';
+import { carryRegionFills, paintsArea, regionFillsOf } from '../vector/regions';
 import { combineNetworks, hasOutline, shapeNetwork } from '../vector/shapes';
 import { strokeOutline } from '../vector/stroke';
 import { hasVisiblePaint } from '../scene/shapes';
@@ -37,7 +40,10 @@ export function fitVectors(previous: Document, doc: Document): Document {
       changes[id] = null;
       continue;
     }
-    const fitted = fitVectorNode(node);
+    // Regions with fills of their own keep them when segments come or go.
+    const before = previous.nodes[id];
+    const regionFills = before?.type === 'VECTOR' && before.regionFills === node.regionFills ? carryRegionFills(before, node) : node.regionFills;
+    const fitted = fitVectorNode(regionFills === node.regionFills ? node : { ...node, regionFills });
     if (fitted !== node) changes[id] = fitted;
   }
   return setNodes(doc, changes);
@@ -47,7 +53,9 @@ export function fitVectors(previous: Document, doc: Document): Document {
 export function setNetwork(doc: Document, id: NodeId, network: VectorNetwork): Document {
   const node = doc.nodes[id];
   if (!node || node.type !== 'VECTOR' || node.network === network) return doc;
-  return setNodes(doc, { [id]: fitVectorNode({ ...node, network }) });
+  const next = { ...node, network };
+  const regionFills = carryRegionFills(node, next);
+  return setNodes(doc, { [id]: fitVectorNode(regionFills === node.regionFills ? next : { ...next, regionFills }) });
 }
 
 /** The optional settings of a stroke, those that a layer has: a vector made from another takes them over. */
@@ -139,6 +147,7 @@ export function flattenNodes(doc: Document, ids: readonly NodeId[]): { doc: Docu
   if (!outlines) return null;
   return replaceWithVector(doc, members, outlines, combineNetworks(outlines.operands.map((operand) => operand.network)), {
     name: nextLayerName(doc, 'VECTOR'),
+    ...(outlines.regionFills.length > 0 ? { regionFills: outlines.regionFills } : {}),
   });
 }
 
@@ -148,6 +157,8 @@ interface Outlines {
   index: number;
   /** The shapes' outlines in that parent's coordinates, bottom-most first. */
   operands: BooleanOperand[];
+  /** The fills that regions of the shapes have for themselves, by the segments of all the outlines put together. */
+  regionFills: RegionFill[];
 }
 
 function outlinesOf(doc: Document, ids: readonly NodeId[], members: readonly NodeId[]): Outlines | null {
@@ -157,6 +168,8 @@ function outlinesOf(doc: Document, ids: readonly NodeId[], members: readonly Nod
   const parentId = top.parentId;
   const toParent = invert(getWorldMatrix(doc, parentId));
   const operands: BooleanOperand[] = [];
+  const regionFills: RegionFill[] = [];
+  let offset = 0;
   for (const id of members) {
     const node = doc.nodes[id] as LayerNode;
     const network = shapeNetwork(node);
@@ -166,8 +179,10 @@ function outlinesOf(doc: Document, ids: readonly NodeId[], members: readonly Nod
       network: mapNetwork(network, (p) => applyToPoint(matrix, p)),
       windingRule: node.type === 'VECTOR' ? node.windingRule : 'NONZERO',
     });
+    if (!pathEffectsOf(node)) for (const each of regionFillsOf(node) ?? []) regionFills.push({ segments: each.segments.map((s) => s + offset), fills: each.fills });
+    offset += network.segments.length;
   }
-  return { parentId, index: getChildIds(doc, parentId).indexOf(top.id) + 1, operands };
+  return { parentId, index: getChildIds(doc, parentId).indexOf(top.id) + 1, operands, regionFills };
 }
 
 /** Puts one vector holding `network` in the place of the given shapes. It looks like the bottom-most of them did. */
@@ -225,7 +240,7 @@ export function outlineStrokes(doc: Document, ids: readonly NodeId[]): { doc: Do
   for (const node of strokedLayers(doc, ids)) {
     const network = strokeOutline(node);
     if (!network) continue;
-    const filled = node.type !== 'LINE' && hasVisiblePaint(node.fills);
+    const filled = node.type !== 'LINE' && paintsArea(node);
     const shape: LayerPatch = {
       visible: node.visible,
       locked: node.locked,

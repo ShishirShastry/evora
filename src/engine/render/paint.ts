@@ -1,5 +1,5 @@
 import { hasPaintBlend, withPaintBlend } from './paintBlend';
-import type { ArrowShape, CornerRadii, GradientPaint, ImagePaint, LayerNode, LineNode, Paint, PathStep, PatternPaint, RGB, ShaderPaint, SolidPaint, VectorNetwork, VectorNode } from '../../core';
+import type { ArrowShape, CornerRadii, GradientPaint, ImagePaint, LayerNode, LineNode, Paint, PathStep, PatternPaint, Region, RGB, ShaderPaint, SolidPaint, VectorNetwork, VectorNode } from '../../core';
 import {
   arrowShape,
   arrowTrim,
@@ -10,6 +10,7 @@ import {
   isStraight,
   networkGeometry,
   openRuns,
+  paintedRegions,
   outlinePoints,
   pathEnds,
   stepCubic,
@@ -60,8 +61,9 @@ export function solidToCss(paint: SolidPaint): string {
   return rgbToCss(paint.color, paint.opacity);
 }
 
-/** The canvas fill rule for a layer's outline. Only vectors can ask for even-odd. */
+/** The canvas fill rule for a layer's outline. Only vectors can ask for even-odd, and those traced region by region need it. */
 export function fillRuleOf(node: LayerNode): CanvasFillRule {
+  if (paintedRegions(node)) return 'evenodd';
   return node.type === 'VECTOR' && node.windingRule === 'EVENODD' ? 'evenodd' : 'nonzero';
 }
 
@@ -84,6 +86,11 @@ export function traceNetwork(ctx: PathContext, network: VectorNetwork, part: Pat
     for (const chain of geometry.chains) traceSteps(ctx, network, chain.steps, chain.closed);
     traceBranchJoins(ctx, network);
   }
+}
+
+/** Adds regions of a network to the current path, to be filled by the even-odd rule. */
+export function traceRegions(ctx: PathContext, regions: readonly Region[]): void {
+  for (const region of regions) for (const loop of region.loops) traceSteps(ctx, region.network, loop, true);
 }
 
 /**
@@ -194,7 +201,12 @@ export function traceLayerPath(ctx: PathContext, node: LayerNode, inset = 0, par
     case 'VECTOR':
     case 'BOOLEAN_OPERATION':
       // Rounded corners (the layer's radius or the points' own) are drawn; the stored points stay as edited.
-      traceNetwork(ctx, displayNetworkOf(node), part);
+      {
+        // Of a vector with fills on its regions, the area is what those regions cover.
+        const regions = part === 'fill' ? paintedRegions(node) : null;
+        if (regions) traceRegions(ctx, regions);
+        else traceNetwork(ctx, displayNetworkOf(node), part);
+      }
       break;
   }
 }
