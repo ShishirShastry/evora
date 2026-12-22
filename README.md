@@ -49,7 +49,7 @@ It is **free for everyone, for good**: no plans, no seats to count, no "upgrade 
 | **Made to be extended** | Sandboxed plugins and live widgets with a documented API, plus a community library of templates and UI kits. |
 | **Open source** | MIT licensed. Read the code, fork it, improve it. |
 
-## New in 1.4
+## New in 1.4.1
 
 - **🗒️ Whiteboards** for ideas and diagrams: sticky notes, shapes with text, and connectors that follow what they join, alone or live with your team.
 - **📽️ Slides**: build a deck from eight layouts with the same tools you design with, then present it with speaker notes, the next slide and a timer in a second window. Export it as a PDF.
@@ -59,7 +59,7 @@ It is **free for everyone, for good**: no plans, no seats to count, no "upgrade 
 - **✏️ More drawing tools**: arrows, paint bucket, eraser and knife, dashed and dotted lines, and an end of its own for each end of a line.
 - **🗣️ Eight more languages** for the interface: German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean and Simplified Chinese. Native speakers haven't checked them yet, anything not translated shows in English, and [corrections are welcome](i18n/README.md).
 - **↔️ Right-to-left text**: lines that mix Arabic or Hebrew with left-to-right text read in the right order, on the canvas and in SVG and PDF.
-- **📂 More of your Figma files**: instance changes at every depth, slots, links, video interactions and animations come in, icons from icon fonts you don't have still show, and large files open much faster. In our test, an icon library with 19,845 components opened in 24 seconds.
+- **📂 More of your Figma files**: instance changes at every depth, slots, links, video interactions and animations come in, icons from icon fonts you don't have still show, and large files open much faster. In our test, an icon library with 19,845 components opened in under 30 seconds.
 
 Everything that changed is in the [changelog](CHANGELOG.md).
 
