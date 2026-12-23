@@ -994,7 +994,7 @@ export class VectorTool {
       // The point under the pointer is the one that lands on whole pixels and snaps: to another point first, else to other layers.
       const before = applyToPoint(getWorldMatrix(mode.base, grabbedNode.id), grabbed);
       const target = add(before, delta);
-      const onPoint = state.snapping ? nearestPoint(mode.base, this.snapLayers(mode.base), mode.parts, target, this.tolerance(POINT_HIT_PX)) : null;
+      const onPoint = state.snapping && !e.ctrlKey ? nearestPoint(mode.base, this.snapLayers(mode.base), mode.parts, target, this.tolerance(POINT_HIT_PX)) : null;
       if (onPoint) {
         this.snapShown = onPoint;
         delta = sub(onPoint, before);

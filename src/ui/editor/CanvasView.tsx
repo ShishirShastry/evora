@@ -246,6 +246,7 @@ function CanvasHost() {
         distanceGuides: controller.distanceGuides,
         showLayoutGrids: state.showLayoutGrids,
         showRulers: state.showRulers,
+        showPixelGrid: state.showPixelGrid,
         showMaskOutlines: state.showMaskOutlines === true,
         theme: state.theme,
         contrast: enhancedContrast(),

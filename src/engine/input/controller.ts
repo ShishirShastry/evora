@@ -299,6 +299,10 @@ export class InteractionController {
   distanceGuides: SnapGuide[] = [];
   /** The edge the measure tool would start a measurement on, under the pointer. Read by the overlay renderer. */
   measureHover: MeasurementEnd | null = null;
+  /** Ctrl (Cmd) is held: snapping to layers, guides and grids waits until it is let go. */
+  private snapPaused = false;
+  /** The last pointer position of a drag, so that pressing or letting go of Ctrl takes effect without a move. */
+  private lastDrag: PointerInput | null = null;
   /** The last pointer position seen while nothing was being dragged, so that pressing Alt can measure from it. */
   private lastHover: PointerInput | null = null;
   /** Snap lines and boxes of the container being worked in, kept for the length of one interaction. */
@@ -366,6 +370,11 @@ export class InteractionController {
     return this.store.getState();
   }
 
+  /** Whether what is dragged snaps to things now: the preference, unless Ctrl holds it off. */
+  private get snaps(): boolean {
+    return this.state.snapping && !this.snapPaused;
+  }
+
   private toWorld(p: Point): Point {
     return screenToWorld(this.state.viewport, p);
   }
@@ -414,7 +423,7 @@ export class InteractionController {
   /** Snaps a page-space point to nearby lines, if snapping is on, and shows the guides. */
   private snapWorldPoint(point: Point, doc: Document, containerIds: readonly NodeId[], exclude: ReadonlySet<NodeId>, axes: SnapAxes): Point {
     this.guides = [];
-    if (!this.state.snapping || (!axes.x && !axes.y)) return point;
+    if (!this.snaps || (!axes.x && !axes.y)) return point;
     const snapped = snapPoint(point, this.snapTargets(doc, containerIds, exclude), SNAP_DISTANCE_PX / this.state.viewport.zoom, axes);
     this.guides = snapped.guides;
     return snapped.point;
@@ -525,6 +534,8 @@ export class InteractionController {
   // ---------------------------------------------------------------- pointer
 
   pointerDown(e: PointerInput): void {
+    this.snapPaused = e.ctrlKey;
+    this.lastDrag = null;
     if (this.mode.kind !== 'idle') return;
     this.clearDistances();
     const { tool } = this.state;
@@ -568,6 +579,8 @@ export class InteractionController {
   }
 
   pointerMove(e: PointerInput): void {
+    this.snapPaused = e.ctrlKey;
+    this.lastDrag = this.mode.kind === 'idle' ? null : e;
     const mode = this.mode;
     const world = this.toWorld(e);
     switch (mode.kind) {
@@ -704,6 +717,8 @@ export class InteractionController {
   }
 
   pointerUp(e: PointerInput): void {
+    this.snapPaused = e.ctrlKey;
+    this.lastDrag = null;
     const mode = this.mode;
     this.mode = { kind: 'idle' };
     this.endSnapping();
@@ -902,6 +917,13 @@ export class InteractionController {
     if (this.mode.kind !== 'idle' || !this.lastHover || this.lastHover.altKey === down) return;
     this.lastHover = { ...this.lastHover, altKey: down };
     this.updateHover(this.lastHover);
+  }
+
+  /** Ctrl (Cmd) pressed or let go in the middle of moving, resizing or drawing: snapping stops or starts at once. */
+  setCtrlDown(down: boolean): void {
+    const kind = this.mode.kind;
+    if (!this.lastDrag || this.lastDrag.ctrlKey === down || (kind !== 'move' && kind !== 'resize' && kind !== 'draw')) return;
+    this.pointerMove({ ...this.lastDrag, ctrlKey: down });
   }
 
   /** The cursor for the active tool when nothing more specific applies. */
@@ -1432,7 +1454,7 @@ export class InteractionController {
     this.guides = [];
     this.distances = [];
     this.distanceGuides = [];
-    const bounds = this.state.snapping ? unionRects(mode.ids.map((id) => getWorldBounds(mode.base, id))) : null;
+    const bounds = this.snaps ? unionRects(mode.ids.map((id) => getWorldBounds(mode.base, id))) : null;
     let neighbours: Rect[] = [];
     if (bounds) {
       const exclude = new Set(mode.ids);

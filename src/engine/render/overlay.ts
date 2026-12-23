@@ -46,6 +46,7 @@ import { drawMaskOutlines } from './maskOutlines';
 import { drawSpacingHandles } from './spacingOverlay';
 import type { SpacingOverlay } from '../input/spacingHandles';
 import { quickAddButtons, QUICK_ADD_RADIUS_PX, type QuickAddOverlay } from '../input/quickAddButtons';
+import { drawPixelGrid } from './pixelGrid';
 import { drawGridTracks, gridFrameForSelection, type GridDrop } from './gridOverlay';
 import type { GridOverlayState } from '../input/gridHandles';
 import { CONNECTOR_RADIUS_PX, connectionCurve, connectorHandle, type ConnectionCurve } from '../input/connections';
@@ -119,6 +120,8 @@ export interface OverlayInput {
   showLayoutGrids?: boolean;
   /** Draw the rulers and the page's ruler guides. Off by default. */
   showRulers?: boolean;
+  /** Draw a line between the pixels when zoomed in far enough. Off by default. */
+  showPixelGrid?: boolean;
   /** The application's theme, which the rulers and the selection colours follow. Dark by default. */
   /** Outline every mask on the page (the mask outlines view). */
   showMaskOutlines?: boolean;
@@ -568,6 +571,8 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
   ctx.clearRect(0, 0, Math.round(size.width * dpr), Math.round(size.height * dpr));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.lineJoin = 'miter';
+
+  if (input.showPixelGrid) drawPixelGrid(ctx, viewport, size, dpr);
 
   // Layout grids: guides over frames, never part of the design itself.
   if (input.showLayoutGrids !== false) {

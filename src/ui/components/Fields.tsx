@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RGB } from '../../core';
 import { parseFieldInput, scrubDelta } from '../../core/math/expression';
+import { nudgeAmounts } from '../../state/nudge';
 
 /**
  * Lets a scrub of a number field's label (many commits while dragging) be
@@ -39,7 +40,8 @@ interface NumberFieldProps {
 /**
  * A numeric input that edits the document only when the value is committed
  * (Enter, Tab or blur), so one edit is one undo step. Escape reverts. The
- * arrow keys step by 1, or by 10 with Shift. Arithmetic is evaluated
+ * arrow keys step by the nudge amounts of this device: the small one (1), or
+ * the big one (10) with Shift. Arithmetic is evaluated
  * (`10*3+2`), and a leading operator edits relative to the value (`+10`,
  * `*2`; on Mixed, each layer's own value). Dragging the prefix sideways
  * scrubs the value (Shift ×10, Alt ×0.1).
@@ -161,9 +163,11 @@ export function NumberField({ label, prefix, suffix, value, onCommit, min, max, 
             requestAnimationFrame(() => inputRef.current?.blur());
           } else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && value !== MIXED) {
             event.preventDefault();
-            const step = (event.shiftKey ? 10 : 1) * (event.key === 'ArrowUp' ? 1 : -1);
+            const amounts = nudgeAmounts.getState();
+            const step = (event.shiftKey ? amounts.big : amounts.small) * (event.key === 'ArrowUp' ? 1 : -1);
             const base = Number.parseFloat(event.currentTarget.value.replace(',', '.'));
-            const next = clamp((Number.isFinite(base) ? base : value) + step);
+            // (Cleaned of what adding fractions leaves behind: 0.1 + 0.2.)
+            const next = clamp(Math.round(((Number.isFinite(base) ? base : value) + step) * 1e6) / 1e6);
             setText(formatNumber(next));
             if (next !== value) onCommit(next);
           }

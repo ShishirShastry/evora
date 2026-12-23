@@ -13,6 +13,8 @@ export interface Preferences {
   pixelSnap: boolean;
   showLayoutGrids: boolean;
   showRulers: boolean;
+  /** Draw the pixel grid when zoomed in to 400% or more. */
+  showPixelGrid: boolean;
   theme: Theme;
   /** Follow the operating system's light or dark setting, in place of `theme`. */
   followSystemTheme: boolean;
@@ -39,6 +41,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   pixelSnap: true,
   showLayoutGrids: true,
   showRulers: false,
+  showPixelGrid: true,
   theme: 'dark',
   followSystemTheme: false,
   contrast: 'AUTO',
@@ -76,13 +79,14 @@ export function loadPreferences(storage: Storage | undefined = safeLocalStorage(
   if (!storage) return { ...DEFAULT_PREFERENCES };
   try {
     const parsed = JSON.parse(storage.getItem(KEY) ?? storage.getItem(LEGACY_KEY) ?? '{}') as Record<string, unknown>;
-    const flag = (key: 'snapping' | 'pixelSnap' | 'showLayoutGrids' | 'showRulers'): boolean =>
+    const flag = (key: 'snapping' | 'pixelSnap' | 'showLayoutGrids' | 'showRulers' | 'showPixelGrid'): boolean =>
       typeof parsed[key] === 'boolean' ? (parsed[key] as boolean) : DEFAULT_PREFERENCES[key];
     return {
       snapping: flag('snapping'),
       pixelSnap: flag('pixelSnap'),
       showLayoutGrids: flag('showLayoutGrids'),
       showRulers: flag('showRulers'),
+      showPixelGrid: flag('showPixelGrid'),
       theme: parsed.theme === 'light' ? 'light' : 'dark',
       followSystemTheme: parsed.followSystemTheme === true,
       contrast: parsed.contrast === 'MORE' || parsed.contrast === 'STANDARD' ? parsed.contrast : 'AUTO',

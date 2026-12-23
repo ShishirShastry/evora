@@ -8,6 +8,7 @@ import { transformedBounds, unionRects, type Point, type Rect } from '../math/ge
 import { applyToPoint, invert, multiply } from '../math/matrix';
 import { getAncestorIds, getChildIds, getPageIdOf, getWorldMatrix, sortByPaintOrder, topLevelIds } from '../scene/tree';
 import { reparentNodes } from './arrange';
+import { isSection } from './sections';
 import { insertionKeys, topIndex } from './ordering';
 import { clean } from './transform';
 
@@ -32,15 +33,17 @@ function nextComponentName(doc: Document): string {
  * Makes a component. A single ordinary frame becomes one as it is; anything
  * else that is selected is put into a new frame, which becomes the
  * component. Nothing inside a component or an instance can become one.
- * Returns the component, or null when nothing could be done.
+ * Returns the component, or null when nothing could be done. It gets the
+ * next free name, or `name`.
  */
-export function createComponent(doc: Document, ids: readonly NodeId[]): { doc: Document; id: NodeId } | null {
+export function createComponent(doc: Document, ids: readonly NodeId[], name?: string): { doc: Document; id: NodeId } | null {
   const selected = sortByPaintOrder(doc, topLevelIds(doc, ids)).filter((id) => isLayer(doc.nodes[id]));
-  if (selected.length === 0 || selected.some((id) => inComponent(doc, id))) return null;
+  // A section holds layers and is held by none.
+  if (selected.length === 0 || selected.some((id) => inComponent(doc, id) || isSection(doc.nodes[id]))) return null;
   // Nor can a component hold another component, or be made round an instance of something that holds it.
   const only = selected.length === 1 ? doc.nodes[selected[0] as NodeId] : undefined;
   if (isFrame(only) && only.kind === 'FRAME') {
-    const named = /^Frame \d+$/.test(only.name) ? { name: nextComponentName(doc) } : {};
+    const named = name !== undefined ? { name } : /^Frame \d+$/.test(only.name) ? { name: nextComponentName(doc) } : {};
     return { doc: patchNodes(doc, { [only.id]: { kind: 'COMPONENT', ...named } }), id: only.id };
   }
   const top = doc.nodes[selected[selected.length - 1] as NodeId] as LayerNode;
@@ -54,7 +57,7 @@ export function createComponent(doc: Document, ids: readonly NodeId[]): { doc: D
   const below = getChildIds(doc, parentId).slice(0, getChildIds(doc, parentId).indexOf(top.id));
   const { keys, rekeyed } = insertionKeys(doc, parentId, below.filter((id) => !exclude.has(id)).length, 1, exclude);
   const frame = createLayer('FRAME', parentId, keys[0] as string, {
-    name: nextComponentName(doc),
+    name: name ?? nextComponentName(doc),
     x: clean(bounds.x),
     y: clean(bounds.y),
     width: clean(bounds.width),
@@ -66,6 +69,23 @@ export function createComponent(doc: Document, ids: readonly NodeId[]): { doc: D
   let next = setNodes(patchNodes(doc, rekeyed), { [frame.id]: frame });
   next = reparentNodes(next, selected, frame.id);
   return { doc: next, id: frame.id };
+}
+
+/**
+ * Makes each layer a component of its own ("Create multiple components" in
+ * Figma), named after the layer. Those that cannot be one are left as they
+ * are. Returns null when fewer than two of them can.
+ */
+export function createComponents(doc: Document, ids: readonly NodeId[]): { doc: Document; ids: NodeId[] } | null {
+  let next = doc;
+  const made: NodeId[] = [];
+  for (const id of sortByPaintOrder(doc, topLevelIds(doc, ids))) {
+    const out = createComponent(next, [id], next.nodes[id]?.name);
+    if (!out) continue;
+    next = out.doc;
+    made.push(out.id);
+  }
+  return made.length > 1 ? { doc: next, ids: made } : null;
 }
 
 /** Every component of the document, in the order of their names. */

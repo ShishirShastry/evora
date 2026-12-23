@@ -7,7 +7,7 @@ import { transformedBounds, unionRects, type Rect } from '../math/geometry';
 import { invert, multiply } from '../math/matrix';
 import { getAncestorIds, getChildIds, getWorldMatrix, sortByPaintOrder, topLevelIds } from '../scene/tree';
 import { reparentNodes } from './arrange';
-import { swapInstances } from './components';
+import { createComponent, swapInstances } from './components';
 import { inferVariantProps } from './variantTools';
 import { duplicateNodes } from './nodes';
 import { insertionKeys } from './ordering';
@@ -111,6 +111,24 @@ export function createComponentSet(doc: Document, ids: readonly NodeId[]): { doc
   });
   if (inferred.setName) patches[set.id] = { name: inferred.setName };
   return { doc: patchNodes(next, patches), id: set.id };
+}
+
+/** Combines layers as variants, making those that are not components yet into components first ("Create component set" in Figma). */
+export function createSetFromLayers(doc: Document, ids: readonly NodeId[]): { doc: Document; id: NodeId } | null {
+  let next = doc;
+  const parts: NodeId[] = [];
+  for (const id of sortByPaintOrder(doc, topLevelIds(doc, ids))) {
+    if (isComponent(doc.nodes[id])) {
+      parts.push(id);
+      continue;
+    }
+    // A variant is told apart by its layer's name.
+    const out = createComponent(next, [id], next.nodes[id]?.name);
+    if (!out) return null;
+    next = out.doc;
+    parts.push(out.id);
+  }
+  return parts.length > 1 ? createComponentSet(next, parts) : null;
 }
 
 /**
