@@ -1,4 +1,4 @@
-import { fileKind, type EvoraFile, type PageKind } from '../core';
+import { fileKind, type Document, type EvoraFile, type PageKind } from '../core';
 
 /** What the file browser shows for one file, without loading its contents. */
 export interface FileSummary {
@@ -29,6 +29,11 @@ export interface DocumentStorage {
   list(): Promise<FileSummary[]>;
   /** The stored file exactly as it was saved, or null when there is no such file. */
   load(id: string): Promise<EvoraFile | null>;
+  /**
+   * Says that what `load` gave was opened as this document, with nothing in it changed on the way: later saves may
+   * then be of what differs from the document alone.
+   */
+  opened?(raw: EvoraFile, doc: Document): void;
   /** Creates or replaces a file. The document and its summary are written atomically. */
   save(file: EvoraFile): Promise<void>;
   remove(id: string): Promise<void>;

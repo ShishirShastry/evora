@@ -46,6 +46,8 @@ export async function openFile(storage: DocumentStorage, id: string): Promise<Op
   const raw = await storage.load(id);
   if (!raw) return null;
   const { file, repairs } = await parseFileInTurns(raw);
+  // Repaired, or brought up from an older version, it is no longer what is stored.
+  if (repairs.length === 0 && raw.schemaVersion === file.schemaVersion) storage.opened?.(raw, file.document);
   return { doc: file.document, meta: file.meta, repairs };
 }
 

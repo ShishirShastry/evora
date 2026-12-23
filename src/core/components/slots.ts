@@ -367,13 +367,15 @@ function slotSources(doc: Document, componentId: NodeId): Map<string, FrameNode>
   return out;
 }
 
-let slotsSeen: { nodes: Document['nodes']; any: boolean } | null = null;
+/** By the document's nodes, and not keeping them: a closed file must be let go. */
+const slotsSeen = new WeakMap<Document['nodes'], boolean>();
 /** Whether a document has any slot property at all (most do not; then slots cost nothing). */
 export function documentHasSlots(doc: Document): boolean {
   // While instances are brought into step their layers come and go, but those with slots are copies of a component's.
   const nodes = startOf(doc.nodes);
-  if (slotsSeen?.nodes !== nodes) slotsSeen = { nodes, any: factsOf(nodes).slots > 0 };
-  return slotsSeen.any;
+  let any = slotsSeen.get(nodes);
+  if (any === undefined) slotsSeen.set(nodes, (any = factsOf(nodes).slots > 0));
+  return any;
 }
 
 /**

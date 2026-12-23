@@ -1,4 +1,4 @@
-import { createId, type EvoraFile } from '../core';
+import { createId, type Document, type EvoraFile, type NodeMap } from '../core';
 import { isLargeDocument, joined, movedTo, nodesOfPart, partition, partKey, partKeys, type Partition } from './parts';
 import { summarize, type DocumentStorage, type FileSummary, type StoredAsset } from './storage';
 
@@ -23,6 +23,9 @@ type StoredFile = EvoraFile & {
 /** From this many layers, a file that the browser refuses to store in one piece is worth trying in parts. */
 const WORTH_PARTS = 500;
 
+/** What is in which part of a stored file. The layers themselves are not in it, so that it does not keep them. */
+type Cut = Omit<Partition, 'nodes'> & { stamp: string };
+
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
@@ -46,8 +49,13 @@ function done(tx: IDBTransaction): Promise<void> {
  */
 export class IndexedDbStorage implements DocumentStorage {
   private db: Promise<IDBDatabase> | null = null;
-  /** For each file in parts that was read or written here, what is in which part. */
-  private readonly held = new Map<string, Partition & { stamp: string }>();
+  /**
+   * For each file in parts that was read or written here, the layers as they are stored, for as long as something else
+   * holds them (the editor and its autosave do). They must not be kept alive from here: a large file takes a gigabyte.
+   */
+  private readonly held = new Map<string, WeakRef<NodeMap>>();
+  /** For such layers, what is in which part. */
+  private readonly cuts = new WeakMap<NodeMap, Cut>();
 
   constructor(
     private readonly factory: IDBFactory = indexedDB,
@@ -163,9 +171,19 @@ export class IndexedDbStorage implements DocumentStorage {
       if (!part) throw new Error('A part of this file is missing from local storage');
       read.push(part);
     }
-    const held = joined(read);
-    this.held.set(id, { ...held, stamp: parts.stamp });
-    return { ...file, document: { ...file.document, nodes: held.nodes } };
+    const { nodes, ...cut } = joined(read);
+    this.hold(id, nodes, { ...cut, stamp: parts.stamp });
+    return { ...file, document: { ...file.document, nodes } };
+  }
+
+  private hold(id: string, nodes: NodeMap, cut: Cut): void {
+    this.held.set(id, new WeakRef(nodes));
+    this.cuts.set(nodes, cut);
+  }
+
+  opened(raw: EvoraFile, doc: Document): void {
+    const cut = this.cuts.get(raw.document.nodes);
+    if (cut && this.held.get(doc.id)?.deref() === raw.document.nodes) this.hold(doc.id, doc.nodes, cut);
   }
 
   async save(file: EvoraFile): Promise<void> {
@@ -192,7 +210,9 @@ export class IndexedDbStorage implements DocumentStorage {
   /** Saves a file with its layers in parts, and writes only the parts that changed since this tab last read or wrote it. */
   private async saveParts(db: IDBDatabase, file: EvoraFile, size?: number): Promise<void> {
     const id = file.document.id;
-    const known = this.held.get(id);
+    const nodes = this.held.get(id)?.deref();
+    const kept = nodes && this.cuts.get(nodes);
+    const known = nodes && kept ? { ...kept, nodes } : undefined;
     // Should this fail, the next save writes everything.
     this.held.delete(id);
     const tx = db.transaction([SUMMARIES, DOCUMENTS], 'readwrite');
@@ -219,7 +239,7 @@ export class IndexedDbStorage implements DocumentStorage {
     store.put(record, id);
     tx.objectStore(SUMMARIES).put(summarize(file));
     await finished;
-    this.held.set(id, { ...cut, stamp });
+    this.hold(id, file.document.nodes, { members: cut.members, partOf: cut.partOf, stamp });
   }
 
   async remove(id: string): Promise<void> {

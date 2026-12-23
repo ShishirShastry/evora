@@ -133,6 +133,18 @@ function handOver(docId: string, value: HandOver): void {
 }
 
 /**
+ * Lets go of the registers a closed connection handed back, for an editor put in the background whose document is too
+ * large to keep. Gives the sequence number they are up to, or null when they have to be kept: changes made here have
+ * not reached the server yet, or the connection did not close in the ordinary way.
+ */
+export function releaseHandOver(docId: string): number | null {
+  const handed = handOvers.get(docId);
+  if (!handed || handed.map.pendingCount > 0) return null;
+  handOvers.delete(docId);
+  return handed.seq;
+}
+
+/**
  * Reads a shared document: from the server (GET /api/documents/:id/registers),
  * or, when the server cannot be reached, from what this device last kept of
  * it. Changes made here and not yet acknowledged (made offline before the page
