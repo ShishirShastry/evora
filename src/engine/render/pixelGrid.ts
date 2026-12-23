@@ -3,7 +3,7 @@ import type { Size, Viewport } from '../viewport';
 /** The zoom from which the pixel grid is drawn, as in Figma. */
 export const PIXEL_GRID_ZOOM = 4;
 /** Grey enough to be seen on white, on black and on colours, and faint enough to look through. */
-const COLOR = 'rgba(128, 128, 128, 0.3)';
+const COLOR = 'rgba(128, 128, 128, 0.25)';
 
 /**
  * Lines between the pixels of the page, one device pixel wide. Only what is

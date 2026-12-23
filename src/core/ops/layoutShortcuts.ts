@@ -146,12 +146,15 @@ export function frameNodes(doc: Document, ids: readonly NodeId[]): { doc: Docume
 /** The gap used when layers overlap so much that there is none to read off them. */
 const DEFAULT_GAP = 10;
 
-interface Item {
+export interface TidyItem {
   id: NodeId;
   box: Rect;
 }
 
-function tidyable(doc: Document, ids: readonly NodeId[]): Item[] {
+type Item = TidyItem;
+
+/** The selected layers that can be put in a row, a column or a grid, with their boxes on the page. */
+export function tidyable(doc: Document, ids: readonly NodeId[]): Item[] {
   return topLevelIds(doc, ids)
     // Layers an Auto Layout frame places are tidy already, and would be put straight back.
     .filter((id) => isLayer(doc.nodes[id]) && !isInFlow(doc, doc.nodes[id] as LayerNode))
@@ -163,7 +166,7 @@ export function canTidyUp(doc: Document, ids: readonly NodeId[]): boolean {
 }
 
 /** Sorts boxes into bands along an axis: those that overlap by at least half of the smaller one share a band. */
-function bands(items: readonly Item[], start: (box: Rect) => number, size: (box: Rect) => number): Item[][] {
+export function bands(items: readonly Item[], start: (box: Rect) => number, size: (box: Rect) => number): Item[][] {
   const middle = (item: Item): number => start(item.box) + size(item.box) / 2;
   const out: Item[][] = [];
   for (const item of [...items].sort((a, b) => middle(a) - middle(b))) {

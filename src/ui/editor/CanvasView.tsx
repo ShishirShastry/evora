@@ -240,6 +240,7 @@ function CanvasHost() {
         distances: controller.distances,
         insertion: controller.insertion,
         spacing: controller.spacing,
+        even: controller.even,
         quickAdd: controller.quickAdd,
         grid: controller.grid,
         gridDrop: controller.gridDrop,

@@ -102,6 +102,9 @@ import {
   isSection,
   sectionHolder,
   quickAdd,
+  evenSpacing,
+  setEvenGap,
+  swapEvenly,
   takeIntoSection,
   themedText,
 } from '../../core';
@@ -119,6 +122,7 @@ import { cropGeometry, cropHandleAt, cropHandleCursor, overCropImage, type CropH
 import { cropPointerDown, dragCropHit } from './cropMode';
 import { gridHandleAt, type GridOverlayState } from './gridHandles';
 import type { GridDrop } from '../render/gridOverlay';
+import { evenAt, middleOf, nearestPlace, type EvenHit, type EvenOverlay } from './evenHandles';
 import { quickAddAt, type QuickAddOverlay } from './quickAddButtons';
 import { dragGradientHandle, gradientHandleAt, type GradientHandle } from './gradientHandles';
 import { getSelectionFrame, handleCursor, hitHandle, pointInSelectionFrame, type SelectionFrame } from './selectionFrame';
@@ -242,6 +246,10 @@ type Mode =
   | { kind: 'radius'; id: NodeId; corner: number; base: Document }
   /** Dragging a padding or gap bar of an Auto Layout frame. */
   | { kind: 'spacing'; id: NodeId; zone: SpacingZoneKind; key: string; startWorld: Point; base: Document }
+  /** The bar in a gap of evenly spaced layers is being dragged, changing the gap for all of them. */
+  | { kind: 'even-gap'; ids: readonly NodeId[]; hit: Extract<EvenHit, { kind: 'gap' }>; startWorld: Point; base: Document }
+  /** One of evenly spaced layers is being dragged by its dot; let go, it trades places with `over`. */
+  | { kind: 'even-swap'; ids: readonly NodeId[]; id: NodeId; over: NodeId; startWorld: Point; base: Document; moved: boolean }
   /** The edge between two tracks of a grid is being dragged. */
   | { kind: 'grid-track'; drag: GridTrackDrag; startWorld: Point; base: Document }
   /** An edge of a grid child is being dragged across the tracks, changing its span. */
@@ -278,6 +286,8 @@ export class InteractionController {
   marquee: Rect | null = null;
   /** The padding and gap handles shown, read by the overlay renderer. */
   spacing: SpacingOverlay | null = null;
+  /** The bars and dots of evenly spaced layers, read by the overlay renderer. */
+  even: EvenOverlay | null = null;
   /** The "+" buttons beside a selected frame, read by the overlay renderer. */
   quickAdd: QuickAddOverlay | null = null;
   /** The track handles of a selected grid, read by the overlay renderer. */
@@ -648,6 +658,35 @@ export class InteractionController {
         if (patch) this.state.updateGesture(() => patchNode(mode.base, mode.id, patch));
         return;
       }
+      case 'even-gap': {
+        const { axis, index } = mode.hit;
+        const spacing = evenSpacing(mode.base, mode.ids);
+        const gap = spacing && (axis === 'x' ? spacing.gapX : spacing.gapY);
+        if (gap == null) return;
+        const moved = axis === 'x' ? world.x - mode.startWorld.x : world.y - mode.startWorld.y;
+        // The gaps before it grow too, so the bar goes further than its own gap does: this keeps it under the pointer.
+        const next = Math.max(0, gap + moved / (index + 0.5));
+        this.state.updateGesture(() => setEvenGap(mode.base, mode.ids, axis, this.state.pixelSnap ? Math.round(next) : clean(next)));
+        return;
+      }
+      case 'even-swap': {
+        const spacing = evenSpacing(mode.base, mode.ids);
+        if (!spacing) return;
+        const box = getWorldBounds(mode.base, mode.id);
+        const dx = world.x - mode.startWorld.x;
+        const dy = world.y - mode.startWorld.y;
+        if (!mode.moved && Math.hypot(dx, dy) * this.state.viewport.zoom <= DRAG_THRESHOLD_PX) return;
+        mode.moved = true;
+        const middle = middleOf(box);
+        mode.over = nearestPlace(spacing, { x: middle.x + dx, y: middle.y + dy }) ?? mode.id;
+        this.state.updateGesture(() => {
+          // The others stand as they will; the layer itself stays with the pointer.
+          const doc = swapEvenly(mode.base, mode.ids, mode.id, mode.over);
+          const now = getWorldBounds(doc, mode.id);
+          return moveNodesBy(doc, [mode.id], box.x + dx - now.x, box.y + dy - now.y);
+        });
+        return;
+      }
       case 'grid-track': {
         const inverse = invert(getWorldMatrix(mode.base, mode.drag.frameId));
         const a = applyToPoint(inverse, mode.startWorld);
@@ -797,6 +836,16 @@ export class InteractionController {
         this.gridDrop = null;
         this.host.requestRender();
         break;
+      case 'even-gap':
+        state.commitGesture('Change gap');
+        break;
+      case 'even-swap':
+        if (mode.moved) state.updateGesture(() => swapEvenly(mode.base, mode.ids, mode.id, mode.over));
+        if (mode.moved && mode.over !== mode.id) state.commitGesture('Swap places');
+        else state.cancelGesture();
+        // A click on a dot picks that layer alone, as a click on the layer does.
+        if (!mode.moved) state.setSelection([mode.id]);
+        break;
       case 'spacing':
         state.commitGesture(mode.zone.kind === 'padding' ? 'Change padding' : 'Change gap');
         this.setSpacingOverlay(null);
@@ -880,6 +929,7 @@ export class InteractionController {
     this.setSpacingOverlay(null);
     this.setGridOverlay(null);
     this.setQuickAdd(null);
+    this.setEven(null);
     this.state.setHovered(null);
     this.vector.pointerLeave();
     this.board.leave();
@@ -973,11 +1023,13 @@ export class InteractionController {
     if (hoverEdge) this.host.requestRender();
     if (!this.spaceDown && this.board.hover(e)) {
       this.setQuickAdd(null);
+      this.setEven(null);
       this.setSpacingOverlay(null);
       return;
     }
     if (!this.spaceDown && this.vector.wantsPointer) {
       this.setQuickAdd(null);
+      this.setEven(null);
       state.setHovered(null);
       this.vector.hover(e);
       return;
@@ -986,11 +1038,13 @@ export class InteractionController {
       this.setSpacingOverlay(null);
       this.setGridOverlay(null);
       this.setQuickAdd(null);
+      this.setEven(null);
       state.setHovered(null);
       this.host.setCursor(this.idleCursor());
       return;
     }
     this.updateQuickAddHover(e);
+    this.updateEvenHover(e);
     // The padding and gap handles of a selected Auto Layout frame, shown while the pointer is over it.
     const spacingBar = this.updateSpacingHover(e);
     // The pills, "+" and "×" buttons and track edges of a selected grid.
@@ -1031,6 +1085,11 @@ export class InteractionController {
     if (spacingBar) {
       state.setHovered(null);
       this.host.setCursor(spacingBar.zone.horizontal ? 'ns-resize' : 'ew-resize');
+      return;
+    }
+    if (this.even?.hot && !e.shiftKey && !e.altKey && !e.ctrlKey) {
+      state.setHovered(null);
+      this.host.setCursor(this.even.hot.kind === 'dot' ? 'grab' : this.even.hot.axis === 'x' ? 'ew-resize' : 'ns-resize');
       return;
     }
     if (this.quickAdd?.hot) {
@@ -1086,6 +1145,21 @@ export class InteractionController {
     const node = this.state.doc.nodes[id];
     const parent = isLayer(node) ? this.state.doc.nodes[node.parentId] : undefined;
     return (isFrame(node) && node.kind === 'COMPONENT_SET') || (isFrame(parent) && parent.kind === 'COMPONENT_SET');
+  }
+
+  private setEven(next: EvenOverlay | null): void {
+    const now = this.even;
+    const name = (hit: EvenHit | null): string => (hit === null ? '' : hit.kind === 'gap' ? hit.key : hit.id);
+    if (now === next || (now && next && now.active === next.active && name(now.hot) === name(next.hot))) return;
+    this.even = next;
+    this.host.requestRender();
+  }
+
+  /** Shows the bars and dots of evenly spaced layers while the pointer is over them. */
+  private updateEvenHover(e: PointerInput): void {
+    const { doc, selection, viewport, tool, paintEdit, readOnly, rightTab } = this.state;
+    const off = tool !== 'move' || paintEdit !== null || readOnly || rightTab === 'inspect' || this.rulerAt(e) !== null;
+    this.setEven(off ? null : evenAt(doc, selection, viewport, e));
   }
 
   private setQuickAdd(next: QuickAddOverlay | null): void {
@@ -1290,6 +1364,22 @@ export class InteractionController {
       this.mode = { kind: 'spacing', id: spacingBar.id, zone: spacingBar.zone.zone, key: spacingBar.zone.key, startWorld: world, base: state.doc };
       this.setSpacingOverlay({ id: spacingBar.id, hot: spacingBar.zone.key, active: true });
       return;
+    }
+
+    // The bars between evenly spaced layers and the dots on them. With a key held a layer is pressed as usual (Alt copies, Shift and Ctrl select).
+    if (!e.shiftKey && !e.altKey && !e.ctrlKey && e.detail < 2) {
+      this.updateEvenHover(e);
+      const hit = this.even?.hot;
+      if (hit) {
+        state.beginGesture();
+        state.setHovered(null);
+        this.mode =
+          hit.kind === 'gap'
+            ? { kind: 'even-gap', ids: state.selection, hit, startWorld: world, base: state.doc }
+            : { kind: 'even-swap', ids: state.selection, id: hit.id, over: hit.id, startWorld: world, base: state.doc, moved: false };
+        this.setEven({ hot: hit, active: true });
+        return;
+      }
     }
 
     // A "+" beside a selected frame: a copy of it, or a variant, on that side.

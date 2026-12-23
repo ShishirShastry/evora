@@ -46,6 +46,8 @@ import { drawMaskOutlines } from './maskOutlines';
 import { drawSpacingHandles } from './spacingOverlay';
 import type { SpacingOverlay } from '../input/spacingHandles';
 import { quickAddButtons, QUICK_ADD_RADIUS_PX, type QuickAddOverlay } from '../input/quickAddButtons';
+import type { EvenOverlay } from '../input/evenHandles';
+import { drawEvenHandles } from './evenOverlay';
 import { drawPixelGrid } from './pixelGrid';
 import { drawGridTracks, gridFrameForSelection, type GridDrop } from './gridOverlay';
 import type { GridOverlayState } from '../input/gridHandles';
@@ -145,6 +147,8 @@ export interface OverlayInput {
   prototype?: { connecting: { fromId: NodeId; to: Point } | null } | null;
   /** The padding and gap handles of a selected Auto Layout frame, while the pointer is over it. */
   spacing?: SpacingOverlay | null;
+  /** The bars and dots of evenly spaced layers, while the pointer is over them. */
+  even?: EvenOverlay | null;
   /** The "+" buttons beside a selected frame, while the pointer is near it. */
   quickAdd?: QuickAddOverlay | null;
   /** The track handles of a selected grid: what the pointer is over, and whether an edge is being dragged. */
@@ -759,6 +763,7 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
   // The padding and gap handles of a selected Auto Layout frame.
   if (input.showHandles || input.spacing?.active) drawSpacingHandles(ctx, doc, selection, viewport, input.spacing);
 
+  if (input.showHandles && input.even) drawEvenHandles(ctx, doc, selection, viewport, input.even);
   if (input.showHandles && input.quickAdd && selected.has(input.quickAdd.id)) drawQuickAdd(ctx, input, input.quickAdd);
 
   // A gradient being edited on the canvas: a line from where it starts to where it ends, with a handle on each.
