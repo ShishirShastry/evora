@@ -21,6 +21,7 @@ import {
   measurementsOf,
   measurementsOn,
   newExportSetting,
+  outermostInstance,
   removeAnnotation,
   removeAnnotationCategory,
   removeDevResource,
@@ -65,6 +66,7 @@ import { CommitInput } from './TokenSections';
 import { setDevSettings, useDevSettings, type CodeScope } from './devSettings';
 import { IconsSection, SourceFilesSection } from './DevAssets';
 import { DevSearch } from './DevSearch';
+import { InstanceChangesSection } from './InstanceChanges';
 import { Markdown } from './Markdown';
 import { MotionCodeSection } from './MotionCodeSection';
 import { choosePluginLanguage, CodegenOutput, PluginLanguageOptions, useActivePluginLanguage, usePluginLanguages } from '../plugins/CodegenSection';
@@ -228,6 +230,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
           {codeDiff.some((line) => !line.startsWith('  ')) && <CodeBlock label={`${CODE_TARGET_LABELS[target]} code changes`} code={codeDiff.join('\n')} />}
         </Section>
       )}
+      {outermostInstance(doc, layer.id) && <InstanceChangesSection doc={doc} id={layer.id} />}
       {sections.map((section) => (
         <Section key={section.title} title={section.title}>
           {/* Label and value in pairs, like a spec sheet: one hairline between each. A click on a value copies it. */}

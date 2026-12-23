@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { getDescendantIds, getPageIdOf, getPages, handoffBaseline, type Document, type NodeId } from '../../core';
+import { approximateMeasurer, getDescendantIds, getPageIdOf, getPages, handoffBaseline, instanceChanges, type Document, type NodeId } from '../../core';
 import { errorMessage } from '../../collab/api';
 import { diffCounts, diffList, versionLabel, versionTime, type LayerDiff } from '../../collab/versions';
 import type { ImageSource } from '../../engine/images/imageCache';
@@ -8,7 +8,9 @@ import { BackButton } from '../components/BackButton';
 import { useModalFocus } from '../components/useModalFocus';
 import { Icon } from '../components/Icon';
 import type { VersionEntry, VersionSource } from './source';
-import { CURRENT, HANDOFF } from './state';
+import { getBrowserMeasurer } from '../../engine/text/measure';
+import { InstanceChangeList } from '../panels/InstanceChanges';
+import { CURRENT, HANDOFF, MAIN } from './state';
 import { VersionCanvas, zoomToLayer, type Highlight } from './VersionCanvas';
 
 /**
@@ -99,6 +101,8 @@ export function CompareView({ source, current, images, initial, onClose, title, 
   const [pageId, setPageId] = useState<NodeId | null>(scope ? getPageIdOf(current, scope) : null);
   // The layer as it was when marked ready, put back into the file as it is now.
   const baseline = useMemo(() => (scope ? handoffBaseline(current, scope) : null), [scope, current]);
+  // For an instance: the same instance as its main component has it, and what was changed in it.
+  const main = useMemo(() => (scope ? instanceChanges(current, scope, getBrowserMeasurer() ?? approximateMeasurer) : null), [scope, current]);
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   const [focused, setFocused] = useState<NodeId | null>(null);
@@ -136,7 +140,7 @@ export function CompareView({ source, current, images, initial, onClose, title, 
     };
   }, [a, b, versions, source, docs]);
 
-  const docOf = (id: string | null): Document | null => (id === CURRENT ? current : id === HANDOFF ? baseline : id ? (docs[id] ?? null) : null);
+  const docOf = (id: string | null): Document | null => (id === CURRENT ? current : id === HANDOFF ? baseline : id === MAIN ? (main?.before ?? null) : id ? (docs[id] ?? null) : null);
   const before = docOf(a);
   const after = docOf(b);
   const diffs = useMemo(() => {
@@ -168,6 +172,7 @@ export function CompareView({ source, current, images, initial, onClose, title, 
   const label = (id: string | null): string => {
     if (id === CURRENT) return 'Current version';
     if (id === HANDOFF) return 'When marked ready';
+    if (id === MAIN) return 'Main component';
     const entry = versions?.find((version) => version.id === id);
     return entry ? `${versionLabel(entry)} (${versionTime(entry.createdAt)})` : 'Version';
   };
@@ -189,6 +194,7 @@ export function CompareView({ source, current, images, initial, onClose, title, 
     <>
       <option value={CURRENT}>Current version</option>
       {baseline && <option value={HANDOFF}>When marked ready</option>}
+      {main && <option value={MAIN}>Main component</option>}
       {(versions ?? []).map((version) => (
         <option key={version.id} value={version.id}>
           {versionLabel(version)} — {versionTime(version.createdAt)}
@@ -308,6 +314,11 @@ export function CompareView({ source, current, images, initial, onClose, title, 
         )}
         <aside aria-label="Changes" className="ev-panel flex w-72 flex-none flex-col overflow-hidden max-md:h-[34%] max-md:w-auto">
           {aside}
+          {main && a === MAIN && b === CURRENT && (
+            <div className="max-h-[55%] flex-none overflow-y-auto border-b border-line p-2">
+              <InstanceChangeList changes={main.changes} />
+            </div>
+          )}
           <h3 className="ev-section-title flex-none border-b border-line px-3 py-2.5">Changes</h3>
           <div className="min-h-0 flex-1 overflow-y-auto pb-2">
             {before && after ? <DiffListView diffs={diffs} focused={focused} onFocus={focus} empty="These two are the same." /> : <p className="m-0 px-3 py-2 text-dim">Reading…</p>}
