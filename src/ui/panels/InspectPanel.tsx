@@ -21,6 +21,8 @@ import {
   measurementsOf,
   measurementsOn,
   newExportSetting,
+  outermostInstance,
+  playgroundComponent,
   removeAnnotation,
   removeAnnotationCategory,
   removeDevResource,
@@ -63,9 +65,13 @@ import { exportEnvironment, runExport } from '../editor/exporting';
 import { Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
 import { setDevSettings, useDevSettings, type CodeScope } from './devSettings';
+import { IconsSection, SourceFilesSection } from './DevAssets';
+import { DevSearch } from './DevSearch';
+import { InstanceChangesSection } from './InstanceChanges';
 import { Markdown } from './Markdown';
 import { MotionCodeSection } from './MotionCodeSection';
 import { choosePluginLanguage, CodegenOutput, PluginLanguageOptions, useActivePluginLanguage, usePluginLanguages } from '../plugins/CodegenSection';
+import { Playground } from './Playground';
 import { ReactExport } from './ReactExport';
 import { CodeBlock, codeFor, copyText, EMPTY, LINK_ROW, NOTE, STATUS_LABELS, svgOfLayer, WELL } from './inspectParts';
 import { dateLocale } from '../../i18n/translate';
@@ -119,6 +125,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
   const [exported, setExported] = useState('');
   const [comparing, setComparing] = useState(false);
   const [copied, setCopied] = useState('');
+  const [playing, setPlaying] = useState(false);
   const noteInput = useRef<HTMLInputElement>(null);
   const seenRequest = useRef(annotateRequest);
   useEffect(() => {
@@ -194,7 +201,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
             )}
           </>
         )}
-        <Row>
+        <div className="flex flex-wrap items-center gap-2">
           {canFocus(doc, layer.id) && (
             <button type="button" className="ev-button !h-7 flex-1 !px-2" onClick={() => store.getState().setFocus(layer.id)}>
               Open in focus view
@@ -203,7 +210,13 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
           <button type="button" className="ev-button !h-7 flex-1 !px-2" title="Before and now, side by side or overlaid" onClick={() => versionsActions.openCompare(handoff?.snapshot ? HANDOFF : null, CURRENT, layer.id)}>
             Compare changes
           </button>
-        </Row>
+        </div>
+        {playgroundComponent(doc, layer.id) && (
+          <button type="button" className="ev-button !h-7 !px-2" title="Try its variants and properties; the file is not changed" onClick={() => setPlaying(true)}>
+            Open in playground
+          </button>
+        )}
+        {playing && <Playground id={layer.id} onClose={() => setPlaying(false)} />}
       </Section>
       {changes && (
         <Section title="Changes since marked ready">
@@ -226,6 +239,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
           {codeDiff.some((line) => !line.startsWith('  ')) && <CodeBlock label={`${CODE_TARGET_LABELS[target]} code changes`} code={codeDiff.join('\n')} />}
         </Section>
       )}
+      {outermostInstance(doc, layer.id) && <InstanceChangesSection doc={doc} id={layer.id} />}
       {sections.map((section) => (
         <Section key={section.title} title={section.title}>
           {/* Label and value in pairs, like a spec sheet: one hairline between each. A click on a value copies it. */}
@@ -235,6 +249,9 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
                 <dt className="w-[84px] flex-none text-dim">{row.label}</dt>
                 <dd className="m-0 flex min-w-0 flex-1 items-start gap-1.5 break-words text-ink">
                   {row.color && <span aria-hidden className="mt-px h-3.5 w-3.5 flex-none rounded-[4px] border border-line" style={{ background: cssColor(row.color) }} />}
+                  {row.markdown ? (
+                    <Markdown text={row.value} className="flex min-w-0 select-text flex-col gap-1 leading-[1.45]" />
+                  ) : (
                   <span className="min-w-0 select-text tabular-nums">
                     <button type="button" title="Copy" aria-label={`Copy ${row.label}: ${row.value}`} className="cursor-copy border-0 bg-transparent p-0 text-left text-inherit hover:text-accent" onClick={() => copyValue(row.label, row.value)}>
                       {row.value}
@@ -245,6 +262,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
                       </button>
                     )}
                   </span>
+                  )}
                 </dd>
               </div>
             ))}
@@ -364,6 +382,8 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
           </p>
         )}
       </Section>
+      <SourceFilesSection doc={doc} layer={layer} />
+      <IconsSection doc={doc} layer={layer} />
       <Section title="Annotations">
         {inherited.annotations.length > 0 && (
           <ul aria-label={`Annotations from ${inherited.from}`} className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -875,6 +895,7 @@ export function InspectPanel() {
   const layers = selection.map((id) => doc.nodes[id]).filter(isLayer);
   return (
     <aside aria-label="Inspect" className="h-full overflow-y-auto" data-text-tools>
+      <DevSearch />
       {selectedMeasurement && <SelectedMeasurement id={selectedMeasurement} />}
       {layers.length === 0 && <PageInspect />}
       {layers.length === 1 && <LayerInspect key={(layers[0] as LayerNode).id} layer={layers[0] as LayerNode} />}

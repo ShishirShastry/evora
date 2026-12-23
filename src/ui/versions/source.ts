@@ -39,6 +39,19 @@ export interface VersionSource {
 /** How many versions of a shared file are read at a time. */
 export const VERSION_PAGE = 100;
 
+/** A version by its ID, read page by page as far back as the history goes; null when it is not there. */
+export async function findVersion(source: VersionSource, id: string): Promise<VersionEntry | null> {
+  let page = await source.list();
+  for (let read = 0; read < 200; read++) {
+    const entry = page.find((version) => version.id === id);
+    if (entry) return entry;
+    const oldest = page[page.length - 1];
+    if (!source.older || !oldest || page.length < VERSION_PAGE) return null;
+    page = await source.older(oldest);
+  }
+  return null;
+}
+
 /**
  * The document a local version is restored as: the version's layers, styles
  * and variables, under the file's own ID and name, keeping every image the

@@ -20,6 +20,8 @@ export function mergedBranchReason(branch: Pick<BranchInfo, 'mainName'>): string
 export const CURRENT = 'current';
 /** A side of a comparison of one layer: the layer as it was when it was marked ready for development. */
 export const HANDOFF = 'handoff';
+/** A side of a comparison of an instance: the instance as its main component has it. */
+export const MAIN = 'main-component';
 
 /** `request-review` and `review`: branch review (ReviewMount). */
 export type BranchDialog = 'create' | 'list' | 'update' | 'merge' | 'request-review' | 'review' | null;
@@ -46,7 +48,7 @@ export interface VersionsUiState {
   viewing: { entry: VersionEntry; doc: Document } | null;
   /**
    * The comparison that is open: two sides, each a version ID or CURRENT (null: the newest version),
-   * or HANDOFF; with `scope`, only that layer (a frame, say) and what is in it are compared.
+   * or HANDOFF or MAIN; with `scope`, only that layer (a frame, say) and what is in it are compared.
    */
   compare: { a: string | null; b: string; scope?: string } | null;
   branchDialog: BranchDialog;

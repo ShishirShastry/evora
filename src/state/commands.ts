@@ -1,7 +1,7 @@
 import { DRAW_COMMANDS } from './drawCommands';
 import { VECTOR_COMMANDS } from './vectorCommands';
 import { openAnimationExport } from './animationExport';
-import { commandRestricted } from './shareRestrictions';
+import { commandRestricted, copyRestricted } from './shareRestrictions';
 import { openDesignExport, openDesignImport } from './designFormats';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
@@ -198,7 +198,13 @@ export function duplicateSelection(store: EditorStore): void {
 
 export function copySelection(store: EditorStore): boolean {
   const { doc, selection } = store.getState();
-  const payload = copyNodes(doc, selection);
+  return copyLayersOf(doc, selection);
+}
+
+/** Copies layers of a document, which need not be the open one: an old version's, to paste into the file as it is now. */
+export function copyLayersOf(doc: Document, ids: readonly NodeId[]): boolean {
+  if (copyRestricted()) return false;
+  const payload = copyNodes(doc, ids);
   if (!payload) return false;
   // The images the layers use travel with them, so a paste into another file can show them.
   clipboard = { payload, assets: clipboardAssets(doc, payload) };

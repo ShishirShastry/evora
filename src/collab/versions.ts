@@ -340,7 +340,11 @@ export function diffList(before: Document, after: Document): LayerDiff[] {
     if (!change.before && now) out.push({ id, kind: 'added', name: now.name, type: now.type, pageId: pageOf(after, id), props: [] });
     else if (!change.after && old) out.push({ id, kind: 'removed', name: old.name, type: old.type, pageId: pageOf(before, id), props: [] });
     else if (now && change.after) {
-      const props = [...new Set(Object.keys(change.after).map(propertyLabel))];
+      // A property that is not there and one that is undefined are the same to whoever reads this.
+      const [was, is] = [old as unknown as Record<string, unknown> | undefined, now as unknown as Record<string, unknown>];
+      const keys = Object.keys(change.after).filter((key) => was?.[key] !== undefined || is[key] !== undefined);
+      if (keys.length === 0) continue;
+      const props = [...new Set(keys.map(propertyLabel))];
       out.push({ id, kind: 'changed', name: now.name, type: now.type, pageId: pageOf(after, id) ?? pageOf(before, id), props });
     }
   }

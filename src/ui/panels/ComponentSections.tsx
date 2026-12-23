@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { ComponentListThumbnail, ComponentPicker } from '../components/ComponentPicker';
 import { COMPONENT_DRAG_TYPE } from '../../state/componentActions';
-import { InstanceOverrides, LinksEditor, PropExtras, SetTools, ShownLinks } from './ComponentExtras';
+import { DescriptionEditor, InstanceOverrides, LinksEditor, PropExtras, SetTools, ShownLinks } from './ComponentExtras';
 import {
   addComponentProp,
   addVariant,
@@ -54,6 +54,7 @@ import { getCommand, insertInstance, type Command } from '../../state/commands';
 import type { EditorStore } from '../../state/editorStore';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext, useRunCommand } from '../editor/EditorContext';
+import { withoutMarkdown } from './Markdown';
 import { Row, Section } from './panelParts';
 import { Adorned } from './TokenSections';
 import { MakeSlotButton, SlotControl, SlotLayerSection } from './SlotControls';
@@ -179,7 +180,7 @@ function PropertiesEditor({ store, owner }: { store: EditorStore; owner: FrameNo
  * its component is one of a set, and a control for each of the component's
  * properties.
  */
-function InstanceControls({ store, doc, instance, heading }: { store: EditorStore; doc: Document; instance: FrameNode; heading?: string }) {
+export function InstanceControls({ store, doc, instance, heading }: { store: EditorStore; doc: Document; instance: FrameNode; heading?: string }) {
   const [dropped, setDropped] = useState(0);
   const [picking, setPicking] = useState<ComponentProp | null>(null);
   const componentId = instance.componentId;
@@ -274,19 +275,7 @@ function InstanceControls({ store, doc, instance, heading }: { store: EditorStor
               <>
               {/* An instance swap, Figma's way: the component's mark inside the left end of the field. */}
               <Adorned mark={<span className="flex text-accent"><Icon name="instance" size={11} /></span>}>
-              <select aria-label={named(`Property ${prop.name}`)} className="ev-field min-w-0 flex-1 !pl-7" value={typeof value === 'string' ? value : ''} onChange={(event) => set(event.currentTarget.value)}>
-                {typeof value !== 'string' && <option value="">None</option>}
-                {listComponents(doc)
-                  .filter((entry) => !getAncestorIds(doc, instance.id).includes(entry.id))
-                  // Preferred values first.
-                  .sort((a, b) => Number(isPreferred(doc, prop, b.id)) - Number(isPreferred(doc, prop, a.id)))
-                  .map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {isPreferred(doc, prop, entry.id) ? '★ ' : ''}
-                      {setOf(doc, entry.id) ? `${setOf(doc, entry.id)?.name} / ${entry.name}` : entry.name}
-                    </option>
-                  ))}
-              </select>
+              <SwapValue label={named(`Property ${prop.name}`)} doc={doc} instanceId={instance.id} prop={prop} value={typeof value === 'string' ? value : ''} onChange={set} />
               </Adorned>
               <button type="button" className="ev-icon-button !h-6 !w-6" aria-label={named(`Search for ${prop.name}`)} title="Search components" onClick={() => setPicking(prop)}>
                 <SearchMark />
@@ -302,12 +291,41 @@ function InstanceControls({ store, doc, instance, heading }: { store: EditorStor
 }
 
 /**
+ * The value of an instance swap property. In a file with a great many
+ * components its choices are only made once the field is reached for, as
+ * with the component an instance shows (`ShownComponent`).
+ */
+function SwapValue({ label, doc, instanceId, prop, value, onChange }: { label: string; doc: Document; instanceId: NodeId; prop: ComponentProp; value: string; onChange: (next: string) => void }) {
+  const [reached, setReached] = useState(false);
+  const all = listComponents(doc);
+  const reach = (): void => setReached(true);
+  const choices = useMemo(() => {
+    const above = new Set(getAncestorIds(doc, instanceId));
+    const offered = (reached || all.length <= SHORT_LIST ? all : [doc.nodes[value]].filter(isComponent)).filter((entry) => !above.has(entry.id));
+    // Preferred values first.
+    const preferred = offered.map((entry) => ({ entry, star: isPreferred(doc, prop, entry.id) }));
+    return [...preferred.filter((each) => each.star), ...preferred.filter((each) => !each.star)];
+  }, [doc, instanceId, prop, value, reached, all]);
+  return (
+    <select aria-label={label} className="ev-field min-w-0 flex-1 !pl-7" value={value} onPointerEnter={reach} onFocus={reach} onBlur={() => setReached(false)} onChange={(event) => onChange(event.currentTarget.value)}>
+      {value === '' && <option value="">None</option>}
+      {choices.map(({ entry, star }) => (
+        <option key={entry.id} value={entry.id}>
+          {star ? '★ ' : ''}
+          {setOf(doc, entry.id) ? `${setOf(doc, entry.id)?.name} / ${entry.name}` : entry.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
  * The instances inside an instance whose properties are offered on the outer
  * one: those directly inside, unless the component's author turned that off
  * for one (`exposeProps: false`); one turned on explicitly also offers the
  * instances inside it, a level deeper (Figma's "expose nested instances").
  */
-function innerInstances(doc: Document, instanceId: NodeId): FrameNode[] {
+export function innerInstances(doc: Document, instanceId: NodeId): FrameNode[] {
   const out: FrameNode[] = [];
   const walk = (parentId: NodeId): void => {
     for (const id of getChildIds(doc, parentId)) {
@@ -349,6 +367,7 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
     const options = variantOptions(doc, only.id);
     return (
       <Section title="Component set">
+        <DescriptionEditor store={store} owner={only as FrameNode} />
         <span className={CAPTION}>Variant properties</span>
         {options.map((option) => (
           <Row key={option.name}>
@@ -400,20 +419,7 @@ export function ComponentSection({ layers }: { layers: LayerNode[] }) {
     const set = setOf(doc, only.id);
     return (
       <Section title="Component">
-        <textarea
-          aria-label="Component description"
-          // The field's own height and padding are those of a one-line field, so a box of text sets its own over them.
-          className="ev-field !h-16 resize-none !py-1.5 placeholder:text-faint"
-          placeholder="Description"
-          spellCheck={false}
-          defaultValue={only.description}
-          key={`${only.id}:${only.description}`}
-          onBlur={(event) => {
-            const description = event.currentTarget.value;
-            if (description !== only.description) apply('Change component description', (d) => patchNodes(d, { [only.id]: { description } }));
-          }}
-          onKeyDown={(event) => event.stopPropagation()}
-        />
+        <DescriptionEditor store={store} owner={only} />
         <Row>
           <span aria-hidden="true" className="flex flex-none text-accent">
             <Icon name="instance" size={12} />
@@ -762,7 +768,7 @@ export function ComponentsPanel() {
                     event.dataTransfer.effectAllowed = 'copy';
                   }}
                   className="ev-row mx-1.5 flex h-7 items-center gap-1 rounded-md pl-2 pr-0.5 hover:bg-hover"
-                  title={[component.description, library !== null ? `From the library “${library}”. It is edited in that file.` : ''].filter(Boolean).join('\n') || undefined}
+                  title={[withoutMarkdown(component.description), library !== null ? `From the library “${library}”. It is edited in that file.` : ''].filter(Boolean).join('\n') || undefined}
                 >
                   <button
                     type="button"

@@ -36,6 +36,28 @@ export function parseFileLink(hash: string): FileLink | null {
   return match[3] === 'page' ? { kind: match[1] as 'doc' | 'file', id: match[2] as string, nodeIds: [], pageId: ids[0] as string } : { kind: match[1] as 'doc' | 'file', id: match[2] as string, nodeIds: ids, pageId: null };
 }
 
+/**
+ * A link to a version in a file's history, `#/doc/<id>/version/<version>`
+ * (`#/file/…` for a file on this device): the file opens with that version
+ * shown, read-only, and its history beside it.
+ */
+export interface VersionLink {
+  kind: 'doc' | 'file';
+  id: string;
+  versionId: string;
+}
+
+export function parseVersionLink(hash: string): VersionLink | null {
+  const match = /^#\/(doc|file)\/([0-9A-Za-z_-]{1,200})\/version\/([0-9A-Za-z_-]{1,200})$/.exec(hash);
+  return match ? { kind: match[1] as 'doc' | 'file', id: match[2] as string, versionId: match[3] as string } : null;
+}
+
+/** The address of a version of the file the address bar is on, or null when the file has none. */
+export function versionLink(versionId: string, origin = `${location.origin}${location.pathname}${location.search}`, hash = location.hash): string | null {
+  const file = currentFile(hash);
+  return file && /^[0-9A-Za-z_-]{1,200}$/.test(versionId) ? `${origin}#/${file.kind}/${file.id}/version/${versionId}` : null;
+}
+
 /** The hash of a link to layers (or to a page, when `nodeIds` is empty). */
 export function fileLinkHash(kind: 'doc' | 'file', id: string, target: { nodeIds?: readonly string[]; pageId?: string | null }): string {
   if (target.nodeIds && target.nodeIds.length > 0) return `#/${kind}/${id}/node/${target.nodeIds.map(encodeURIComponent).join(',')}`;

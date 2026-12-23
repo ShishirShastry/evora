@@ -6,6 +6,7 @@ import { insertInstance } from '../../state/commands';
 import { exportEnvironment } from '../editor/exporting';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { Dialog } from './Dialog';
+import { withoutMarkdown } from '../panels/Markdown';
 import { Icon } from './Icon';
 
 /** Pictures of components, by the document they were drawn from and the component: made once, when first shown. */
@@ -59,7 +60,7 @@ export function pictureStale(parts: readonly unknown[], now: readonly unknown[])
  * drawn from its SVG export a moment after it last changed, and kept while
  * nothing in it changes, however much the rest of the file does.
  */
-export function ComponentListThumbnail({ doc, id, size = 20 }: { doc: Document; id: NodeId; size?: number }) {
+export function ComponentListThumbnail({ doc, id, size = 20, backdrop = 'bg-field' }: { doc: Document; id: NodeId; size?: number; backdrop?: string }) {
   const { storage, images } = useEditorContext();
   const [src, setSrc] = useState<string | null>(null);
   const parts = pictureParts(doc, id);
@@ -89,7 +90,7 @@ export function ComponentListThumbnail({ doc, id, size = 20 }: { doc: Document; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, stale, storage, images]);
   return (
-    <span aria-hidden="true" data-thumbnail={src ? 'ready' : 'pending'} className="flex flex-none items-center justify-center overflow-hidden rounded-[4px] bg-field" style={{ width: size, height: size }}>
+    <span aria-hidden="true" data-thumbnail={src ? 'ready' : 'pending'} className={`flex flex-none items-center justify-center overflow-hidden rounded-[4px] ${backdrop}`} style={{ width: size, height: size }}>
       {src ? <img alt="" src={src} className="max-h-full max-w-full object-contain" draggable={false} /> : <span className="flex text-accent"><Icon name="component" size={12} /></span>}
     </span>
   );
@@ -197,7 +198,7 @@ export function ComponentPicker({ mode, onClose, prop, onPick }: ComponentPicker
                       role="option"
                       aria-selected={on}
                       aria-label={item.setName ? `${item.path} (${item.setName})` : item.path}
-                      title={[item.path, item.description].filter(Boolean).join('\n')}
+                      title={[item.path, withoutMarkdown(item.description)].filter(Boolean).join('\n')}
                       draggable
                       onDragStart={(event) => {
                         event.dataTransfer.setData(COMPONENT_DRAG_TYPE, item.id);
@@ -210,7 +211,7 @@ export function ComponentPicker({ mode, onClose, prop, onPick }: ComponentPicker
                       <ComponentThumbnail doc={doc} id={item.id} size={grid ? 72 : 32} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{item.setName ?? item.name}</span>
-                        {!grid && item.description && <span className="block truncate text-[11px] text-faint">{item.description}</span>}
+                        {!grid && item.description && <span className="block truncate text-[11px] text-faint">{withoutMarkdown(item.description)}</span>}
                       </span>
                     </div>
                   );

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getChildIds, getWorldBounds, isLayer, unionRects, type Document, type NodeId, type Rect } from '../../core';
+import { getChildIds, getWorldBounds, isLayer, unionRects, type Document, type NodeId, type Point, type Rect } from '../../core';
 import type { ImageSource } from '../../engine/images/imageCache';
 
 /** Images to draw with; the editor's cache also says when one arrives. */
@@ -7,7 +7,7 @@ type Images = ImageSource & { onChange?(listener: () => void): () => void };
 import { renderScene } from '../../engine/render/scene';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import { onFontsLoaded } from '../../engine/text/fonts';
-import { clampZoom, fitRect, panBy, worldToScreen, zoomAt, type Size, type Viewport } from '../../engine/viewport';
+import { clampZoom, fitRect, panBy, screenToWorld, worldToScreen, zoomAt, type Size, type Viewport } from '../../engine/viewport';
 
 /**
  * A page of a document drawn read-only by the editor's own renderer, with a
@@ -54,9 +54,11 @@ interface VersionCanvasProps {
   /** Lets pointer events through (the upper canvas of an overlay). */
   passThrough?: boolean;
   className?: string;
+  /** A click (not a drag) on a point of the page, in page space. */
+  onPick?: (point: Point, event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => void;
 }
 
-export function VersionCanvas({ doc, pageId, images, viewport, onViewport, highlights, opacity = 1, label, passThrough, className }: VersionCanvasProps) {
+export function VersionCanvas({ doc, pageId, images, viewport, onViewport, highlights, opacity = 1, label, passThrough, className, onPick }: VersionCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
@@ -162,28 +164,42 @@ export function VersionCanvas({ doc, pageId, images, viewport, onViewport, highl
   }, [passThrough]);
 
   const drag = useRef<{ x: number; y: number } | null>(null);
+  /** Where the button went down, until the pointer has moved away from there: letting go there is a click. */
+  const pressed = useRef<{ x: number; y: number } | null>(null);
 
   return (
     <div
       ref={hostRef}
-      className={`relative min-h-0 min-w-0 overflow-hidden ${passThrough ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing'} ${className ?? ''}`}
+      // Focused by a click where layers can be picked, so that Ctrl+C is about them.
+      tabIndex={onPick ? -1 : undefined}
+      className={`relative min-h-0 min-w-0 overflow-hidden ${passThrough ? 'pointer-events-none' : onPick ? 'outline-none' : 'cursor-grab active:cursor-grabbing'} ${className ?? ''}`}
       style={{ opacity }}
       onPointerDown={(event) => {
         if (passThrough) return;
         drag.current = { x: event.clientX, y: event.clientY };
+        pressed.current = event.button === 0 ? drag.current : null;
         event.currentTarget.setPointerCapture?.(event.pointerId);
       }}
       onPointerMove={(event) => {
         const from = drag.current;
         const current = latest.current.view;
         if (!from || !current) return;
+        const start = pressed.current;
+        if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 3) pressed.current = null;
         drag.current = { x: event.clientX, y: event.clientY };
         setViewRef.current(panBy(current, event.clientX - from.x, event.clientY - from.y));
       }}
-      onPointerUp={() => {
+      onPointerUp={(event) => {
+        const current = latest.current.view;
+        if (onPick && pressed.current && current) {
+          const rect = event.currentTarget.getBoundingClientRect();
+          onPick(screenToWorld(current, { x: event.clientX - rect.left, y: event.clientY - rect.top }), event);
+        }
+        pressed.current = null;
         drag.current = null;
       }}
       onPointerCancel={() => {
+        pressed.current = null;
         drag.current = null;
       }}
     >

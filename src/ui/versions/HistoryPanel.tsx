@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getPages, type Document, type NodeId } from '../../core';
+import { getPages, hitTestDeepest, selectionTargetAt, type Document, type NodeId } from '../../core';
+import { copyLayersOf } from '../../state/commands';
+import { versionLink } from '../../state/fileLinks';
+import { useCopyRestricted } from '../collab/useSharing';
 import { errorMessage } from '../../collab/api';
 import { groupHistory, versionLabel, versionTime } from '../../collab/versions';
 import type { ImageSource } from '../../engine/images/imageCache';
@@ -8,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { VERSION_PAGE, type VersionEntry, type VersionSource } from './source';
 import { CURRENT, versionsActions } from './state';
-import { VersionCanvas } from './VersionCanvas';
+import { VersionCanvas, type Highlight } from './VersionCanvas';
 
 /**
  * The version history panel, as in Figma: it stands where the properties
@@ -105,9 +108,19 @@ export function HistoryPanel({ source, canEdit, revision, viewingId, onView, onC
       .finally(() => setBusy(false));
   };
 
+  const copyLink = (entry: VersionEntry): void => {
+    const link = versionLink(entry.id);
+    if (!link || !navigator.clipboard) return setMessage('This file has no address to link to.');
+    navigator.clipboard.writeText(link).then(
+      () => setMessage(source.kind === 'shared' ? `Copied a link to “${versionLabel(entry)}”.` : `Copied a link to “${versionLabel(entry)}”. It opens on this device only.`),
+      () => setMessage('The browser did not allow copying to the clipboard.'),
+    );
+  };
+
   const menuItems = (entry: VersionEntry): MenuItem[] => [
     { label: entry.kind === 'auto' ? 'Name this version…' : 'Edit version info…', disabled: !canEdit, onSelect: () => setEditing(entry) },
     { label: 'Compare with current', onSelect: () => versionsActions.openCompare(entry.id, CURRENT) },
+    { label: 'Copy link to this version', onSelect: () => copyLink(entry) },
     { label: 'Restore this version', disabled: !canEdit || busy, onSelect: () => restore(entry) },
     ...(source.duplicate ? [{ label: 'Duplicate as new file', disabled: busy, onSelect: () => duplicate(entry) }] : []),
     { type: 'separator' },
@@ -368,6 +381,7 @@ export function VersionViewer({
   busy,
   onRestore,
   onBack,
+  onCopied,
 }: {
   entry: VersionEntry;
   doc: Document;
@@ -376,10 +390,27 @@ export function VersionViewer({
   busy?: boolean;
   onRestore: () => void;
   onBack: () => void;
+  /** Puts the layers just copied on the system clipboard, so that they paste in other windows too. */
+  onCopied?: () => void;
 }) {
   const pages = getPages(doc);
   const [pageId, setPageId] = useState<NodeId | null>(pages[0]?.id ?? null);
   const shown = pageId !== null && doc.nodes[pageId] ? pageId : (pages[0]?.id ?? null);
+  // Layers clicked on, to copy into the file as it is now.
+  const [picked, setPicked] = useState<NodeId[]>([]);
+  const [copied, setCopied] = useState(false);
+  const noCopy = useCopyRestricted();
+  const ids = picked.filter((id) => doc.nodes[id]);
+  const highlights = useMemo<Highlight[]>(() => picked.map((id) => ({ id, tone: 'focus' })), [picked]);
+  const copy = (): void => {
+    if (!copyLayersOf(doc, ids)) return;
+    onCopied?.();
+    setCopied(true);
+  };
+  const pick = (next: NodeId[]): void => {
+    setPicked(next);
+    setCopied(false);
+  };
   return (
     <section
       role="dialog"
@@ -389,7 +420,12 @@ export function VersionViewer({
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
-          onBack();
+          if (ids.length > 0) pick([]);
+          else onBack();
+        } else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyC' && ids.length > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          copy();
         }
       }}
     >
@@ -399,6 +435,11 @@ export function VersionViewer({
           Viewing <strong>{versionLabel(entry)}</strong>
           <span className="text-dim"> — {versionTime(entry.createdAt)}. Read-only: the file is not changed until you restore.</span>
         </p>
+        {!noCopy && (
+          <button type="button" className="ev-button flex-none" disabled={ids.length === 0} title={ids.length === 0 ? 'Click a layer first; Shift+click for more' : 'Copy (Ctrl+C), then paste into the current version'} onClick={copy}>
+            {copied ? 'Copied' : ids.length > 1 ? `Copy ${ids.length} layers` : 'Copy layer'}
+          </button>
+        )}
         <button type="button" className="ev-button ev-button-primary flex-none" disabled={!canEdit || busy} onClick={onRestore}>
           Restore this version
         </button>
@@ -415,7 +456,10 @@ export function VersionViewer({
               role="tab"
               aria-selected={page.id === shown}
               className={`h-7 flex-none rounded-md border-0 px-2.5 ${page.id === shown ? 'bg-selected text-ink' : 'bg-transparent text-dim hover:bg-hover hover:text-ink'}`}
-              onClick={() => setPageId(page.id)}
+              onClick={() => {
+                setPageId(page.id);
+                pick([]);
+              }}
             >
               {page.name}
             </button>
@@ -423,7 +467,12 @@ export function VersionViewer({
         </div>
       )}
       {shown ? (
-        <VersionCanvas key={`${entry.id}:${shown}`} doc={doc} pageId={shown} images={images} label={`${versionLabel(entry)}, ${doc.nodes[shown]?.name ?? 'page'}`} className="flex-1 bg-bg" />
+        <VersionCanvas key={`${entry.id}:${shown}`} doc={doc} pageId={shown} images={images} label={`${versionLabel(entry)}, ${doc.nodes[shown]?.name ?? 'page'}`} className="flex-1 bg-bg" highlights={highlights} onPick={noCopy ? undefined : (point, { shiftKey, ctrlKey, metaKey }) => {
+          // As on the canvas; the empty part of a frame gives the frame, since there is no layers panel here to take it from.
+          const hit = selectionTargetAt(doc, shown, point, ids, { tolerance: 3, deep: ctrlKey || metaKey }) ?? hitTestDeepest(doc, shown, point, 3);
+          if (!shiftKey) pick(hit ? [hit] : []);
+          else if (hit) pick(ids.includes(hit) ? ids.filter((id) => id !== hit) : [...ids, hit]);
+        }} />
       ) : (
         <p className="m-auto text-dim">This version has no pages.</p>
       )}

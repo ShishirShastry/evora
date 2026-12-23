@@ -26,6 +26,7 @@ import {
   type NodeId,
 } from '../../core';
 import type { EditorStore } from '../../state/editorStore';
+import { hasMarkdown, Markdown } from './Markdown';
 import { Row } from './panelParts';
 
 /**
@@ -135,6 +136,33 @@ export function InstanceOverrides({ store, doc, instance, layerId }: { store: Ed
   );
 }
 
+/** The description of a component or a set: typed as Markdown, and shown as it will read where it uses any. */
+export function DescriptionEditor({ store, owner }: { store: EditorStore; owner: FrameNode }) {
+  return (
+    <>
+      <textarea
+        aria-label="Component description"
+        // The field's own height and padding are those of a one-line field, so a box of text sets its own over them.
+        className="ev-field !h-16 resize-y !py-1.5 placeholder:text-faint"
+        placeholder="Description (Markdown)"
+        spellCheck={false}
+        defaultValue={owner.description}
+        key={`${owner.id}:${owner.description}`}
+        onBlur={(event) => {
+          const description = event.currentTarget.value;
+          if (description !== owner.description) store.getState().apply('Change component description', (d) => patchNodes(d, { [owner.id]: { description } }));
+        }}
+        onKeyDown={(event) => event.stopPropagation()}
+      />
+      {hasMarkdown(owner.description) && (
+        <div role="note" aria-label="The description as it reads" className="rounded-[var(--ev-radius)] bg-field px-2.5 py-2 text-[11px] text-dim shadow-[var(--ev-sunk)]">
+          <Markdown text={owner.description} className="flex flex-col gap-1 break-words leading-[1.45]" />
+        </div>
+      )}
+    </>
+  );
+}
+
 /** The documentation links of a component or set, and whether it is published: edited on the component. */
 export function LinksEditor({ store, owner }: { store: EditorStore; owner: FrameNode }) {
   const [title, setTitle] = useState('');
@@ -200,7 +228,7 @@ export function ShownLinks({ doc, instance }: { doc: Document; instance: FrameNo
   if (!description && links.length === 0) return null;
   return (
     <div role="note" aria-label="About this component" className="flex flex-col gap-1 text-[11px] text-dim">
-      {description && <p className="m-0 whitespace-pre-line leading-[1.45]">{description}</p>}
+      {description && <Markdown text={description} className="flex flex-col gap-1 break-words leading-[1.45]" />}
       {links.map((link, index) => (
         <a key={index} href={safeUrl(link.url) as string} target="_blank" rel="noreferrer noopener" className="truncate text-accent">
           {link.title || link.url}
