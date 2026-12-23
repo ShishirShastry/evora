@@ -143,6 +143,8 @@ export function svgFontFaces(uses: Iterable<FaceUse>): string {
       const code = char.codePointAt(0) as number;
       if (font.hasGlyphForCodePoint(code)) cmap.set(code, font.glyphForCodePoint(code).id);
     }
+    // Nothing of it is in this font but its spaces.
+    if ([...cmap.keys()].every((code) => code <= 32 || code === 0xa0)) continue;
     const subset = subsetFont(font, cmap.values(), use.family, cmap, use.weight, use.italic);
     const family = use.family.replace(/["\\<>&]/g, '');
     css += `@font-face{font-family:"${family}";font-weight:${use.weight};font-style:${use.italic ? 'italic' : 'normal'};src:url(data:font/ttf;base64,${base64(subset.bytes)}) format("truetype")}`;

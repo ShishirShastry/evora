@@ -47,7 +47,7 @@ export interface SvgOptions {
   textMode?: 'TEXT' | 'OUTLINE' | 'EMBED';
   /** Shapes a run with its font's own glyphs (see `fontExport.ts`). */
   shape?: (text: string, style: CharacterStyle, direction?: Direction) => ShapedRun | null;
-  /** Writes @font-face rules for the faces used, for EMBED. */
+  /** Writes @font-face rules for the faces used, for EMBED, and for OUTLINE's runs that stay text. */
   fontFaces?: (uses: Iterable<FaceUse>) => string;
   /** CSS written into the file, for the groups that have a `className` (see `animatedSvg.ts`). */
   css?: string;
@@ -313,7 +313,8 @@ export function exportSvg(scene: VectorGroup, options: SvgOptions): { svg: strin
             out += style.hyperlink && run !== line.marker ? `<a href="${escape(style.hyperlink)}">${shapes}</a>` : shapes;
             continue;
           }
-          if (mode === 'EMBED') {
+          // Among outlines too: a run with an emoji stays text as a whole, and its letters should be in their own font.
+          if (outlined) {
             const faceKey = `${style.fontFamily}|${style.fontWeight}|${style.italic}`;
             let use = faceUses.get(faceKey);
             if (!use) faceUses.set(faceKey, (use = { family: style.fontFamily, weight: style.fontWeight, italic: style.italic, text: new Set() }));
