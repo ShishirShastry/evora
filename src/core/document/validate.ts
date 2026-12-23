@@ -13,6 +13,7 @@ import { normalizeLayoutExtras } from './layoutExtras';
 import {
   PAGE_KINDS,
   SLIDE_FIELDS,
+  SLIDE_THEME_IDS,
   ARROW_TYPES,
   BLEND_MODES,
   BOOLEAN_OPERATIONS,
@@ -104,6 +105,7 @@ import {
   type NodeId,
   type PageKind,
   type SlideField,
+  type SlideThemeId,
   type PageNode,
   type Paint,
   type RGB,
@@ -1091,6 +1093,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
   } as LayerNode;
   applyLayerExtras(layer, raw);
   applyDrawExtras(layer, raw);
+  if (typeof raw.slidePart === 'string' && raw.slidePart) layer.slidePart = raw.slidePart.slice(0, 100);
 
   if (layer.type === 'FRAME') {
     layer.clipsContent = raw.clipsContent !== false;
@@ -1105,6 +1108,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
       if (next.type !== 'INSTANT') layer.slideTransition = next;
     }
     if (raw.slideSkipped === true) layer.slideSkipped = true;
+    if ((SLIDE_THEME_IDS as readonly unknown[]).includes(raw.slideTheme)) layer.slideTheme = raw.slideTheme as SlideThemeId;
+    if (typeof raw.slideLayout === 'string' && /^[A-Z_]{1,40}$/.test(raw.slideLayout)) layer.slideLayout = raw.slideLayout;
     layer.overlayBackground = isObject(raw.overlayBackground) ? { color: rgb(raw.overlayBackground.color, BLACK_RGB), opacity: finite(raw.overlayBackground.opacity, 0.5, 0, 1), ...(typeof raw.overlayBackground.blur === 'number' && finite(raw.overlayBackground.blur, 0, 0, 200) > 0 ? { blur: finite(raw.overlayBackground.blur, 0, 0, 200) } : {}) } : null;
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);

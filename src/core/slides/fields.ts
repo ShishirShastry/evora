@@ -6,6 +6,7 @@ import { nodesThat } from '../scene/facts';
 import { insertionKeys, topIndex } from '../ops/ordering';
 import { getChildIds, getDescendantIds, getPages } from '../scene/tree';
 import { setTextCharacters } from '../text/ranges';
+import { themedField } from './themes';
 import { isSlidesPage, slideInk, slideNumber, slideOf, slidesOf, SLIDE_HEIGHT, SLIDE_WIDTH } from './slides';
 
 /**
@@ -58,16 +59,17 @@ export function settleSlideNumbers(doc: Document): Document {
 }
 
 /** A number or footer for a slide: like that of another slide when there is one, or else in the colours of this one. */
-function makeField(slide: FrameNode, order: string, field: SlideField, characters: string, model: TextNode | null, modelSlide: FrameNode | null): TextNode {
+function makeField(doc: Document, slide: FrameNode, order: string, field: SlideField, characters: string, model: TextNode | null, modelSlide: FrameNode | null): TextNode {
   if (model && modelSlide && modelSlide.width > 0 && modelSlide.height > 0) {
     const sx = slide.width / modelSlide.width;
     const sy = slide.height / modelSlide.height;
-    return { ...structuredClone(model), id: createId(), parentId: slide.id, order, x: model.x * sx, y: model.y * sy, width: model.width * sx, height: model.height * sy, characters, styleRanges: [], visible: true };
+    const copy: TextNode = { ...structuredClone(model), id: createId(), parentId: slide.id, order, x: model.x * sx, y: model.y * sy, width: model.width * sx, height: model.height * sy, characters, styleRanges: [], visible: true };
+    return themedField(doc, slide, copy, modelSlide);
   }
   const place = PLACES[field];
   const sx = slide.width / SLIDE_WIDTH;
   const sy = slide.height / SLIDE_HEIGHT;
-  return createLayer('TEXT', slide.id, order, {
+  const made = createLayer('TEXT', slide.id, order, {
     name: place.name,
     x: place.x * sx,
     y: TOP * sy,
@@ -82,6 +84,7 @@ function makeField(slide: FrameNode, order: string, field: SlideField, character
     fills: [solidPaint(slideInk(slide.fills), 0.65)],
     slideField: field,
   }) as TextNode;
+  return themedField(doc, slide, made);
 }
 
 /** Puts a number or footer on those of these slides of one page that have none. */
@@ -108,7 +111,7 @@ function addField(doc: Document, pageId: NodeId, slideIds: readonly NodeId[], fi
     }
     const { keys, rekeyed } = insertionKeys(next, slide.id, topIndex(next, slide.id), 1);
     const text = field === 'NUMBER' ? String(slideNumber(doc, pageId, slide.id)) : (page.slideFooter ?? '');
-    const layer = makeField(slide, keys[0] as string, field, text, model, modelSlide);
+    const layer = makeField(next, slide, keys[0] as string, field, text, model, modelSlide);
     next = setNodes(patchNodes(next, rekeyed), { [layer.id]: layer });
   });
   return next;
@@ -172,7 +175,7 @@ export function matchSlideFields(doc: Document, slideId: NodeId): Document {
     const changed: Record<NodeId, LayerNode> = {};
     for (const slide of slidesOf(doc, from.parentId)) {
       const held = slide.id === slideId ? null : slideFieldOf(doc, slide.id, field);
-      if (held?.parentId === slide.id) changed[held.id] = { ...makeField(slide, held.order, field, held.characters, model, from), id: held.id };
+      if (held?.parentId === slide.id) changed[held.id] = { ...makeField(next, slide, held.order, field, held.characters, model, from), id: held.id };
     }
     next = setNodes(next, changed);
   }

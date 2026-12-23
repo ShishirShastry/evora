@@ -540,6 +540,10 @@ export interface Guide {
 export type SlideField = 'NUMBER' | 'FOOTER';
 export const SLIDE_FIELDS: readonly SlideField[] = ['NUMBER', 'FOOTER'];
 
+/** The themes a deck can have (slides/themes.ts). */
+export type SlideThemeId = 'PLAIN' | 'PAPER' | 'NIGHT' | 'SIGNAL' | 'MEADOW' | 'HARBOUR';
+export const SLIDE_THEME_IDS: readonly SlideThemeId[] = ['PLAIN', 'PAPER', 'NIGHT', 'SIGNAL', 'MEADOW', 'HARBOUR'];
+
 /** Pages that are not for designs (see document/pageKind.ts). */
 export type PageKind = 'WHITEBOARD' | 'SLIDES';
 export const PAGE_KINDS: readonly PageKind[] = ['WHITEBOARD', 'SLIDES'];
@@ -642,6 +646,8 @@ interface LayerBase extends NodeBase {
   type: LayerType;
   /** Optional: live linear or radial copies of the layer (Draw tools). */
   repeat?: RepeatSettings | null;
+  /** Optional, on a slide: which part of the slide's layout it is, so that another theme can restyle it (slides/themes.ts). */
+  slidePart?: string;
   parentId: NodeId;
   visible: boolean;
   locked: boolean;
@@ -1379,6 +1385,9 @@ export interface FrameNode extends LayerBase {
   slideTransition?: Transition;
   /** and whether the slide show passes over it. */
   slideSkipped?: boolean;
+  /** Optional, on a slide: its theme, and which of the layouts it began with (slides/themes.ts, SLIDE_LAYOUTS). */
+  slideTheme?: SlideThemeId;
+  slideLayout?: string;
   /** Whether this frame is a component, an instance of one, or neither. */
   kind: FrameKind;
   /** A component's description, shown where it is chosen. */
@@ -1926,6 +1935,8 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   slideNotes?: string;
   slideTransition?: Transition;
   slideSkipped?: boolean;
+  slideTheme?: SlideThemeId;
+  slideLayout?: string;
   code?: LayerCode;
   clipsContent?: boolean;
   overflow?: Overflow;

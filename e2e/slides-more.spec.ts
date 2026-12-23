@@ -43,3 +43,42 @@ test('slide numbers and a footer are switched on for the deck and off for a slid
   await expect(tick(page, 'Slide numbers')).not.toBeChecked();
   expect(errors).toEqual([]);
 });
+
+test('a theme restyles the slides that use it, and leaves what was coloured by hand', async ({ page }) => {
+  const errors = await newDeck(page);
+  for (const layout of ['Title and text', 'Quote', 'Big number', 'Text and picture', 'Section heading', 'Two columns']) {
+    const before = await slides(page).count();
+    await button(page, 'New slide with a layout').click();
+    await page.getByRole('menuitem', { name: layout, exact: true }).click();
+    await expect(slides(page)).toHaveCount(before + 1);
+  }
+  await tick(page, 'Slide numbers').check();
+  /** The colour at the corner of a slide's picture in the list. */
+  const corner = (index: number): Promise<number[]> =>
+    slides(page).nth(index).locator('canvas').evaluate((element) => [...((element as HTMLCanvasElement).getContext('2d')?.getImageData(8, 40, 1, 1).data ?? [])]);
+  await slides(page).nth(1).click();
+  await tick(page, 'Only the selected slides').check();
+  await button(page, 'Night theme').click();
+  await expect.poll(() => corner(1)).toEqual([13, 16, 23, 255]);
+  expect(await corner(3)).toEqual([255, 255, 255, 255]);
+  await tick(page, 'Only the selected slides').uncheck();
+  for (const theme of ['Plain', 'Paper', 'Signal', 'Meadow', 'Harbour', 'Night']) {
+    // The slides of the second slide's theme first, then all together.
+    await button(page, `${theme} theme`).click();
+    await expect(button(page, `${theme} theme`)).toHaveAttribute('aria-pressed', 'true');
+    await slides(page).nth(0).click();
+    if ((await button(page, `${theme} theme`).getAttribute('aria-pressed')) === 'false') await button(page, `${theme} theme`).click();
+    await expect(button(page, `${theme} theme`)).toHaveAttribute('aria-pressed', 'true');
+    if (process.env.EVORA_SHOTS) {
+      await canvas(page).focus();
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Shift+1');
+      await page.waitForTimeout(1500);
+      await shot(page, `theme-${theme}`);
+    }
+  }
+  await expect.poll(() => corner(4)).toEqual([13, 16, 23, 255]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => corner(4)).not.toEqual([13, 16, 23, 255]);
+  expect(errors).toEqual([]);
+});
