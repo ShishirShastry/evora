@@ -797,8 +797,8 @@ routes exist either way; `mail` in the answer says which.
 - **Prototype-only links.** With `linkScope: "prototype"` and `linkAccess:
   "view"`, someone whose only access is the link may use only
   `GET /api/documents/:id`, `…/registers`, `…/assets/:hash`, `…/threads`
-  (read and start), `…/reads`, `…/branch`, `…/sharing`, favourites and
-  recents; everything else on the file answers `403 "This link opens the
+  (read and start), `…/reads`, `…/branch`, `…/sharing`, answering
+  a poll, favourites and recents; everything else on the file answers `403 "This link opens the
   prototype only"`. Members of the file or its workspace are not limited.
 - **Passwords and expiry** apply to the link only. Before the password is given
   (`unlock`) or after `expiresAt`, the link gives nothing (`403` as for no
