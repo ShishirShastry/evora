@@ -98,9 +98,18 @@ import {
   type SnapAxes,
   type SnapGuide,
   type SnapTargets,
+  dropContainer,
+  isSection,
+  sectionHolder,
+  quickAdd,
+  evenSpacing,
+  setEvenGap,
+  swapEvenly,
+  takeIntoSection,
   themedText,
 } from '../../core';
 import type { EditorStore, PaintEdit, ToolId } from '../../state/editorStore';
+import { newSectionProps } from '../../state/sections';
 import { hitFrameLabel, hitMeasurement, hitStatusChip, type FrameLabel } from '../render/overlay';
 import { RULER_SIZE } from '../render/rulers';
 import { panBy, screenToWorld, zoomAt } from '../viewport';
@@ -113,6 +122,8 @@ import { cropGeometry, cropHandleAt, cropHandleCursor, overCropImage, type CropH
 import { cropPointerDown, dragCropHit } from './cropMode';
 import { gridHandleAt, type GridOverlayState } from './gridHandles';
 import type { GridDrop } from '../render/gridOverlay';
+import { evenAt, middleOf, nearestPlace, type EvenHit, type EvenOverlay } from './evenHandles';
+import { quickAddAt, type QuickAddOverlay } from './quickAddButtons';
 import { dragGradientHandle, gradientHandleAt, type GradientHandle } from './gradientHandles';
 import { getSelectionFrame, handleCursor, hitHandle, pointInSelectionFrame, type SelectionFrame } from './selectionFrame';
 import { BoardTool, editConnectorText } from './boardTool';
@@ -160,11 +171,14 @@ const ROTATION_SNAP = 15;
 /** How close, in screen pixels, an edge must come to a line to snap to it. */
 const SNAP_DISTANCE_PX = 6;
 const DEFAULT_SHAPE_SIZE = 100;
+/** What a click with the Section tool makes. */
+const DEFAULT_SECTION_SIZE = { width: 400, height: 300 };
 /** How close, in screen pixels, the pointer must be to a ruler guide to grab it. */
 const GUIDE_HIT_PX = 4;
 
 const SHAPE_TOOLS: Partial<Record<ToolId, LayerType>> = {
   frame: 'FRAME',
+  section: 'FRAME',
   slice: 'SLICE',
   rectangle: 'RECTANGLE',
   ellipse: 'ELLIPSE',
@@ -210,7 +224,7 @@ type Mode =
   | { kind: 'resize'; handle: Handle; frame: SelectionFrame; base: Document; ids: NodeId[] }
   | { kind: 'line-end'; id: NodeId; base: Document; fixed: Point }
   | { kind: 'rotate'; pivot: Point; startAngle: number; base: Document; ids: NodeId[] }
-  | { kind: 'draw'; type: LayerType; id: NodeId; parentId: NodeId; base: Document; startScreen: Point; startWorld: Point; arrow: boolean }
+  | { kind: 'draw'; type: LayerType; id: NodeId; parentId: NodeId; base: Document; startScreen: Point; startWorld: Point; arrow: boolean; section: boolean }
   /** Text tool: a click places auto-width text, a drag sets the width of a text box. */
   | { kind: 'text'; startScreen: Point; startWorld: Point }
   /** A ruler guide being pulled out of a ruler (`owner` and `index` null) or moved (the page or frame it is in, and its index there). */
@@ -232,6 +246,10 @@ type Mode =
   | { kind: 'radius'; id: NodeId; corner: number; base: Document }
   /** Dragging a padding or gap bar of an Auto Layout frame. */
   | { kind: 'spacing'; id: NodeId; zone: SpacingZoneKind; key: string; startWorld: Point; base: Document }
+  /** The bar in a gap of evenly spaced layers is being dragged, changing the gap for all of them. */
+  | { kind: 'even-gap'; ids: readonly NodeId[]; hit: Extract<EvenHit, { kind: 'gap' }>; startWorld: Point; base: Document }
+  /** One of evenly spaced layers is being dragged by its dot; let go, it trades places with `over`. */
+  | { kind: 'even-swap'; ids: readonly NodeId[]; id: NodeId; over: NodeId; startWorld: Point; base: Document; moved: boolean }
   /** The edge between two tracks of a grid is being dragged. */
   | { kind: 'grid-track'; drag: GridTrackDrag; startWorld: Point; base: Document }
   /** An edge of a grid child is being dragged across the tracks, changing its span. */
@@ -249,6 +267,8 @@ export interface ControllerHost {
   /** Called when the overlay (marquee, handles) needs repainting without a store change. */
   requestRender(): void;
   setCursor(cursor: string): void;
+  /** Asked to show a field for a new name over a frame's or section's label (double-clicking it). Optional. */
+  renameLabel?(label: FrameLabel): void;
   /** Asked to show a field for typing a padding or gap in (double-clicking its bar). Optional. */
   editSpacing?(request: SpacingEditRequest): void;
 }
@@ -266,6 +286,10 @@ export class InteractionController {
   marquee: Rect | null = null;
   /** The padding and gap handles shown, read by the overlay renderer. */
   spacing: SpacingOverlay | null = null;
+  /** The bars and dots of evenly spaced layers, read by the overlay renderer. */
+  even: EvenOverlay | null = null;
+  /** The "+" buttons beside a selected frame, read by the overlay renderer. */
+  quickAdd: QuickAddOverlay | null = null;
   /** The track handles of a selected grid, read by the overlay renderer. */
   grid: GridOverlayState | null = null;
   /** The cell of a grid that a dragged layer goes to (or the span a child is resized to), read by the overlay renderer. */
@@ -285,6 +309,10 @@ export class InteractionController {
   distanceGuides: SnapGuide[] = [];
   /** The edge the measure tool would start a measurement on, under the pointer. Read by the overlay renderer. */
   measureHover: MeasurementEnd | null = null;
+  /** Ctrl (Cmd) is held: snapping to layers, guides and grids waits until it is let go. */
+  private snapPaused = false;
+  /** The last pointer position of a drag, so that pressing or letting go of Ctrl takes effect without a move. */
+  private lastDrag: PointerInput | null = null;
   /** The last pointer position seen while nothing was being dragged, so that pressing Alt can measure from it. */
   private lastHover: PointerInput | null = null;
   /** Snap lines and boxes of the container being worked in, kept for the length of one interaction. */
@@ -352,6 +380,11 @@ export class InteractionController {
     return this.store.getState();
   }
 
+  /** Whether what is dragged snaps to things now: the preference, unless Ctrl holds it off. */
+  private get snaps(): boolean {
+    return this.state.snapping && !this.snapPaused;
+  }
+
   private toWorld(p: Point): Point {
     return screenToWorld(this.state.viewport, p);
   }
@@ -400,7 +433,7 @@ export class InteractionController {
   /** Snaps a page-space point to nearby lines, if snapping is on, and shows the guides. */
   private snapWorldPoint(point: Point, doc: Document, containerIds: readonly NodeId[], exclude: ReadonlySet<NodeId>, axes: SnapAxes): Point {
     this.guides = [];
-    if (!this.state.snapping || (!axes.x && !axes.y)) return point;
+    if (!this.snaps || (!axes.x && !axes.y)) return point;
     const snapped = snapPoint(point, this.snapTargets(doc, containerIds, exclude), SNAP_DISTANCE_PX / this.state.viewport.zoom, axes);
     this.guides = snapped.guides;
     return snapped.point;
@@ -511,6 +544,8 @@ export class InteractionController {
   // ---------------------------------------------------------------- pointer
 
   pointerDown(e: PointerInput): void {
+    this.snapPaused = e.ctrlKey;
+    this.lastDrag = null;
     if (this.mode.kind !== 'idle') return;
     this.clearDistances();
     const { tool } = this.state;
@@ -545,7 +580,7 @@ export class InteractionController {
       return;
     }
     const shape = SHAPE_TOOLS[tool];
-    if (shape) this.beginDraw(shape, e, tool === 'arrow');
+    if (shape) this.beginDraw(shape, e, tool === 'arrow', tool === 'section');
     else if (tool === 'text') {
       const world = this.toWorld(e);
       this.state.setHovered(null);
@@ -554,6 +589,8 @@ export class InteractionController {
   }
 
   pointerMove(e: PointerInput): void {
+    this.snapPaused = e.ctrlKey;
+    this.lastDrag = this.mode.kind === 'idle' ? null : e;
     const mode = this.mode;
     const world = this.toWorld(e);
     switch (mode.kind) {
@@ -619,6 +656,35 @@ export class InteractionController {
       case 'spacing': {
         const patch = dragSpacing(mode.base, mode.id, mode.zone, mode.startWorld, world, { all: e.shiftKey, opposite: e.altKey });
         if (patch) this.state.updateGesture(() => patchNode(mode.base, mode.id, patch));
+        return;
+      }
+      case 'even-gap': {
+        const { axis, index } = mode.hit;
+        const spacing = evenSpacing(mode.base, mode.ids);
+        const gap = spacing && (axis === 'x' ? spacing.gapX : spacing.gapY);
+        if (gap == null) return;
+        const moved = axis === 'x' ? world.x - mode.startWorld.x : world.y - mode.startWorld.y;
+        // The gaps before it grow too, so the bar goes further than its own gap does: this keeps it under the pointer.
+        const next = Math.max(0, gap + moved / (index + 0.5));
+        this.state.updateGesture(() => setEvenGap(mode.base, mode.ids, axis, this.state.pixelSnap ? Math.round(next) : clean(next)));
+        return;
+      }
+      case 'even-swap': {
+        const spacing = evenSpacing(mode.base, mode.ids);
+        if (!spacing) return;
+        const box = getWorldBounds(mode.base, mode.id);
+        const dx = world.x - mode.startWorld.x;
+        const dy = world.y - mode.startWorld.y;
+        if (!mode.moved && Math.hypot(dx, dy) * this.state.viewport.zoom <= DRAG_THRESHOLD_PX) return;
+        mode.moved = true;
+        const middle = middleOf(box);
+        mode.over = nearestPlace(spacing, { x: middle.x + dx, y: middle.y + dy }) ?? mode.id;
+        this.state.updateGesture(() => {
+          // The others stand as they will; the layer itself stays with the pointer.
+          const doc = swapEvenly(mode.base, mode.ids, mode.id, mode.over);
+          const now = getWorldBounds(doc, mode.id);
+          return moveNodesBy(doc, [mode.id], box.x + dx - now.x, box.y + dy - now.y);
+        });
         return;
       }
       case 'grid-track': {
@@ -690,6 +756,8 @@ export class InteractionController {
   }
 
   pointerUp(e: PointerInput): void {
+    this.snapPaused = e.ctrlKey;
+    this.lastDrag = null;
     const mode = this.mode;
     this.mode = { kind: 'idle' };
     this.endSnapping();
@@ -715,7 +783,13 @@ export class InteractionController {
       case 'marquee':
         this.marquee = null;
         break;
-      case 'resize':
+      case 'resize': {
+        // A section made larger takes in the layers that are now wholly in it, as one just drawn does.
+        const section = mode.frame.single;
+        if (section && isSection(state.doc.nodes[section]) && state.tool !== 'scale') state.updateGesture(() => takeIntoSection(state.doc, section));
+        state.commitGesture('Resize');
+        break;
+      }
       case 'line-end':
         state.commitGesture('Resize');
         break;
@@ -761,6 +835,16 @@ export class InteractionController {
         state.commitGesture('Change span');
         this.gridDrop = null;
         this.host.requestRender();
+        break;
+      case 'even-gap':
+        state.commitGesture('Change gap');
+        break;
+      case 'even-swap':
+        if (mode.moved) state.updateGesture(() => swapEvenly(mode.base, mode.ids, mode.id, mode.over));
+        if (mode.moved && mode.over !== mode.id) state.commitGesture('Swap places');
+        else state.cancelGesture();
+        // A click on a dot picks that layer alone, as a click on the layer does.
+        if (!mode.moved) state.setSelection([mode.id]);
         break;
       case 'spacing':
         state.commitGesture(mode.zone.kind === 'padding' ? 'Change padding' : 'Change gap');
@@ -844,6 +928,8 @@ export class InteractionController {
     this.clearDistances();
     this.setSpacingOverlay(null);
     this.setGridOverlay(null);
+    this.setQuickAdd(null);
+    this.setEven(null);
     this.state.setHovered(null);
     this.vector.pointerLeave();
     this.board.leave();
@@ -881,6 +967,13 @@ export class InteractionController {
     if (this.mode.kind !== 'idle' || !this.lastHover || this.lastHover.altKey === down) return;
     this.lastHover = { ...this.lastHover, altKey: down };
     this.updateHover(this.lastHover);
+  }
+
+  /** Ctrl (Cmd) pressed or let go in the middle of moving, resizing or drawing: snapping stops or starts at once. */
+  setCtrlDown(down: boolean): void {
+    const kind = this.mode.kind;
+    if (!this.lastDrag || this.lastDrag.ctrlKey === down || (kind !== 'move' && kind !== 'resize' && kind !== 'draw')) return;
+    this.pointerMove({ ...this.lastDrag, ctrlKey: down });
   }
 
   /** The cursor for the active tool when nothing more specific applies. */
@@ -929,10 +1022,14 @@ export class InteractionController {
     }
     if (hoverEdge) this.host.requestRender();
     if (!this.spaceDown && this.board.hover(e)) {
+      this.setQuickAdd(null);
+      this.setEven(null);
       this.setSpacingOverlay(null);
       return;
     }
     if (!this.spaceDown && this.vector.wantsPointer) {
+      this.setQuickAdd(null);
+      this.setEven(null);
       state.setHovered(null);
       this.vector.hover(e);
       return;
@@ -940,10 +1037,14 @@ export class InteractionController {
     if (this.spaceDown || (state.tool !== 'move' && state.tool !== 'scale')) {
       this.setSpacingOverlay(null);
       this.setGridOverlay(null);
+      this.setQuickAdd(null);
+      this.setEven(null);
       state.setHovered(null);
       this.host.setCursor(this.idleCursor());
       return;
     }
+    this.updateQuickAddHover(e);
+    this.updateEvenHover(e);
     // The padding and gap handles of a selected Auto Layout frame, shown while the pointer is over it.
     const spacingBar = this.updateSpacingHover(e);
     // The pills, "+" and "×" buttons and track edges of a selected grid.
@@ -984,6 +1085,16 @@ export class InteractionController {
     if (spacingBar) {
       state.setHovered(null);
       this.host.setCursor(spacingBar.zone.horizontal ? 'ns-resize' : 'ew-resize');
+      return;
+    }
+    if (this.even?.hot && !e.shiftKey && !e.altKey && !e.ctrlKey) {
+      state.setHovered(null);
+      this.host.setCursor(this.even.hot.kind === 'dot' ? 'grab' : this.even.hot.axis === 'x' ? 'ew-resize' : 'ns-resize');
+      return;
+    }
+    if (this.quickAdd?.hot) {
+      state.setHovered(null);
+      this.host.setCursor('pointer');
       return;
     }
     if (gridHit?.kind === 'edge') {
@@ -1027,6 +1138,42 @@ export class InteractionController {
     if (now === next || (now && next && now.id === next.id && now.hot === next.hot && now.active === next.active)) return;
     this.spacing = next;
     this.host.requestRender();
+  }
+
+  /** Whether a copy of a layer is a variant: the layer is a component set, or a component in one. */
+  private addsVariant(id: NodeId): boolean {
+    const node = this.state.doc.nodes[id];
+    const parent = isLayer(node) ? this.state.doc.nodes[node.parentId] : undefined;
+    return (isFrame(node) && node.kind === 'COMPONENT_SET') || (isFrame(parent) && parent.kind === 'COMPONENT_SET');
+  }
+
+  private setEven(next: EvenOverlay | null): void {
+    const now = this.even;
+    const name = (hit: EvenHit | null): string => (hit === null ? '' : hit.kind === 'gap' ? hit.key : hit.id);
+    if (now === next || (now && next && now.active === next.active && name(now.hot) === name(next.hot))) return;
+    this.even = next;
+    this.host.requestRender();
+  }
+
+  /** Shows the bars and dots of evenly spaced layers while the pointer is over them. */
+  private updateEvenHover(e: PointerInput): void {
+    const { doc, selection, viewport, tool, paintEdit, readOnly, rightTab } = this.state;
+    const off = tool !== 'move' || paintEdit !== null || readOnly || rightTab === 'inspect' || this.rulerAt(e) !== null;
+    this.setEven(off ? null : evenAt(doc, selection, viewport, e));
+  }
+
+  private setQuickAdd(next: QuickAddOverlay | null): void {
+    const now = this.quickAdd;
+    if (now === next || (now && next && now.id === next.id && now.hot === next.hot)) return;
+    this.quickAdd = next;
+    this.host.requestRender();
+  }
+
+  /** Shows the "+" buttons while the pointer is near a selected frame. Prototype connections start where they would be, and Inspect changes nothing. */
+  private updateQuickAddHover(e: PointerInput): void {
+    const { doc, pageId, selection, viewport, tool, paintEdit, readOnly, rightTab } = this.state;
+    const off = tool !== 'move' || paintEdit !== null || readOnly || rightTab === 'inspect' || rightTab === 'prototype' || this.rulerAt(e) !== null;
+    this.setQuickAdd(off ? null : quickAddAt(doc, pageId, selection, viewport, e));
   }
 
   private setGridOverlay(next: GridOverlayState | null): void {
@@ -1219,6 +1366,38 @@ export class InteractionController {
       return;
     }
 
+    // The bars between evenly spaced layers and the dots on them. With a key held a layer is pressed as usual (Alt copies, Shift and Ctrl select).
+    if (!e.shiftKey && !e.altKey && !e.ctrlKey && e.detail < 2) {
+      this.updateEvenHover(e);
+      const hit = this.even?.hot;
+      if (hit) {
+        state.beginGesture();
+        state.setHovered(null);
+        this.mode =
+          hit.kind === 'gap'
+            ? { kind: 'even-gap', ids: state.selection, hit, startWorld: world, base: state.doc }
+            : { kind: 'even-swap', ids: state.selection, id: hit.id, over: hit.id, startWorld: world, base: state.doc, moved: false };
+        this.setEven({ hot: hit, active: true });
+        return;
+      }
+    }
+
+    // A "+" beside a selected frame: a copy of it, or a variant, on that side.
+    this.updateQuickAddHover(e);
+    if (this.quickAdd?.hot) {
+      const { id, hot } = this.quickAdd;
+      let made: NodeId | null = null;
+      state.apply(this.addsVariant(id) ? 'Add variant' : 'Duplicate', (doc) => {
+        const out = quickAdd(doc, id, hot);
+        made = out?.id ?? null;
+        return out?.doc ?? doc;
+      });
+      if (made) state.setSelection([made]);
+      this.updateHover(e);
+      this.host.requestRender();
+      return;
+    }
+
     // An edge between two tracks of a selected grid: dragging resizes them.
     if (gridHit && gridHit.hit.kind === 'edge') {
       const frameNode = state.doc.nodes[gridHit.id];
@@ -1252,6 +1431,12 @@ export class InteractionController {
 
     // 2. A layer (through a frame's name label, or directly).
     const label = hitFrameLabel(this.labels, e);
+    if (label && e.detail >= 2 && this.host.renameLabel && !state.readOnly) {
+      const shown = this.labels.find((candidate) => candidate.id === label);
+      state.setSelection([label]);
+      if (shown) this.host.renameLabel(shown);
+      return;
+    }
     let target =
       label ?? selectionTargetAt(state.doc, state.pageId, world, state.selection, { tolerance, deep: e.ctrlKey, masks: state.showMaskOutlines === true });
     if (!label && e.detail >= 2) {
@@ -1359,7 +1544,7 @@ export class InteractionController {
     this.guides = [];
     this.distances = [];
     this.distanceGuides = [];
-    const bounds = this.state.snapping ? unionRects(mode.ids.map((id) => getWorldBounds(mode.base, id))) : null;
+    const bounds = this.snaps ? unionRects(mode.ids.map((id) => getWorldBounds(mode.base, id))) : null;
     let neighbours: Rect[] = [];
     if (bounds) {
       const exclude = new Set(mode.ids);
@@ -1392,11 +1577,16 @@ export class InteractionController {
       // over a neighbour that is a frame itself: there the drag changes its place, it does not put it inside.
       const first = getLayer(mode.base, mode.ids[0] as NodeId);
       if (first && isInFlow(mode.base, first) && isAncestor(doc, first.parentId, container)) container = first.parentId;
-      const outside = mode.ids.filter((id) => {
+      const going = new Map<NodeId, NodeId[]>();
+      for (const id of mode.ids) {
         const parentId = doc.nodes[id]?.parentId;
-        return parentId != null && enclosingFrameOrPage(doc, parentId) !== container;
-      });
-      if (outside.length > 0) doc = reparentNodes(doc, outside, container);
+        const into = dropContainer(doc, id, container);
+        if (parentId == null || enclosingFrameOrPage(doc, parentId) === into) continue;
+        const list = going.get(into);
+        if (list) list.push(id);
+        else going.set(into, [id]);
+      }
+      for (const [into, ids] of going) doc = reparentNodes(doc, ids, into);
       // In a frame that lays out its children a layer cannot be put anywhere: the drag gives it a place among them.
       return placeInFlow(doc, mode.ids, world);
     }, mode.ids);
@@ -1511,11 +1701,13 @@ export class InteractionController {
 
   // ---------------------------------------------------------------- drawing
 
-  private beginDraw(type: LayerType, e: PointerInput, arrow = false): void {
+  private beginDraw(type: LayerType, e: PointerInput, arrow = false, section = false): void {
     const state = this.state;
     const world = this.toWorld(e);
     const startWorld = this.whole(world);
-    const parentId = containerAt(state.doc, state.pageId, startWorld);
+    const under = containerAt(state.doc, state.pageId, startWorld);
+    // A section is never in a frame: drawn over one, it goes on the page or in the section the frame is in.
+    const parentId = section ? sectionHolder(state.doc, under) : under;
     const origin = this.toParent(state.doc, parentId, startWorld);
     state.beginGesture();
     state.setHovered(null);
@@ -1526,7 +1718,9 @@ export class InteractionController {
       height: 0,
       // An arrow is a line with a head at the end it is dragged to.
       ...(arrow ? { name: nextLayerName(state.doc, 'LINE', 'Arrow'), endArrow: 'LINE' as const } : {}),
-    });
+      ...(section ? newSectionProps(state.doc) : {}),
+      // A section goes behind what is there, so that what it is drawn round stays in view.
+    }, section ? 0 : undefined);
     // Drawn into a frame that lays out its children, the shape takes the place in the row or column it is drawn over.
     const created = { id: added.id, doc: placeInFlow(added.doc, [added.id], startWorld) };
     this.mode = {
@@ -1538,6 +1732,7 @@ export class InteractionController {
       startScreen: { x: e.x, y: e.y },
       startWorld,
       arrow,
+      section,
     };
     state.updateGesture(() => created.doc, [created.id]);
   }
@@ -1614,10 +1809,13 @@ export class InteractionController {
       box =
         mode.type === 'LINE'
           ? lineBox(origin, { x: origin.x + DEFAULT_SHAPE_SIZE, y: origin.y })
-          : { x: origin.x, y: origin.y, width: DEFAULT_SHAPE_SIZE, height: DEFAULT_SHAPE_SIZE };
+          : { x: origin.x, y: origin.y, ...(mode.section ? DEFAULT_SECTION_SIZE : { width: DEFAULT_SHAPE_SIZE, height: DEFAULT_SHAPE_SIZE }) };
     }
-    state.updateGesture(() => patchNode(mode.base, mode.id, box), [mode.id]);
-    state.commitGesture(`Create ${mode.arrow ? 'arrow' : TYPE_LABELS[mode.type].toLowerCase()}`);
+    state.updateGesture(() => {
+      const drawn = patchNode(mode.base, mode.id, box);
+      return mode.section ? takeIntoSection(drawn, mode.id) : drawn;
+    }, [mode.id]);
+    state.commitGesture(`Create ${mode.section ? 'section' : mode.arrow ? 'arrow' : TYPE_LABELS[mode.type].toLowerCase()}`);
     state.setTool('move');
     this.host.setCursor('default');
   }

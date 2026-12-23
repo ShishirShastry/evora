@@ -1,3 +1,4 @@
+import { nudgeAmounts } from '../../state/nudge';
 import { useState } from 'react';
 import {
   belongsToFlow,
@@ -198,7 +199,7 @@ function SpacingField({ label, autoLabel, prefix, value, fixed, onCommit }: Spac
             } else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && typeof value === 'number') {
               event.preventDefault();
               const base = Number.parseFloat(event.currentTarget.value.replace(',', '.'));
-              const next = clamp((Number.isFinite(base) ? base : value) + (event.shiftKey ? 10 : 1) * (event.key === 'ArrowUp' ? 1 : -1));
+              const next = clamp((Number.isFinite(base) ? base : value) + nudgeAmounts.getState()[event.shiftKey ? 'big' : 'small'] * (event.key === 'ArrowUp' ? 1 : -1));
               setText(format(next));
               if (next !== value) onCommit(next);
             }

@@ -287,6 +287,7 @@ A branch's banner shows where its review stands: **Draft**, **In review**, **App
 | Move | V | Select, move and resize. |
 | Hand | H | Pan the canvas. |
 | Frame | F | Draw a frame: a screen, a card, a container. |
+| Section | Shift+S | Draw a section: a named area that keeps screens together. |
 | Slice | S | Draw a slice: a region of the canvas to export, whatever layers are in it. |
 | Rectangle | R | Draw a rectangle. |
 | Ellipse | O | Draw an ellipse. |
@@ -312,7 +313,8 @@ Drag to draw, or click for a default size. Hold **Shift** for a square, a circle
 - Dropping a layer on a frame puts it inside; dragging it out takes it out.
 - Use the eight handles to resize (**Shift** keeps proportions, **Alt** resizes from the centre).
 - Drag just outside a corner to rotate (**Shift** for 15° steps).
-- The arrow keys nudge by a small amount, **Shift** and an arrow by a big one: 1 and 10 pixels unless you change them. **Edit ▸ Nudge amount…** sets both, from 0.01 to 1000, and **Reset** goes back to 1 and 10. The amounts are kept on this device and apply to every file. They also apply to selected points of a vector, but not to number fields in the panels, where the arrow keys always step by 1, or 10 with **Shift**.
+- **Add a copy beside a frame:** with one frame or component selected, point near it: a small **+** beside each side adds a copy there, at the gap its neighbours have (100 pixels when it has none) and past whatever is in the way. For a component set, or a variant in one, it adds a variant. The buttons are left out for a layer that is small on screen and on a side where another layer is right there.
+- The arrow keys nudge by a small amount, **Shift** and an arrow by a big one: 1 and 10 pixels unless you change them. **Edit ▸ Nudge amount…** sets both, from 0.01 to 1000, and **Reset** goes back to 1 and 10. The amounts are kept on this device and apply to every file. They also apply to selected points of a vector and to the arrow keys in the number fields of the panels.
 
 Hidden and locked layers cannot be clicked on the canvas.
 
@@ -346,6 +348,7 @@ Select a shape to see its properties in the **Design** tab:
 - **Radius handles**: a selected rectangle, polygon or star shows a dot inside its corners; drag it to round the corners (**Alt**: one corner of a rectangle only).
 - **Ellipses**: **Arc start**, **Arc sweep** and **Arc ratio** turn a circle into a slice, a ring or a piece of a ring. A selected ellipse also has handles on the canvas for this (when it is at least 48 pixels across on screen).
 - **Frames**: **Clip content** hides what spills over the edge. **Resize to preset** sizes a frame to a device, slide, paper or social media preset (keeping it portrait or landscape), and the **Portrait** / **Landscape** buttons turn it.
+- **Evenly spaced layers:** with three or more layers selected that stand evenly in a row, a column or a grid (as Tidy up leaves them), point at them: drag a pink bar between two of them to change the gap for all, or drag the dot in the middle of a layer onto another one to swap their places.
 - **Resize to fit** (**Ctrl+Alt+Shift+R**, Object menu or right-click) shrinks or grows each selected frame to the bounds of its visible children, which stay where they are whatever their constraints. A frame with Auto Layout is set to **Hug contents** instead, in each direction that allows it, and a section keeps 40 pixels of space round what it holds. It does nothing to instances or empty frames.
 - **Constrain proportions**: the lock beside W and H keeps width and height in proportion when either is typed, when a resize handle is dragged (as if Shift were held), and when Auto Layout makes the layer **Fill container** across its width.
 - **Frame presets**: with the Frame tool (**F**) chosen, the Design tab lists presets in groups (Phone, Tablet, Desktop, Presentation, Watch, Paper, Social media). Click one to add a frame of that size in the middle of the view, or beside the selected frame.
@@ -511,7 +514,9 @@ With layers selected, use the **Arrange** menu or the buttons in the Design tab:
 
 ### Guides, snapping and measuring
 
-**Snapping.** While you move, resize or draw, edges and centres snap to nearby layers, the frame's edges and centre, layout grids and guides. A moving layer also snaps to even spacing with its neighbours, and the equal gaps are shown. Turn snapping off with **View ▸ Snap to objects** (**Ctrl+Shift+'**). **View ▸ Snap to pixel grid** (**Ctrl+Alt+'**) controls whole-pixel snapping.
+**Snapping.** While you move, resize or draw, edges and centres snap to nearby layers, the frame's edges and centre, layout grids and guides. A moving layer also snaps to even spacing with its neighbours, and the equal gaps are shown. Turn snapping off with **View ▸ Snap to objects** (**Ctrl+Shift+'**). Hold **Ctrl** (**Cmd** on a Mac) while dragging to pause it. **View ▸ Snap to pixel grid** (**Ctrl+Alt+'**) controls whole-pixel snapping.
+
+**Pixel grid.** From 400% zoom, thin lines show the pixels. **View ▸ Show pixel grid** (**Shift+'**) turns them on or off, for you and on this device only.
 
 **Measuring.** Select a layer and hold **Alt**. Point at another layer to see the distances between them. Point at nothing to see the distance to the frame's edges.
 
@@ -644,6 +649,7 @@ Limits: A dragged child jumps to the cell it will take instead of following the 
 ### Components and instances
 
 - **Create a component:** select a frame (or anything) and choose **Object ▸ Create component** (**Ctrl+Alt+K**).
+- **Several at once:** with several layers selected, **Object ▸ Create multiple components** makes each of them a component of its own, named after the layer. **Create component set** does that and puts them in a set, as its variants.
 - **Place an instance:** **Object ▸ Create instance**, or the **+** beside a component in the **Components** list in the left sidebar.
 
 Changes to the component reach every instance. In an instance, double-click a layer inside it to change what it shows (fill, stroke, effects, text, visibility). These **overrides** are kept even when the component changes later.
@@ -1008,7 +1014,7 @@ At the width a frame was designed at, the page looks as it does on the canvas. T
 - **Reorder pages** by dragging them in the Pages list (or **Move up**/**Move down** in the page menu).
 - **Dividers:** right-click a page ▸ **Add divider below**. A divider is an empty page named only with dashes (`---`), as in Figma.
 - **Move to page:** right-click layers ▸ **Move to page ▸ *page***, or right-click a page ▸ **Move selection to this page**. They keep their place on the canvas.
-- **Sections:** select layers on a page and choose **Object ▸ Wrap in section** (**Shift+S**). A section is a frame that organises the canvas: it never clips, and can hold other sections. **Ungroup** (**Ctrl+Shift+G**) deletes the section only, keeping what is in it. Sections in `.fig` files made by Figma open as sections, and Evora writes them to `.fig` as sections.
+- **Sections:** a section is a named area that organises the canvas: it never clips, can hold other sections, and is never inside a frame. Pick the **Section** tool (**Shift+S**) and drag, or click for one of a usual size: the layers that lie wholly inside it go into it. With layers selected on a page, **Shift+S** puts a section round them instead (also **Object ▸ Wrap in section**). Drag a layer wholly into a section to put it in, and off it to take it out; making a section larger takes in the layers it then covers. Its name stands on a tag at its top left; double-click it to rename the section (this works for the names of frames too). **Ungroup** (**Ctrl+Shift+G**) deletes the section only, keeping what is in it. Sections in `.fig` files made by Figma open as sections, and Evora writes them to `.fig` as sections.
 - **Thumbnails:** the file browser shows a picture of each file you have opened on this device: its first page, or the frame chosen with **Set as thumbnail** (layer menu or **File** menu; **Use first page as thumbnail** goes back).
 
 ## Working together
@@ -1349,6 +1355,7 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Tools | Scale | `K` | Tool dock |
 | Tools | Hand | `H` | Tool dock |
 | Tools | Frame | `F` | Tool dock |
+| Tools | Section | `Shift+S` | Tool dock |
 | Tools | Rectangle | `R` | Tool dock |
 | Tools | Ellipse | `O` | Tool dock |
 | Tools | Line | `L` | Tool dock |
@@ -1447,6 +1454,7 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | View | Measure (keep measurements) | `Shift+M` in Inspect | Main menu ▸ View |
 | View | Open in focus view | | Main menu ▸ View |
 | View | Rulers and guides | `Shift+R` | Main menu ▸ View |
+| View | Show pixel grid | `Shift+'` | Main menu ▸ View |
 | View | Show layout grids | `Shift+G` | Main menu ▸ View |
 | View | Show / hide UI | `Ctrl+\` | Main menu ▸ View |
 | View | Outline mode | `Ctrl+Shift+Y` | Main menu ▸ View |

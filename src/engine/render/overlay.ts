@@ -45,6 +45,10 @@ import { RADIUS_HANDLE_RADIUS_PX, radiusHandles } from '../input/radiusHandles';
 import { drawMaskOutlines } from './maskOutlines';
 import { drawSpacingHandles } from './spacingOverlay';
 import type { SpacingOverlay } from '../input/spacingHandles';
+import { quickAddButtons, QUICK_ADD_RADIUS_PX, type QuickAddOverlay } from '../input/quickAddButtons';
+import type { EvenOverlay } from '../input/evenHandles';
+import { drawEvenHandles } from './evenOverlay';
+import { drawPixelGrid } from './pixelGrid';
 import { drawGridTracks, gridFrameForSelection, type GridDrop } from './gridOverlay';
 import type { GridOverlayState } from '../input/gridHandles';
 import { CONNECTOR_RADIUS_PX, connectionCurve, connectorHandle, type ConnectionCurve } from '../input/connections';
@@ -118,6 +122,8 @@ export interface OverlayInput {
   showLayoutGrids?: boolean;
   /** Draw the rulers and the page's ruler guides. Off by default. */
   showRulers?: boolean;
+  /** Draw a line between the pixels when zoomed in far enough. Off by default. */
+  showPixelGrid?: boolean;
   /** The application's theme, which the rulers and the selection colours follow. Dark by default. */
   /** Outline every mask on the page (the mask outlines view). */
   showMaskOutlines?: boolean;
@@ -141,6 +147,10 @@ export interface OverlayInput {
   prototype?: { connecting: { fromId: NodeId; to: Point } | null } | null;
   /** The padding and gap handles of a selected Auto Layout frame, while the pointer is over it. */
   spacing?: SpacingOverlay | null;
+  /** The bars and dots of evenly spaced layers, while the pointer is over them. */
+  even?: EvenOverlay | null;
+  /** The "+" buttons beside a selected frame, while the pointer is near it. */
+  quickAdd?: QuickAddOverlay | null;
   /** The track handles of a selected grid: what the pointer is over, and whether an edge is being dragged. */
   grid?: GridOverlayState | null;
   /** The cell of a grid a dragged layer goes to, or the span a grid child is being resized to. */
@@ -435,6 +445,60 @@ function drawPrototype(ctx: Ctx, input: OverlayInput): void {
   }
 }
 
+/** The "+" buttons that add a copy beside the selected frame. */
+function drawQuickAdd(ctx: Ctx, input: OverlayInput, state: QuickAddOverlay): void {
+  for (const { side, screen } of quickAddButtons(input.doc, input.selection, input.viewport)) {
+    const hot = side === state.hot;
+    ctx.beginPath();
+    ctx.arc(screen.x, screen.y, QUICK_ADD_RADIUS_PX, 0, Math.PI * 2);
+    ctx.fillStyle = hot ? accent : '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(screen.x - 4, screen.y);
+    ctx.lineTo(screen.x + 4, screen.y);
+    ctx.moveTo(screen.x, screen.y - 4);
+    ctx.lineTo(screen.x, screen.y + 4);
+    ctx.strokeStyle = hot ? '#ffffff' : accent;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+const SECTION_LABEL_HEIGHT = 20;
+const SECTION_LABEL_PAD = 7;
+/** The least room a section's name gets on screen, however small the section is there. */
+const SECTION_LABEL_MIN = 90;
+
+function roundedRect(ctx: Ctx, x: number, y: number, width: number, height: number, radius: number): void {
+  if (ctx.roundRect) ctx.roundRect(x, y, width, height, radius);
+  else ctx.rect(x, y, width, height);
+}
+
+const labelledCache = new WeakMap<NodeMap, Map<NodeId, NodeId[]>>();
+
+/** The frames whose names stand on the canvas: those on the page and those in sections, a section before what is in it. Cached per document snapshot. */
+function labelledFrames(doc: Document, pageId: NodeId): NodeId[] {
+  let perPage = labelledCache.get(doc.nodes);
+  if (!perPage) labelledCache.set(doc.nodes, (perPage = new Map()));
+  const known = perPage.get(pageId);
+  if (known) return known;
+  const out: NodeId[] = [];
+  const add = (parentId: NodeId): void => {
+    for (const id of getChildIds(doc, parentId)) {
+      const node = doc.nodes[id];
+      if (!isFrame(node) || !node.visible) continue;
+      out.push(id);
+      if (node.kind === 'SECTION') add(id);
+    }
+  };
+  add(pageId);
+  perPage.set(pageId, out);
+  return out;
+}
+
 const gridFrameCache = new WeakMap<NodeMap, Map<NodeId, NodeId[]>>();
 
 /** The visible frames on a page that have layout grids, outermost first. Cached per document snapshot. */
@@ -512,6 +576,8 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.lineJoin = 'miter';
 
+  if (input.showPixelGrid) drawPixelGrid(ctx, viewport, size, dpr);
+
   // Layout grids: guides over frames, never part of the design itself.
   if (input.showLayoutGrids !== false) {
     const z = viewport.zoom;
@@ -551,16 +617,20 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
     }
   }
 
-  // Names of top-level frames.
+  // Names of top-level frames, and of those in sections; a section's own stands on a pill.
   ctx.font = LABEL_FONT;
   ctx.textBaseline = 'alphabetic';
-  for (const id of getChildIds(doc, pageId)) {
+  for (const id of labelledFrames(doc, pageId)) {
     const node = doc.nodes[id];
     // Sticky notes and shapes with text are not places to look for by name.
     if (!isFrame(node) || !node.visible || node.board) continue;
     const corners = getWorldCorners(doc, id);
     const origin = toScreen(corners[0]);
-    const maxWidth = Math.max(24, node.width * viewport.zoom);
+    const section = node.kind === 'SECTION';
+    // Too small to read inside its section, whose own name is what is looked for then.
+    if (!section && node.parentId !== pageId && node.width * viewport.zoom < 24) continue;
+    // A section is what is looked for from far away, so its name is not cut as short as a frame's.
+    const maxWidth = Math.max(section ? SECTION_LABEL_MIN : 24, node.width * viewport.zoom - (section ? SECTION_LABEL_PAD * 2 : 0));
     if (origin.x > size.width + maxWidth || origin.y > size.height + maxWidth || origin.x < -maxWidth * 2 || origin.y < -maxWidth * 2) continue;
     const rotation = getWorldRotation(doc, id);
     const text = fitText(ctx, node.name, maxWidth);
@@ -568,7 +638,23 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
     ctx.save();
     ctx.translate(origin.x, origin.y);
     ctx.rotate((rotation * Math.PI) / 180);
-    ctx.fillStyle = selected.has(id) || input.hoveredId === id ? accent : labelColor;
+    const lit = selected.has(id) || input.hoveredId === id;
+    if (section) {
+      const light = input.theme === 'light';
+      ctx.beginPath();
+      roundedRect(ctx, 0, -SECTION_LABEL_HEIGHT - 4, width + SECTION_LABEL_PAD * 2, SECTION_LABEL_HEIGHT, 5);
+      ctx.fillStyle = lit ? accent : light ? '#ffffff' : '#3a3a42';
+      ctx.fill();
+      ctx.strokeStyle = lit ? accent : light ? '#c8c8d0' : '#5a5a64';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = lit ? '#ffffff' : light ? '#1c1c20' : '#f0f0f4';
+      ctx.fillText(text, SECTION_LABEL_PAD, -SECTION_LABEL_HEIGHT / 2);
+      ctx.restore();
+      labels.push({ id, origin, rotation, width: width + SECTION_LABEL_PAD * 2, height: SECTION_LABEL_HEIGHT + 4 });
+      continue;
+    }
+    ctx.fillStyle = lit ? accent : labelColor;
     ctx.fillText(text, 0, -5);
     ctx.restore();
     labels.push({ id, origin, rotation, width, height: LABEL_HEIGHT });
@@ -676,6 +762,9 @@ export function renderOverlay(ctx: Ctx, input: OverlayInput): { labels: FrameLab
 
   // The padding and gap handles of a selected Auto Layout frame.
   if (input.showHandles || input.spacing?.active) drawSpacingHandles(ctx, doc, selection, viewport, input.spacing);
+
+  if (input.showHandles && input.even) drawEvenHandles(ctx, doc, selection, viewport, input.even);
+  if (input.showHandles && input.quickAdd && selected.has(input.quickAdd.id)) drawQuickAdd(ctx, input, input.quickAdd);
 
   // A gradient being edited on the canvas: a line from where it starts to where it ends, with a handle on each.
   const gradient = gradientHandles(doc, input.paintEdit ?? null, viewport);

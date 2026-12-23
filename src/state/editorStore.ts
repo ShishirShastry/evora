@@ -32,7 +32,7 @@ import type { Theme } from '../persistence/prefs';
 import { editPosed } from './motionPose';
 import { rebaseHistory, textContentOf } from './remoteHistory';
 
-export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder' | 'sticky' | 'boardShape' | 'connector' | 'stamp' | 'arrow' | 'bucket' | 'eraser' | 'cut';
+export type ToolId = 'move' | 'hand' | 'frame' | 'section' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder' | 'sticky' | 'boardShape' | 'connector' | 'stamp' | 'arrow' | 'bucket' | 'eraser' | 'cut';
 
 /** Point-level editing of one vector layer: which layer, and which of its points are selected. */
 /** A fill or stroke that is being edited on the canvas: which layer's, and which of its paints. */
@@ -142,6 +142,8 @@ export interface EditorState {
   layoutGridsHidden: boolean;
   /** Whether the rulers, and with them the page's guides, are shown. A user preference. */
   showRulers: boolean;
+  /** Whether the pixel grid is drawn when zoomed in far enough. A user preference. */
+  showPixelGrid: boolean;
   /** Developer Mode: draw the pins of notes on the canvas. */
   showAnnotations: boolean;
   /** Developer Mode: only the notes of these categories are drawn and listed; all when null. */
@@ -243,6 +245,7 @@ export interface EditorActions {
   setPixelSnap(pixelSnap: boolean): void;
   setShowLayoutGrids(show: boolean): void;
   setShowMaskOutlines(show: boolean): void;
+  setShowPixelGrid(show: boolean): void;
   setShowRulers(show: boolean): void;
   setShowAnnotations(show: boolean): void;
   setAnnotationCategories(categories: AnnotationCategory[] | null): void;
@@ -370,6 +373,8 @@ export interface EditorOptions {
   showLayoutGrids?: boolean;
   /** Initial value of the "show rulers" preference. Off unless told otherwise. */
   showRulers?: boolean;
+  /** Initial value of the "show pixel grid" preference. On unless told otherwise. */
+  showPixelGrid?: boolean;
   /** Initial value of the theme preference. Dark unless told otherwise. */
   theme?: Theme;
 }
@@ -439,6 +444,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
       showLayoutGrids: session?.layoutGridsHidden === true ? false : (options.showLayoutGrids ?? true),
       layoutGridsHidden: session?.layoutGridsHidden === true,
       showRulers: options.showRulers ?? false,
+      showPixelGrid: options.showPixelGrid ?? true,
       showAnnotations: true,
       annotationCategories: null,
       measuring: false,
@@ -654,6 +660,10 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
 
       setShowLayoutGrids(show) {
         if (get().showLayoutGrids !== show) set({ showLayoutGrids: show, layoutGridsHidden: false });
+      },
+
+      setShowPixelGrid(show) {
+        if (get().showPixelGrid !== show) set({ showPixelGrid: show });
       },
 
       setShowRulers(show) {

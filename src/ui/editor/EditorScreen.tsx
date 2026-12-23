@@ -835,10 +835,11 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         state.snapping !== previous.snapping ||
         state.pixelSnap !== previous.pixelSnap ||
         state.showLayoutGrids !== previous.showLayoutGrids ||
-        state.showRulers !== previous.showRulers
+        state.showRulers !== previous.showRulers ||
+        state.showPixelGrid !== previous.showPixelGrid
       ) {
         // (Guides hidden in one imported file are not hidden in the others.)
-        savePreferences({ snapping: state.snapping, pixelSnap: state.pixelSnap, ...(state.layoutGridsHidden ? {} : { showLayoutGrids: state.showLayoutGrids }), showRulers: state.showRulers });
+        savePreferences({ snapping: state.snapping, pixelSnap: state.pixelSnap, ...(state.layoutGridsHidden ? {} : { showLayoutGrids: state.showLayoutGrids }), showRulers: state.showRulers, showPixelGrid: state.showPixelGrid });
       }
       if (state.theme !== previous.theme) {
         applyTheme(state.theme);
@@ -904,6 +905,8 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         event.preventDefault();
         return;
       }
+      // Ctrl (Cmd) holds snapping off while something is dragged.
+      if (event.key === 'Control' || event.key === 'Meta') controller.current?.setCtrlDown(true);
       if (event.key === 'Alt') {
         // Alt on its own measures from the selection. Left alone, the browser would move the focus to its own menu.
         controller.current?.setAltDown(true);
@@ -928,6 +931,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
     };
     const onKeyUp = (event: KeyboardEvent): void => {
       if (event.code === 'Space') controller.current?.setSpaceDown(false);
+      if (event.key === 'Control' || event.key === 'Meta') controller.current?.setCtrlDown(false);
       if (event.key === 'Alt') {
         controller.current?.setAltDown(false);
         event.preventDefault();
@@ -1272,6 +1276,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
               ['Duplicate while moving', 'Alt + drag'],
               ['Constrain', 'Shift while dragging'],
               ['From centre', 'Alt while resizing or drawing'],
+              ['Pause snapping', 'Ctrl while dragging'],
             ].map(([what, how]) => (
               <div key={what} className="flex min-h-6 items-center justify-between gap-4">
                 <dt>{what}</dt>

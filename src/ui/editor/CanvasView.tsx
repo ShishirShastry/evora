@@ -28,6 +28,8 @@ import { VotesLayer } from '../board/VotesLayer';
 import { canvasMenu, layerMenu } from './menus';
 import { TextEditor } from './TextEditor';
 import { SpacingValueEditor } from './SpacingValueEditor';
+import { LabelEditor } from './LabelEditor';
+import type { FrameLabel } from '../../engine/render/overlay';
 import type { SpacingEditRequest } from '../../engine/input/spacingHandles';
 import { toast } from '../plugins/state';
 import { FindBar } from './FindBar';
@@ -77,6 +79,7 @@ function CanvasHost() {
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [spacingEdit, setSpacingEdit] = useState<SpacingEditRequest | null>(null);
+  const [labelEdit, setLabelEdit] = useState<FrameLabel | null>(null);
   const editingTextId = useEditor((s) => s.editingTextId);
   const [memory, setMemory] = useState<MemoryLevel>(currentLevel);
   const simulation = useStore(viewModes, (modes) => modes.simulation);
@@ -152,6 +155,10 @@ function CanvasHost() {
       editSpacing: (request) => {
         keepFieldFocused = true;
         setSpacingEdit(request);
+      },
+      renameLabel: (label) => {
+        keepFieldFocused = true;
+        setLabelEdit(label);
       },
     });
     context.controller.current = controller;
@@ -233,11 +240,14 @@ function CanvasHost() {
         distances: controller.distances,
         insertion: controller.insertion,
         spacing: controller.spacing,
+        even: controller.even,
+        quickAdd: controller.quickAdd,
         grid: controller.grid,
         gridDrop: controller.gridDrop,
         distanceGuides: controller.distanceGuides,
         showLayoutGrids: state.showLayoutGrids,
         showRulers: state.showRulers,
+        showPixelGrid: state.showPixelGrid,
         showMaskOutlines: state.showMaskOutlines === true,
         theme: state.theme,
         contrast: enhancedContrast(),
@@ -508,6 +518,17 @@ function CanvasHost() {
           request={spacingEdit}
           onDone={() => {
             setSpacingEdit(null);
+            overlayRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+      {labelEdit && (
+        <LabelEditor
+          key={labelEdit.id}
+          store={store}
+          label={labelEdit}
+          onDone={() => {
+            setLabelEdit(null);
             overlayRef.current?.focus({ preventScroll: true });
           }}
         />

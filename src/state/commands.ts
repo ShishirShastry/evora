@@ -19,7 +19,9 @@ import {
   addAutoLayout,
   containerAt,
   createComponent,
+  createComponents,
   createComponentSet,
+  createSetFromLayers,
   createInstance,
   detachInstances,
   detachNested,
@@ -28,7 +30,11 @@ import {
   slideOf,
   instanceOf,
   libraryOf,
+  inComponent,
   isComponent,
+  isSection,
+  topLevelIds,
+  setOf,
   isInstance,
   resetInstances,
   applyToPoint,
@@ -715,6 +721,44 @@ export function createComponentSelection(store: EditorStore): void {
   if (made) store.getState().setSelection([made]);
 }
 
+/** "Create multiple components": each selected layer becomes a component of its own. */
+export function createComponentsSelection(store: EditorStore): void {
+  const { selection, apply } = store.getState();
+  let made: NodeId[] = [];
+  apply('Create multiple components', (doc) => {
+    const out = createComponents(doc, selection);
+    made = out?.ids ?? [];
+    return out?.doc ?? doc;
+  });
+  if (made.length > 0) store.getState().setSelection(made);
+}
+
+/** "Create component set": the selected layers become components, and those the variants of a new set. */
+export function createSetSelection(store: EditorStore): void {
+  const { selection, apply } = store.getState();
+  let made: NodeId | null = null;
+  apply('Create component set', (doc) => {
+    const out = createSetFromLayers(doc, selection);
+    made = out?.id ?? null;
+    return out?.doc ?? doc;
+  });
+  if (made) store.getState().setSelection([made]);
+}
+
+/** The selected layers that could each become a component; empty when fewer than two could. */
+function severalToMake(state: EditorState): NodeId[] {
+  const ids = topLevelIds(state.doc, state.selection).filter((id) => isLayer(state.doc.nodes[id]) && !inComponent(state.doc, id) && !isSection(state.doc.nodes[id]));
+  return ids.length > 1 ? ids : [];
+}
+
+/** Whether the selection can become a component set: layers beside each other of which some are not components yet ("Combine as variants" is for those that all are). */
+function canCreateSet(state: EditorState): boolean {
+  const ids = topLevelIds(state.doc, state.selection);
+  const parentId = state.doc.nodes[ids[0] as NodeId]?.parentId;
+  const makes = new Set(ids.filter((id) => isLayer(state.doc.nodes[id]) && !inComponent(state.doc, id) && !isSection(state.doc.nodes[id])));
+  return ids.length > 1 && makes.size > 0 && ids.every((id) => state.doc.nodes[id]?.parentId === parentId && (makes.has(id) || (isComponent(state.doc.nodes[id]) && setOf(state.doc, id) === null)));
+}
+
 /** "Combine as variants": the selected components become the variants of a new component set. */
 export function createComponentSetSelection(store: EditorStore): void {
   const { selection, apply } = store.getState();
@@ -1070,6 +1114,8 @@ export interface Command {
   /** For commands that switch something on and off: whether it is on. Shown as a tick in menus. */
   checked?: (state: EditorState) => boolean;
   run: (env: CommandEnv) => void;
+  /** What its keys do, when that is not what choosing it does. */
+  runByKey?: (env: CommandEnv) => void;
 }
 
 const hasSelection = (state: EditorState): boolean => state.selection.length > 0;
@@ -1151,6 +1197,20 @@ export const COMMANDS: readonly Command[] = [
   toolCommand('scale', 'Scale', 'KeyK'),
   toolCommand('hand', 'Hand', 'KeyH'),
   toolCommand('frame', 'Frame', 'KeyF'),
+  {
+    ...toolCommand('section', 'Section'),
+    shortcut: 'Shift+S',
+    keys: [{ code: 'KeyS', shift: true }],
+    // With layers selected that a section can go round, the keys wrap them; otherwise they pick up the tool.
+    runByKey: ({ store, app }) => {
+      const state = store.getState();
+      if (canWrapInSection(state.doc, state.selection)) void wrapSelectionInSection(store);
+      else {
+        app.cancelInteraction();
+        store.getState().setTool('section');
+      }
+    },
+  },
   toolCommand('slice', 'Slice', 'KeyS'),
   toolCommand('rectangle', 'Rectangle', 'KeyR'),
   toolCommand('ellipse', 'Ellipse', 'KeyO'),
@@ -1582,6 +1642,15 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store }) => store.getState().setShowRulers(!store.getState().showRulers),
   },
   {
+    id: 'view.pixelGrid',
+    label: 'Show pixel grid',
+    group: 'View',
+    shortcut: "Shift+'",
+    keys: [{ code: 'Quote', shift: true }],
+    checked: (state) => state.showPixelGrid,
+    run: ({ store }) => store.getState().setShowPixelGrid(!store.getState().showPixelGrid),
+  },
+  {
     id: 'view.layoutGrids',
     label: 'Show layout grids',
     group: 'View',
@@ -1726,8 +1795,8 @@ export const COMMANDS: readonly Command[] = [
     id: 'object.wrapInSection',
     label: 'Wrap in section',
     group: 'Object',
+    // The keys themselves are the Section tool's, which wraps when it can.
     shortcut: 'Shift+S',
-    keys: [{ code: 'KeyS', shift: true }],
     enabled: (state) => canWrapInSection(state.doc, state.selection),
     run: ({ store }) => void wrapSelectionInSection(store),
   },
@@ -1739,6 +1808,20 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'KeyK', ctrl: true, alt: true }],
     enabled: canCreateComponent,
     run: ({ store }) => createComponentSelection(store),
+  },
+  {
+    id: 'object.createComponents',
+    label: 'Create multiple components',
+    group: 'Object',
+    enabled: (state) => severalToMake(state).length > 0,
+    run: ({ store }) => createComponentsSelection(store),
+  },
+  {
+    id: 'object.createSet',
+    label: 'Create component set',
+    group: 'Object',
+    enabled: canCreateSet,
+    run: ({ store }) => createSetSelection(store),
   },
   {
     id: 'object.createComponentSet',
@@ -2177,7 +2260,7 @@ export function commandForKey(event: KeyLike): Command | undefined {
         (key.shift ?? false) === event.shiftKey &&
         (key.alt ?? false) === event.altKey
       ) {
-        return command;
+        return command.runByKey ? { ...command, run: command.runByKey } : command;
       }
     }
   }
