@@ -170,3 +170,34 @@ test('two people: notes are signed, names can be hidden, and a connector is writ
   await ada.context.close();
   await ben.context.close();
 });
+
+test('templates: offered on an empty board, and more from the toolbar', async ({ page }) => {
+  const errors = await newWhiteboard(page);
+  const offer = page.getByRole('group', { name: 'Start from a template' });
+  await expect(offer).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('offer.png') });
+  await offer.getByRole('button', { name: 'Flowchart' }).click();
+  await expect(offer).toHaveCount(0);
+  await expect(layer(page, 'Request comes in')).toBeVisible();
+  await expect(layer(page, 'Yes')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('flowchart.png') });
+
+  await tool(page, 'Templates').click();
+  const dialog = page.getByRole('dialog', { name: 'Whiteboard templates' });
+  await page.screenshot({ path: test.info().outputPath('dialog.png') });
+  await dialog.getByRole('button', { name: 'Retrospective' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(layer(page, 'Went well')).toBeVisible();
+  await expect(layer(page, 'Request comes in')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('retro.png') });
+  await canvas(page).focus();
+  await page.keyboard.press('Control+z');
+  await expect(layer(page, 'Went well')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(layers(page).getByRole('treeitem')).toHaveCount(0);
+
+  // Put away, it does not come back on this page.
+  await offer.getByRole('button', { name: 'Start empty' }).click();
+  await expect(offer).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

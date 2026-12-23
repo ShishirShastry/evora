@@ -6,6 +6,7 @@ import type { ToolId } from '../../state/editorStore';
 import { CommentToolButton, useReadOnly } from '../collab/EditorChrome';
 import { useAccount, useGuest } from '../collab/hooks';
 import { BoardButtons } from '../board/BoardPanels';
+import { TemplateOffer, TemplatesButton } from '../board/BoardTemplates';
 import { useCollab, useCollabState } from '../collab/CollabContext';
 import { BoardColors, BoardShapes, BoardStamps, ConnectorRoutes, ShapeIcon } from '../components/BoardOptions';
 import { Icon, type IconName } from '../components/Icon';
@@ -60,6 +61,7 @@ export function BoardDock() {
     ) : null;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2">
+      {!choices && !commentMode && tool === 'move' && <TemplateOffer />}
       {choices && (
         <div role="group" aria-label="Tool options" className="ev-dock pointer-events-auto flex items-center gap-1 !px-2.5">
           {choices}
@@ -96,6 +98,7 @@ export function BoardDock() {
           </div>
         ))}
         <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
+        <TemplatesButton />
         <CommentToolButton />
         <BoardButtons />
       </div>
