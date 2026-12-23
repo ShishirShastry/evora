@@ -105,6 +105,14 @@ function keptLayers(): number {
   }
 }
 
+/** Once the editor is unmounted, and once what it still had going (a picture or version of the file) has ended, unless a file is in view by then. */
+function collectSoon(): void {
+  setTimeout(() => void collectLetGo(), 1000);
+  setTimeout(() => {
+    if (tabsStore.getState().active === null) void collectLetGo();
+  }, 10_000);
+}
+
 const layersOf = (entry: KeptEditor): number => idsOf(entry.store.getState().doc.nodes).length;
 
 /** Lets go of background documents, the longest out of view first, until the rest may stay. One that is too large by itself goes alone. */
@@ -123,7 +131,7 @@ export function makeRoom(limit = keptLayers()): void {
     total -= each.layers;
     gone = true;
   }
-  if (gone) setTimeout(() => void collectLetGo(), 1000);
+  if (gone) collectSoon();
 }
 
 /**
@@ -160,7 +168,7 @@ export function forgetEditor(key: string): void {
   const entry = kept.get(key);
   kept.delete(key);
   // (The editor is unmounted, and its last change written, a moment after its tab is closed.)
-  if (entry && layersOf(entry) > KEPT_LAYERS) setTimeout(() => void collectLetGo(), 1000);
+  if (entry && layersOf(entry) > KEPT_LAYERS) collectSoon();
   resting.delete(key);
 }
 
