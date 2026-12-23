@@ -20,8 +20,8 @@ import { ExportMedia, type SeekableVideo } from './engine/video/exportMedia';
 import { exportAnimation, outputSize, type ExportCanvas } from './engine/video/exportAnimation';
 import { autoFlowScript, frameAnimates, frameCount, frameStepper, frameTime, prototypeStepper, type RecordedSession } from './engine/video/frameSources';
 import { changedRect, gifDelays, GifWriter, quantize } from './engine/video/gifEncoder';
-import { muxMp4, readMp4 } from './engine/video/mp4';
-import type { EncodedSample, VideoTrackInfo } from './engine/video/track';
+import { muxMp4, readMp4, readMp4Sound } from './engine/video/mp4';
+import type { AudioTrack, EncodedSample, VideoTrackInfo } from './engine/video/track';
 import { codecCandidates } from './engine/video/videoEncoder';
 import { muxWebm, readWebm } from './engine/video/webm';
 
@@ -515,6 +515,53 @@ describe.skipIf(!hasFfmpeg)('MP4 and WebM files decoded by ffmpeg', () => {
       expect(out.frames).toBe(COUNT);
       expect(close(out.first, [255, 0, 0])).toBe(true);
       expect(close(out.last, [0, 0, 255])).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('sound beside the pictures starts at its moment: AAC and Opus in MP4, Opus in WebM', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'evora-video-'));
+    try {
+      const RATE = 48_000;
+      const at = (name: string): string => join(dir, name);
+      execFileSync('ffmpeg', ['-v', 'error', ...source, '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-g', '12', '-b:v', '200k', '-f', 'ivf', at('in.ivf')]);
+      const pictures: EncodedSample[] = readIvf(new Uint8Array(readFileSync(at('in.ivf')))).map((data, i) => ({ data, timestamp: Math.round((i * 1e6) / 24), duration: Math.round(1e6 / 24), key: i % 12 === 0 }));
+      const video: VideoTrackInfo = { codec: 'vp9', codecString: 'vp09.00.10.08', width: W, height: H };
+      // A tone from 300 to 700 ms of a second.
+      const tone = ['-f', 'lavfi', '-i', 'sine=1000:r=48000:d=0.4,volume=4,adelay=300:all=1,apad=whole_dur=1', '-ac', '2'];
+      execFileSync('ffmpeg', ['-v', 'error', ...tone, '-c:a', 'aac', '-b:a', '128k', at('aac.mp4')]);
+      execFileSync('ffmpeg', ['-v', 'error', ...tone, '-c:a', 'libopus', '-b:a', '128k', at('opus.mp4')]);
+      const packets = (name: string): { sizes: number[]; positions: number[] } => {
+        const rows = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'packet=size,pos', '-of', 'csv=p=0', at(name)]).toString().trim().split('\n').map((row) => row.split(',').map(Number));
+        return { sizes: rows.map((row) => row[0] as number), positions: rows.map((row) => row[1] as number) };
+      };
+      const soundFrom = (name: string, frame: number): EncodedSample[] => {
+        const bytes = new Uint8Array(readFileSync(at(name)));
+        const { sizes, positions } = packets(name);
+        return sizes.map((size, i) => ({ data: bytes.slice(positions[i], (positions[i] as number) + size), timestamp: Math.round((i * frame * 1e6) / RATE), duration: Math.round((frame * 1e6) / RATE), key: true }));
+      };
+      const aac: AudioTrack = { track: { codec: 'aac', sampleRate: RATE, channels: 2, frame: 1024, description: new Uint8Array([0x11, 0x90]), delay: 1024, length: RATE }, samples: soundFrom('aac.mp4', 1024) };
+      const opusHead = new Uint8Array([0x4f, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64, 1, 2, 0x38, 0x01, 0x80, 0xbb, 0, 0, 0, 0, 0]);
+      const opus: AudioTrack = { track: { codec: 'opus', sampleRate: RATE, channels: 2, frame: 960, description: opusHead, delay: 312, length: RATE }, samples: soundFrom('opus.mp4', 960) };
+      for (const [bytes, name, codec] of [
+        [muxMp4(video, pictures, aac), 'a.mp4', 'aac'],
+        [muxMp4(video, pictures, opus), 'b.mp4', 'opus'],
+        [muxWebm(video, pictures, 24, opus), 'c.webm', 'opus'],
+      ] as const) {
+        writeFileSync(at(name), bytes);
+        expect(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_name,channels', '-of', 'csv=p=0', at(name)]).toString().trim()).toBe(`${codec},2`);
+        expect(decode(dir, bytes, name.slice(2)).frames).toBe(COUNT);
+        const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', at(name), '-map', '0:a', '-af', 'pan=mono|c0=c0', '-f', 'f32le', '-']);
+        const samples = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer);
+        const first = samples.findIndex((value) => Math.abs(value) > 0.1);
+        const last = samples.findLastIndex((value) => Math.abs(value) > 0.1);
+        expect(Math.abs((first / RATE) * 1000 - 300), name).toBeLessThan(2);
+        expect(Math.abs((last / RATE) * 1000 - 700), name).toBeLessThan(2);
+      }
+      const read = readMp4Sound(muxMp4(video, pictures, aac));
+      expect(read?.samples).toHaveLength(aac.samples.length);
+      expect(readWebm(muxWebm(video, pictures, 24, opus)).sound).toMatchObject({ codecId: 'A_OPUS', delay: 6.5, sampleRate: RATE, channels: 2 });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

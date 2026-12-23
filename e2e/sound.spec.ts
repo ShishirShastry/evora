@@ -312,3 +312,53 @@ test('the prototype and the exported flow play it too, with a button that mutes 
   expect(await levels(page, 1500)).toBeGreaterThan(0.3);
   expect(errors).toEqual([]);
 });
+
+test('a prototype opened from its address waits for a click before it is heard', async ({ playwright, baseURL }, info) => {
+  // A browser without a window lets everything play: this one keeps the rule that people's browsers have.
+  const { launchOptions, channel, viewport } = info.project.use;
+  const browser = await playwright.chromium.launch({ channel, ...launchOptions, args: [...(launchOptions?.args ?? []), '--autoplay-policy=document-user-activation-required'] });
+  try {
+    const context = await browser.newContext({ baseURL, viewport });
+    const page = await context.newPage();
+    await newFile(page);
+    await frameWithSound(page, { name: 'Tone.wav', buffer: wav(700) }, 1000, 200);
+    await timelineOf(page).getByRole('checkbox', { name: 'Loop animation' }).check();
+    await page.getByRole('button', { name: 'Present prototype', exact: true }).click();
+    await expect(button(page, 'Mute sound')).toBeVisible();
+    const other = await context.newPage();
+    await listen(other);
+    await other.goto(page.url());
+    // Asking the page anything counts as a click to it, so it is left alone until the prototype is there.
+    await other.waitForTimeout(4000);
+    const turnOn = button(other, 'Turn on sound');
+    await expect(turnOn).toBeVisible();
+    expect(await levels(other, 800)).toBeLessThan(0.01);
+    await turnOn.click();
+    // Turned on, and not muted by the same click.
+    await expect(button(other, 'Mute sound')).toBeVisible();
+    expect(await levels(other, 1500)).toBeGreaterThan(0.3);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a slide show plays the sound of the slide that is shown, and stops it on the next one', async ({ page }) => {
+  await listen(page);
+  await page.goto('/');
+  await button(page, 'New file of another kind').click();
+  await page.getByRole('menuitem', { name: 'Slides', exact: true }).click();
+  await expect(canvas(page)).toBeVisible();
+  await menu(page, 'View', 'Timeline');
+  await layer(page, 'Title').click();
+  await addSound(page, { name: 'Tone.wav', buffer: wav(4000) });
+  await expect(timelineOf(page).getByRole('list', { name: 'Sounds' })).toBeVisible();
+  await menu(page, 'View', 'Timeline');
+  await button(page, 'New slide').click();
+  await menu(page, 'Slides', 'Present from the beginning');
+  await expect(button(page, 'Mute sound')).toBeVisible();
+  expect(await levels(page, 1000)).toBeGreaterThan(0.3);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sound-slides.png` });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(1000);
+  expect(await levels(page, 500)).toBeLessThan(0.01);
+});
