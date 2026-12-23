@@ -1,5 +1,5 @@
 import { openInNewTab } from '../../state/tabs';
-import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { clearAccount } from '../../collab/account';
 import { serverGone } from '../../collab/serverStatus';
 import { ApiError, documentLink, errorMessage, inviteLink, type EvoraApi, type MembersResult } from '../../collab/api';
@@ -17,6 +17,7 @@ import { useFocusSoon } from './AccountDialog';
 import { DocGrid } from './DocCard';
 import { copyThumbnail } from '../home/Thumbnail';
 import { copyText, FREE_NOTE, ROLE_LABELS } from './hooks';
+import { SelectedSharedFiles, useChosen, type BatchActions } from './SharedSelection';
 import { InviteForm, MembersList, RoleSelect } from './Members';
 import { newSharedDocument } from './upload';
 import type { DeviceFolders } from '../../persistence/deviceFolders';
@@ -319,7 +320,7 @@ interface DocActionsOptions {
   onOpen: (doc: DocInfo) => void;
   /** Something changed: the list reads again. */
   onChanged: () => void;
-  onError: (message: string) => void;
+  onError: (message: string | null) => void;
   onNavigate?: (hash: string) => void;
 }
 
@@ -386,7 +387,9 @@ function useDocActions({ api, files, canAddHere, onOpen, onChanged, onError, onN
           Move <strong className="font-semibold text-ink">{deleting.name}</strong> to its workspace’s trash? Nobody can open it there; it can be restored for 30 days.
         </ConfirmDialog>
       )}
-      {moving && <MoveDialog api={api} files={files} file={moving} onClose={() => setMoving(null)} onMoved={changed} />}
+      {moving && (
+        <MoveDialog api={api} files={files} moving={[moving]} onClose={() => setMoving(null)} onMove={(to) => files.moveFile(moving.id, to).then(changed)} />
+      )}
       {publishing && <PublishDialog source={{ kind: 'shared', docId: publishing.id, name: publishing.name }} storage={null} api={api} onClose={() => setPublishing(null)} onNavigate={onNavigate ?? ((hash) => void (window.location.hash = hash))} />}
       {renaming && (
         <NameDialog
@@ -404,10 +407,11 @@ function useDocActions({ api, files, canAddHere, onOpen, onChanged, onError, onN
     </>
   );
 
-  return { menuFor, dialogs };
+  const batch: BatchActions = { api, files, duplicate, onChanged: changed, onError };
+  return { menuFor, dialogs, batch };
 }
 
-/** Shared files as grid cards or list rows, filtered and sorted as the toolbar says. */
+/** Shared files as grid cards or list rows, filtered and sorted as the toolbar says; several can be chosen and acted on together. */
 function SharedFiles({
   label,
   docs,
@@ -416,6 +420,7 @@ function SharedFiles({
   onRename,
   showLocation,
   toolbar,
+  batch,
 }: {
   label: string;
   docs: FileInfo[];
@@ -424,9 +429,16 @@ function SharedFiles({
   onRename: (doc: DocInfo, name: string) => void;
   showLocation: boolean;
   toolbar?: ReactNode;
+  batch: BatchActions;
 }) {
   const [prefs, setPrefs] = useListPrefs();
   const shown = sortFiles(filterFiles(docs, prefs.filter), prefs.sort);
+  const [deleting, setDeleting] = useState(false);
+  const { chosen, selection, choose, clicked } = useChosen(shown, (files) => setDeleting(files.some((file) => file.role === 'owner')));
+  /** A click opens a file; with Ctrl, Cmd or Shift it chooses it. */
+  const open = (doc: DocInfo, event?: MouseEvent): void => {
+    if (!event || !clicked(event, doc.id)) onOpen(doc);
+  };
   return (
     <>
       <FileToolbar prefs={prefs} onChange={setPrefs}>
@@ -437,6 +449,7 @@ function SharedFiles({
       ) : prefs.view === 'list' ? (
         <FileTable
           label={label}
+          selection={selection}
           rows={shown.map((doc) => ({
             id: doc.id,
             name: doc.name,
@@ -446,7 +459,7 @@ function SharedFiles({
             createdAt: doc.createdAt,
             favorite: doc.favorite,
             shared: true,
-            onOpen: () => onOpen(doc),
+            onOpen: (event) => open(doc, event),
             menu: () => menuFor(doc, null),
             branches: branchRows(doc, onOpen),
           }))}
@@ -455,12 +468,14 @@ function SharedFiles({
         <DocGrid
           label={label}
           docs={shown}
-          onOpen={onOpen}
+          selection={selection}
+          onOpen={open}
           menuFor={(doc, rename) => menuFor(doc, rename)}
           onRename={onRename}
           branchesOf={(doc) => branchRows(doc as FileInfo, onOpen)}
         />
       )}
+      <SelectedSharedFiles actions={batch} chosen={chosen} choose={choose} deleting={deleting} setDeleting={setDeleting} />
     </>
   );
 }
@@ -651,10 +666,13 @@ export function WorkspacePage({ api, workspace, meId, onOpenDoc, onChanged, onGo
       )}
       {shown !== null && shown.length > 0 && (
         <SharedFiles
+          // What is chosen belongs to the list it was chosen in.
+          key={`${workspace.id}/${projectId ?? ''}`}
           label="Shared files"
           docs={shown}
           onOpen={onOpenDoc}
           menuFor={actions.menuFor}
+          batch={actions.batch}
           showLocation={false}
           onRename={(doc, name) =>
             void api
@@ -782,6 +800,7 @@ export function SharedPage({ api, onOpenDoc, files = defaultFiles, onNavigate }:
           docs={docs}
           onOpen={onOpenDoc}
           menuFor={actions.menuFor}
+          batch={actions.batch}
           showLocation
           onRename={(doc, name) =>
             void api

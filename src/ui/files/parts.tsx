@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { localFavorites, localFilesVersion, localRecents, subscribeLocalFiles, type SortKey } from '../../collab/files';
 import { deviceFoldersText, parseDeviceFolders, subscribeDeviceFolders, type DeviceFolders } from '../../persistence/deviceFolders';
@@ -304,7 +304,7 @@ export interface FileRow {
   createdAt: string;
   favorite: boolean;
   shared: boolean;
-  onOpen: () => void;
+  onOpen: (event?: MouseEvent) => void;
   menu: () => MenuItem[];
   /** A shared main file's open branches, listed under it (a branch is not listed as a file of its own). */
   branches?: BranchRow[];
@@ -347,7 +347,7 @@ export function FileTable({ rows, label, selection }: { rows: FileRow[]; label: 
               <td className={`border-b border-line/60 py-1.5 pl-3 ${selection?.has(row.id) ? 'bg-selected' : ''}`}>
                 <div className="flex min-w-0 items-center gap-2">
                 {selection && <SelectBox id={row.id} name={row.name} selection={selection} />}
-                <button type="button" className="flex min-w-0 max-w-full items-center gap-2 border-0 bg-transparent p-0 pr-2 text-left text-ink" aria-label={`Open ${row.name}`} onClick={row.onOpen}>
+                <button type="button" className="flex min-w-0 max-w-full items-center gap-2 border-0 bg-transparent p-0 pr-2 text-left text-ink" aria-label={`Open ${row.name}`} onClick={(event) => row.onOpen(event)}>
                   <span aria-hidden="true" className="flex h-6 w-6 flex-none items-center justify-center rounded-[6px] bg-field text-dim shadow-[var(--ev-sunk)]">
                     {row.shared ? <Glyph name="globe" size={13} /> : <Icon name="device" size={13} />}
                   </span>
