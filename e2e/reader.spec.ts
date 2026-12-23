@@ -148,6 +148,7 @@ test('in a shared file: who comes and goes is said, and comments are written, re
     await share.getByRole('textbox', { name: /Email/ }).first().fill(ben.email);
     await share.getByRole('button', { name: 'Invite', exact: true }).click();
     await expect(share).toContainText('Ben');
+    // The button that had the focus was disabled by its press: Escape works all the same.
     await page.keyboard.press('Escape');
     await expect(share).toHaveCount(0);
     await ben.page.goto(address);

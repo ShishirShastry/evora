@@ -14,6 +14,7 @@ import {
   type DevStatus,
   type NodeId,
 } from '../../core';
+import { useModalFocus } from '../components/useModalFocus';
 import { getBrowserMeasurer } from '../../engine/text/measure';
 import type { Size, Viewport } from '../../engine/viewport';
 import { Icon } from '../components/Icon';
@@ -70,13 +71,16 @@ export function FocusView({ id, onClose }: { id: NodeId; onClose: () => void }) 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const box = useRef<HTMLDivElement>(null);
+  useModalFocus(box);
+
   if (!isLayer(layer) || !pageId) return null;
   const handoff = layer.devHandoff;
   const setStatus = (status: DevStatus, note?: string): void => store.getState().apply('Change development status', (d) => setDevStatus(d, [id], status, { note: note ?? (status === layer.devStatus ? handoff?.note : '') }));
   const notes = [...inherited.annotations, ...layer.annotations];
   const shownWidth = width ?? layer.width;
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Focus view: ${layer.name}`} className="fixed inset-0 z-50 flex flex-col gap-1.5 bg-bg p-1.5">
+    <div ref={box} role="dialog" aria-modal="true" aria-label={`Focus view: ${layer.name}`} className="fixed inset-0 z-50 flex flex-col gap-1.5 bg-bg p-1.5">
       <header className="ev-panel flex flex-none flex-wrap items-center gap-2.5 px-3 py-2">
         <button type="button" className="ev-button !gap-1" onClick={onClose}>
           <Icon name="chevronLeft" size={14} />

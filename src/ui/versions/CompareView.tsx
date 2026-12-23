@@ -5,6 +5,7 @@ import { diffCounts, diffList, versionLabel, versionTime, type LayerDiff } from 
 import type { ImageSource } from '../../engine/images/imageCache';
 import type { Size, Viewport } from '../../engine/viewport';
 import { BackButton } from '../components/BackButton';
+import { useModalFocus } from '../components/useModalFocus';
 import { Icon } from '../components/Icon';
 import type { VersionEntry, VersionSource } from './source';
 import { CURRENT, HANDOFF } from './state';
@@ -217,8 +218,11 @@ export function CompareView({ source, current, images, initial, onClose, title, 
       <div className={`flex items-center justify-center text-dim ${extra.className ?? ''}`}>{doc ? 'This page is not in this version.' : 'Reading…'}</div>
     );
 
+  const box = useRef<HTMLDivElement>(null);
+  useModalFocus(box, onClose);
+
   return (
-    <div role="dialog" aria-modal="true" aria-label={title ?? (scope ? `Compare changes to ${current.nodes[scope]?.name ?? 'layer'}` : 'Compare versions')} className="fixed inset-0 z-50 flex flex-col gap-1.5 bg-bg p-1.5" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
+    <div ref={box} role="dialog" aria-modal="true" aria-label={title ?? (scope ? `Compare changes to ${current.nodes[scope]?.name ?? 'layer'}` : 'Compare versions')} className="fixed inset-0 z-50 flex flex-col gap-1.5 bg-bg p-1.5" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
       <header className="ev-panel flex flex-none flex-wrap items-center gap-2.5 px-3 py-2">
         <BackButton label="Back" onClick={onClose} />
         <h2 className="ev-section-title mr-1 text-[12.5px]">{title ?? (scope ? `Compare changes: ${current.nodes[scope]?.name ?? 'layer'}` : 'Compare versions')}</h2>
