@@ -21,6 +21,7 @@ import {
   settlePolls,
   showPolls,
   slideOf,
+  slidesNotWritten,
   slidesOf,
   toFile,
   parseFile,
@@ -156,6 +157,12 @@ describe('a poll', () => {
     const shared = buildDocument(map, { id: closed.id, name: 'x' }).doc;
     expect(shared.nodes[id]).toEqual(closed.nodes[id]);
     expect(settlePolls(shared)).toBe(shared);
+  });
+
+  it('is told of when the file is saved for another application', () => {
+    const { doc, id } = deck();
+    expect(slidesNotWritten(doc)).toEqual([expect.stringMatching(/^Polls: /)]);
+    expect(slidesNotWritten(patchNodes(doc, { [id]: { poll: undefined } }))).toEqual([]);
   });
 
   it('is only read from a file when it makes sense', () => {

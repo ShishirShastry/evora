@@ -362,7 +362,9 @@ export function PollSection({ node }: { node: PollNode }) {
   const { id, poll } = node;
   return (
     <Section title="Poll">
-      <PollField label="Question" value={poll.question} limit={POLL_QUESTION_MAX} onCommit={(question) => apply('Edit poll', (d) => setPoll(d, id, { question }))} />
+      <div className="flex">
+        <PollField label="Question" value={poll.question} limit={POLL_QUESTION_MAX} onCommit={(question) => apply('Edit poll', (d) => setPoll(d, id, { question }))} />
+      </div>
       {poll.options.map((option, index) => (
         <div key={option.id} className="flex items-center gap-1">
           <PollField label={`Answer ${index + 1}`} value={option.text} limit={POLL_OPTION_MAX} onCommit={(text) => apply('Edit poll', (d) => setPoll(d, id, { options: poll.options.map((each) => (each.id === option.id ? { ...each, text } : each)) }))} />
