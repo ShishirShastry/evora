@@ -192,3 +192,84 @@ test('in a shared file: who comes and goes is said, and comments are written, re
     for (const person of people) await person.context.close().catch(() => undefined);
   }
 });
+
+const stageReader = (page: Page): Locator => page.locator('[data-stage-reader]');
+
+test('a prototype is read and pressed by keyboard, and an overlay takes and returns the focus', async ({ page }) => {
+  const errors = await newFile(page);
+  const name = async (value: string): Promise<void> => {
+    await page.keyboard.press('Control+r');
+    const input = page.getByRole('textbox', { name: 'Layer name' });
+    await input.fill(value);
+    await input.press('Enter');
+  };
+  await draw(page, 'f', [80, 100], [330, 400]);
+  await name('Home');
+  await draw(page, 'f', [380, 100], [580, 250]);
+  await name('Offer');
+  await draw(page, 'r', [400, 180], [460, 210]);
+  await name('Close it');
+  await page.getByRole('tab', { name: 'Prototype' }).click();
+  await button(page, 'Add interaction').click();
+  await page.getByRole('combobox', { name: 'Interaction 1 action 1 type', exact: true }).selectOption({ label: 'Close overlay' });
+  await draw(page, 'r', [100, 300], [180, 330]);
+  await name('Show offer');
+  await button(page, 'Add interaction').click();
+  await page.getByRole('combobox', { name: 'Interaction 1 action 1 type', exact: true }).selectOption({ label: 'Open overlay' });
+  await page.getByRole('combobox', { name: 'Interaction 1 action 1 destination', exact: true }).selectOption({ label: 'Offer' });
+  await page.getByRole('combobox', { name: 'Interaction 1 action 1 transition', exact: true }).selectOption({ label: 'Instant' });
+  await canvas(page).focus();
+  await page.keyboard.press('t');
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.click(box.x + 110, box.y + 130);
+  await page.keyboard.type('Welcome in');
+  await page.keyboard.press('Escape');
+  await layer(page, 'Home').click();
+  await button(page, 'Present prototype').click();
+
+  const stage = page.getByRole('application', { name: 'Prototype' });
+  await expect(stage).toBeVisible();
+  await expect(stageReader(page)).toHaveCount(0);
+  await stage.focus();
+  await turnOn(page);
+  await expect(stageReader(page)).toBeFocused();
+  await expect(stage).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Home' })).toContainText('Welcome in');
+  await page.keyboard.press('Tab');
+  const show = button(page, 'Show offer');
+  await expect(show).toBeFocused();
+  await page.screenshot({ path: 'test-results/reader-prototype.png' });
+  await page.keyboard.press('Enter');
+  const offer = page.getByRole('dialog', { name: 'Offer' });
+  await expect(offer).toBeVisible();
+  await expect(button(page, 'Close it')).toBeFocused();
+  await expect(show).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(offer).toHaveCount(0);
+  await expect(show).toBeFocused();
+  await turnOn(page);
+  await expect(stageReader(page)).toHaveCount(0);
+  await expect(stage).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a slide show is read slide by slide, and its keys go on working', async ({ page }) => {
+  await page.goto('/');
+  await button(page, 'New file of another kind').click();
+  await page.getByRole('menuitem', { name: 'Slides', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Slides' }).getByRole('option')).toHaveCount(1);
+  await button(page, 'New slide with a layout').click();
+  await page.getByRole('menuitem').first().click();
+  await expect(page.getByRole('listbox', { name: 'Slides' }).getByRole('option')).toHaveCount(2);
+  await page.getByRole('listbox', { name: 'Slides' }).getByRole('option').first().click();
+  await page.getByRole('button', { name: /^Present/ }).first().click();
+  await expect(page.getByRole('application', { name: 'Slide show' })).toBeVisible();
+  await turnOn(page);
+  await expect(stageReader(page)).toBeVisible();
+  await expect(stageReader(page).getByRole('heading').first()).toBeAttached();
+  const now = page.getByRole('status', { name: 'Current slide' });
+  await expect(now).toContainText('Slide 1 of 2');
+  await page.keyboard.press('ArrowRight');
+  await expect(now).toContainText('Slide 2 of 2');
+  await expect(stageReader(page)).toHaveAccessibleName(/.+/);
+});

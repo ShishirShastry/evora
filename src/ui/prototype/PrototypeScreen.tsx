@@ -51,6 +51,7 @@ import { bundledFonts, fontsUsedBy, loadFonts } from '../../engine/text/fonts';
 import { getBrowserMeasurer, resetTextMeasurements } from '../../engine/text/measure';
 import { openFile } from '../../persistence/files';
 import { Icon, Logo } from '../components/Icon';
+import { keyForStage, stageAttributes, StageReader, useReaderShortcut } from '../reader/StageReader';
 import { useSessionRecorder } from './sessionRecorder';
 
 /**
@@ -413,6 +414,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
   // Recording a session to export as a video (File › Export animation…).
   const recorder = useSessionRecorder(player, start, viewportKey ? (viewport ?? null) : null);
 
+  const reading = useReaderShortcut();
   const root = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -532,7 +534,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
     if (!player) return;
     const onKey = (event: KeyboardEvent): void => {
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'SELECT' || target.tagName === 'INPUT' || target.tagName === 'BUTTON') && event.key !== 'Escape') return;
+      if (target && (target.tagName === 'SELECT' || target.tagName === 'INPUT' || target.tagName === 'BUTTON') && event.key !== 'Escape' && !keyForStage(event, player)) return;
       // A modifier key on its own is not a key press yet: it waits for the key it is held with.
       if (event.key === 'Control' || event.key === 'Alt' || event.key === 'Shift' || event.key === 'Meta' || event.key === 'AltGraph') return;
       // With modifiers held a key goes to the prototype ("Ctrl+K"); one it has no use for is left to the browser.
@@ -754,7 +756,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
                 ref={canvas}
                 role="application"
                 aria-label="Prototype"
-                tabIndex={0}
+                {...stageAttributes(reading)}
                 className="block touch-none outline-none"
                 onPointerDown={(event) => {
                   event.currentTarget.setPointerCapture(event.pointerId);
@@ -784,6 +786,18 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
                   player.wheel(at(event), event.deltaX / scaleRef.current, event.deltaY / scaleRef.current);
                 }}
               />
+              {reading && (
+                <StageReader
+                  player={player}
+                  scale={scale}
+                  onPress={(item) => {
+                    // In a recording, a click in the middle of it.
+                    const middle = { x: item.box.x + item.box.width / 2, y: item.box.y + item.box.height / 2 };
+                    recorder.record({ type: 'down', ...middle });
+                    recorder.record({ type: 'up', ...middle });
+                  }}
+                />
+              )}
               {bars.map((bar, index) => (
                 <div
                   key={`bar${index}`}

@@ -5,6 +5,7 @@ import { restoreLayout } from '../layout/restore';
 import type { Point, Rect } from '../math/geometry';
 import { swapInstances } from '../ops/components';
 import { hitTestDeepest } from '../scene/hitTest';
+import { keyCanPress, readScreen, type ReadItem } from '../scene/reading';
 import { getAncestorIds, getChildIds, getDescendantIds, getPageIdOf, getWorldBounds } from '../scene/tree';
 import type { TextMeasurer } from '../text/layout';
 import { isEasing, type Resolved } from '../tokens/paths';
@@ -1040,15 +1041,47 @@ export class Player {
     return matching.length > 0;
   }
 
+  /** Whether a layer, or what it is in, has not come yet (a slide show's steps). */
+  private waiting(id: NodeId): boolean {
+    return this.veil.size > 0 && [id, ...getAncestorIds(this.stage(), id)].some((each) => this.veil.get(each) === 0);
+  }
+
+  /** What there is to read and press on the screen or, while one is open, on the overlay on top (see scene/reading.ts). */
+  reading(): { rootId: NodeId; overlay: boolean; items: ReadItem[] } {
+    const roots = this.roots();
+    const rootId = roots[roots.length - 1] as NodeId;
+    return { rootId, overlay: roots.length > 1, items: readScreen(this.stage(), rootId, { reactions: (id) => this.reactionsOf(id), hidden: (id) => this.veil.get(id) === 0 }) };
+  }
+
+  /** Presses a layer from the keyboard: what pressing, letting go and clicking on it do, wherever it is. Returns whether that did something. */
+  activate(id: NodeId): boolean {
+    if (!this.onStage(id) || this.waiting(id)) return false;
+    this.input = null;
+    const scene = this.scene;
+    let done = false;
+    for (const type of ['MOUSE_DOWN', 'ON_PRESS', 'MOUSE_UP', 'ON_CLICK'] as const) {
+      const reaction = this.reactionsOf(id).find((entry) => entry.trigger.type === type && keyCanPress(entry));
+      if (!reaction || this.scene !== scene) continue;
+      if (type === 'ON_PRESS' || type === 'ON_CLICK') this.run(reaction.actions, id);
+      else this.fire({ id, reaction });
+      done = true;
+    }
+    return done;
+  }
+
+  /** Scrolls to a layer that has been cut off by what it is in, when the keyboard reaches it. */
+  reveal(id: NodeId): void {
+    if (this.onStage(id)) this.scrollTo(id, INSTANT);
+  }
+
   /** Where on the screen a click does something: the boxes of the layers with a click interaction, in what is on top. */
   hotspots(): Rect[] {
     const stage = this.stage();
     const roots = this.roots();
     const top = roots[roots.length - 1] as NodeId;
     const out: Rect[] = [];
-    const waiting = (id: NodeId): boolean => this.veil.size > 0 && [id, ...getAncestorIds(stage, id)].some((each) => this.veil.get(each) === 0);
     for (const id of [top, ...getDescendantIds(stage, top)]) {
-      if (waiting(id)) continue;
+      if (this.waiting(id)) continue;
       if (this.reactionsOf(id).some((reaction) => reaction.trigger.type === 'ON_CLICK' || reaction.trigger.type === 'MOUSE_UP' || reaction.trigger.type === 'MOUSE_DOWN')) out.push(getWorldBounds(stage, id));
     }
     return out;

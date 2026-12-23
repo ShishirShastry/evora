@@ -12,6 +12,7 @@ import { codeOnStage, PrototypeCode, samePlaces, type StageCode } from '../proto
 import type { PresentationProps } from '../prototype/PrototypeScreen';
 import { sameControls, VideoControls } from '../prototype/VideoControls';
 import { changedLayers, pollsOnStage, PollRunButtons, PollStage, samePollPlaces, useLivePolls, useShowPolls, type PollPlace } from './PollViews';
+import { keyForStage, stageAttributes, StageReader, useReaderShortcut } from '../reader/StageReader';
 import { createShowKeys, keyIsForControl, presenterAddress, showChannelName, type ShowCommand, type ShowMessage, type ShowState } from './showControl';
 
 /** How long the controls and the pointer stay after the pointer last moved. */
@@ -73,6 +74,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
   const [session] = useState(createId);
   const [startedAt] = useState(() => Date.now());
 
+  const reading = useReaderShortcut();
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const scale = Math.min(room.width / size.width, room.height / size.height);
@@ -147,7 +149,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
   useEffect(() => {
     const read = createShowKeys();
     const onKey = (event: KeyboardEvent): void => {
-      if (keyIsForControl(event)) return;
+      if (keyIsForControl(event) && !keyForStage(event, player)) return;
       if (event.key === 'Control' || event.key === 'Alt' || event.key === 'Shift' || event.key === 'Meta' || event.key === 'AltGraph') return;
       const { ended: over, blank: black } = state.current;
       if (!over && !black && player?.key(event.key, event)) {
@@ -359,7 +361,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
           ref={canvas}
           role="application"
           aria-label="Slide show"
-          tabIndex={0}
+          {...stageAttributes(reading)}
           className="block touch-none outline-none"
           onPointerDown={(event) => {
             if (event.button !== 0) return;
@@ -385,6 +387,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
           onPointerLeave={() => player.pointerLeave()}
           onWheel={(event) => player.wheel(at(event), event.deltaX / scaleRef.current, event.deltaY / scaleRef.current)}
         />
+        {reading && !blank && !ended && <StageReader player={player} scale={scale} />}
         <PrototypeCode layers={codeLayers} scale={scale} />
         <PollStage places={pollPlaces} doc={doc} polls={polls} scale={scale} onShare={target.kind === 'local' ? target.onShare : undefined} />
         <VideoControls controls={videoControls} scale={scale} onCommand={(command) => media.apply(command)} />
