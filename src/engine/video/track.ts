@@ -62,3 +62,23 @@ export function av1ConfigRecord(codecString: string): Uint8Array {
   const twelve = bitDepth === 12 ? 1 : 0;
   return new Uint8Array([0x81, ((profile & 7) << 5) | (level & 31), (tier << 7) | (high << 6) | (twelve << 5) | (0 << 4) | (1 << 3) | (1 << 2) | 0, 0]);
 }
+
+/** The sound beside the pictures. Its samples follow each other without gaps. */
+export interface AudioTrackInfo {
+  codec: 'aac' | 'opus';
+  sampleRate: number;
+  channels: number;
+  /** How many samples each encoded piece holds. */
+  frame: number;
+  /** AAC: the AudioSpecificConfig. Opus: the OpusHead. */
+  description: Uint8Array;
+  /** How many samples at the start the encoder added: a player skips them. */
+  delay: number;
+  /** How many samples of sound there are after those. */
+  length: number;
+}
+
+export interface AudioTrack {
+  track: AudioTrackInfo;
+  samples: readonly EncodedSample[];
+}

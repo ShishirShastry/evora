@@ -156,7 +156,7 @@ function resolvedMotion(previous: Document, doc: Document, frame: FrameNode & { 
       const duration = Math.max(1, timing(doc, motion.durationVariable, frame.id) ?? motion.duration);
       if (duration !== motion.duration) {
         const by = duration / Math.max(1, motion.duration);
-        motion = { ...motion, duration, ...(motion.splits ? { splits: motion.splits.map((split) => ({ ...split, delay: snap(split.delay * by) })) } : {}), tracks: motion.tracks.map((track) => ({ ...track, keyframes: track.keyframes.map((entry) => (entry.style ? entry : { ...entry, time: Math.min(duration, snap(entry.time * by)) })) })) };
+        motion = { ...motion, duration, ...(motion.splits ? { splits: motion.splits.map((split) => ({ ...split, delay: snap(split.delay * by) })) } : {}), ...(motion.sounds ? { sounds: motion.sounds.map((sound) => ({ ...sound, start: Math.min(MOTION_MAX_DURATION, snap(sound.start * by)) })) } : {}), tracks: motion.tracks.map((track) => ({ ...track, keyframes: track.keyframes.map((entry) => (entry.style ? entry : { ...entry, time: Math.min(duration, snap(entry.time * by)) })) })) };
       }
     }
   }

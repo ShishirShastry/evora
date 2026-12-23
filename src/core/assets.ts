@@ -1,6 +1,7 @@
 import type { Document, ImagePaint, ImageScaleMode } from './document/schema';
 import type { Rect } from './math/geometry';
 import { componentCopyHashes } from './components/componentCopies';
+import { documentSoundHashes } from './media/sound';
 import { collectionPictures } from './site/collections';
 
 /** The hashes of the image assets that layers in the document actually use, and of its embedded fonts, without duplicates. */
@@ -21,6 +22,8 @@ export function referencedAssetHashes(doc: Document): string[] {
       if (paint.video) hashes.add(paint.video.hash);
     }
   }
+  // So do the sounds on timelines.
+  for (const hash of documentSoundHashes(doc)) hashes.add(hash);
   // Font files embedded in the document travel with it too.
   for (const hash in doc.assets) if (doc.assets[hash]?.font) hashes.add(hash);
   // So do copies of deleted main components kept as assets, for "Restore component".

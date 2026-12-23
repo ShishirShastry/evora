@@ -1,8 +1,9 @@
 import { ByteWriter, concatBytes } from './bytes';
-import { av1ConfigRecord, type EncodedSample, type VideoTrackInfo } from './track';
+import { av1ConfigRecord, type AudioTrack, type EncodedSample, type VideoTrackInfo } from './track';
 
 /**
- * A small WebM (Matroska) writer for one video track: VP8, VP9 or AV1. The
+ * A small WebM (Matroska) writer for one video track (VP8, VP9 or AV1) and
+ * a sound track (Opus) beside it. The
  * file is made in memory with its length known, a SeekHead, clusters that
  * each start at a key frame, and Cues so players can seek. Plus a reader
  * of the same elements, used to check what was written.
@@ -39,6 +40,11 @@ const ID = {
   Video: 0xe0,
   PixelWidth: 0xb0,
   PixelHeight: 0xba,
+  CodecDelay: 0x56aa,
+  SeekPreRoll: 0x56bb,
+  Audio: 0xe1,
+  SamplingFrequency: 0xb5,
+  Channels: 0x9f,
   Cluster: 0x1f43b675,
   Timecode: 0xe7,
   SimpleBlock: 0xa3,
@@ -50,7 +56,7 @@ const ID = {
   CueClusterPosition: 0xf1,
 } as const;
 
-const MASTER = new Set<number>([ID.EBML, ID.Segment, ID.SeekHead, ID.Seek, ID.Info, ID.Tracks, ID.TrackEntry, ID.Video, ID.Cluster, ID.Cues, ID.CuePoint, ID.CueTrackPositions]);
+const MASTER = new Set<number>([ID.EBML, ID.Segment, ID.SeekHead, ID.Seek, ID.Info, ID.Tracks, ID.TrackEntry, ID.Video, ID.Audio, ID.Cluster, ID.Cues, ID.CuePoint, ID.CueTrackPositions]);
 
 function idBytes(id: number): number[] {
   const out: number[] = [];
@@ -90,11 +96,12 @@ const text = (id: number, value: string): Uint8Array => element(id, new ByteWrit
 
 const CODEC_IDS: Partial<Record<VideoTrackInfo['codec'], string>> = { vp8: 'V_VP8', vp9: 'V_VP9', av1: 'V_AV1' };
 
-/** A WebM file of one video track from its encoded frames, in decoding order. */
-export function muxWebm(track: VideoTrackInfo, samples: readonly EncodedSample[], fps?: number): Uint8Array {
+/** A WebM file of one video track, and a sound track if there is one, from their encoded frames in decoding order. */
+export function muxWebm(track: VideoTrackInfo, samples: readonly EncodedSample[], fps?: number, audio: AudioTrack | null = null): Uint8Array {
   const codecId = CODEC_IDS[track.codec];
   if (!codecId) throw new Error(`${track.codec} cannot be written into a WebM file.`);
   if (samples.length === 0) throw new Error('There are no frames to write.');
+  if (audio && audio.track.codec !== 'opus') throw new Error(`${audio.track.codec} cannot be written into a WebM file.`);
   const first = samples[0]?.timestamp ?? 0;
   const ms = (us: number): number => Math.round((us - first) / 1000);
   const last = samples[samples.length - 1] as EncodedSample;
@@ -114,7 +121,24 @@ export function muxWebm(track: VideoTrackInfo, samples: readonly EncodedSample[]
     ...(fps ? [uint(ID.DefaultDuration, Math.round(1e9 / fps))] : []),
     master(ID.Video, uint(ID.PixelWidth, track.width), uint(ID.PixelHeight, track.height)),
   );
-  const tracks = master(ID.Tracks, entry);
+  const sound = audio
+    ? [
+        master(
+          ID.TrackEntry,
+          uint(ID.TrackNumber, 2),
+          uint(ID.TrackUID, 2),
+          uint(ID.TrackType, 2),
+          uint(ID.FlagLacing, 0),
+          text(ID.CodecID, 'A_OPUS'),
+          element(ID.CodecPrivate, audio.track.description),
+          // What the encoder added at the start, and how much is decoded before a place that is jumped to: nanoseconds.
+          uint(ID.CodecDelay, Math.round((audio.track.delay * 1e9) / audio.track.sampleRate)),
+          uint(ID.SeekPreRoll, 80_000_000),
+          master(ID.Audio, float(ID.SamplingFrequency, audio.track.sampleRate), uint(ID.Channels, audio.track.channels)),
+        ),
+      ]
+    : [];
+  const tracks = master(ID.Tracks, entry, ...sound);
 
   // Clusters: a new one at each key frame, and before a frame's time would not fit in 16 bits.
   const clusters: { time: number; body: Uint8Array }[] = [];
@@ -122,13 +146,14 @@ export function muxWebm(track: VideoTrackInfo, samples: readonly EncodedSample[]
   const close = (): void => {
     if (current) clusters.push({ time: current.time, body: master(ID.Cluster, uint(ID.Timecode, current.time), ...current.parts) });
   };
-  for (const sample of samples) {
-    const time = ms(sample.timestamp);
-    if (!current || sample.key || time - current.time > 32_000) {
+  // Pictures and sound by their times; a picture before the sound of its moment.
+  const blocks = [...samples.map((sample) => ({ sample, time: ms(sample.timestamp), track: 1 })), ...(audio?.samples ?? []).map((sample) => ({ sample, time: Math.round(sample.timestamp / 1000), track: 2 }))].sort((a, b) => a.time - b.time || a.track - b.track);
+  for (const { sample, time, track: number } of blocks) {
+    if (!current || (number === 1 && sample.key) || time - current.time > 32_000) {
       close();
       current = { time, parts: [] };
     }
-    const block = new ByteWriter(sample.data.length + 4).u8(0x81).u16((time - current.time) & 0xffff).u8(sample.key ? 0x80 : 0).bytes(sample.data).result();
+    const block = new ByteWriter(sample.data.length + 4).u8(0x80 | number).u16((time - current.time) & 0xffff).u8(sample.key ? 0x80 : 0).bytes(sample.data).result();
     current.parts.push(element(ID.SimpleBlock, block));
   }
   close();
@@ -163,6 +188,8 @@ export interface WebmInfo {
   duration: number;
   blocks: { time: number; key: boolean; data: Uint8Array }[];
   cues: number;
+  /** The sound track, if there is one; `delay` in milliseconds. */
+  sound: { codecId: string; codecPrivate: Uint8Array | null; delay: number; sampleRate: number; channels: number; blocks: { time: number; data: Uint8Array }[] } | null;
 }
 
 function readVint(bytes: Uint8Array, at: number, keepMarker: boolean): { value: number; length: number } {
@@ -182,7 +209,10 @@ function readVint(bytes: Uint8Array, at: number, keepMarker: boolean): { value: 
 
 /** Reads a WebM file's video track and every frame in it. Throws when it is not one. */
 export function readWebm(bytes: Uint8Array): WebmInfo {
-  const out: WebmInfo = { docType: '', codecId: '', codecPrivate: null, width: 0, height: 0, duration: 0, blocks: [], cues: 0 };
+  const out: WebmInfo = { docType: '', codecId: '', codecPrivate: null, width: 0, height: 0, duration: 0, blocks: [], cues: 0, sound: null };
+  // The track the elements read belong to, until its type says which it is.
+  let entry: { number: number } = { number: 0 };
+  let soundTrack = -1;
   let clusterTime = 0;
   let scale = 1_000_000;
   const walk = (from: number, to: number): void => {
@@ -198,11 +228,32 @@ export function readWebm(bytes: Uint8Array): WebmInfo {
         case ID.DocType:
           out.docType = String.fromCharCode(...data);
           break;
+        case ID.TrackEntry:
+          entry = { number: 0 };
+          break;
+        case ID.TrackNumber:
+          entry.number = num();
+          break;
+        case ID.TrackType:
+          if (num() === 2 && !out.sound) {
+            soundTrack = entry.number;
+            out.sound = { codecId: '', codecPrivate: null, delay: 0, sampleRate: 0, channels: 0, blocks: [] };
+          }
+          break;
         case ID.CodecID:
-          out.codecId = String.fromCharCode(...data);
+          (soundTrack === entry.number && out.sound ? out.sound : out).codecId = String.fromCharCode(...data);
           break;
         case ID.CodecPrivate:
-          out.codecPrivate = data.slice();
+          (soundTrack === entry.number && out.sound ? out.sound : out).codecPrivate = data.slice();
+          break;
+        case ID.CodecDelay:
+          if (out.sound) out.sound.delay = num() / 1e6;
+          break;
+        case ID.SamplingFrequency:
+          if (out.sound) out.sound.sampleRate = data.length === 8 ? new DataView(data.buffer, data.byteOffset, 8).getFloat64(0) : new DataView(data.buffer, data.byteOffset, 4).getFloat32(0);
+          break;
+        case ID.Channels:
+          if (out.sound) out.sound.channels = num();
           break;
         case ID.PixelWidth:
           out.width = num();
@@ -226,7 +277,9 @@ export function readWebm(bytes: Uint8Array): WebmInfo {
           const track = readVint(bytes, body, false);
           const rel = new DataView(bytes.buffer, bytes.byteOffset + body + track.length, 2).getInt16(0);
           const flags = bytes[body + track.length + 2] ?? 0;
-          out.blocks.push({ time: ((clusterTime + rel) * scale) / 1e6, key: (flags & 0x80) !== 0, data: bytes.subarray(body + track.length + 3, end) });
+          const block = { time: ((clusterTime + rel) * scale) / 1e6, data: bytes.subarray(body + track.length + 3, end) };
+          if (track.value === soundTrack && out.sound) out.sound.blocks.push(block);
+          else out.blocks.push({ ...block, key: (flags & 0x80) !== 0 });
           break;
         }
       }

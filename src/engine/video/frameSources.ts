@@ -4,6 +4,7 @@ import {
   getDescendantIds,
   getPageIdOf,
   getWorldBounds,
+  hasSound,
   isLayer,
   isPage,
   motionTime,
@@ -11,6 +12,7 @@ import {
   STAGE_ID,
   type Document,
   type MediaCommand,
+  type Motion,
   type NodeId,
   type Point,
   type Rect,
@@ -88,6 +90,14 @@ export interface FrameState {
   taps: { point: Point; age: number }[];
 }
 
+/** A timeline with sound that plays: `key` says which playing of it. */
+export interface SoundClock {
+  key: string;
+  motion: Motion;
+  /** Milliseconds since it started; negative while it waits. */
+  elapsed: number;
+}
+
 export interface FrameStepper {
   /** The size of what is shown, in design units. */
   size: Size;
@@ -95,6 +105,8 @@ export interface FrameStepper {
   duration: number;
   /** Moves to `time` (ms, never backwards) and says what to paint. */
   step(time: number): FrameState;
+  /** The timelines with sound at the moment last stepped to, and how long ago each started (ms). */
+  sounds(): SoundClock[];
   /** Hands a video event back to the prototype (its video triggers). */
   mediaEvent?(nodeId: NodeId, event: Parameters<Player['mediaEvent']>[1]): void;
 }
@@ -117,10 +129,11 @@ function pageBackground(doc: Document, id: NodeId): RGB {
   return isPage(page) ? page.backgroundColor : WHITE;
 }
 
-/** Whether a frame has anything that moves: a timeline, a shader fill that plays, a video or GIF fill. */
-export function frameAnimates(doc: Document, frameId: NodeId): { motion: boolean; fills: boolean } {
+/** Whether a frame has anything that moves (a timeline, a shader fill that plays, a video or GIF fill) or is heard. */
+export function frameAnimates(doc: Document, frameId: NodeId): { motion: boolean; fills: boolean; sound: boolean } {
   const frame = doc.nodes[frameId];
   const motion = isLayer(frame) && frame.type === 'FRAME' && !!frame.motion && frame.motion.tracks.length > 0;
+  const sound = isLayer(frame) && frame.type === 'FRAME' && hasSound(frame.motion);
   let fills = false;
   for (const id of [frameId, ...getDescendantIds(doc, frameId)]) {
     const node = doc.nodes[id];
@@ -130,7 +143,7 @@ export function frameAnimates(doc: Document, frameId: NodeId): { motion: boolean
       break;
     }
   }
-  return { motion, fills };
+  return { motion, fills, sound };
 }
 
 /** A frame over time: its timeline (looping or held at its end, as set), shader fills, videos and GIFs. */
@@ -142,10 +155,13 @@ export function frameStepper(doc: Document, frameId: NodeId): FrameStepper {
   const bounds = getWorldBounds(doc, frameId);
   const motion = frame.type === 'FRAME' ? frame.motion : undefined;
   const background = pageBackground(doc, frameId);
+  let now = 0;
   return {
     size: { width: bounds.width, height: bounds.height },
     duration: motion ? motion.duration : 3000,
+    sounds: () => (motion && hasSound(motion) && !(now >= motion.duration && !motion.loop) ? [{ key: frameId, motion, elapsed: now }] : []),
     step(time) {
+      now = time;
       const shown = motion ? documentAt(doc, frameId, motionTime(motion, time)) : doc;
       return { doc: shown, pageId, roots: [frameId], bounds, background, seconds: time / 1000, mediaRoot: frameId, playAll: true, commands: [], taps: [] };
     },
@@ -226,6 +242,7 @@ export function prototypeStepper(doc: Document, startId: NodeId, events: readonl
         taps: taps.filter((tap) => time - tap.at < TAP_MS).map((tap) => ({ point: tap.point, age: time - tap.at })),
       };
     },
+    sounds: () => player.sounds().map(({ frameId, motion, elapsed }) => ({ key: frameId, motion, elapsed })),
     mediaEvent(nodeId, event) {
       player.mediaEvent(nodeId, event);
     },

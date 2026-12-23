@@ -2,6 +2,7 @@ import type { Keyframe, Motion, MotionProperty, MotionTrack } from '../document/
 import { isLayer, type Document, type LayerNode, type NodeId, type RGB } from '../document/schema';
 import { getChildIds } from '../scene/tree';
 import { EASING_CURVES, isSpring, springDuration, springOf } from './easing';
+import { NO_SOUND } from '../media/sound';
 import { cssName, motionColor } from './motion';
 import { approximateMeasurer, type TextMeasurer } from '../text/layout';
 import { isSplitProperty, splitCode } from './textSplit';
@@ -158,6 +159,9 @@ function partsCode({ parts, node }: AnimatedLayer, motion: Motion): string {
 
 const partDisplay = (layer: AnimatedLayer): string => (layer.parts?.code.split.by === 'LINE' ? 'block' : 'inline-block');
 
+/** Said in code of a timeline that has sound. */
+const soundNote = (motion: Motion): string[] => ((motion.sounds ?? []).length > 0 ? [`// ${NO_SOUND}.`] : []);
+
 /** A React component with the frame's animated layers (and what they are in) as `motion` elements. Empty when nothing is animated. */
 export function motionReact(doc: Document, frameId: NodeId, motion: Motion, measurer: TextMeasurer = approximateMeasurer): string {
   const layers = animatedLayers(doc, frameId, motion, measurer);
@@ -197,6 +201,7 @@ export function motionReact(doc: Document, frameId: NodeId, motion: Motion, meas
     ...(usesParts(layers) ? [LATER_HELPER] : []),
     timingCode(motion),
     ...layers.filter((layer) => layer.parts).map((layer) => partsCode(layer, motion)),
+    ...soundNote(motion),
     `// Only the animated layers and what holds them. Their look and place come from your CSS.${motion.trigger === 'NONE' ? '\n// In the prototype this starts with an interaction, not when the frame appears.' : ''}\nexport function ${componentName(frame.name)}() {\n  return (\n${write(frameId, '    ')}\n  );\n}`,
   ].join('\n\n');
 }
@@ -211,6 +216,7 @@ export function motionJavaScript(doc: Document, frameId: NodeId, motion: Motion,
     ...(usesParts(layers) ? [LATER_HELPER] : []),
     timingCode(motion),
     ...layers.filter((layer) => layer.parts).map((layer) => partsCode(layer, motion)),
+    ...soundNote(motion),
     ...layers.flatMap((layer) => {
       const out: string[] = [];
       if (layer.tracks.length > 0) {
@@ -245,6 +251,7 @@ export function motionJson(doc: Document, frameId: NodeId, motion: Motion, measu
       loop: motion.loop,
       trigger: motion.trigger,
       ...(motion.trigger === 'AFTER_DELAY' ? { delay: motion.delay } : {}),
+      ...((motion.sounds ?? []).length > 0 ? { sounds: (motion.sounds ?? []).map(({ id: _id, hash: _hash, name, ...sound }) => ({ file: name, ...sound })) } : {}),
       layers: layers.map(({ node, tracks, parts }) => ({
         id: node.id,
         name: node.name,

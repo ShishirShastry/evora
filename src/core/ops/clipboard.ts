@@ -24,6 +24,7 @@ import {
   topLevelIds,
 } from '../scene/tree';
 import { relinkConnectors, withLabels } from '../board/connectors';
+import { soundHashes } from '../media/sound';
 import { relinkMotion } from '../prototype/motion';
 import { insertionKeys, topIndex } from './ordering';
 import { placementInParent, worldCenterOf } from './transform';
@@ -86,7 +87,7 @@ export interface ClipboardData {
   assets: Record<string, AssetInfo>;
 }
 
-/** The image assets that copied layers use, from the document they were copied from. */
+/** The image, video and sound assets that copied layers use, from the document they were copied from. */
 export function clipboardAssets(doc: Document, payload: ClipboardPayload): Record<string, AssetInfo> {
   const assets: Record<string, AssetInfo> = {};
   for (const root of payload.roots) {
@@ -96,6 +97,10 @@ export function clipboardAssets(doc: Document, payload: ClipboardPayload): Recor
         if (paint.type === 'IMAGE' && asset) assets[paint.imageHash] = asset;
         const video = paint.type === 'IMAGE' && paint.video ? doc.assets[paint.video.hash] : undefined;
         if (paint.type === 'IMAGE' && paint.video && video) assets[paint.video.hash] = video;
+      }
+      for (const hash of node.type === 'FRAME' ? soundHashes(node.motion) : []) {
+        const sound = doc.assets[hash];
+        if (sound) assets[hash] = sound;
       }
     }
   }

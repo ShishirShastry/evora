@@ -80,6 +80,28 @@ export interface Motion {
   styles?: AppliedMotionStyle[];
   /** The texts whose animation goes letter by letter, word by word or line by line (see `prototype/textSplit.ts`): at most one for a layer. */
   splits?: TextSplit[];
+  /** The sounds on the timeline (see `media/sound.ts`). */
+  sounds?: MotionSound[];
+}
+
+/** A sound on a timeline. It ends with the timeline, and starts again with it when that goes round. All times in milliseconds. */
+export interface MotionSound {
+  id: string;
+  /** The sound file: an asset of the document. */
+  hash: string;
+  name: string;
+  /** Where on the timeline it starts. */
+  start: number;
+  /** The part of the file that is heard: from and to. */
+  trimStart: number;
+  trimEnd: number;
+  /** 0 to 1. */
+  volume: number;
+  muted: boolean;
+  fadeIn: number;
+  fadeOut: number;
+  /** That part is repeated until the timeline ends. */
+  loop: boolean;
 }
 
 /** What of a text moves by itself. LETTER is what a person sees as one (letters that are joined in writing stay together). */
@@ -131,6 +153,9 @@ export const DEFAULT_MOTION: Motion = { duration: 1000, loop: false, trigger: 'O
 export const MOTION_MAX_DURATION = 600000;
 export const DEFAULT_SPLIT_DELAY = 50;
 export const MAX_SPLIT_DELAY = 60000;
+export const MAX_MOTION_SOUNDS = 50;
+/** The latest moment of a sound file that can be named: a day. */
+const MAX_FILE_TIME = 86_400_000;
 
 // ------------------------------------------------------------- validating
 
@@ -181,6 +206,35 @@ function keyframeOf(raw: unknown, property: MotionProperty): Keyframe | null {
   return frame;
 }
 
+const HASH = /^[0-9a-f]{64}$/;
+
+/** The sounds on a timeline from untrusted data. */
+function soundsOf(raw: unknown): MotionSound[] {
+  const out: MotionSound[] = [];
+  for (const item of Array.isArray(raw) ? raw.slice(0, 1000) : []) {
+    if (out.length >= MAX_MOTION_SOUNDS) break;
+    if (!isObject(item) || !idOf(item.id) || typeof item.hash !== 'string' || !HASH.test(item.hash) || out.some((entry) => entry.id === item.id)) continue;
+    const trimStart = num(item.trimStart, 0, 0, MAX_FILE_TIME);
+    const trimEnd = num(item.trimEnd, 0, 0, MAX_FILE_TIME);
+    // Nothing of it would be heard.
+    if (trimEnd <= trimStart) continue;
+    out.push({
+      id: item.id as string,
+      hash: item.hash,
+      name: typeof item.name === 'string' && item.name ? item.name.slice(0, 255) : 'Sound',
+      start: num(item.start, 0, 0, MOTION_MAX_DURATION),
+      trimStart,
+      trimEnd,
+      volume: num(item.volume, 1, 0, 1),
+      muted: item.muted === true,
+      fadeIn: num(item.fadeIn, 0, 0, MOTION_MAX_DURATION),
+      fadeOut: num(item.fadeOut, 0, 0, MOTION_MAX_DURATION),
+      loop: item.loop === true,
+    });
+  }
+  return out;
+}
+
 /** A frame's motion from untrusted data; undefined when there is none. Keyframes are sorted, one per moment. */
 export function motionOf(raw: unknown): Motion | undefined {
   if (!isObject(raw)) return undefined;
@@ -215,6 +269,7 @@ export function motionOf(raw: unknown): Motion | undefined {
       delay: num(item.delay, DEFAULT_SPLIT_DELAY, 0, MAX_SPLIT_DELAY),
     });
   }
+  const sounds = soundsOf(raw.sounds);
   return {
     duration: num(raw.duration, DEFAULT_MOTION.duration, 1, MOTION_MAX_DURATION),
     loop: raw.loop === true,
@@ -225,6 +280,7 @@ export function motionOf(raw: unknown): Motion | undefined {
     ...(idOf(raw.delayVariable) ? { delayVariable: raw.delayVariable as string } : {}),
     ...(styles.length > 0 ? { styles } : {}),
     ...(splits.length > 0 ? { splits } : {}),
+    ...(sounds.length > 0 ? { sounds } : {}),
   };
 }
 

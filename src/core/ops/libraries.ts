@@ -3,6 +3,7 @@ import { publishedTokens } from '../tokens/publishing';
 import { createPage } from '../document/factory';
 import { patchNodes, setNodes, setTable } from '../document/mutate';
 import { isFrame, isLayer, isPage, type DesignNode, type Document, type LayerNode, type LibraryRef, type NodeId, type PageNode, type Publication } from '../document/schema';
+import { motionOf } from '../document/motionTypes';
 import { repairDocument } from '../document/validate';
 import { getChildIds, getDescendantIds, getLibraryPages, getPageIdOf } from '../scene/tree';
 import { insertionKeys } from './ordering';
@@ -203,6 +204,7 @@ export function publicationImageHashes(publication: Pick<Publication, 'nodes' | 
     if (typeof node !== 'object' || node === null) continue;
     imagesIn(node.fills, used);
     imagesIn(node.strokes, used);
+    for (const sound of motionOf((node as { motion?: unknown }).motion)?.sounds ?? []) used.add(sound.hash);
   }
   for (const id in publication.styles) {
     const style = publication.styles[id] as unknown as { paints?: unknown } | null;

@@ -2,6 +2,7 @@
 export * from './ids';
 export * from './assets';
 export * from './media/media';
+export * from './media/sound';
 export * from './color';
 export * from './contrast';
 export * from './math/geometry';

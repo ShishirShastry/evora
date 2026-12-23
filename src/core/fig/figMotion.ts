@@ -390,6 +390,8 @@ export function figMotionOut(doc: Document, changes: KiwiObject[], ctx: FigMotio
       if (own) own.split = split;
     }
 
+    if ((motion.sounds ?? []).length > 0) ctx.miss('Sound on timelines (left out)');
+
     const delay = variable(motion.delayVariable);
     const data: TimelineData = { trigger: motion.trigger, delay: motion.delay, ...(delay ? { delayVariable: keyOf(delay) } : {}), ...(inside.size > 0 ? { inside: [...inside.values()] } : {}) };
     keep(change, 'motion', data);

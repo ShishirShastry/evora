@@ -1,4 +1,4 @@
-import { approximateMeasurer, getWorldBounds, isLayer, motionTime, partKeyTimes, poseDocument, type Document, type FrameNode, type Matrix, type Motion, type NodeId } from '../../core';
+import { approximateMeasurer, getWorldBounds, hasSound, isLayer, motionTime, NO_SOUND, partKeyTimes, poseDocument, type Document, type FrameNode, type Matrix, type Motion, type NodeId } from '../../core';
 import { ExportError, prepareSvgExport, type ExportedFile, type ExportEnvironment } from './export';
 import { exportSvg } from './svg';
 import { exportShaper, svgFontFaces } from './fontExport';
@@ -192,6 +192,7 @@ export async function exportAnimatedSvg(doc: Document, options: AnimatedSvgOptio
   if (bounds.width <= 0 || bounds.height <= 0) throw new ExportError(`“${frame?.name ?? 'This'}” has nothing in it to export.`);
   const duration = Math.max(1, options.duration);
   const warnings = new Set<string>();
+  if (hasSound(motion)) warnings.add(`${NO_SOUND} (SVG files have none).`);
   const { doc: ready, images } = await prepareSvgExport(doc, options.frameId, options.scale, env, warnings);
   const samples = sampleTimes(motion, duration, options.fps, partKeyTimes(doc, motion, env.measurer ?? approximateMeasurer));
   const scenes: VectorGroup[] = [];

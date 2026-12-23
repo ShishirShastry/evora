@@ -1,5 +1,5 @@
 import { muxMp4 } from './mp4';
-import { codecKindOf, type EncodedSample, type VideoTrackInfo } from './track';
+import { codecKindOf, type AudioTrack, type EncodedSample, type VideoTrackInfo } from './track';
 import { muxWebm } from './webm';
 
 /**
@@ -113,7 +113,8 @@ export class VideoFileWriter {
     }
   }
 
-  async finish(): Promise<Uint8Array> {
+  /** The file, with the sound beside the pictures if there is any. */
+  async finish(audio: AudioTrack | null = null): Promise<Uint8Array> {
     await this.encoder.flush();
     if (this.failure) throw this.failure;
     this.encoder.close();
@@ -121,7 +122,7 @@ export class VideoFileWriter {
     if (!kind) throw new Error(`Unknown codec ${this.config.codec}.`);
     const track: VideoTrackInfo = { codec: kind, codecString: this.config.codec, width: this.config.width, height: this.config.height, description: this.description };
     // In the order the encoder gave them: decoding order.
-    return this.format === 'MP4' ? muxMp4(track, this.samples) : muxWebm(track, this.samples, this.fps);
+    return this.format === 'MP4' ? muxMp4(track, this.samples, audio) : muxWebm(track, this.samples, this.fps, audio);
   }
 
   close(): void {

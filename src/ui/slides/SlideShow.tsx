@@ -10,6 +10,7 @@ import { Icon } from '../components/Icon';
 import { copyPrototypeLink, planPrototypeLink, presentOptions } from '../prototype/links';
 import { codeOnStage, PrototypeCode, samePlaces, type StageCode } from '../prototype/PrototypeCode';
 import type { PresentationProps } from '../prototype/PrototypeScreen';
+import { SoundButton, usePresentedSound } from '../prototype/SoundButton';
 import { sameControls, VideoControls } from '../prototype/VideoControls';
 import { changedLayers, pollsOnStage, PollRunButtons, PollStage, samePollPlaces, useLivePolls, useShowPolls, type PollPlace } from './PollViews';
 import { createShowKeys, keyIsForControl, presenterAddress, showChannelName, type ShowCommand, type ShowMessage, type ShowState } from './showControl';
@@ -43,6 +44,10 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
     made.restart();
     return made;
   }, [doc, start, measurer]);
+
+  const sound = usePresentedSound(doc, loadAsset);
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
 
   // The parts of the slides that appear one by one. A slide shown from its start has none of them yet.
   const steps = useMemo(() => {
@@ -238,6 +243,8 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
         }
       }
       player.setVeil(steps.veil(performance.now()));
+      // Nothing is heard of a slide that is not seen.
+      soundRef.current.sync(state.current.ended || state.current.blank ? [] : player.sounds().map(({ frameId, motion, elapsed }) => ({ key: frameId, motion, elapsed })));
       const stage = player.stage();
       media.sync(stage);
       for (const command of player.media.splice(0)) media.apply(command);
@@ -403,6 +410,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
           </div>
         </div>
       )}
+      {options.hideUi && <SoundButton sound={sound} floating />}
       {!options.hideUi && (
         <header
           aria-label="Slide show controls"
@@ -420,6 +428,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
           <button type="button" className="ev-icon-button" aria-label="Next slide" title="Next slide (Right arrow)" onClick={() => run({ do: 'next' })}>
             <Icon name="chevronRight" />
           </button>
+          <SoundButton sound={sound} />
           <PollRunButtons nodes={pollsOn(doc, slideId)} polls={polls} />
           {offline && (
             <span role="status" aria-label="Offline" title="The server cannot be reached, so this may not be the latest version of the file." className="rounded-[6px] bg-hover px-2 py-0.5 text-[11px] text-dim">

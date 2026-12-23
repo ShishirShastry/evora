@@ -95,6 +95,7 @@ const NOTES = {
   motion: 'An animation that only starts on an interaction, or of a layer that is part of a picture, was left out; the layer is still.',
   split: 'A text that is animated by letter, word or line is animated as a whole on the website where it is a picture or is cut short.',
   lines: 'A text that is animated line by line has the design’s lines on every screen.',
+  sound: 'The sound on a timeline was left out: a website plays its animations without it.',
   moving: 'The colour or corners of a layer drawn as a picture are not animated on the website.',
   list: 'A layer is repeated for the items of a collection only in a frame with Auto Layout (a row or a column).',
   empty: 'A link to the pages of a collection was left out, as it has no items.',
@@ -258,6 +259,7 @@ class SiteWriter {
       for (const id of [frameId, ...getDescendantIds(doc, frameId)]) {
         const node = doc.nodes[id];
         if (!isLayer(node)) continue;
+        if (isFrame(node) && (node.motion?.sounds ?? []).length > 0) this.note(NOTES.sound, node);
         if (isFrame(node) && node.motion && node.motion.trigger !== 'NONE') {
           for (const track of node.motion.tracks) {
             if (track.keyframes.length === 0) continue;

@@ -5,6 +5,7 @@ import { getDescendantIds } from '../scene/tree';
 import { EASING_CURVES, isSpring, springOf } from './easing';
 import { variableCodeName } from '../dev/code';
 import { ease } from './stage';
+import { NO_SOUND } from '../media/sound';
 import { delayedTrack, isSplitProperty, localOffset, partValuesAt, splitCode, splitOf, withTextPose, type TextPose } from './textSplit';
 import type { TextSplitBy } from '../document/motionTypes';
 import { approximateMeasurer, type TextMeasurer } from '../text/layout';
@@ -456,6 +457,7 @@ export function motionCss(doc: Document, frameId: NodeId, motion: Motion, measur
     });
     blocks.push(`${note}${box}\n}\n${rules.join('\n')}`);
   }
+  if (blocks.length > 0 && (motion.sounds ?? []).length > 0) blocks.unshift(`/* ${NO_SOUND}: CSS has none. */`);
   return blocks.join('\n\n');
 }
 

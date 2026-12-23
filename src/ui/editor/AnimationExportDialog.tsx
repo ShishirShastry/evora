@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { approximateMeasurer, getDescendantIds, getPageIdOf, isLayer, isPage, prototypeFrames, safeFileName, type Document, type NodeId } from '../../core';
+import { approximateMeasurer, documentHasSound, getDescendantIds, getPageIdOf, isLayer, isPage, prototypeFrames, safeFileName, type Document, type NodeId } from '../../core';
 import { exportAnimatedSvg } from '../../engine/export/animatedSvg';
 import { ANIMATION_FORMATS, exportAnimation, outputSize, stepperFor, type AnimationFormat, type AnimationProgress } from '../../engine/video/exportAnimation';
 import { frameAnimates, frameCount, type AnimationSource } from '../../engine/video/frameSources';
@@ -66,11 +66,11 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
   }, [doc, pageId, frameId]);
   const startId = topFrameOf(doc, frameId ?? undefined);
   const session = useMemo(() => (startId ? loadSession(startId) : null), [startId]);
-  const moves = frameId ? frameAnimates(doc, frameId) : { motion: false, fills: false };
+  const moves = frameId ? frameAnimates(doc, frameId) : { motion: false, fills: false, sound: false };
   const clicks = startId ? hasClicks(doc, startId) : false;
   const videoOk = canEncodeVideo();
 
-  const [kind, setKind] = useState<SourceKind>(() => (moves.motion || moves.fills || !clicks ? 'FRAME' : 'PROTOTYPE'));
+  const [kind, setKind] = useState<SourceKind>(() => (moves.motion || moves.sound || moves.fills || !clicks ? 'FRAME' : 'PROTOTYPE'));
   const [chosenFormat, setFormat] = useState<AnimationFormat | 'SVG'>(() => (videoOk ? 'MP4' : 'GIF'));
   // SVG is only for a frame's timeline.
   const svgOk = kind === 'FRAME' && moves.motion;
@@ -108,6 +108,8 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
   const duration = Math.max(0.1, Number.parseFloat(seconds) || (natural ? natural.duration / 1000 : 3)) * 1000;
   const pixels = natural ? outputSize(natural.size, scale, format !== 'GIF' && format !== 'SVG') : null;
   const vector = format === 'SVG';
+  // A prototype can go to any frame that has sound.
+  const silent = (format === 'GIF' || vector) && (kind === 'FRAME' ? moves.sound : documentHasSound(doc));
   const formatLabel = vector ? 'SVG' : (ANIMATION_FORMATS.find((entry) => entry.id === format)?.label ?? format);
   const effectiveFps = format === 'GIF' ? Math.min(50, fps) : fps;
   const name = frameId ? (doc.nodes[frameId]?.name ?? 'animation') : 'animation';
@@ -143,7 +145,7 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
         },
       },
       { signal: controller.signal, onProgress: setProgress },
-    ).then((file) => ({ ...file, note: `${file.frames} frames` }));
+    ).then((file) => ({ ...file, note: [`${file.frames} frames`, ...(file.soundCodec ? ['with sound'] : []), ...file.warnings.map((warning) => warning.replace(/\.$/, ''))].join('; ') }));
     made
       .then((file) => {
         downloadBytes(file.name, file.mimeType, file.bytes);
@@ -207,7 +209,7 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
           </select>
         </label>
         <fieldset className="m-0 flex flex-col gap-0.5 border-0 p-0" aria-label="What to export">
-          {radio('FRAME', 'Frame animation', frameId !== null, moves.motion ? 'Its timeline, with shader fills, videos and GIFs playing.' : moves.fills ? 'Its shader fills, videos and GIFs playing.' : 'It has no timeline or moving fills: a still video.')}
+          {radio('FRAME', 'Frame animation', frameId !== null, moves.motion ? 'Its timeline, with shader fills, videos and GIFs playing.' : moves.sound ? 'The sound on its timeline, with a still picture.' : moves.fills ? 'Its shader fills, videos and GIFs playing.' : 'It has no timeline or moving fills: a still video.')}
           {radio('PROTOTYPE', 'Prototype flow', startId !== null, clicks ? 'Played from this frame: each interaction clicked in turn, with its transition.' : 'No click interactions start here.')}
           {radio('SESSION', 'Recorded session', session !== null, session ? `Recorded ${new Date(session.recordedAt).toLocaleString(dateLocale())}, ${Math.round(session.duration / 1000)} s.` : 'Present the prototype from this frame and press Record to make one.')}
         </fieldset>
@@ -281,6 +283,7 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
         </div>
         <p className="m-0 text-[11px] text-faint">
           {pixels ? `${pixels.width} × ${pixels.height} px, ${frameCount(duration, effectiveFps)} frames.` : 'Choose a frame.'}
+          {silent && ` ${formatLabel} files have no sound: export an MP4 or WebM video to keep it.`}
           {!videoOk && ' This browser cannot encode video (no WebCodecs); GIF still works.'}
         </p>
         {progress && (

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  addMotionSound,
   buildStage,
+  createId,
   deleteKeyframe,
   getPageIdOf,
   isLayer,
@@ -14,6 +16,8 @@ import {
   bindMotionTiming,
   bindSegmentEasing,
   keyframeTime,
+  newMotionSound,
+  SOUND_ACCEPT,
   STAGE_ID,
   valueAt,
   MOTION_PROPERTIES,
@@ -35,8 +39,12 @@ import { NumberField } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { activeTimelineFrame } from '../../state/motionPose';
+import { importSound, soundBankOf } from '../../state/sounds';
+import { SoundError, SoundPlayback } from '../../engine/media/sounds';
+import { pickFile } from '../../persistence/diskIO';
 import { EasingEditor, VariableSelect } from './EasingEditor';
 import { PresetBar } from './PresetBar';
+import { SoundRows } from './SoundRows';
 import { SplitRow, withRoomForSplits } from './SplitRow';
 import { StyleUses } from './StyleUses';
 import { getTimeline, setTimeline, subscribeTimeline, type TimelineState } from '../../state/timeline';
@@ -66,7 +74,7 @@ const TRIGGER_LABELS: Record<MotionTrigger, string> = { NONE: 'On "Play animatio
 type Selected = { nodeId: NodeId; property: MotionProperty; time: number } | null;
 
 export function TimelinePanel() {
-  const { store } = useEditorContext();
+  const { store, storage } = useEditorContext();
   const doc = useEditor((s) => s.doc);
   const selection = useEditor((s) => s.selection);
   const pageId = useEditor((s) => s.pageId);
@@ -79,6 +87,13 @@ export function TimelinePanel() {
   const [selected, setSelected] = useState<Selected>(null);
   const lane = useRef<HTMLDivElement>(null);
   const [presets, setPresets] = useState(false);
+  const bank = useMemo(() => soundBankOf(storage), [storage]);
+  const playback = useMemo(() => new SoundPlayback(bank), [bank]);
+  useEffect(() => () => playback.dispose(), [playback]);
+  const [soundId, setSoundId] = useState<string | null>(null);
+  const [soundNote, setSoundNote] = useState<{ text: string; wrong: boolean } | null>(null);
+  const motionNow = useRef(motion);
+  motionNow.current = motion;
 
   // The panel stays on its frame while nothing is selected; without the panel nothing plays or records.
   const frameId = frame?.id ?? null;
@@ -90,28 +105,46 @@ export function TimelinePanel() {
     store.getState().apply(title, (d) => patchNodes(d, { [frame.id]: { motion: next } as Partial<FrameNode> }));
   };
 
+  const sounding = (motion.sounds ?? []).length > 0;
   // Playing: the playhead moves with the clock, round again when it loops.
   useEffect(() => {
     if (!playing) return;
     let last = performance.now();
     let handle = 0;
+    let gone = false;
+    /** How often it has gone round, for the sound, which knows no playhead. */
+    let rounds = 0;
     const step = (now: number): void => {
       // The latest playhead, read without making the effect start again.
       let next = getTimeline().time + (now - last);
       last = now;
       if (next >= motion.duration) {
-        if (motion.loop) next %= motion.duration;
-        else {
+        if (motion.loop) {
+          rounds += Math.floor(next / motion.duration);
+          next %= motion.duration;
+        } else {
           setTimeline({ time: motion.duration, playing: false });
           return;
         }
       }
       setTimeline({ time: next });
+      if (sounding) playback.sync([{ key: 'timeline', motion: motionNow.current, elapsed: rounds * motion.duration + next }]);
       handle = requestAnimationFrame(step);
     };
-    handle = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(handle);
-  }, [playing, motion.duration, motion.loop]);
+    const start = (): void => {
+      if (gone) return;
+      last = performance.now();
+      handle = requestAnimationFrame(step);
+    };
+    // The picture waits a moment for its sound, so that they start together.
+    if (sounding) void playback.prepare(motionNow.current).then(start);
+    else start();
+    return () => {
+      gone = true;
+      cancelAnimationFrame(handle);
+      if (sounding) playback.stop();
+    };
+  }, [playing, motion.duration, motion.loop, sounding, playback]);
 
   if (!frame) {
     return (
@@ -139,6 +172,25 @@ export function TimelinePanel() {
     if (value === undefined) return;
     write('Add keyframe', autoKey ? keyframeWithStart(frame.motion, layerId, property, time, value, currentValue(layer, property)) : setKeyframe(frame.motion, layerId, property, time, value));
     setSelected({ nodeId: layerId, property, time: keyframeTime(frame.motion, layerId, property, time) });
+  };
+  const addSound = async (file: File): Promise<void> => {
+    setSoundNote({ text: `Reading “${file.name}”…`, wrong: false });
+    try {
+      const made = await importSound(storage, bank, file);
+      store.getState().addAssets({ [made.hash]: made.info });
+      const id = createId();
+      // The timeline as it is now: reading the file took a while.
+      store.getState().apply('Add sound', (d) => {
+        const now = d.nodes[frame.id];
+        if (!isLayer(now) || now.type !== 'FRAME') return d;
+        const before = now.motion ?? { ...DEFAULT_MOTION, tracks: [] };
+        return patchNodes(d, { [frame.id]: { motion: addMotionSound(before, newMotionSound(id, made.hash, file.name, made.seconds, Math.min(getTimeline().time, before.duration - 1))) } as Partial<FrameNode> });
+      });
+      setSoundId(id);
+      setSoundNote(null);
+    } catch (error) {
+      setSoundNote({ text: error instanceof SoundError ? error.message : 'The sound could not be added.', wrong: true });
+    }
   };
   const chosen = selected ? motion.tracks.find((track) => track.nodeId === selected.nodeId && track.property === selected.property)?.keyframes.find((frameAt) => frameAt.time === selected.time) : undefined;
 
@@ -186,6 +238,9 @@ export function TimelinePanel() {
           </>
         )}
         <span className="flex-1" />
+        <button type="button" className="ev-button !h-7 !px-2.5" disabled={readOnly} title="Add an MP3, WAV, OGG, M4A or FLAC file at the playhead" onClick={() => void pickFile(SOUND_ACCEPT).then((file) => (file ? addSound(file) : undefined))}>
+          Add sound
+        </button>
         <button type="button" className="ev-button !h-7 !px-2.5" aria-expanded={presets} onClick={() => setPresets(!presets)}>
           Presets
         </button>
@@ -209,6 +264,16 @@ export function TimelinePanel() {
         </button>
       </header>
       {presets && <PresetBar doc={doc} frame={frame} selection={selection} time={time} disabled={readOnly} onApply={(next, title) => write(title, withRoomForSplits(doc, next))} onEdit={(title, fn) => store.getState().apply(title, fn)} />}
+      {soundNote && (
+        <div role="status" aria-label="Sound file" className={`flex flex-none items-center gap-2 border-b border-line px-3 py-1 ${soundNote.wrong ? 'text-[#e5484d]' : 'text-dim'}`}>
+          <span className="min-w-0 flex-1">{soundNote.text}</span>
+          {soundNote.wrong && (
+            <button type="button" className="ev-button !h-6 !px-2" onClick={() => setSoundNote(null)}>
+              OK
+            </button>
+          )}
+        </div>
+      )}
       <div className="flex min-h-0 flex-1">
         <MotionPreview doc={doc} frame={frame} time={time} />
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
@@ -223,13 +288,20 @@ export function TimelinePanel() {
               max={motion.duration}
               step={1}
               value={Math.min(time, motion.duration)}
-              onPointerDown={() => setTimeline({ scrubbing: true, playing: false })}
+              onPointerDown={() => {
+                if (sounding) playback.unlock();
+                setTimeline({ scrubbing: true, playing: false });
+              }}
               onPointerUp={() => setTimeline({ scrubbing: false })}
               onPointerCancel={() => setTimeline({ scrubbing: false })}
-              onChange={(event) => setTimeline({ time: Number(event.currentTarget.value), playing: false })}
+              onChange={(event) => {
+                const to = Number(event.currentTarget.value);
+                setTimeline({ time: to, playing: false });
+                if (sounding) playback.scrub(motion, to);
+              }}
             />
           </div>
-          {motion.tracks.length === 0 && <p className="px-3 py-2 text-dim">No keyframes yet. Select a layer, choose a property and move the playhead, then “Add keyframe”; change the layer and add another. Or turn on Auto-keyframe and change the layer, or use a preset.</p>}
+          {motion.tracks.length === 0 && !sounding && <p className="px-3 py-2 text-dim">No keyframes yet. Select a layer, choose a property and move the playhead, then “Add keyframe”; change the layer and add another. Or turn on Auto-keyframe and change the layer, or use a preset.</p>}
           <ul className="m-0 list-none p-0">
             {motion.tracks.map((track) => (
               <li key={`${track.nodeId}/${track.property}`} className="flex h-7 items-center gap-2 px-3" aria-label={`Track ${doc.nodes[track.nodeId]?.name ?? track.nodeId} ${MOTION_PROPERTY_LABELS[track.property]}`}>
@@ -275,6 +347,7 @@ export function TimelinePanel() {
               </li>
             ))}
           </ul>
+          <SoundRows doc={doc} motion={motion} time={time} bank={bank} disabled={readOnly} selected={soundId} onSelect={setSoundId} onChange={write} />
           <SplitRow doc={doc} frame={frame} motion={motion} selection={selection} disabled={readOnly} onChange={write} />
           <StyleUses doc={doc} motion={motion} nodeIds={selection.length > 0 ? selection : [frame.id]} disabled={readOnly} onChange={write} />
           {selected && chosen && (
@@ -347,7 +420,7 @@ export function MotionSummary({ layer }: { layer: LayerNode }) {
   const motion = layer.type === 'FRAME' ? layer.motion : undefined;
   return (
     <div className="flex items-center gap-2">
-      <span className="min-w-0 flex-1 text-dim">{motion ? `${motion.tracks.length} track${motion.tracks.length === 1 ? '' : 's'}, ${motion.duration} ms${motion.loop ? ', loops' : ''}` : 'No animation yet'}</span>
+      <span className="min-w-0 flex-1 text-dim">{motion ? `${motion.tracks.length} track${motion.tracks.length === 1 ? '' : 's'}${(motion.sounds ?? []).length > 0 ? `, ${(motion.sounds ?? []).length} sound${(motion.sounds ?? []).length === 1 ? '' : 's'}` : ''}, ${motion.duration} ms${motion.loop ? ', loops' : ''}` : 'No animation yet'}</span>
       <button type="button" className="ev-button !h-7 !px-2.5" aria-pressed={open} onClick={() => setTimeline({ open: !open, playing: false })}>
         {open ? 'Hide timeline' : 'Open timeline'}
       </button>
