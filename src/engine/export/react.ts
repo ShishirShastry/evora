@@ -49,5 +49,7 @@ export async function exportReactFiles(doc: Document, id: NodeId, options: React
       failed.add(drawing.path);
     }
   }
-  return { name: source.name, files, notes: [...source.notes, ...[...failed].map((path) => `${path} could not be made. The code asks for it, so put a picture of your own there.`)] };
+  const notes = [...source.notes];
+  for (const path of failed) notes.push(`${path} could not be made. The code asks for it, so put a picture of your own there.`);
+  return { name: source.name, files, notes };
 }

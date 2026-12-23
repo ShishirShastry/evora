@@ -139,7 +139,7 @@ class Transformer {
     while (this.tok.kind !== 'end') this.statement(true);
     const last = this.components.findLast((entry) => entry.exported) ?? this.components.at(-1);
     const chosen = this.chosen ?? last;
-    if (!chosen) this.fail('There is no component here. Write a function whose name starts with a capital letter, such as: export default function Card() { return <p>Hello</p>; }', this.source.length);
+    if (!chosen) this.mistake('There is no component here. Write a function whose name starts with a capital letter, such as: export default function Card() { return <p>Hello</p>; }', this.source.length);
     const own = this.components.find((entry) => entry.name === chosen.name) ?? chosen;
     const parameter = this.functions.filter((entry) => entry.start >= own.start && entry.start < own.end).sort((a, b) => a.start - b.start)[0] ?? null;
     const annotation = 'annotation' in own ? (own as { annotation: TypeShape | null }).annotation : null;
@@ -166,14 +166,14 @@ class Transformer {
 
   // Errors, edits and going back.
 
-  private fail(message: string, at = this.tok.start): never {
+  private mistake(message: string, at = this.tok.start): never {
     const before = this.source.slice(0, at);
     const start = before.lastIndexOf('\n') + 1;
     throw new CodeSyntaxError(message, before.split('\n').length, at - start + 1);
   }
 
   private unexpected(): never {
-    return this.fail(this.tok.kind === 'end' ? 'The code ends too early: something is not closed.' : `Unexpected ${this.tok.kind === 'string' ? 'text' : `“${this.tok.text.slice(0, 40)}”`}.`);
+    return this.mistake(this.tok.kind === 'end' ? 'The code ends too early: something is not closed.' : this.tok.kind === 'string' ? 'Unexpected text.' : `Unexpected “${this.tok.text.slice(0, 40)}”.`);
   }
 
   private replace(start: number, end: number, text: string): Edit {
@@ -247,7 +247,7 @@ class Transformer {
         while (at < source.length && !isLineEnd(source[at] as string)) at++;
       } else if (c === '/' && source[at + 1] === '*') {
         const end = source.indexOf('*/', at + 2);
-        if (end < 0) this.fail('This comment is not closed.', at);
+        if (end < 0) this.mistake('This comment is not closed.', at);
         if (/[\n\r\u2028\u2029]/.test(source.slice(at, end))) nl = true;
         at = end + 2;
       } else if (SPACE.test(c)) {
@@ -277,7 +277,7 @@ class Transformer {
   }
 
   private read(from: number): Token {
-    if (++this.count > MOST_TOKENS) this.fail('This code is too long to be read.', 0);
+    if (++this.count > MOST_TOKENS) this.mistake('This code is too long to be read.', 0);
     const { source } = this;
     const { at, nl } = this.skipSpace(from);
     const token = (kind: TokenKind, end: number): Token => ({ kind, text: source.slice(at, end), start: at, end, nl });
@@ -288,7 +288,7 @@ class Transformer {
     if (/\d/.test(c) || (c === '.' && /\d/.test(source[at + 1] ?? ''))) {
       const number = /^(?:0[xX][\da-fA-F_]+n?|0[oO][0-7_]+n?|0[bB][01_]+n?|(?:\d[\d_]*)?(?:\.[\d_]*)?(?:[eE][+-]?\d[\d_]*)?n?)/.exec(source.slice(at, at + 400)) as RegExpExecArray;
       const end = at + number[0].length;
-      if (this.identifierEnd(end) > end) this.fail('This number is not written right.', at);
+      if (this.identifierEnd(end) > end) this.mistake('This number is not written right.', at);
       return token('number', end);
     }
     if (c === '#') {
@@ -297,7 +297,7 @@ class Transformer {
     }
     const end = this.identifierEnd(at);
     if (end > at) return token('name', end);
-    if (c === '@') this.fail('Decorators cannot be used here.', at);
+    if (c === '@') this.mistake('Decorators cannot be used here.', at);
     const three = source.slice(at, at + 3);
     for (const punct of PUNCTUATORS) {
       if (!three.startsWith(punct)) continue;
@@ -305,7 +305,7 @@ class Transformer {
       return token('punct', at + punct.length);
     }
     if ('{}()[];,<>+-*/%&|^!~?:=.'.includes(c)) return token('punct', at + 1);
-    return this.fail(`Unexpected “${String.fromCodePoint(source.codePointAt(at) as number)}”.`, at);
+    return this.mistake(`Unexpected “${String.fromCodePoint(source.codePointAt(at) as number)}”.`, at);
   }
 
   private stringEnd(at: number): number {
@@ -319,7 +319,7 @@ class Transformer {
         i++;
       } else if (c === '\n' || c === '\r') break;
     }
-    return this.fail('This text is not closed: its last quotation mark is missing.', at);
+    return this.mistake('This text is not closed: its last quotation mark is missing.', at);
   }
 
   private is(text: string): boolean {
@@ -333,7 +333,7 @@ class Transformer {
   }
 
   private expect(text: string): void {
-    if (!this.take(text)) this.fail(this.tok.kind === 'end' ? `The code ends too early: “${text}” is missing.` : `“${text}” was expected here, not “${this.tok.text.slice(0, 40)}”.`);
+    if (!this.take(text)) this.mistake(this.tok.kind === 'end' ? `The code ends too early: “${text}” is missing.` : `“${text}” was expected here, not “${this.tok.text.slice(0, 40)}”.`);
   }
 
   /** `>` is read alone, since types end with it; in an expression it may be part of a longer one. */
@@ -356,9 +356,9 @@ class Transformer {
     return this.tok.kind === 'end';
   }
 
-  private name(what = 'A name'): string {
+  private name(ofFunction = false): string {
     const { kind, text } = this.tok;
-    if (kind !== 'name' || RESERVED.has(text)) this.fail(kind === 'end' ? 'The code ends too early: something is not closed.' : `${what} was expected here, not “${text.slice(0, 40)}”.`);
+    if (kind !== 'name' || RESERVED.has(text)) this.mistake(kind === 'end' ? 'The code ends too early: something is not closed.' : `${ofFunction ? 'The name of a function' : 'A name'} was expected here, not “${text.slice(0, 40)}”.`);
     this.next();
     return text;
   }
@@ -452,7 +452,7 @@ class Transformer {
           if (this.take('finally')) this.block();
           return;
         case 'return':
-          if (this.depth === 0) this.fail('“return” can only be used in a function.');
+          if (this.depth === 0) this.mistake('“return” can only be used in a function.');
           this.next();
           if (!this.is(';') && !this.is('}') && !this.tok.nl && !this.ended()) this.expression();
           return this.semicolon();
@@ -470,12 +470,12 @@ class Transformer {
           return this.semicolon();
         case 'import':
           if (this.peek().text !== '(' && this.peek().text !== '.') {
-            if (!top) this.fail('“import” can only be used at the top of the code.');
+            if (!top) this.mistake('“import” can only be used at the top of the code.');
             return this.importStatement();
           }
           break;
         case 'export':
-          if (!top) this.fail('“export” can only be used at the top of the code.');
+          if (!top) this.mistake('“export” can only be used at the top of the code.');
           return this.exportStatement();
         case 'enum':
           return this.noEnum();
@@ -494,7 +494,7 @@ class Transformer {
           return void this.classDeclaration(top);
         }
         if (text === 'declare') return this.declared(start);
-        if (text === 'namespace' || text === 'module') this.fail('Namespaces cannot be used here.');
+        if (text === 'namespace' || text === 'module') this.mistake('Namespaces cannot be used here.');
       }
     }
     this.expression();
@@ -502,7 +502,7 @@ class Transformer {
   }
 
   private noEnum(): never {
-    return this.fail("“enum” cannot be used here. A choice of texts does the same: type Tone = 'calm' | 'loud'.");
+    return this.mistake("“enum” cannot be used here. A choice of texts does the same: type Tone = 'calm' | 'loud'.");
   }
 
   /** What was read since `start` is only about types: a semicolon is left of it. */
@@ -615,7 +615,7 @@ class Transformer {
         this.assignment();
         // A constant is a component when it is a function, or one of React's wrappers around one.
         made = this.functions.some((entry) => entry.start === from) || /^(?:React\s*\.\s*)?(?:memo|forwardRef)\b/.test(this.source.slice(from, from + 60));
-      } else if (!declared && kind === 'punct' && !inLoop) this.fail('“=” was expected here.');
+      } else if (!declared && kind === 'punct' && !inLoop) this.mistake('“=” was expected here.');
       if (top && kind === 'name' && made) this.candidate(name, start, annotation);
     } while (this.take(','));
   }
@@ -630,9 +630,9 @@ class Transformer {
     const { start } = this.tok;
     this.next();
     const from = (): string => {
-      if (this.tok.kind !== 'string') this.fail('The name of a module was expected here, in quotation marks.');
+      if (this.tok.kind !== 'string') this.mistake('The name of a module was expected here, in quotation marks.');
       const module = this.source.slice(this.tok.start + 1, this.tok.end - 1);
-      if (!REACT_MODULES.has(module)) this.fail(`“${module.slice(0, 60)}” cannot be imported: only “react” and “react-dom” are here.`);
+      if (!REACT_MODULES.has(module)) this.mistake(`“${module.slice(0, 60)}” cannot be imported: only “react” and “react-dom” are here.`);
       this.next();
       return module;
     };
@@ -736,14 +736,14 @@ class Transformer {
       this.next();
       const types = this.take('type');
       const names = this.specifiers();
-      if (this.is('from')) this.fail('Other modules cannot be used here.');
+      if (this.is('from')) this.mistake('Other modules cannot be used here.');
       if (!this.take(';') && !this.tok.nl && !this.ended()) this.unexpected();
       this.replace(start, this.last, ';');
       const chosen = names.find((entry) => entry.to === 'default');
       if (chosen && !types) this.chosen = { name: chosen.from, start: 0, end: 0 };
       return;
     }
-    if (after.text === '*' || after.text === '=' || after.text === 'as') this.fail('Other modules cannot be used here.', after.start);
+    if (after.text === '*' || after.text === '=' || after.text === 'as') this.mistake('Other modules cannot be used here.', after.start);
     this.next();
     this.erase(start, end);
     if (this.is('{') || this.tok.kind !== 'name' || !/^(?:var|let|const|function|async|class|type|interface|abstract|declare|enum|namespace)$/.test(this.tok.text)) this.unexpected();
@@ -760,7 +760,7 @@ class Transformer {
     this.take('async');
     this.next();
     const generator = this.take('*');
-    const name = this.is('(') || this.is('<') ? null : this.name('The name of a function');
+    const name = this.is('(') || this.is('<') ? null : this.name(true);
     const hasBody = this.functionRest(start, name, generator, true);
     if (!hasBody) {
       if (!declared && !this.tok.nl && !this.is(';') && this.tok.kind !== 'end') this.expect('{');
@@ -816,7 +816,7 @@ class Transformer {
           continue;
         }
         if (this.tok.kind === 'name' && MODIFIERS.has(this.tok.text) && ['name', 'punct'].includes(this.peek().kind) && !/^[,)=:?]$/.test(this.peek().text)) {
-          this.fail(isConstructor ? `“${this.tok.text}” cannot be used before a parameter here. Declare a field and set it in the constructor.` : `Unexpected “${this.tok.text}”.`);
+          this.mistake(isConstructor ? `“${this.tok.text}” cannot be used before a parameter here. Declare a field and set it in the constructor.` : `Unexpected “${this.tok.text}”.`);
         }
         this.take('...');
         const fields = this.binding();
@@ -1036,7 +1036,7 @@ class Transformer {
   }
 
   private arrowBody(): void {
-    if (this.tok.nl) this.fail('“=>” has to be on the same line as what is before it.');
+    if (this.tok.nl) this.mistake('“=>” has to be on the same line as what is before it.');
     this.expect('=>');
     if (this.is('{')) this.functionBody(false);
     else {
@@ -1221,7 +1221,7 @@ class Transformer {
         return;
       }
       if (text === 'class') return void this.classDeclaration(false);
-      if (text === 'import') this.fail('Nothing can be loaded here: “import()” and “import.meta” cannot be used.');
+      if (text === 'import') this.mistake('Nothing can be loaded here: “import()” and “import.meta” cannot be used.');
       if (RESERVED.has(text) && !VALUES.has(text)) this.unexpected();
       return this.next();
     }
@@ -1251,7 +1251,7 @@ class Transformer {
     let inClass = false;
     for (let i = start + 1; ; i++) {
       const c = source[i];
-      if (c === undefined || isLineEnd(c)) this.fail('This regular expression is not closed.', start);
+      if (c === undefined || isLineEnd(c)) this.mistake('This regular expression is not closed.', start);
       if (c === '\\') i++;
       else if (c === '[') inClass = true;
       else if (c === ']') inClass = false;
@@ -1297,7 +1297,7 @@ class Transformer {
     let at = this.tok.end;
     for (;;) {
       const c = source[at];
-      if (c === undefined) this.fail('This template is not closed: its last ` is missing.', start);
+      if (c === undefined) this.mistake('This template is not closed: its last ` is missing.', start);
       if (c === '\\') at += 2;
       else if (c === '`') return this.goTo(at + 1);
       else if (c === '$' && source[at + 1] === '{') {
@@ -1315,11 +1315,11 @@ class Transformer {
   /** An element that starts at `<`; gives where it ends. */
   private element(start: number): number {
     const { source } = this;
-    if (++this.count > MOST_TOKENS) this.fail('This code is too long to be read.', 0);
+    if (++this.count > MOST_TOKENS) this.mistake('This code is too long to be read.', 0);
     let at = this.skipSpace(start + 1).at;
     const opening = this.elementName(at);
     const tag = source.slice(at, opening).replace(/\s+/g, '');
-    if (tag === '' && source[at] !== '>') this.fail('The name of an element was expected here. For “less than”, put a value before it.', at);
+    if (tag === '' && source[at] !== '>') this.mistake('The name of an element was expected here. For “less than”, put a value before it.', at);
     at = opening;
     const isText = /^[a-z][^.]*$/.test(tag) || tag.includes('-') || tag.includes(':');
     const head = this.replace(start, at, `__evora.h(${tag === '' ? '__evora.Fragment' : isText ? quoted(tag) : tag}, `);
@@ -1333,7 +1333,7 @@ class Transformer {
     for (;;) {
       at = this.skipSpace(at).at;
       const c = source[at];
-      if (c === undefined) this.fail(`<${tag}> is not closed.`, start);
+      if (c === undefined) this.mistake(`<${tag}> is not closed.`, start);
       if (c === '>' || (c === '/' && source[this.skipSpace(at + 1).at] === '>')) break;
       if (tag === '') this.unexpectedAt(at);
       some = true;
@@ -1351,7 +1351,7 @@ class Transformer {
   }
 
   private unexpectedAt(at: number): never {
-    return this.fail(`Unexpected “${String.fromCodePoint(this.source.codePointAt(at) as number)}”.`, at);
+    return this.mistake(`Unexpected “${String.fromCodePoint(this.source.codePointAt(at) as number)}”.`, at);
   }
 
   /** The end of an element's name: `div`, `my-part`, `svg:path`, `Menu.Item`. */
@@ -1369,7 +1369,7 @@ class Transformer {
     if (end === at) return at;
     while (this.source[end] === '.' || this.source[end] === ':') {
       const after = part(end + 1);
-      if (after === end + 1) this.fail('A name was expected here.', after);
+      if (after === end + 1) this.mistake('A name was expected here.', after);
       end = after;
     }
     return end;
@@ -1379,7 +1379,7 @@ class Transformer {
     const { source } = this;
     if (source[at] === '{') {
       this.goTo(at + 1);
-      if (!this.is('...')) this.fail('Properties are written name={value}, or {...values} for all of an object.');
+      if (!this.is('...')) this.mistake('Properties are written name={value}, or {...values} for all of an object.');
       this.next();
       this.inside(() => this.assignment());
       if (!this.is('}')) this.expect('}');
@@ -1403,20 +1403,20 @@ class Transformer {
     const c = source[value];
     if (c === '"' || c === "'") {
       const close = source.indexOf(c, value + 1);
-      if (close < 0) this.fail('This text is not closed: its last quotation mark is missing.', value);
+      if (close < 0) this.mistake('This text is not closed: its last quotation mark is missing.', value);
       this.replace(value, close + 1, quoted(jsxAttribute(source.slice(value + 1, close))));
       return close + 1;
     }
     if (c === '{') return this.container(value, '(', false);
     if (c === '<') return this.element(value);
-    return this.fail('A value was expected here: text in quotation marks, or {something}.', value);
+    return this.mistake('A value was expected here: text in quotation marks, or {something}.', value);
   }
 
   /** `{…}` as a value; gives where it ends. */
   private container(at: number, before: string, mayBeEmpty: boolean): number {
     this.goTo(at + 1);
     if (this.is('}')) {
-      if (!mayBeEmpty) this.fail('There has to be a value between { and }.');
+      if (!mayBeEmpty) this.mistake('There has to be a value between { and }.');
       const { end } = this.tok;
       this.erase(at, end);
       return end;
@@ -1440,7 +1440,7 @@ class Transformer {
     for (;;) {
       let end = at;
       while (end < source.length && source[end] !== '<' && source[end] !== '{') {
-        if (source[end] === '>' || source[end] === '}') this.fail(`Write {'${source[end]}'} for “${source[end]}” in text.`, end);
+        if (source[end] === '>' || source[end] === '}') this.mistake(`Write {'${source[end]}'} for “${source[end]}” in text.`, end);
         end++;
       }
       if (end > at) {
@@ -1448,7 +1448,7 @@ class Transformer {
         this.replace(at, end, text === '' ? '' : `, ${quoted(text)}`);
       }
       at = end;
-      if (at >= source.length) this.fail(tag === '' ? '<> is not closed: </> is missing.' : `<${tag}> is not closed: </${tag}> is missing.`, opened);
+      if (at >= source.length) this.mistake(tag === '' ? '<> is not closed: </> is missing.' : `<${tag}> is not closed: </${tag}> is missing.`, opened);
       if (source[at] === '{') {
         // Between the parentheses of the element, where a comma comes before each child.
         at = this.container(at, ', (', true);
@@ -1460,8 +1460,8 @@ class Transformer {
         const nameEnd = this.elementName(nameAt);
         const name = source.slice(nameAt, nameEnd);
         const close = this.skipSpace(nameEnd).at;
-        if (name !== tag) this.fail(`</${name}> does not fit <${tag}>, which is open here.`, at);
-        if (source[close] !== '>') this.fail('“>” was expected here.', close);
+        if (name !== tag) this.mistake(`</${name}> does not fit <${tag}>, which is open here.`, at);
+        if (source[close] !== '>') this.mistake('“>” was expected here.', close);
         this.replace(at, close + 1, ')');
         return close + 1;
       }
@@ -1518,7 +1518,7 @@ class Transformer {
   private noConditional = false;
 
   private type(): TypeShape {
-    if (++this.count > MOST_TOKENS) this.fail('This code is too long to be read.', 0);
+    if (++this.count > MOST_TOKENS) this.mistake('This code is too long to be read.', 0);
     if (this.startsFunctionType()) return this.functionType();
     const checked = this.union();
     if (this.noConditional || !this.is('extends') || this.tok.nl) return checked;
@@ -1676,9 +1676,9 @@ class Transformer {
         return OTHER;
       }
       if (this.is('{')) return this.insideType(() => this.objectType());
-      this.fail(this.tok.text === '' ? 'A type was expected here.' : `A type was expected here, not “${text}”.`);
+      this.mistake(this.tok.text === '' ? 'A type was expected here.' : `A type was expected here, not “${text}”.`);
     }
-    if (kind !== 'name') this.fail('A type was expected here.');
+    if (kind !== 'name') this.mistake('A type was expected here.');
     if (text === 'true' || text === 'false') {
       this.next();
       return { kind: 'value', value: text === 'true' };
@@ -1693,7 +1693,7 @@ class Transformer {
       this.next();
       return { kind: 'name', name: text, args: [] };
     }
-    if (RESERVED.has(text)) this.fail(`A type was expected here, not “${text}”.`);
+    if (RESERVED.has(text)) this.mistake(`A type was expected here, not “${text}”.`);
     return this.typeName();
   }
 

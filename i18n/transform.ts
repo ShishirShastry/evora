@@ -1,7 +1,7 @@
 import MagicString from 'magic-string';
 import { parseSync, type ESTree } from 'vite';
 import {
-  CODE_CONSTANTS, CODE_PROPERTIES, CONSTANTS_ONLY, DESKTOP, INTERFACE, LIBRARY, MEANINGS, NAME_TABLES, SKIPPED, TEXT_ARGUMENTS, TEXT_ATTRIBUTES, TEXT_CONSTANTS, TEXT_ERRORS, WARNING_ARGUMENTS, WORD_ARGUMENTS, hasWords, readsAsRemark, readsAsWords,
+  CODE_CONSTANTS, CODE_PROPERTIES, CONSTANTS_ONLY, DESKTOP, INTERFACE, LIBRARY, MEANINGS, MESSAGE_ARGUMENTS, NAME_TABLES, SKIPPED, TEXT_ARGUMENTS, TEXT_ATTRIBUTES, TEXT_CONSTANTS, TEXT_ERRORS, WARNING_ARGUMENTS, WORD_ARGUMENTS, hasWords, readsAsRemark, readsAsWords,
 } from './rules.ts';
 
 /**
@@ -448,6 +448,7 @@ export function transformSource(file: string, source: string, runtime = '/src/i1
         const shown = type === 'NewExpression' ? (TEXT_ERRORS.test(name) ? [0, 1] : []) : Object.hasOwn(table, name) ? (table[name] as readonly number[]) : [];
         (node.arguments as Node[]).forEach((argument, index) => {
           if (inInterface && Object.hasOwn(WORD_ARGUMENTS, name) && WORD_ARGUMENTS[name]?.includes(index)) show(argument);
+          else if (!inInterface && Object.hasOwn(MESSAGE_ARGUMENTS, name) && MESSAGE_ARGUMENTS[name]?.includes(index)) show(argument);
           else if (!shown.includes(index)) visitCode(argument);
           else show(argument, type === 'NewExpression' || !inInterface ? readsAsRemark : readsAsWords);
         });

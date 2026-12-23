@@ -28,17 +28,20 @@ export const TEXT_ARGUMENTS: Record<string, readonly number[]> = {
   setError: [0], setNotice: [0], setProblem: [0], setSaid: [0], setNote: [0], setHint: [0], setCopied: [0], setExported: [0], setMessage: [0],
   doing: [0], toast: [0], say: [0], said: [0], notify: [0], act: [1], save: [1], onDone: [0], openShare: [0],
   radio: [1, 2, 3], commandItem: [3], openBelow: [2], percent: [1, 2], limit: [1], ring: [0], value: [0], group: [0], push: [0], unshift: [0], booleanCommand: [1], nudgeCommand: [1], toolCommand: [1], tool: [1],
-  alignCommand: [2], simulationCommand: [1], button: [1], item: [1], section: [0], shared: [0], command: [1], plain: [1], message: [0, 1], failed: [0],
+  alignCommand: [2], report: [0], simulationCommand: [1], button: [1], item: [1], section: [0], shared: [0], command: [1], plain: [1], message: [0, 1], failed: [0],
 };
 
 /** The same, for functions given single words that need not begin with a capital. */
-export const WORD_ARGUMENTS: Record<string, readonly number[]> = { plural: [1, 2] };
+export const WORD_ARGUMENTS: Record<string, readonly number[]> = { plural: [1, 2], spoken: [0] };
 
 /** Errors whose message people read. The plugin and widget errors are for the authors of plugins, and stay in English. */
-export const TEXT_ERRORS = /^(Error|ApiError|ExportError|FileFormatError|FormatImportError|PdfImportError|PdfPasswordError|SvgImportError|SketchError|FigError|LiveError|DirectoryError|InflateLimitError|HttpError)$/;
+export const TEXT_ERRORS = /^(Error|ApiError|ExportError|FileFormatError|FormatImportError|PdfImportError|PdfPasswordError|SvgImportError|SoundError|CodeSyntaxError|SketchError|FigError|LiveError|DirectoryError|InflateLimitError|HttpError)$/;
 
 /** In `src/core`, `src/engine`, `src/persistence` and `src/collab`, functions that note what an import or export could not do. */
 export const WARNING_ARGUMENTS: Record<string, readonly number[]> = { miss: [0], warnOnce: [1], add: [0], push: [0], warn: [0], note: [0] };
+
+/** Functions in those files that are only ever given a message for people, which may have code in it. */
+export const MESSAGE_ARGUMENTS: Record<string, readonly number[]> = { mistake: [0] };
 
 /** Files where the rules for the interface apply in full. */
 export const INTERFACE = /^src\/((ui|state)\/|collab\/(versions|libraries|live)\.ts$|core\/dev\/inspect\.ts$)/;
@@ -47,7 +50,7 @@ export const LIBRARY = /^(src\/(core|engine|persistence|collab|plugins)\/|server
 /** The desktop app's main process. It is not built by Vite: its dialogs and menus translate finished texts (`electron/words.ts`), so its texts are only listed. */
 export const DESKTOP = /^electron\/(main|appProtocol|menu|menuSpec|files|auth|hostServer|updates|updateNotice)\.ts$/;
 /** Library files whose texts are code or data, but for the constants below. */
-export const CONSTANTS_ONLY = /^src\/plugins\/|^src\/core\/(dev|tokens|math)\/(?!inspect\.ts)|^src\/core\/(prototype\/(motion|expression)|text\/rangeTokens|ops\/nodes)\.ts$|^src\/engine\/(input\/|video\/(mp4|webm|frameSources|gif\.worker|gifClient)\.ts$)|^src\/persistence\/(thumbnails|formats\/psd)\.ts$/;
+export const CONSTANTS_ONLY = /^src\/plugins\/|^src\/core\/(dev|tokens|math)\/(?!inspect\.ts|reactExport\.ts)|^src\/core\/(prototype\/(motion|expression)|text\/rangeTokens|ops\/nodes)\.ts$|^src\/engine\/(input\/|video\/(mp4|webm|frameSources|gif\.worker|gifClient)\.ts$)|^src\/persistence\/(thumbnails|formats\/psd)\.ts$/;
 /** Tables of names in library files that the interface shows. */
 export const TEXT_CONSTANTS = /^(NOTES|REASONS|IMPORT_TITLES|DEVICE_FAMILY_LABELS|MOTION_PROPERTY_LABELS|ANNOTATION_PROPERTY_LABELS|ANNOTATION_LABELS|STATUS_TEXT|PERMISSION_LABELS|KIND_LABELS|IN_TRASH_MESSAGE)$/;
 /** Tables in the interface's own files whose every value is a name to show. */
@@ -82,6 +85,7 @@ export const MEANINGS: Record<string, Record<string, string>> = {
   'src/ui/panels/FontPicker.tsx': { variable: 'kind of font' },
   'src/ui/panels/TokenSections.tsx': { '{0} styles': 'heading: the styles of one kind, such as Text' },
   'src/ui/editor/AnimationExportDialog.tsx': { Normal: 'quality' },
+  'src/ui/reader/describe.ts': { component: 'kind of layer, read out', image: 'kind of layer, read out' },
   'src/ui/panels/blendNames.ts': { Screen: 'blend mode', Overlay: 'blend mode', Color: 'blend mode' },
   'src/ui/panels/ShapeExtrasSections.tsx': { Type: 'kind of mask' },
   'src/ui/editor/LibraryWorkflows.tsx': { New: 'state: added', Before: 'the version before', After: 'the version after' },
@@ -96,7 +100,7 @@ export const MEANINGS: Record<string, Record<string, string>> = {
 const CODE_WORDS = /^(px|rem|em|pt|dp|sp|ms|fps|iOS|sRGB|Aa|ab|Alt|Meta|Control|Evora|Android|Framer|Photoshop|X-Evora-Token|center, center|transparent, transparent|https?:\/\/\S*(\s+https?:\/\/\S*)*|https:\/\/, mailto:, #layer)$/;
 
 /** A CSS rule, a selector, a media query or a `url()`, whose words are code. */
-const CODE_TEXT = /^(url\(|\[data-|input:not\(|\((prefers|forced)-)/;
+const CODE_TEXT = /^(url\(|\[data-|input:not\(|button, |\((prefers|forced)-)/;
 
 /** Whether a text has words in it at all: at least two letters in a row, once its placeholders are out. */
 export function hasWords(text: string): boolean {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CODE_MAX, codeOf, codePropsOf, isLayer, readComponent, sameCode, type LayerCode, type NodeId } from '../../core';
+import { translateMessage } from '../../i18n/translate';
 import { addCodeLayer, CODE_LAYER_EVENT, NEW_CODE, saveCode, type CodePicture } from '../../state/codeLayers';
 import { importImageFiles } from '../../state/images';
 import { captureCode } from '../code/capture';
@@ -81,10 +82,11 @@ export function CodeLayerDialog({ id, onClose }: { id: NodeId | null; onClose: (
     }
     setRun({ code, key: (run?.key ?? 0) + 1 });
   };
+  // The sandbox has no translations: it says things in English.
   const onMessage = useCallback((data: unknown) => {
     const message = data as { tag?: unknown; type?: unknown; message?: unknown; line?: unknown } | null;
     if (message?.tag !== CODE_MESSAGE || message.type !== 'error' || typeof message.message !== 'string') return;
-    const text = atLine(message.message.slice(0, 500), message.line);
+    const text = atLine(translateMessage(message.message.slice(0, 500)), message.line);
     setErrors((current) => (current.includes(text) || current.length >= 5 ? current : [...current, text]));
   }, []);
 
