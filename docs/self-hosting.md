@@ -15,6 +15,7 @@ Node and systemd, behind HTTPS, with backups and monitoring.
 - [Quick start with plain Node](#quick-start-with-plain-node)
 - [Configuration](#configuration)
 - [HTTPS and reverse proxies](#https-and-reverse-proxies)
+- [Audio calls](#audio-calls)
 - [Continue with Google](#continue-with-google)
 - [Forgotten passwords](#forgotten-passwords)
 - [Backups and restoring](#backups-and-restoring)
@@ -121,6 +122,9 @@ with a message saying which setting was wrong (exit code 1).
 | (variable only) | `EVORA_MAIL_FROM` | (email off) | The sender of that email: `noreply@example.com` or `Evora <noreply@example.com>`. Needed with `EVORA_SMTP_URL`, and both need `EVORA_PUBLIC_URL` for the links. |
 | (variable only) | `EVORA_MAIL_DAILY_LIMIT` | `100` | At most this many emails in any 24 hours, of every kind together; beyond it an email is not sent (the log says so) and nothing else changes. Keeps a relay billed by the message at its free tier. |
 | (variable only) | `EVORA_MAIL_HOURLY_LIMIT` | `30` | At most this many emails in any hour. |
+| (variable only) | `EVORA_CALL_SERVERS` | (none) | STUN and TURN servers that help people in an [audio call](#audio-calls) to connect, with commas between them: `stun:turn.example.com:3478,turn:turn.example.com:3478`. |
+| (variable only) | `EVORA_TURN_SECRET` | (none) | The `static-auth-secret` of the `turn:` servers above, needed with them. Only ever read from the environment, and never sent to anyone. |
+| (variable only) | `EVORA_STUN_PORT` | (off) | A UDP port, usually `3478`, on which this server itself tells devices the address they are seen at (STUN), for [audio calls](#audio-calls). |
 | `--fresh` | (flag only) | off | Empty the data folder first: for tests. Refused unless the folder is empty or holds an `evora.db`, so it never deletes some other folder named by mistake. |
 
 Examples:
@@ -235,6 +239,56 @@ anyone can write that header.
 A list is the safest: a request whose connection does not come from a listed
 proxy is never believed. Both nginx (`$proxy_add_x_forwarded_for`) and Caddy
 append the address they saw, as Evora expects.
+
+## Audio calls
+
+People in a shared file can talk to each other. The sound goes straight between
+their devices (WebRTC), never through this server, which only passes on the few
+messages they connect with. There is nothing to install, and the app contacts no
+other server for it unless you set one here.
+
+- **On one network** (an office, a home, a VPN) calls work as they are.
+- **Browsers give the microphone only to secure pages.** Serve Evora over
+  HTTPS (or use it at `localhost`). The desktop app works with any server.
+- **Between networks**, devices behind routers must first learn the address they
+  are seen at. Set `EVORA_STUN_PORT=3478` and let UDP port 3478 through the
+  firewall to this machine (with Docker, also publish it: `-p 3478:3478/udp`).
+  The app asks at the same host name it reaches Evora at, so that name must lead
+  to this machine: behind Cloudflare or another proxy elsewhere, UDP does not
+  arrive, and a STUN server of your own under another name is needed.
+- **Strict networks** (many companies' and mobile networks) allow no direct
+  connection at all. Those need a relay, a TURN server, through which the
+  encrypted sound passes. [coturn](https://github.com/coturn/coturn) is free
+  and can run on the same machine; it is also a STUN server. In
+  `/etc/turnserver.conf`:
+
+  ```
+  listening-port=3478
+  realm=evora.example.com
+  use-auth-secret
+  static-auth-secret=<a long random text, e.g. from: openssl rand -hex 32>
+  # No relaying to machines inside your own network:
+  no-multicast-peers
+  denied-peer-ip=10.0.0.0-10.255.255.255
+  denied-peer-ip=172.16.0.0-172.31.255.255
+  denied-peer-ip=192.168.0.0-192.168.255.255
+  denied-peer-ip=127.0.0.0-127.255.255.255
+  ```
+
+  Open UDP and TCP port 3478 and UDP ports 49152 to 65535, and give Evora:
+
+  ```
+  EVORA_CALL_SERVERS=stun:turn.example.com:3478,turn:turn.example.com:3478
+  EVORA_TURN_SECRET=<the same text>
+  ```
+
+  The secret stays on the server. Someone who joins a call gets a name and a
+  password made from it, which work for 12 hours. (Do not set
+  `EVORA_STUN_PORT` to a port coturn uses on the same machine.)
+
+People in a call can find out each other's network address, as in every call that
+goes directly between devices; the app says so before a person's first call.
+An owner of a file can switch its calls off in the **Share** dialog.
 
 ## Continue with Google
 

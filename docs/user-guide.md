@@ -1106,6 +1106,23 @@ The file header shows the connection: **Synced**, **Saving…**, **Connecting…
 
 **Links to a place.** **Edit ▸ Copy link to selection** (**Ctrl+L**, also in the layer menu) copies a link that opens the file with those layers selected and in view; with nothing selected, it links to the page. Right-click a page ▸ **Copy link to page**. Links look like `#/doc/<id>/node/<layer>` and `#/doc/<id>/page/<page>`.
 
+### Audio calls
+
+Talk with the people in a shared file without leaving it. Choose **Start call** (the microphone beside the avatars at the top of the right sidebar). The others see **Join call** with the number of people in it, and join with one click. Anyone who may open the file can join, guests too, but not people with a link that opens only the prototype.
+
+- **The call bar**, at the top left of the canvas, shows who is in the call. A green ring round an avatar means that person is speaking; a crossed-out microphone means they are muted.
+- **Mute** with the microphone button or **Ctrl+Shift+M** (⌘⇧M on a Mac), which also works while you type.
+- The arrow beside it opens **Call settings**: which **Microphone** and **Speaker** to use, and **Join calls muted**. They are remembered on this device.
+- **Leave** ends the call for you. So does closing the file, going to another file's tab, or closing the window. Evora lets go of the microphone at once, and never asks for it before you start or join a call.
+- A call has room for 8 people. Each person's sound goes straight to every other person, so each more is more work for everyone's connection.
+- If the connection to the server is lost for a moment, the sound goes on. After reloading the page, join again.
+
+**What others can learn.** You are connected directly to each person in the call, so they can find out your network (IP) address, and you theirs. The sound is encrypted, does not pass through the Evora server, and is not recorded. Evora tells you this before your first call.
+
+**When you cannot hear someone.** Two people on different networks cannot always connect directly. Evora then names whom you cannot hear, and keeps trying. Being on the same network helps, or the person who runs the server can [set up help for calls](self-hosting.md#audio-calls). In a browser, calls need Evora at an `https://` address (or `localhost`); the desktop app has no such limit.
+
+**Switching calls off.** An owner of the file can switch off **Audio calls in this file** in the **Share** dialog. That ends a call that is on.
+
 ### Comments
 
 Comments belong to shared files. Press **C** (or the comment button in the tool dock) and click the canvas to pin a comment. Type **@** to mention someone. Others can reply. **Resolve** closes a thread and **Reopen** opens it again. The **Comments** tab lists threads, **Open** or **Resolved**.
@@ -1419,6 +1436,7 @@ These are the shortcuts of Evora's command table, the same table the menus and *
 | Object | Suggest Auto Layout | `Ctrl+Alt+Shift+A` | Main menu ▸ Object |
 | Object | Flatten to vector | `Ctrl+E` | Main menu ▸ Object |
 | Object | Outline stroke | `Ctrl+Shift+O` | Main menu ▸ Object |
+| View | Mute or unmute yourself in a call | `Ctrl+Shift+M` | Main menu ▸ View |
 | Object | Use as mask | `Ctrl+Alt+M` | Main menu ▸ Object |
 | Object | Union selection | `Ctrl+Alt+U` | Main menu ▸ Object |
 | Object | Subtract selection | `Ctrl+Alt+S` | Main menu ▸ Object |

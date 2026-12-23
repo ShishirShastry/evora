@@ -183,6 +183,9 @@
       "category": "public.app-category.graphics-design",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Evora uses the microphone for audio calls with the people in a shared file, only while you are in a call."
+      },
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "artifactName": "Evora-${version}-mac-${arch}.${ext}"

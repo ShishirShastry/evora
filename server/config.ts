@@ -23,6 +23,9 @@
  * | (variable only)         | EVORA_MAIL_FROM             | (email off)      |
  * | (variable only)         | EVORA_MAIL_DAILY_LIMIT      | 100              |
  * | (variable only)         | EVORA_MAIL_HOURLY_LIMIT     | 30               |
+ * | (variable only)         | EVORA_CALL_SERVERS          | (none)           |
+ * | (variable only)         | EVORA_TURN_SECRET           | (none)           |
+ * | (variable only)         | EVORA_STUN_PORT             | (off)            |
  * | --fresh                 | (flag only)                 | off              |
  *
  * docs/self-hosting.md has the same table with what each one means.
@@ -33,6 +36,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_SERVER_PORT } from '../src/collab/protocol.ts';
 import { asOrigin, googleFromEnv, type GoogleConfig } from './google.ts';
+import { parseCallServers, type CallOptions } from './calls.ts';
 import { parseTrustProxy, type TrustProxy } from './proxy.ts';
 import { DEFAULT_MAIL_LIMITS, MailSettingsError, parseSender, parseSmtpUrl, type Sender, type SmtpSettings } from './mail.ts';
 
@@ -57,6 +61,8 @@ export interface ServerConfig {
   sites: boolean;
   /** Whether the app may show the Community's public list, which is read from GitHub. */
   publicList: boolean;
+  /** Servers that help people in a call to connect (server/calls.ts). */
+  calls: CallOptions;
 }
 
 /** Where mail goes and whom it is from. */
@@ -213,5 +219,15 @@ export function readConfig(args: string[], env: Record<string, string | undefine
   if (listText && !['1', '0', 'true', 'false', 'yes', 'no', 'on', 'off'].includes(listText)) throw new ConfigError(`public list: EVORA_PUBLIC_LIST "${env.EVORA_PUBLIC_LIST}" is not on or off (1 or 0)`);
   const publicList = !['0', 'false', 'no', 'off'].includes(listText);
 
-  return { port, host: listenHost, dataDir, serveDir, publicUrl, google, maxUploadBytes, maxJsonBytes, trustProxy, shutdownMs, fresh, mail, webhooksAllowPrivate, sites, publicList };
+  let calls: CallOptions;
+  try {
+    // The secret is read only from the environment, so that it is not seen in the list of processes.
+    calls = { ...parseCallServers(env.EVORA_CALL_SERVERS ?? '', (env.EVORA_TURN_SECRET ?? '').trim()), stunPort: null };
+  } catch (error) {
+    throw new ConfigError(`calls: ${(error as Error).message}`);
+  }
+  const stunText = (env.EVORA_STUN_PORT ?? '').trim();
+  if (stunText) calls.stunPort = number('calls: EVORA_STUN_PORT', stunText, 1, 65535, true);
+
+  return { port, host: listenHost, dataDir, serveDir, publicUrl, google, maxUploadBytes, maxJsonBytes, trustProxy, shutdownMs, fresh, mail, webhooksAllowPrivate, sites, publicList, calls };
 }

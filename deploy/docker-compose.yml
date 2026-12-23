@@ -35,6 +35,10 @@ services:
       EVORA_MAX_UPLOAD_MB: ${EVORA_MAX_UPLOAD_MB:-50}
       EVORA_SITES: ${EVORA_SITES:-on}
       EVORA_PUBLIC_LIST: ${EVORA_PUBLIC_LIST:-on}
+      # Help for audio calls between networks (docs/self-hosting.md, "Audio calls"). With EVORA_STUN_PORT also add its UDP port to "ports".
+      EVORA_CALL_SERVERS: ${EVORA_CALL_SERVERS:-}
+      EVORA_TURN_SECRET: ${EVORA_TURN_SECRET:-}
+      EVORA_STUN_PORT: ${EVORA_STUN_PORT:-}
       # Email (off unless both are set). The relay address can hold its password:
       # keep it in deploy/.env, never in this file. See docs/self-hosting.md, "Sending email".
       EVORA_SMTP_URL: ${EVORA_SMTP_URL:-}

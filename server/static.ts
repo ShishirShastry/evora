@@ -103,6 +103,8 @@ function fileAt(path: string): { size: number } | null {
 export function serveStatic(root: string, req: IncomingMessage, res: ServerResponse, frameAncestors?: string, publicList = true): void {
   securityHeaders(req, res);
   res.setHeader('Content-Security-Policy', appCsp(req.headers.host, frameAncestors, publicList));
+  // Audio calls: the app itself, not the frames in it (code layers, plugins), nor the app framed by another site.
+  if (frameAncestors === undefined) res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), speaker-selection=(self)');
   if (frameAncestors && frameAncestors !== "'none'") res.removeHeader('X-Frame-Options');
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });

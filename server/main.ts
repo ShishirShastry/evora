@@ -51,6 +51,7 @@ const server = await startServer({
   shutdownMs: config.shutdownMs,
   sites: { enabled: config.sites },
   publicList: config.publicList,
+  calls: config.calls,
   webhooks: { allowPrivateAddresses: config.webhooksAllowPrivate },
   mailer: config.mail ? new Mailer({ smtp: config.mail.smtp, from: config.mail.from, limits: { perDay: config.mail.perDay, perHour: config.mail.perHour } }) : null,
 });
@@ -63,6 +64,8 @@ console.log(config.mail ? `Email: on, through ${describeSmtp(config.mail.smtp)},
 if (!config.sites) console.log('Websites: off (EVORA_SITES)');
 if (!config.publicList) console.log('Community’s public list: off (EVORA_PUBLIC_LIST)');
 if (config.webhooksAllowPrivate) console.log('Webhooks: may be sent to this machine and local networks (EVORA_WEBHOOKS_ALLOW_PRIVATE)');
+if (config.calls.servers.length > 0) console.log(`Calls: with ${config.calls.servers.join(', ')} (EVORA_CALL_SERVERS)`);
+if (config.calls.stunPort !== null) console.log(`Calls: this server tells devices their own address on UDP port ${config.calls.stunPort} (EVORA_STUN_PORT)`);
 if (config.trustProxy.kind !== 'off') console.log('Trust proxy: on (client addresses are read from X-Forwarded-For)');
 
 let stopping = false;

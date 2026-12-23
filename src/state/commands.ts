@@ -1049,6 +1049,8 @@ export interface AppActions {
   copyAs?(kind: 'PNG' | 'SVG' | 'CSS'): void;
   /** Copies a link that opens this file with the selected layers selected. */
   copyLink?(): void;
+  /** Mutes or unmutes this person in the file's audio call; nothing outside one. */
+  toggleCallMute?(): void;
   /** Plays the prototype of the page, from a frame or from where it starts. */
   present?(startId?: NodeId): void;
   /**
@@ -1565,6 +1567,14 @@ export const COMMANDS: readonly Command[] = [
     shortcut: 'Ctrl+Alt+Enter',
     keys: [{ code: 'Enter', ctrl: true, alt: true }],
     run: ({ app }) => app.present?.(),
+  },
+  {
+    id: 'view.callMute',
+    label: 'Mute or unmute yourself in a call',
+    group: 'View',
+    shortcut: 'Ctrl+Shift+M',
+    keys: [{ code: 'KeyM', ctrl: true, shift: true }],
+    run: ({ app }) => app.toggleCallMute?.(),
   },
   {
     id: 'view.copyPrototypeLink',

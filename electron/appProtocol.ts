@@ -80,6 +80,8 @@ export function serveApp(session: Session, root: string, server: () => string | 
     if (type.startsWith('text/html')) {
       headers.set('Content-Security-Policy', desktopCsp(server()));
       headers.set('Referrer-Policy', 'no-referrer');
+      // Audio calls: the app itself, never the frames in it (code layers, plugins).
+      headers.set('Permissions-Policy', 'camera=(), microphone=(self), speaker-selection=(self)');
     }
     return new Response(response.body, { status: 200, headers });
   });

@@ -1,7 +1,8 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { getAccount } from '../../collab/account';
 import { errorMessage, type EvoraApi } from '../../collab/api';
-import { CURSOR_CHAT_MAX, type CommentEvent, type DocInfo, type LinkAccess, type Member, type Peer, type Presence, type Role, type Thread } from '../../collab/protocol';
+import { createCall, type Call } from '../../collab/call';
+import { CURSOR_CHAT_MAX, type CallMessage, type CallRequest, type CommentEvent, type DocInfo, type LinkAccess, type Member, type Peer, type Presence, type Role, type Thread } from '../../collab/protocol';
 import type { CommentScope, CommentSort } from './commentList';
 import { readHideCursors, spotlightPresenter, writeHideCursors } from './spotlight';
 import type { EditorStore } from '../../state/editorStore';
@@ -37,6 +38,10 @@ export interface LiveConnection {
   close(): void;
   /** The document's details as the server last gave them, when the connection knows them. */
   info?(): DocInfo | null;
+  readonly clientId?: string;
+  /** The file's audio call. */
+  onCall?(callback: (message: CallMessage) => void): () => void;
+  sendCall?(message: CallRequest): boolean;
 }
 
 /** Where a new comment goes, before its first words are posted. */
@@ -104,6 +109,8 @@ export interface CollabSession {
   /** The shared document's ID; null for a file on this device. */
   docId: string | null;
   api: EvoraApi;
+  /** The file's audio call (src/collab/call.ts). */
+  call: Call;
   /** The live connection, once it is open. */
   live(): LiveConnection | null;
   /** Takes over a live connection: its state is mirrored into the store until the returned function is called. */
@@ -194,6 +201,7 @@ interface SessionOptions {
  */
 export function createCollabSession({ docId, api, editor, signedIn = () => getAccount() !== null }: SessionOptions): CollabSession {
   const store = createStore<CollabState>()(() => initialCollabState(docId));
+  const call = createCall();
   let live: LiveConnection | null = null;
   /** The person this one asked to spotlight, while the request stands. */
   let asked: string | null = null;
@@ -228,6 +236,7 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
     store,
     docId,
     api,
+    call,
     live: () => live,
 
     attach(connection) {
@@ -281,6 +290,9 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
           applyAccess(role, true);
         }),
         connection.onComment(applyCommentEvent),
+        connection.clientId && connection.onCall && connection.sendCall
+          ? call.attach({ clientId: connection.clientId, status: () => connection.status(), onStatus: (callback) => connection.onStatus(callback), onCall: (callback) => connection.onCall!(callback), send: (message) => connection.sendCall!(message) })
+          : () => undefined,
       ];
       return () => {
         for (const stop of stops) stop();

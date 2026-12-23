@@ -11,6 +11,7 @@ import { PopupMenu } from '../components/Menu';
 import { AccountDialog } from './AccountDialog';
 import { AccountMenu } from './AccountMenu';
 import { Avatar } from './Avatar';
+import { CallButton, CallsSetting, SPEAKING_RING, useCall } from './Call';
 import { useCollab, useCollabState } from './CollabContext';
 import { useAccount, useGuest } from './hooks';
 import { NotificationsBell } from './NotificationsBell';
@@ -64,6 +65,8 @@ export function PresenceAvatars() {
   const following = useCollabState((s) => s.following);
   const spotlighting = useCollabState((s) => s.spotlighting);
   const hideCursors = useCollabState((s) => s.hideCursors);
+  const inCall = useCall((s) => s.members);
+  const speaking = useCall((s) => s.speaking);
   const more = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; peer?: Peer } | null>(null);
 
@@ -78,6 +81,8 @@ export function PresenceAvatars() {
   const others = people.filter((peer) => !you || peer.user.id !== you.user.id);
   const shown = others.slice(0, MAX_AVATARS);
   const hidden = others.slice(MAX_AVATARS);
+  /** Whether someone is speaking in the call, in whichever window of theirs. */
+  const speaks = (peer: Peer): boolean => inCall.some((member) => member.user.id === peer.user.id && speaking[member.clientId]);
   const follow = (peer: Peer): void => session.follow(following === peer.clientId ? null : peer.clientId);
 
   return (
@@ -90,7 +95,7 @@ export function PresenceAvatars() {
             key={peer.clientId}
             type="button"
             className={`relative flex flex-none items-center justify-center rounded-full border-0 bg-transparent p-0 transition-transform duration-100 hover:z-10 hover:-translate-y-px ${index > 0 ? '-ml-1.5' : ''}`}
-            style={following === peer.clientId ? { boxShadow: `0 0 0 2px ${peer.user.color}` } : undefined}
+            style={speaks(peer) ? { boxShadow: SPEAKING_RING, zIndex: 1 } : following === peer.clientId ? { boxShadow: `0 0 0 2px ${peer.user.color}` } : undefined}
             aria-label={`${following === peer.clientId ? 'Stop following' : 'Follow'} ${peer.user.name}`}
             aria-pressed={following === peer.clientId}
             title={`${peer.user.name}${peer.user.guest ? ' (guest)' : ''}${peer.role === 'viewer' ? ' · can view' : ''} · click to follow their view`}
@@ -100,7 +105,7 @@ export function PresenceAvatars() {
               setMenu({ x: event.clientX, y: event.clientY, peer });
             }}
           >
-            <Avatar name={peer.user.name} color={peer.user.color} picture={peer.user.picture} size={24} ring />
+            <Avatar name={peer.user.name} color={peer.user.color} picture={peer.user.picture} size={24} ring={!speaks(peer)} />
           </button>
         ))}
         {hidden.length > 0 && (
@@ -129,6 +134,7 @@ export function PresenceAvatars() {
             {spotlighting ? 'Stop spotlight' : 'Spotlight me'}
           </button>
         )}
+        <CallButton />
       </div>
       {menu && (
         <PopupMenu
@@ -209,6 +215,7 @@ export function CollabDialogs({ storage }: { storage: DocumentStorage }) {
         onClose={() => session.closeShare()}
         here={you ? [you, ...peers] : peers}
         prototypeStartId={presentFrom(store.getState())}
+        calls={(role ?? info.role) === 'owner' ? <CallsSetting api={session.api} docId={info.id} /> : null}
       />
     );
   }

@@ -371,6 +371,7 @@ export type ClientMessage =
   /** Changes made here, with an ID the server acknowledges. */
   | { t: 'ops'; id: string; ops: Register[] }
   | { t: 'presence'; presence: Presence }
+  | CallRequest
   | { t: 'ping' };
 
 export type ServerMessage =
@@ -401,10 +402,63 @@ export type ServerMessage =
    * layers whose poll was reset. `run`, with `all`: whether the receiver may open and close them.
    */
   | { t: 'polls'; polls: PollState[]; all?: boolean; run?: boolean; gone?: string[] }
+  | CallMessage
   /** What you may do changed; null means you may no longer open the document, and the connection closes. */
   | { t: 'access'; role: Role | null; linkAccess: LinkAccess }
   | { t: 'error'; code: 'unauthorized' | 'forbidden' | 'not-found' | 'bad-request'; message: string }
   | { t: 'pong' };
+
+// ------------------------------------------------------------------ audio calls
+
+/**
+ * Calls in a shared file (server/calls.ts, src/collab/call.ts). Sound goes straight between the people (WebRTC, one
+ * connection for each pair); the server only says who is in the call and passes on what sets those connections up.
+ */
+
+/** The most people in one call: everyone sends their sound to everyone else, so each more costs all of them. */
+export const CALL_MAX = 8;
+/** The longest description of a connection, and the longest candidate address, that are passed on (in characters). */
+export const CALL_DESCRIPTION_MAX = 16_000;
+export const CALL_CANDIDATE_MAX = 1000;
+/** How long someone whose live connection was lost stays in the call, for it to come back. */
+export const CALL_AWAY_MS = 20_000;
+
+/** Someone in the call. A person is in it once, with one of their windows. */
+export interface CallMember {
+  clientId: string;
+  /** This joining of theirs: somebody who joins anew gets new connections. */
+  session: string;
+  user: UserRef;
+  muted: boolean;
+  /** Their live connection is lost for the moment. Their sound may well go on. */
+  away?: boolean;
+}
+
+/** A STUN or TURN server the owner of the Evora server has set, as RTCPeerConnection takes it. */
+export interface CallServer {
+  urls: string[];
+  username?: string;
+  credential?: string;
+}
+
+/** What two people in a call send each other to connect. `n` tells which offer an answer is to. */
+export type CallSignal = { kind: 'offer' | 'answer'; n: number; sdp: string } | { kind: 'candidate'; candidate: string; mid: string | null; line: number | null };
+
+export type CallRequest =
+  /** `again`: after the live connection was lost, to go on with the same `session`. */
+  | { t: 'call'; do: 'join'; session: string; muted: boolean; again?: boolean }
+  | { t: 'call'; do: 'leave' }
+  | { t: 'call'; do: 'mute'; muted: boolean }
+  | { t: 'call'; do: 'signal'; to: string; session: string; signal: CallSignal };
+
+export type CallMessage =
+  /** The file's call: right after `welcome`, and whenever it changes. `on`: whether the file allows calls. */
+  | { t: 'call'; on: boolean; members: CallMember[] }
+  /** You are in. `stunPort`: the Evora server itself tells devices their outside address on this UDP port. */
+  | { t: 'call-joined'; session: string; servers: CallServer[]; stunPort: number | null }
+  | { t: 'call-signal'; from: string; session: string; signal: CallSignal }
+  /** You are not in the call (any more): you could not join, joined in another window, or calls were switched off. */
+  | { t: 'call-ended'; session: string; reason: 'full' | 'off' | 'elsewhere' | 'refused'; message: string };
 
 // ------------------------------------------------------------------ polls on slides
 
