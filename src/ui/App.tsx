@@ -9,7 +9,7 @@ import { EditorScreen } from './editor/EditorScreen';
 import { HomeScreen } from './home/HomeScreen';
 import { parsePresentHash } from './prototype/links';
 import { PrototypeScreen } from './prototype/PrototypeScreen';
-import { parseFileLink } from '../state/fileLinks';
+import { parseFileLink, parseVersionLink } from '../state/fileLinks';
 import { parseEmbedPath } from '../collab/sharing';
 import { EmbedScreen } from './collab/EmbedScreen';
 import { ResetPasswordScreen } from './collab/AccountSecurity';
@@ -64,8 +64,8 @@ export function parseRoute(full: string): Route {
   if (present) return { screen: 'present', id: present.docId, startId: present.startId };
   const prototype = /^#\/proto\/([0-9A-Za-z-]+)(?:\/([0-9A-Za-z]+))?(?:\?[^#]*)?$/.exec(hash);
   if (prototype) return { screen: 'prototype', id: prototype[1] as string, startId: prototype[2] };
-  // A link to layers or a page opens the file; the editor then goes to them (src/state/fileLinks.ts).
-  const placeLink = parseFileLink(hash);
+  // A link to layers or a page opens the file; the editor then goes to them (src/state/fileLinks.ts), or shows the version one names (VersionsMount).
+  const placeLink = parseFileLink(hash) ?? parseVersionLink(hash);
   if (placeLink) return placeLink.kind === 'doc' ? { screen: 'doc', id: placeLink.id } : { screen: 'file', id: placeLink.id };
   const doc = /^#\/doc\/([0-9A-Za-z_-]+)(?:\/comment\/([0-9A-Za-z_-]+))?$/.exec(hash);
   if (doc) return { screen: 'doc', id: doc[1] as string, threadId: doc[2] };

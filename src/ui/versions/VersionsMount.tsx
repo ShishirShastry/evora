@@ -10,7 +10,8 @@ import { CompareView } from './CompareView';
 import { HistoryPanel, VersionInfoDialog, VersionViewer } from './HistoryPanel';
 import { BranchIcon } from './icons';
 import { holdsDocument } from '../../state/room';
-import { localSource, sharedSource, type VersionEntry } from './source';
+import { parseVersionLink } from '../../state/fileLinks';
+import { findVersion, localSource, sharedSource, type VersionEntry } from './source';
 import { ReviewBannerControls, ReviewMount } from './ReviewMount';
 import type { ReviewsApi } from '../../collab/reviews';
 import { mergedBranchReason, useVersionsUi, versionsActions, versionsUi } from './state';
@@ -24,7 +25,7 @@ import { readyForEdits } from '../../state/settleWhenIdle';
  * while it changes. A shared file's automatic versions are made by the server.
  */
 export function VersionsMount({ api = versionsApi, local = localVersions(), reviews }: { api?: VersionsApi; local?: LocalVersionStore; reviews?: ReviewsApi } = {}) {
-  const { store, images } = useEditorContext();
+  const { store, images, app } = useEditorContext();
   const collab = useOptionalCollab();
   const docId = collab?.docId ?? null;
   const shared = docId !== null;
@@ -127,6 +128,31 @@ export function VersionsMount({ api = versionsApi, local = localVersions(), revi
     );
   };
 
+  // Opened from a link to a version (fileLinks.ts): its history opens with that version shown.
+  useEffect(() => {
+    let live = true;
+    const follow = (): void => {
+      const link = parseVersionLink(window.location.hash);
+      if (!link || (link.kind === 'doc' ? link.id !== docId : docId !== null || link.id !== store.getState().doc.id)) return;
+      // Followed once: opening the file again later shows it as it is now.
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}#/${link.kind}/${link.id}`);
+      versionsActions.openPanel();
+      findVersion(source, link.versionId)
+        .then(async (entry) => {
+          if (!entry) throw new Error('The version this link is to is no longer kept.');
+          const content = await source.content(entry);
+          if (live) versionsActions.view({ entry, doc: content });
+        })
+        .catch((reason: unknown) => live && say(errorMessage(reason)));
+    };
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => {
+      live = false;
+      window.removeEventListener('hashchange', follow);
+    };
+  }, [source, docId, store]);
+
   const restoreViewed = (): void => {
     const viewing = versionsUi.getState().viewing;
     if (!viewing) return;
@@ -167,6 +193,7 @@ export function VersionsMount({ api = versionsApi, local = localVersions(), revi
           busy={busy}
           onRestore={restoreViewed}
           onBack={() => versionsActions.view(null)}
+          onCopied={() => app.copyToSystemClipboard?.()}
         />
       )}
       {ui.saveOpen && (
