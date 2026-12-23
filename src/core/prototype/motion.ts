@@ -325,8 +325,9 @@ function cssDeclarations(node: LayerNode, values: Partial<Record<MotionProperty,
  * there) and each stop's timing function from the first of its tracks with
  * a keyframe at that moment, and the `animation` declaration to use it.
  * Positions are written as a `translate` from where the layer was designed.
+ * The classes are named after the layers unless `classOf` says otherwise.
  */
-export function motionCss(doc: Document, frameId: NodeId, motion: Motion): string {
+export function motionCss(doc: Document, frameId: NodeId, motion: Motion, classOf?: (id: NodeId) => string | null): string {
   const blocks: string[] = [];
   const ids = [...new Set(motion.tracks.map((track) => track.nodeId))];
   const used = new Map<string, number>();
@@ -340,7 +341,8 @@ export function motionCss(doc: Document, frameId: NodeId, motion: Motion): strin
     const count = used.get(name) ?? 0;
     used.set(name, count + 1);
     // Layers of the same name each get a class of their own.
-    const className = count > 0 ? `${cssName(node.name)}-${count + 1}` : cssName(node.name);
+    const className = classOf ? classOf(id) : count > 0 ? `${cssName(node.name)}-${count + 1}` : cssName(node.name);
+    if (className === null) continue;
     if (count > 0) name = `${name}-${count + 1}`;
     const startingAt = (time: number): Keyframe | undefined => tracks.map((track) => track.keyframes.find((frame) => frame.time === time)).find((frame) => frame !== undefined);
     // Browsers read no variables in the timing of a stop, only in the animation's own, so the variable goes there when all segments follow it.

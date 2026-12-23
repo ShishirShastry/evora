@@ -66,6 +66,7 @@ import { setDevSettings, useDevSettings, type CodeScope } from './devSettings';
 import { Markdown } from './Markdown';
 import { MotionCodeSection } from './MotionCodeSection';
 import { choosePluginLanguage, CodegenOutput, PluginLanguageOptions, useActivePluginLanguage, usePluginLanguages } from '../plugins/CodegenSection';
+import { ReactExport } from './ReactExport';
 import { CodeBlock, codeFor, copyText, EMPTY, LINK_ROW, NOTE, STATUS_LABELS, svgOfLayer, WELL } from './inspectParts';
 import { dateLocale } from '../../i18n/translate';
 
@@ -356,6 +357,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
             </button>
           )}
         </Row>
+        <ReactExport key={layer.id} id={layer.id} />
         {exported && (
           <p role="status" aria-label="Asset export" className="m-0 break-words leading-[1.45] text-dim">
             {exported}

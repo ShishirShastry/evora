@@ -40,7 +40,8 @@ import {
   type Paint,
   type TextMeasurer,
 } from '../src/core';
-import { svgOf } from '../src/engine/export/export';
+import { ExportError, svgOf } from '../src/engine/export/export';
+import { exportReactFiles } from '../src/engine/export/react';
 import { fontMeasurer } from './fonts.ts';
 import { designGuide } from './guide.ts';
 import { addAsset, fetchImage, imageAsset, workspaceReader, type ImageAsset } from './images.ts';
@@ -62,6 +63,16 @@ export interface Tool {
   inputSchema: Record<string, unknown>;
   run(args: Record<string, unknown>): Promise<ToolResult>;
 }
+
+// ---------------------------------------------------------------- images
+
+const assetReader = ({ doc, assetData }: Pick<Loaded, 'doc' | 'assetData'>) => async (hash: string): Promise<{ mimeType: string; bytes: ArrayBuffer } | null> => {
+  const data = assetData?.[hash];
+  const info = doc.assets[hash];
+  if (!data || !info) return null;
+  const bytes = Buffer.from(data, 'base64');
+  return { mimeType: info.mimeType, bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer };
+};
 
 // ---------------------------------------------------------------- text sizes
 
@@ -321,6 +332,34 @@ function plain(node: unknown): unknown {
 }
 
 export function createTools(workspace: Workspace, link: AppLink = new AppLink()): Tool[] {
+  /** A layer as React files: written to a folder, or shown when none is given. */
+  async function reactCode(loaded: Loaded, id: NodeId, args: Record<string, unknown>): Promise<ToolResult> {
+    if (!getLayer(loaded.doc, id)) throw new ToolError('Pick a layer, such as a top-level frame or a component, not a page.');
+    const folder = args.saveTo === undefined ? null : workspace.resolve(args.saveTo, null);
+    const noCanvas = (): never => {
+      throw new ExportError('Only the Evora app can draw this.');
+    };
+    const { name, files, notes } = await exportReactFiles(
+      loaded.doc,
+      id,
+      { styling: args.styling === 'tailwind' ? 'TAILWIND' : 'CSS', picture: async (doc, layer) => (await renderPng(doc, layer, { measurer: interMeasurer, assets: loaded.assetData, scale: 2, transparent: true })).png },
+      { measurer: interMeasurer, createCanvas: noCanvas, encode: noCanvas, loadAsset: assetReader(loaded) },
+    );
+    const code = files.filter((file) => /\.tsx?$|\.css$/.test(file.path)).map((file) => `// ${file.path}\n${Buffer.from(file.bytes).toString('utf8')}`).join('\n');
+    const pictures = files.length - files.filter((file) => /\.tsx?$|\.css$/.test(file.path)).length;
+    const remarks = notes.map((note) => `\nNote: ${note}`).join('');
+    if (!folder) {
+      const left = pictures > 0 ? `\n${pictures} picture${pictures === 1 ? ' is' : 's are'} not shown here; give "saveTo" to write them too.` : '';
+      return text((code.length > 200_000 ? `The code of ${name} is ${Math.round(code.length / 1024)} KB, too large to show; write it with "saveTo" instead.` : code) + left + remarks);
+    }
+    for (const file of files) {
+      const out = path.join(folder, file.path);
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, file.bytes);
+    }
+    return text(`${name}: ${files.length} files written to ${workspace.relative(folder) || '.'}: ${files.map((file) => file.path).join(', ')}${remarks}`);
+  }
+
   const pathProp = {
     path: { type: 'string', description: 'A .evora file in the workspace folder. Leave it out to work on the design open in the Evora app (changes appear there at once).' },
   };
@@ -679,13 +718,7 @@ export function createTools(workspace: Workspace, link: AppLink = new AppLink())
           measurer: interMeasurer,
           createCanvas: noCanvas,
           encode: noCanvas,
-          loadAsset: async (hash) => {
-            const data = loaded.assetData?.[hash];
-            const info = loaded.doc.assets[hash];
-            if (!data || !info) return null;
-            const bytes = Buffer.from(data, 'base64');
-            return { mimeType: info.mimeType, bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer };
-          },
+          loadAsset: assetReader(loaded),
         });
         let saved = '';
         if (args.saveTo !== undefined) {
@@ -699,12 +732,14 @@ export function createTools(workspace: Workspace, link: AppLink = new AppLink())
     },
     {
       name: 'export_code',
-      description: "Gives code for a layer, as Evora's Inspect panel does: CSS, SwiftUI or Jetpack Compose, plus a component's own code (Code Connect) when it has one.",
-      inputSchema: { type: 'object', required: ['id'], properties: { ...pathProp, id: { type: 'string' }, language: { type: 'string', enum: ['css', 'swiftui', 'compose'] } } },
+      description: "Gives code for a layer, as Evora's Inspect panel does: CSS, SwiftUI or Jetpack Compose, plus a component's own code (Code Connect) when it has one. With language \"react\": a frame or component as .tsx files that compile, with its variants and component properties as typed props, each nested component in a file of its own, and pictures as files; give \"saveTo\", a folder in the workspace, to write them all.",
+      inputSchema: { type: 'object', required: ['id'], properties: { ...pathProp, id: { type: 'string' }, language: { type: 'string', enum: ['css', 'swiftui', 'compose', 'react'] }, styling: { type: 'string', enum: ['css', 'tailwind'], description: 'For react: a stylesheet (the default) or Tailwind classes.' }, saveTo: { type: 'string', description: 'For react: a folder in the workspace to write the files to.' } } },
       async run(args) {
-        const { doc } = await (await session(args)).load();
+        const loaded = await (await session(args)).load();
+        const { doc } = loaded;
         const id = pageOrLayer(doc, args.id, 'layer');
         const language = typeof args.language === 'string' ? args.language : 'css';
+        if (language === 'react') return reactCode(loaded, id, args);
         const code = language === 'swiftui' ? swiftFor(doc, id) : language === 'compose' ? composeFor(doc, id) : cssFor(doc, id);
         const connect = codeConnectFor(doc, id);
         return text(connect ? `${code}\n\n// Component code (Code Connect, ${connect.connect.source}):\n${connect.code}` : code);
