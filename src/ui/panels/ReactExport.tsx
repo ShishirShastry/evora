@@ -31,8 +31,8 @@ export function ReactExport({ id }: { id: NodeId }) {
           <option value="CSS">CSS file</option>
           <option value="TAILWIND">Tailwind</option>
         </select>
-        <button type="button" className="ev-button !h-7 min-w-0 flex-1 !px-2" title="A .tsx file with typed props, with its components, styles and pictures" disabled={state.busy} onClick={() => void save()}>
-          <span className="min-w-0 truncate">{state.busy ? 'Saving…' : 'Save as React'}</span>
+        <button type="button" className="ev-button !h-7 flex-none !px-2" title="A .tsx file with typed props, with its components, styles and pictures" disabled={state.busy} onClick={() => void save()}>
+          {state.busy ? 'Saving…' : 'Save as React'}
         </button>
       </Row>
       {state.done && (

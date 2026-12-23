@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { approximateMeasurer, documentHasSound, getDescendantIds, getPageIdOf, isLayer, isPage, prototypeFrames, safeFileName, type Document, type NodeId } from '../../core';
+import { phrase } from '../../i18n/phrase';
 import { exportAnimatedSvg } from '../../engine/export/animatedSvg';
 import { ANIMATION_FORMATS, exportAnimation, outputSize, stepperFor, type AnimationFormat, type AnimationProgress } from '../../engine/video/exportAnimation';
 import { frameAnimates, frameCount, type AnimationSource } from '../../engine/video/frameSources';
@@ -149,7 +150,7 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
     made
       .then((file) => {
         downloadBytes(file.name, file.mimeType, file.bytes);
-        setResult({ ok: true, text: `Saved ${file.name}: ${file.note}, ${file.width} × ${file.height}, ${formatBytes(file.bytes.length)}.` });
+        setResult({ ok: true, text: phrase(`Saved ${file.name}: ${file.note}, ${file.width} × ${file.height}, ${formatBytes(file.bytes.length)}.`) });
       })
       .catch((error: unknown) => {
         const cancelled = error instanceof Error && error.name === 'AbortError';

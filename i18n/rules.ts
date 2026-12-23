@@ -31,8 +31,8 @@ export const TEXT_ARGUMENTS: Record<string, readonly number[]> = {
   alignCommand: [2], report: [0], simulationCommand: [1], button: [1], item: [1], section: [0], shared: [0], command: [1], plain: [1], message: [0, 1], failed: [0],
 };
 
-/** The same, for functions given single words that need not begin with a capital. */
-export const WORD_ARGUMENTS: Record<string, readonly number[]> = { plural: [1, 2], spoken: [0] };
+/** The same, for functions given single words that need not begin with a capital (`phrase` is in src/i18n/phrase.ts). */
+export const WORD_ARGUMENTS: Record<string, readonly number[]> = { plural: [1, 2], phrase: [0] };
 
 /** Errors whose message people read. The plugin and widget errors are for the authors of plugins, and stay in English. */
 export const TEXT_ERRORS = /^(Error|ApiError|ExportError|FileFormatError|FormatImportError|PdfImportError|PdfPasswordError|SvgImportError|SoundError|CodeSyntaxError|SketchError|FigError|LiveError|DirectoryError|InflateLimitError|HttpError)$/;

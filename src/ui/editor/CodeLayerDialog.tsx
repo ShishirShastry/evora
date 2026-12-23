@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CODE_MAX, codeOf, codePropsOf, isLayer, readComponent, sameCode, type LayerCode, type NodeId } from '../../core';
+import { phrase } from '../../i18n/phrase';
 import { translateMessage } from '../../i18n/translate';
 import { addCodeLayer, CODE_LAYER_EVENT, NEW_CODE, saveCode, type CodePicture } from '../../state/codeLayers';
 import { importImageFiles } from '../../state/images';
@@ -42,7 +43,7 @@ const REACT_PARTS = [
 const NEW_SIZE = { width: 400, height: 300 };
 const PREVIEW = { width: 420, height: 360 };
 
-const atLine = (message: string, line: unknown): string => (typeof line === 'number' && Number.isInteger(line) && line > 0 ? `Line ${line}: ${message}` : message);
+const atLine = (message: string, line: unknown): string => (typeof line === 'number' && Number.isInteger(line) && line > 0 ? phrase(`Line ${line}: ${message}`) : message);
 
 export function CodeLayerDialog({ id, onClose }: { id: NodeId | null; onClose: () => void }) {
   const { store, storage, images } = useEditorContext();

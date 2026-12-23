@@ -68,7 +68,7 @@ export function SplitRow({ doc, frame, motion, selection, disabled, onChange }: 
       <span className="max-w-40 truncate text-dim">{texts.length === 1 ? texts[0]!.name : `${texts.length} texts`} moves</span>
       <select
         aria-label="Split text by"
-        className="ev-field !w-32"
+        className="ev-field !w-40"
         disabled={disabled}
         value={mixed ? 'MIXED' : (first?.by ?? 'WHOLE')}
         onChange={(event) => {

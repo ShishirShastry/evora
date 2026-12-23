@@ -40,6 +40,7 @@ import {
   type Rect,
   type Scrollbar,
 } from '../../core';
+import { phrase } from '../../i18n/phrase';
 import { ImageCache } from '../../engine/images/imageCache';
 import { MediaPlayback, type VideoControlState } from '../../engine/media/playback';
 import { codeOnStage, PrototypeCode, samePlaces, type StageCode } from './PrototypeCode';
@@ -601,7 +602,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
   };
   const frameChoices = useMemo(() => {
     const choices = flows.map((flow) => ({ id: flow.startId, name: flow.name }));
-    if (start !== null && !choices.some((choice) => choice.id === start)) choices.push({ id: start, name: `From “${doc.nodes[start]?.name ?? 'frame'}”` });
+    if (start !== null && !choices.some((choice) => choice.id === start)) choices.push({ id: start, name: phrase(`From “${doc.nodes[start]?.name ?? 'frame'}”`) });
     return choices;
   }, [flows, start, doc]);
 

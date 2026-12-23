@@ -1,27 +1,25 @@
 import { codeOf, componentPath, getAncestorIds, getChildIds, isConnector, isInstance, isLayer, isPage, slideOf, type Document, type LayerNode, type NodeId } from '../../core';
+import { phrase } from '../../i18n/phrase';
 import { translateMessage } from '../../i18n/translate';
 import type { EditorState, HistoryEntry } from '../../state/editorStore';
 
 /** What a screen reader is told about layers and about what happens to them. Pure, so that it can be tested without a page. */
 
-/** Marks words that are only heard, for `i18n/rules.ts`: they are taken also where they do not begin as a sentence does. */
-const spoken = (text: string): string => text;
-
 const KIND_NAMES: Record<LayerNode['type'], string> = {
-  FRAME: spoken('frame'),
-  GROUP: spoken('group'),
-  RECTANGLE: spoken('rectangle'),
-  ELLIPSE: spoken('ellipse'),
-  LINE: spoken('line'),
-  POLYGON: spoken('polygon'),
-  STAR: spoken('star'),
-  TEXT: spoken('text'),
-  VECTOR: spoken('vector'),
-  BOOLEAN_OPERATION: spoken('boolean group'),
-  SLICE: spoken('slice'),
+  FRAME: phrase('frame'),
+  GROUP: phrase('group'),
+  RECTANGLE: phrase('rectangle'),
+  ELLIPSE: phrase('ellipse'),
+  LINE: phrase('line'),
+  POLYGON: phrase('polygon'),
+  STAR: phrase('star'),
+  TEXT: phrase('text'),
+  VECTOR: phrase('vector'),
+  BOOLEAN_OPERATION: phrase('boolean group'),
+  SLICE: phrase('slice'),
 };
 
-const STATE_NAMES = { locked: spoken('locked'), hidden: spoken('hidden'), mask: spoken('used as a mask') };
+const STATE_NAMES = { locked: phrase('locked'), hidden: phrase('hidden'), mask: phrase('used as a mask') };
 
 /** The longest piece of text read with a layer; the rest is found by editing it. */
 const TEXT_MAX = 300;
@@ -29,19 +27,19 @@ const TEXT_MAX = 300;
 export const NEAR = 6;
 
 export function kindOf(doc: Document, node: LayerNode): string {
-  if (codeOf(node)) return spoken('code layer');
-  if (isConnector(node)) return spoken('connector');
-  if (slideOf(doc, node.id)?.id === node.id) return spoken('slide');
+  if (codeOf(node)) return phrase('code layer');
+  if (isConnector(node)) return phrase('connector');
+  if (slideOf(doc, node.id)?.id === node.id) return phrase('slide');
   if (node.type === 'FRAME') {
-    if (node.kind === 'COMPONENT') return spoken('component');
-    if (node.kind === 'COMPONENT_SET') return spoken('component set');
-    if (node.kind === 'SECTION') return spoken('section');
+    if (node.kind === 'COMPONENT') return phrase('component');
+    if (node.kind === 'COMPONENT_SET') return phrase('component set');
+    if (node.kind === 'SECTION') return phrase('section');
     if (isInstance(node)) {
-      return node.componentId && doc.nodes[node.componentId] ? spoken(`instance of ${componentPath(doc, node.componentId)}`) : spoken('instance');
+      return node.componentId && doc.nodes[node.componentId] ? phrase(`instance of ${componentPath(doc, node.componentId)}`) : phrase('instance');
     }
     return KIND_NAMES.FRAME;
   }
-  if ('fills' in node && node.fills.some((paint) => paint.visible !== false && paint.type === 'IMAGE')) return spoken('image');
+  if ('fills' in node && node.fills.some((paint) => paint.visible !== false && paint.type === 'IMAGE')) return phrase('image');
   return KIND_NAMES[node.type];
 }
 
@@ -136,17 +134,21 @@ export function describeStep(entry: HistoryEntry, before: Document, after: Docum
   const label = translateMessage(entry.label);
   const ids = entry.after.selection;
   const gone = entry.before.selection.filter((id) => before.nodes[id] && !after.nodes[id]);
-  if (gone.length > 0 && ids.every((id) => before.nodes[id])) return gone.length === 1 ? spoken(`Deleted ${before.nodes[gone[0] as NodeId]?.name ?? ''}`) : spoken(`Deleted ${gone.length} layers`);
+  // A group that was taken apart is gone too, but what was in it is not.
+  const kept = gone.some((id) => getChildIds(before, id).some((child) => after.nodes[child]));
+  if (gone.length > 0 && !kept && ids.every((id) => before.nodes[id])) return gone.length === 1 ? phrase(`Deleted ${before.nodes[gone[0] as NodeId]?.name ?? ''}`) : phrase(`Deleted ${gone.length} layers`);
   const node = after.nodes[ids[0] ?? ''];
   if (!isLayer(node)) return label;
   const was = before.nodes[node.id];
   const what = ids.length === 1 ? plain(node.name) : `${ids.length} layers`;
   if (!isLayer(was)) return `${label}: ${what}`;
+  // Put into something new, or out of something that is gone, its numbers change though it stays where it was: the step has the better words.
+  if (was.parentId !== node.parentId && (!before.nodes[node.parentId] || !after.nodes[was.parentId])) return `${label}: ${what}`;
   const sized = round(was.width) !== round(node.width) || round(was.height) !== round(node.height);
   const moved = round(was.x) !== round(node.x) || round(was.y) !== round(node.y);
-  if (round(was.rotation) !== round(node.rotation)) return spoken(`Rotated ${what} to ${round(node.rotation)} degrees`);
-  if (sized) return ids.length === 1 ? spoken(`Resized ${what} to ${round(node.width)} by ${round(node.height)}`) : spoken(`Resized ${what}`);
-  if (moved) return ids.length === 1 ? spoken(`Moved ${what} to x ${round(node.x)}, y ${round(node.y)}`) : spoken(`Moved ${what}`);
+  if (round(was.rotation) !== round(node.rotation)) return phrase(`Rotated ${what} to ${round(node.rotation)} degrees`);
+  if (sized) return ids.length === 1 ? phrase(`Resized ${what} to ${round(node.width)} by ${round(node.height)}`) : phrase(`Resized ${what}`);
+  if (moved) return ids.length === 1 ? phrase(`Moved ${what} to x ${round(node.x)}, y ${round(node.y)}`) : phrase(`Moved ${what}`);
   return `${label}: ${what}`;
 }
 
@@ -156,19 +158,19 @@ export function describeChange(state: EditorState, previous: EditorState, toolNa
   if (state.undoStack !== previous.undoStack || state.redoStack !== previous.redoStack) {
     const top = state.undoStack[state.undoStack.length - 1];
     const undone = state.redoStack[state.redoStack.length - 1];
-    if (state.redoStack.length > previous.redoStack.length && undone) out.step = spoken(`Undid: ${translateMessage(undone.label)}`);
-    else if (top && previous.redoStack[previous.redoStack.length - 1]?.patch === top.patch) out.step = spoken(`Redid: ${translateMessage(top.label)}`);
+    if (state.redoStack.length > previous.redoStack.length && undone) out.step = phrase(`Undid: ${translateMessage(undone.label)}`);
+    else if (top && previous.redoStack[previous.redoStack.length - 1]?.patch === top.patch) out.step = phrase(`Redid: ${translateMessage(top.label)}`);
     else if (top && top !== previous.undoStack[previous.undoStack.length - 1] && state.undoStack.length >= previous.undoStack.length) out.step = describeStep(top, previous.gesture?.doc ?? previous.doc, state.doc);
   }
-  if (state.pageId !== previous.pageId) out.page = spoken(`Page ${state.doc.nodes[state.pageId]?.name ?? ''}`);
+  if (state.pageId !== previous.pageId) out.page = phrase(`Page ${state.doc.nodes[state.pageId]?.name ?? ''}`);
   // An edit makes the list anew with the same layers in it.
   if (state.selection !== previous.selection && (state.selection.length !== previous.selection.length || state.selection.some((id, index) => id !== previous.selection[index]))) {
     const only = state.doc.nodes[state.selection[0] ?? ''];
     if (state.selection.length === 0) out.selection = 'Nothing selected';
     else if (state.selection.length > 1) out.selection = `${state.selection.length} layers selected`;
-    else if (isLayer(only)) out.selection = spoken(`Selected ${describeLayer(state.doc, only)}`);
+    else if (isLayer(only)) out.selection = phrase(`Selected ${describeLayer(state.doc, only)}`);
   }
   if (state.tool !== previous.tool) out.tool = `${toolName(state.tool)} tool`;
-  if (state.viewport.zoom !== previous.viewport.zoom) out.zoom = spoken(`Zoom ${Math.round(state.viewport.zoom * 100)}%`);
+  if (state.viewport.zoom !== previous.viewport.zoom) out.zoom = phrase(`Zoom ${Math.round(state.viewport.zoom * 100)}%`);
   return out;
 }
