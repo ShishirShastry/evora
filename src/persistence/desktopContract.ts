@@ -127,6 +127,8 @@ export interface DesktopInfo {
   packaged: boolean;
   /** Whether this is the only window: it restores the tabs open when the app was last closed. */
   firstWindow?: boolean;
+  /** Whether the system says that a screen reader or other assistive technology is running. */
+  assistive?: boolean;
 }
 
 export type CloseAction = 'flush' | 'save' | 'discard';
@@ -222,6 +224,8 @@ export interface EvoraDesktop {
   /** After a crash: a copy of a file to recover. */
   onRecover(callback: (entry: RecoveryEntry) => void): () => void;
   onHostStatus(callback: (status: HostStatus) => void): () => void;
+  /** A screen reader or other assistive technology was started or stopped (macOS and Windows say so). */
+  onAssistive?(callback: (running: boolean) => void): () => void;
   onUpdateStatus(callback: (status: UpdateStatus) => void): () => void;
   /**
    * A call from Evora's MCP server (an AI agent), passed on by the main process from its local bridge
@@ -283,6 +287,7 @@ export const CHANNELS = {
   recover: 'evora:recover',
   hostChanged: 'evora:host-changed',
   updateChanged: 'evora:update-changed',
+  assistiveChanged: 'evora:assistive-changed',
 } as const;
 
 /** The kinds of files the desktop app opens, by name. */

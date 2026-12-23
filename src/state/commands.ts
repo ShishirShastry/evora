@@ -127,6 +127,7 @@ import { nudgeAmounts, openNudgeAmount } from './nudge';
 import { openCodeLayer } from './codeLayers';
 import { openWebsite } from './website';
 import { openLayerSearch } from './layerSearch';
+import { readerOn, revealSelection, setReader } from './reader';
 import type { VisionSimulation } from '../core';
 import { openLanguageDialog } from '../i18n/language';
 import { getTimeline, toggleTimeline } from './timeline';
@@ -1611,6 +1612,16 @@ export const COMMANDS: readonly Command[] = [
     checked: () => enhancedContrast(),
     run: () => setViewModes({ contrast: enhancedContrast() ? 'STANDARD' : 'MORE' }),
   },
+  {
+    // The canvas as elements a screen reader can read, and what happens said (src/ui/reader).
+    id: 'view.screenReader',
+    label: 'Screen reader support',
+    group: 'View',
+    shortcut: 'Ctrl+Alt+Z',
+    keys: [{ code: 'KeyZ', ctrl: true, alt: true }],
+    checked: () => readerOn(),
+    run: () => setReader(!readerOn()),
+  },
   { id: 'view.language', label: 'Language…', group: 'View', run: () => openLanguageDialog() },
   {
     id: 'view.hideUI',
@@ -1967,6 +1978,7 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store }) => {
       const state = store.getState();
       state.setSelection(selectParents(state.doc, state.selection));
+      revealSelection(store);
     },
   },
   {
@@ -1979,6 +1991,7 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store }) => {
       const state = store.getState();
       state.setSelection(selectSibling(state.doc, state.selection, 1));
+      revealSelection(store);
     },
   },
   {
@@ -1991,6 +2004,7 @@ export const COMMANDS: readonly Command[] = [
     run: ({ store }) => {
       const state = store.getState();
       state.setSelection(selectSibling(state.doc, state.selection, -1));
+      revealSelection(store);
     },
   },
   {

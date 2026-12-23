@@ -8,6 +8,9 @@ export type Theme = 'dark' | 'light';
 
 export type ContrastPreference = 'AUTO' | 'MORE' | 'STANDARD';
 
+/** Screen reader support: on, off, or on when the desktop app is told that assistive technology runs. */
+export type ReaderPreference = 'AUTO' | 'ON' | 'OFF';
+
 export interface Preferences {
   snapping: boolean;
   pixelSnap: boolean;
@@ -18,6 +21,8 @@ export interface Preferences {
   followSystemTheme: boolean;
   /** Stronger borders, text and canvas overlays: always, never, or when the system asks for more contrast. */
   contrast: ContrastPreference;
+  /** Whether the canvas can be read by a screen reader (src/state/reader.ts). */
+  screenReader: ReaderPreference;
   /** Widths of the panels beside the canvas, in pixels. */
   leftPanelWidth: number;
   rightPanelWidth: number;
@@ -42,6 +47,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'dark',
   followSystemTheme: false,
   contrast: 'AUTO',
+  screenReader: 'AUTO',
   leftPanelWidth: 240,
   rightPanelWidth: 252,
   nudgeSmall: 1,
@@ -86,6 +92,7 @@ export function loadPreferences(storage: Storage | undefined = safeLocalStorage(
       theme: parsed.theme === 'light' ? 'light' : 'dark',
       followSystemTheme: parsed.followSystemTheme === true,
       contrast: parsed.contrast === 'MORE' || parsed.contrast === 'STANDARD' ? parsed.contrast : 'AUTO',
+      screenReader: parsed.screenReader === 'ON' || parsed.screenReader === 'OFF' ? parsed.screenReader : 'AUTO',
       leftPanelWidth: clampPanelWidth(parsed.leftPanelWidth, DEFAULT_PREFERENCES.leftPanelWidth),
       rightPanelWidth: clampPanelWidth(parsed.rightPanelWidth, DEFAULT_PREFERENCES.rightPanelWidth),
       nudgeSmall: clampNudge(parsed.nudgeSmall, DEFAULT_PREFERENCES.nudgeSmall),

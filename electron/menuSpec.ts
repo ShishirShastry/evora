@@ -181,6 +181,7 @@ export function menuSpec(platform: string): SpecMenu[] {
       command('view.lightTheme', 'Light theme'),
       command('view.followSystemTheme', 'Follow system theme'),
       command('view.enhancedContrast', 'Enhanced contrast'),
+      command('view.screenReader', 'Screen reader support', 'Ctrl+Alt+Z'),
       command('view.language', 'Language…'),
       { kind: 'special', id: 'fullscreen', label: 'Full screen', accelerator: mac ? 'Ctrl+Cmd+F' : 'F11' },
     ],

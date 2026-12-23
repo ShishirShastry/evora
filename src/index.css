@@ -149,6 +149,18 @@ input[type="range"] {
   outline-offset: 1px;
 }
 
+/* Screen reader support (src/ui/reader): the layer or the part of a prototype the keyboard is on. Two colours, to stand out on any design. */
+.ev-mirror-focus {
+  position: absolute;
+  border-radius: 3px;
+  outline: none;
+}
+.ev-mirror-focus:focus {
+  outline: 2px solid #0d99ff !important;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px #111;
+}
+
 ::selection {
   background: var(--ev-selected);
 }
