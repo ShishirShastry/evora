@@ -10,7 +10,7 @@ import { detachMotionStyle } from './motion';
  * end, "out" presets start from it, and the others return to it.
  */
 
-export type MotionPresetId = 'FADE_IN' | 'FADE_OUT' | 'MOVE_IN' | 'MOVE_OUT' | 'SCALE_IN' | 'SCALE_OUT' | 'RISE_IN' | 'POP_IN' | 'SPIN' | 'PULSE' | 'SHAKE' | 'BOUNCE';
+export type MotionPresetId = 'FADE_IN' | 'FADE_OUT' | 'MOVE_IN' | 'MOVE_OUT' | 'SCALE_IN' | 'SCALE_OUT' | 'RISE_IN' | 'POP_IN' | 'BLUR_IN' | 'BLUR_OUT' | 'SPIN' | 'PULSE' | 'SHAKE' | 'BOUNCE';
 export type MotionDirection = 'LEFT' | 'RIGHT' | 'UP' | 'DOWN';
 
 export interface MotionPresetOptions {
@@ -66,6 +66,7 @@ export const MOTION_PRESETS: readonly MotionPreset[] = [
   { id: 'SCALE_IN', label: 'Scale in', group: 'In', directional: false, duration: 400, parts: () => [from('scale', () => 0, 'EASE_OUT')] },
   { id: 'RISE_IN', label: 'Fade and move in', group: 'In', directional: true, duration: 400, parts: (options) => [from('opacity', () => 0, 'EASE_OUT'), moveIn(options, 'EASE_OUT')] },
   { id: 'POP_IN', label: 'Pop in', group: 'In', directional: false, duration: 500, parts: () => [from('opacity', () => 0, 'EASE_OUT'), from('scale', (value) => value * 0.6, 'EASE_OUT_BACK')] },
+  { id: 'BLUR_IN', label: 'Blur in', group: 'In', directional: false, duration: 500, parts: () => [from('opacity', () => 0, 'EASE_OUT'), from('blur', (value) => value + 12, 'EASE_OUT')] },
   { id: 'FADE_OUT', label: 'Fade out', group: 'Out', directional: false, duration: 300, parts: () => [to('opacity', () => 0, 'EASE_IN')] },
   {
     id: 'MOVE_OUT',
@@ -79,6 +80,7 @@ export const MOTION_PRESETS: readonly MotionPreset[] = [
     },
   },
   { id: 'SCALE_OUT', label: 'Scale out', group: 'Out', directional: false, duration: 400, parts: () => [to('scale', () => 0, 'EASE_IN')] },
+  { id: 'BLUR_OUT', label: 'Blur out', group: 'Out', directional: false, duration: 500, parts: () => [to('opacity', () => 0, 'EASE_IN'), to('blur', (value) => value + 12, 'EASE_IN')] },
   { id: 'SPIN', label: 'Spin', group: 'Emphasis', directional: false, duration: 1000, parts: () => [to('rotation', (value) => value + 360, 'LINEAR')] },
   { id: 'PULSE', label: 'Pulse', group: 'Emphasis', directional: false, duration: 600, parts: () => [wave('scale', [own, (value) => value * 1.1, own], 'EASE_IN_OUT')] },
   {

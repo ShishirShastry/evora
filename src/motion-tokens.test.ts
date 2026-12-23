@@ -6,6 +6,7 @@ import {
   applyMotionStyle,
   bindMotionTiming,
   bindSegmentEasing,
+  newMotionSound,
   copyTokens,
   createCollection,
   createDocument,
@@ -141,6 +142,17 @@ describe('easing and timing variables', () => {
     act(scene.store, (doc) => deleteVariable(doc, time.id));
     expect(motionIn(scene).duration).toBe(1000);
     expect('durationVariable' in motionIn(scene)).toBe(false);
+  });
+
+  it('the start of a sound moves with it', () => {
+    const scene = start();
+    const time = twoModes(scene.store, 'TIMING', 'time', 1000, 500);
+    setMotion(scene, () => bindMotionTiming({ ...slide(scene.boxId), sounds: [newMotionSound('s', 'a'.repeat(64), 'Beep.wav', 0.3, 600)] }, 'duration', time.id));
+    act(scene.store, (doc) => setVariableMode(doc, scene.frameId, time.collection, time.second));
+    // Later, but as fast as before.
+    expect(motionIn(scene).sounds).toMatchObject([{ start: 300, trimStart: 0, trimEnd: 300 }]);
+    act(scene.store, (doc) => setVariableMode(doc, scene.frameId, time.collection, null));
+    expect(motionIn(scene).sounds).toMatchObject([{ start: 600 }]);
   });
 
   it('a very short duration loses no keyframes', () => {

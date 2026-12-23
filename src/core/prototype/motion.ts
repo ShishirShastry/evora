@@ -1,9 +1,14 @@
 import { DEFAULT_MOTION, MOTION_MAX_DURATION, type Keyframe, type Motion, type MotionProperty, type MotionTrack } from '../document/motionTypes';
-import { isLayer, type DesignNode, type Document, type EasingType, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
+import { isLayer, type BlurEffect, type DesignNode, type Document, type EasingType, type Effect, type LayerNode, type LayerPatch, type NodeId, type Paint, type RGB, type TextNode } from '../document/schema';
+import { patchNodes } from '../document/mutate';
 import { getDescendantIds } from '../scene/tree';
 import { EASING_CURVES, isSpring, springOf } from './easing';
 import { variableCodeName } from '../dev/code';
 import { ease } from './stage';
+import { NO_SOUND } from '../media/sound';
+import { delayedTrack, isSplitProperty, localOffset, partValuesAt, splitCode, splitOf, withTextPose, type TextPose } from './textSplit';
+import type { TextSplitBy } from '../document/motionTypes';
+import { approximateMeasurer, type TextMeasurer } from '../text/layout';
 
 /**
  * Motion (1.1): a frame's keyframe animation, as Figma Motion has it. A
@@ -21,6 +26,7 @@ export const MOTION_PROPERTY_LABELS: Record<MotionProperty, string> = {
   rotation: 'Rotation',
   scale: 'Scale',
   opacity: 'Opacity',
+  blur: 'Blur',
   fill: 'Fill',
   cornerRadius: 'Corner radius',
   width: 'Width',
@@ -65,11 +71,24 @@ export function motionDone(motion: Pick<Motion, 'duration' | 'loop'>, elapsed: n
   return !motion.loop && elapsed >= motion.duration;
 }
 
+/** The layer blur an animated blur stands in for: the first even one that shows. */
+export const evenBlurOf = (node: LayerNode): BlurEffect | undefined => node.effects.find((effect): effect is BlurEffect => effect.type === 'LAYER_BLUR' && effect.visible && effect.blurType !== 'PROGRESSIVE');
+
+/** A layer's effects with its layer blur at a radius; without it at 0. */
+function blurred(node: LayerNode, radius: number): Effect[] {
+  const own = evenBlurOf(node);
+  if (radius <= 0) return own ? node.effects.filter((effect) => effect !== own) : node.effects;
+  if (own) return node.effects.map((effect) => (effect === own ? { ...own, radius } : effect));
+  return [...node.effects, { type: 'LAYER_BLUR', radius, blurType: 'NORMAL', startRadius: 0, startOffset: { x: 0.5, y: 0 }, endOffset: { x: 0.5, y: 1 }, visible: true }];
+}
+
 /** The value a property has on a layer as designed, for a new keyframe. */
 export function currentValue(node: LayerNode, property: MotionProperty): number | RGB {
   switch (property) {
     case 'scale':
       return 1;
+    case 'blur':
+      return evenBlurOf(node)?.radius ?? 0;
     case 'fill': {
       const solid = node.fills.find((paint) => paint.type === 'SOLID');
       return solid && solid.type === 'SOLID' ? { ...solid.color } : { r: 0.8, g: 0.8, b: 0.8 };
@@ -93,6 +112,7 @@ export function applyValues(node: LayerNode, values: Partial<Record<MotionProper
     out.cornerRadius = Math.max(0, values.cornerRadius);
     if ('cornerRadii' in node) out.cornerRadii = null;
   }
+  if (typeof values.blur === 'number') out.effects = blurred(node, values.blur);
   if (values.fill && typeof values.fill === 'object') {
     const color = values.fill;
     let done = false;
@@ -124,8 +144,9 @@ export function applyValues(node: LayerNode, values: Partial<Record<MotionProper
 export function motionOverrides(doc: Document, frameId: NodeId, motion: Motion, time: number, base: Readonly<Record<NodeId, DesignNode>> = {}): Record<NodeId, DesignNode> {
   const inside = new Set([frameId, ...getDescendantIds(doc, frameId)]);
   const byNode = new Map<NodeId, Partial<Record<MotionProperty, number | RGB>>>();
+  const poses = splitPoses(doc, motion, time);
   for (const track of motion.tracks) {
-    if (!inside.has(track.nodeId)) continue;
+    if (!inside.has(track.nodeId) || (poses.has(track.nodeId) && isSplitProperty(track.property))) continue;
     const value = sampleTrack(track, time);
     if (value === undefined) continue;
     const values = byNode.get(track.nodeId) ?? {};
@@ -137,7 +158,28 @@ export function motionOverrides(doc: Document, frameId: NodeId, motion: Motion, 
     const node = base[id] ?? doc.nodes[id];
     if (isLayer(node)) out[id] = applyValues(node, values);
   }
+  for (const [id, pose] of poses) {
+    const node = out[id] ?? base[id] ?? doc.nodes[id];
+    if (inside.has(id) && isLayer(node)) out[id] = posedByPart(node, pose);
+  }
   return out;
+}
+
+/** How the parts of each text that is animated by part move, at a moment. */
+export function splitPoses(doc: Document, motion: Motion, time: number): Map<NodeId, TextPose> {
+  const out = new Map<NodeId, TextPose>();
+  for (const { nodeId } of motion.splits ?? []) {
+    const node = doc.nodes[nodeId];
+    const found = splitOf(motion, node);
+    if (found && node?.type === 'TEXT') out.set(nodeId, { base: node, ...found, duration: motion.duration, time });
+  }
+  return out;
+}
+
+/** A text whose parts are drawn as a pose says. An opacity or blur its parts have is no longer the whole layer's too. */
+export function posedByPart(node: LayerNode, pose: TextPose): LayerNode {
+  const has = (property: MotionProperty): boolean => pose.tracks.some((track) => track.property === property);
+  return withTextPose({ ...node, ...(has('opacity') ? { opacity: 1 } : {}), ...(has('blur') ? { effects: blurred(node, 0) } : {}) } as LayerNode, pose);
 }
 
 /** A document showing a frame at a moment of its animation: for the editor's preview. */
@@ -270,7 +312,21 @@ function dedupe(frames: Keyframe[]): Keyframe[] {
 export function pruneMotion(doc: Document, frameId: NodeId, motion: Motion): Motion {
   const inside = new Set([frameId, ...getDescendantIds(doc, frameId)]);
   const styles = motion.styles?.filter((entry) => inside.has(entry.nodeId));
-  return { ...motion, ...(styles ? { styles } : {}), tracks: motion.tracks.filter((track) => inside.has(track.nodeId)) };
+  const splits = motion.splits?.filter((entry) => inside.has(entry.nodeId));
+  return { ...motion, ...(styles ? { styles } : {}), ...(splits ? { splits } : {}), tracks: motion.tracks.filter((track) => inside.has(track.nodeId)) };
+}
+
+/** Makes the timelines of copied frames move the copies of the layers they moved. `copies` says which layer each one is a copy of. */
+export function relinkMotion(doc: Document, copies: ReadonlyMap<NodeId, NodeId>): Document {
+  const patches: Record<NodeId, LayerPatch> = {};
+  const moved = <T extends { nodeId: NodeId }>(entry: T): T => (copies.has(entry.nodeId) ? { ...entry, nodeId: copies.get(entry.nodeId) as NodeId } : entry);
+  for (const id of copies.values()) {
+    const node = doc.nodes[id];
+    if (!isLayer(node) || node.type !== 'FRAME' || !node.motion) continue;
+    const { motion } = node;
+    patches[id] = { motion: { ...motion, tracks: motion.tracks.map(moved), ...(motion.styles ? { styles: motion.styles.map(moved) } : {}), ...(motion.splits ? { splits: motion.splits.map(moved) } : {}) } } as LayerPatch;
+  }
+  return Object.keys(patches).length > 0 ? patchNodes(doc, patches) : doc;
 }
 
 // ------------------------------------------------------------------- CSS
@@ -312,6 +368,7 @@ function cssDeclarations(node: LayerNode, values: Partial<Record<MotionProperty,
   if (typeof values.scale === 'number') transforms.push(`scale(${cssNumber(values.scale)})`);
   if (transforms.length > 0) out.push(`transform: ${transforms.join(' ')};`);
   if (typeof values.opacity === 'number') out.push(`opacity: ${cssNumber(values.opacity)};`);
+  if (typeof values.blur === 'number') out.push(`filter: blur(${cssNumber(Math.max(0, values.blur))}px);`);
   if (typeof values.width === 'number') out.push(`width: ${cssNumber(values.width)}px;`);
   if (typeof values.height === 'number') out.push(`height: ${cssNumber(values.height)}px;`);
   if (typeof values.cornerRadius === 'number') out.push(`border-radius: ${cssNumber(values.cornerRadius)}px;`);
@@ -327,16 +384,15 @@ function cssDeclarations(node: LayerNode, values: Partial<Record<MotionProperty,
  * Positions are written as a `translate` from where the layer was designed.
  * The classes are named after the layers unless `classOf` says otherwise.
  */
-export function motionCss(doc: Document, frameId: NodeId, motion: Motion, classOf?: (id: NodeId) => string | null): string {
+export function motionCss(doc: Document, frameId: NodeId, motion: Motion, classOf?: ((id: NodeId) => string | null) | null, measurer: TextMeasurer = approximateMeasurer): string {
   const blocks: string[] = [];
   const ids = [...new Set(motion.tracks.map((track) => track.nodeId))];
   const used = new Map<string, number>();
   for (const id of ids) {
     const node = doc.nodes[id];
     if (!isLayer(node)) continue;
-    const tracks = motion.tracks.filter((track) => track.nodeId === id && track.keyframes.length > 0);
-    if (tracks.length === 0) continue;
-    const times = [...new Set([0, motion.duration, ...tracks.flatMap((track) => track.keyframes.map((frame) => frame.time))])].sort((a, b) => a - b);
+    const all = motion.tracks.filter((track) => track.nodeId === id && track.keyframes.length > 0);
+    if (all.length === 0) continue;
     let name = `${cssName(doc.nodes[frameId]?.name ?? 'frame')}-${cssName(node.name)}`;
     const count = used.get(name) ?? 0;
     used.set(name, count + 1);
@@ -344,23 +400,68 @@ export function motionCss(doc: Document, frameId: NodeId, motion: Motion, classO
     const className = classOf ? classOf(id) : count > 0 ? `${cssName(node.name)}-${count + 1}` : cssName(node.name);
     if (className === null) continue;
     if (count > 0) name = `${name}-${count + 1}`;
-    const startingAt = (time: number): Keyframe | undefined => tracks.map((track) => track.keyframes.find((frame) => frame.time === time)).find((frame) => frame !== undefined);
-    // Browsers read no variables in the timing of a stop, only in the animation's own, so the variable goes there when all segments follow it.
-    const timed = times.filter((time) => time < motion.duration).flatMap((time) => startingAt(time) ?? []);
-    const shared = timed[0]?.easingVariable && timed.every((frame) => frame.easingVariable === timed[0]?.easingVariable) ? timed[0] : undefined;
-    const stops = times.map((time) => {
-      const values: Partial<Record<MotionProperty, number | RGB>> = {};
-      for (const track of tracks) {
-        const value = sampleTrack(track, time);
-        if (value !== undefined) values[track.property] = value;
-      }
-      const starting = startingAt(time);
-      const timing = starting && !shared && time < motion.duration ? [`    animation-timing-function: ${cssTiming(starting)};`] : [];
-      const pct = cssNumber((time / Math.max(1, motion.duration)) * 100);
-      return [`  ${pct}% {`, ...cssDeclarations(node, values).map((line) => `    ${line}`), ...timing, '  }'].join('\n');
+    const delay = motion.trigger === 'AFTER_DELAY' && motion.delay > 0 ? cssToken(doc, motion.delayVariable, `${cssNumber(motion.delay)}ms`) : null;
+    /** The keyframes of some tracks and the `animation` that plays them. */
+    const animation = (tracks: readonly MotionTrack[], keyframes: string, more: string | null, still: LayerNode): { rule: string; declarations: string } => {
+      const times = [...new Set([0, motion.duration, ...tracks.flatMap((track) => track.keyframes.map((frame) => frame.time))])].sort((a, b) => a - b);
+      const startingAt = (time: number): Keyframe | undefined => tracks.map((track) => track.keyframes.find((frame) => frame.time === time)).find((frame) => frame !== undefined);
+      // Browsers read no variables in the timing of a stop, only in the animation's own, so the variable goes there when all segments follow it.
+      const timed = times.filter((time) => time < motion.duration).flatMap((time) => startingAt(time) ?? []);
+      const shared = timed[0]?.easingVariable && timed.every((frame) => frame.easingVariable === timed[0]?.easingVariable) ? timed[0] : undefined;
+      const stops = times.map((time) => {
+        const values: Partial<Record<MotionProperty, number | RGB>> = {};
+        for (const track of tracks) {
+          const value = sampleTrack(track, time);
+          if (value !== undefined) values[track.property] = value;
+        }
+        if (still !== node) {
+          // A part of a text: against the still text, in the space of the layer it is in.
+          const part = partValuesAt(node as TextNode, tracks, time);
+          const offset = localOffset(node as TextNode, part.x, part.y);
+          if (values.x !== undefined || values.y !== undefined) Object.assign(values, { x: offset.x, y: offset.y });
+          if (values.rotation !== undefined) values.rotation = part.rotation;
+        }
+        const starting = startingAt(time);
+        const timing = starting && !shared && time < motion.duration ? [`    animation-timing-function: ${cssTiming(starting)};`] : [];
+        const pct = cssNumber((time / Math.max(1, motion.duration)) * 100);
+        return [`  ${pct}% {`, ...cssDeclarations(still, values).map((line) => `    ${line}`), ...timing, '  }'].join('\n');
+      });
+      const origin = tracks.some((track) => track.property === 'rotation' || track.property === 'scale') ? '\n  transform-origin: center;' : '';
+      const wait = more !== null ? ` ${more}` : delay ? ` ${delay}` : '';
+      return {
+        rule: `@keyframes ${keyframes} {\n${stops.join('\n')}\n}`,
+        declarations: `  animation: ${keyframes} ${cssToken(doc, motion.durationVariable, `${cssNumber(motion.duration)}ms`)}${wait}${shared ? ` ${cssToken(doc, shared.easingVariable, cssTiming(shared))}` : ''} ${motion.loop ? 'infinite' : more !== null ? '1 both' : '1 forwards'};${origin}`,
+      };
+    };
+    const parts = splitCode(doc, motion, node, measurer);
+    const tracks = parts ? all.filter((track) => !isSplitProperty(track.property)) : all;
+    if (tracks.length > 0) {
+      const { rule, declarations } = animation(tracks, name, null, node);
+      blocks.push(`${rule}\n.${className} {\n${declarations}\n}`);
+    }
+    if (!parts) continue;
+    const still = { ...node, x: 0, y: 0, rotation: 0 } as LayerNode;
+    const own = all.filter((track) => isSplitProperty(track.property));
+    // Comments end at the first of these, whatever the text says.
+    const markup = parts.lines.map((line) => `     <div>${line.map((part) => `<span class="${className}-part${motion.loop ? ` wait-${part.rank}` : ''}"${motion.loop ? '' : ` style="--wait: ${part.rank}"`}>${htmlText(part.text)}</span>`).join('')}</div>`).join('\n').replace(/\*\//g, '*&#47;');
+    const box = `.${className}-part {\n  display: ${parts.split.by === 'LINE' ? 'block' : 'inline-block'};\n  white-space: pre;`;
+    const note = `/* The ${SPLIT_WORDS[parts.split.by]} of “${node.name.replace(/\*\//g, '')}” move one after another. Write its text so:\n${markup} */\n`;
+    if (!motion.loop) {
+      const { rule, declarations } = animation(own, `${name}-part`, `calc(${delay ? `${delay} + ` : ''}var(--wait) * ${cssNumber(parts.step)}ms)`, still);
+      blocks.push(`${note}${rule}\n${box}\n${declarations}\n}`);
+      continue;
+    }
+    // One that goes round starts again with the timeline, so each part needs keyframes that have its delay in them.
+    const last = Math.max(...parts.lines.flat().map((part) => part.rank));
+    const rules = Array.from({ length: last + 1 }, (_, rank) => {
+      const { rule, declarations } = animation(own.map((track) => delayedTrack(track, rank * parts.step, motion.duration)), `${name}-part-${rank}`, delay, still);
+      return `${rule}\n.${className}-part.wait-${rank} {\n${declarations}\n}`;
     });
-    const origin = tracks.some((track) => track.property === 'rotation' || track.property === 'scale') ? '\n  transform-origin: center;' : '';
-    blocks.push(`@keyframes ${name} {\n${stops.join('\n')}\n}\n.${className} {\n  animation: ${name} ${cssToken(doc, motion.durationVariable, `${cssNumber(motion.duration)}ms`)}${motion.trigger === 'AFTER_DELAY' && motion.delay > 0 ? ` ${cssToken(doc, motion.delayVariable, `${cssNumber(motion.delay)}ms`)}` : ''}${shared ? ` ${cssToken(doc, shared.easingVariable, cssTiming(shared))}` : ''} ${motion.loop ? 'infinite' : '1 forwards'};${origin}\n}`);
+    blocks.push(`${note}${box}\n}\n${rules.join('\n')}`);
   }
+  if (blocks.length > 0 && (motion.sounds ?? []).length > 0) blocks.unshift(`/* ${NO_SOUND}: CSS has none. */`);
   return blocks.join('\n\n');
 }
+
+const SPLIT_WORDS: Record<TextSplitBy, string> = { LETTER: 'letters', WORD: 'words', LINE: 'lines' };
+const htmlText = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

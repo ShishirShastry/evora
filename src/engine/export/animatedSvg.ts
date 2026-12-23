@@ -1,4 +1,4 @@
-import { getWorldBounds, isLayer, motionTime, poseDocument, type Document, type FrameNode, type Matrix, type Motion, type NodeId } from '../../core';
+import { approximateMeasurer, getWorldBounds, hasSound, isLayer, motionTime, NO_SOUND, partKeyTimes, poseDocument, type Document, type FrameNode, type Matrix, type Motion, type NodeId } from '../../core';
 import { ExportError, prepareSvgExport, type ExportedFile, type ExportEnvironment } from './export';
 import { exportSvg } from './svg';
 import { exportShaper, svgFontFaces } from './fontExport';
@@ -36,7 +36,7 @@ interface Sample {
 }
 
 /** When to look at the timeline: evenly, and at each keyframe. Where it goes round again, both its end and its start are looked at. */
-export function sampleTimes(motion: Motion, duration: number, fps: number): Sample[] {
+export function sampleTimes(motion: Motion, duration: number, fps: number, more: readonly number[] = []): Sample[] {
   const step = Math.max(1000 / Math.max(1, fps), duration / MAX_SVG_SAMPLES);
   const own = Math.max(1, motion.duration);
   const times = new Set<number>([0, duration]);
@@ -47,7 +47,7 @@ export function sampleTimes(motion: Motion, duration: number, fps: number): Samp
   };
   for (let i = 1; i * step < duration; i++) add(i * step);
   const rounds = motion.loop ? Math.ceil(duration / own) : 1;
-  const keys = [...new Set(motion.tracks.flatMap((track) => track.keyframes.map((frame) => frame.time)))];
+  const keys = [...new Set(motion.tracks.flatMap((track) => track.keyframes.map((frame) => frame.time)).concat(more))];
   if (rounds * keys.length <= MAX_SVG_SAMPLES) for (let round = 0; round < rounds; round++) for (const key of keys) add(round * own + key);
   const out: Sample[] = [];
   for (const at of [...times].sort((a, b) => a - b)) {
@@ -69,7 +69,7 @@ function look(item: VectorItem): string {
 }
 
 /** What has to be the same at every moment for a group to be written once. */
-const frameOf = (group: VectorGroup): string => look({ ...group, matrix: [1, 0, 0, 1, 0, 0], opacity: 1, items: group.items.map((item) => ({ kind: item.kind, layerId: item.kind === 'group' ? item.layerId : null })) as unknown as VectorItem[] });
+const frameOf = (group: VectorGroup): string => look({ ...group, matrix: [1, 0, 0, 1, 0, 0], opacity: 1, blur: 0, items: group.items.map((item) => ({ kind: item.kind, layerId: item.kind === 'group' ? item.layerId : null })) as unknown as VectorItem[] });
 
 /** The indices of the values needed to draw the rest by straight lines between them, within a tolerance for each number. */
 function corners(values: readonly (readonly number[])[], at: readonly number[], tolerance: readonly number[]): number[] {
@@ -141,6 +141,13 @@ export function mergeScenes(scenes: readonly VectorGroup[], at: readonly number[
     const moves = matrices.some((matrix) => matrix.some((value, k) => Math.abs(value - (first.matrix[k] as number)) > 1e-6));
     const fades = groups.some((group) => Math.abs(group.opacity - first.opacity) > 1e-6);
     if (fades) out.className = rule(stopsOf(groups.map((group) => [group.opacity <= HIDDEN ? 0 : group.opacity]), [0.002], ([opacity]) => `opacity:${num(opacity as number)}`), 'linear');
+    // Its blur is under its place, so that it does not turn or grow what is blurred.
+    const blurs = groups.some((group) => (group.blur ?? 0) > 0);
+    if (blurs) {
+      const name = rule(stopsOf(groups.map((group) => [group.blur ?? 0]), [0.02], ([radius]) => `filter:blur(${num(radius as number, 3)}px)`), 'linear');
+      if (out.className) out.items = [{ kind: 'group', layerId: null, name: '', matrix: IDENTITY, opacity: 1, blend: 'NORMAL', effects: [], clip: null, mask: null, items: out.items, className: name }];
+      else out.className = name;
+    }
     if (moves) {
       const name = rule(stopsOf(matrices, [2e-4, 2e-4, 2e-4, 2e-4, 0.02, 0.02], (matrix) => `transform:matrix(${matrix.map((value, k) => num(value, k < 4 ? 6 : 3)).join(',')})`), 'linear');
       if (out.className) {
@@ -185,8 +192,9 @@ export async function exportAnimatedSvg(doc: Document, options: AnimatedSvgOptio
   if (bounds.width <= 0 || bounds.height <= 0) throw new ExportError(`“${frame?.name ?? 'This'}” has nothing in it to export.`);
   const duration = Math.max(1, options.duration);
   const warnings = new Set<string>();
+  if (hasSound(motion)) warnings.add(`${NO_SOUND} (SVG files have none).`);
   const { doc: ready, images } = await prepareSvgExport(doc, options.frameId, options.scale, env, warnings);
-  const samples = sampleTimes(motion, duration, options.fps);
+  const samples = sampleTimes(motion, duration, options.fps, partKeyTimes(doc, motion, env.measurer ?? approximateMeasurer));
   const scenes: VectorGroup[] = [];
   for (const [index, sample] of samples.entries()) {
     if (control.signal?.aborted) throw new DOMException('The export was cancelled.', 'AbortError');

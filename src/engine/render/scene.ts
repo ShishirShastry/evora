@@ -46,6 +46,11 @@ import {
   type TextMeasurer,
   type TextNode,
   type TextRun,
+  cutRun,
+  posedText,
+  textPoseReach,
+  type PosedPart,
+  type TextPiece,
 } from '../../core';
 import type { ImageSource } from '../images/imageCache';
 import { applyTextStyle } from '../text/measure';
@@ -354,7 +359,7 @@ function patternTile(doc: Document, paint: PatternPaint, ppu: number, options: R
 
 /** How far a text layer's lines may paint outside its box, with room for tall glyphs. */
 const textOverrun = (node: TextNode, layout: TextLayout): number =>
-  Math.max(0, layout.width - node.width) + Math.max(0, layout.height - node.height) + Math.max(node.fontSize, layout.lineHeight) * 2;
+  textPoseReach(node) + Math.max(0, layout.width - node.width) + Math.max(0, layout.height - node.height) + Math.max(node.fontSize, layout.lineHeight) * 2;
 
 /**
  * Page-space bounds of everything a layer paints: its box, its stroke, its
@@ -388,6 +393,9 @@ export function getRenderBounds(doc: Document, id: NodeId): Rect {
       const reach = arrowHeads(node).reduce((most, head) => Math.max(most, head.reach), 0);
       if (reach > 0) bounds = expandRect(bounds, reach);
     }
+    // The parts of a text that is animated by part move about it.
+    const moved = textPoseReach(node);
+    if (moved > 0) bounds = expandRect(bounds, moved);
     if (node.type === 'TEXT') {
       // Text on a path paints along the path, wherever that is.
       const along = textOnPathWorldPoints(doc, node);
@@ -579,6 +587,34 @@ export function renderScene(ctx: Ctx, doc: Document, pageId: NodeId, options: Re
     const onPath = textPathLayout(doc, node, layout.lines);
     if (onPath) draw = glyphsOnPath(target, onPath, measurer, draw);
     let style: TextRun['style'] | null = null;
+    const posed = posedText(node, layout, measurer, onPath);
+    if (posed) {
+      const { parts, pieces } = posed;
+      for (let i = 0; i < pieces.length; i++) {
+        const piece = pieces[i] as TextPiece;
+        const part = parts[piece.part] as PosedPart;
+        if (part.opacity <= 0 || !wanted(piece.run)) continue;
+        if (piece.run.style !== style) {
+          applyTextStyle(target, piece.run.style);
+          style = piece.run.style;
+        }
+        if ('direction' in target) (target as Ctx & { direction: CanvasDirection }).direction = piece.run.direction ?? 'ltr';
+        if (part.still) {
+          // Neighbours at rest are drawn as one, as in the still text.
+          let to = piece.to;
+          for (let next = pieces[i + 1]; next && next.source === piece.source && next.from === to && parts[next.part]?.still; next = pieces[++i + 1]) to = next.to;
+          draw(to === piece.to ? piece.run : cutRun(piece.source, piece.from, to, measurer), piece.baseline);
+          continue;
+        }
+        target.save();
+        target.transform(...part.matrix);
+        target.globalAlpha *= part.opacity;
+        if (part.blur > 0 && 'filter' in target) target.filter = `blur(${part.blur * Math.hypot(part.matrix[0], part.matrix[1]) * pixelsPerUnit(node.id)}px)`;
+        draw(piece.run, piece.baseline);
+        target.restore();
+      }
+      return;
+    }
     for (const line of layout.lines) {
       for (const run of line.marker ? [line.marker, ...line.runs] : line.runs) {
         if (run.text === '' || !wanted(run)) continue;

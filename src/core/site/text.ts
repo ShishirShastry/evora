@@ -2,6 +2,8 @@ import type { GradientPaint, TextNode, TextStyleRange } from '../document/schema
 import { FONT_FALLBACK, layoutText, listMarker, paragraphDirection, type TextMeasurer } from '../text/layout';
 import { fontFeatureCss } from '../text/opentype';
 import { baseCharacterStyle, rangeCharacterStyle, type CharacterStyle } from '../text/ranges';
+import type { TextSplit } from '../document/motionTypes';
+import { splitTextHtml } from './splitText';
 import { color, escapeHtml, fontFamilyCss, linearGradient, num, px, type Declarations, type StyleSheet } from './css';
 
 /**
@@ -65,6 +67,14 @@ export interface TextHtml {
   html: string;
   /** Whether that is paragraphs, each a block of its own, or one line of running text. */
   blocks: boolean;
+  /** Whether it is in the parts that were asked for. */
+  split: boolean;
+}
+
+/** How a text is animated part by part, and the class that animates a part that waits so many delays. */
+export interface TextSplitHtml {
+  split: TextSplit;
+  classOf: (rank: number) => string;
 }
 
 /** A stretch of a paragraph in one style. */
@@ -92,24 +102,40 @@ function stretches(node: TextNode, base: CharacterStyle, from: number, to: numbe
  * or null for a link that leads nowhere; it is not asked for text that is
  * itself inside a link, which cannot hold another.
  */
-export function textHtml(node: TextNode, sheet: StyleSheet, measurer: TextMeasurer, href: ((link: string) => string | null) | null, hint: string): TextHtml {
+export function textHtml(node: TextNode, sheet: StyleSheet, measurer: TextMeasurer, href: ((link: string) => string | null) | null, hint: string, split: TextSplitHtml | null = null): TextHtml {
   const own = baseCharacterStyle(node);
   // A line under the whole text would run under the stretches that have none, so it is then drawn stretch by stretch.
-  const mixed = own.textDecoration !== 'NONE' && node.styleRanges.some((range) => !same(decorated(rangeCharacterStyle(node, range)), decorated(own)));
+  // (Nor does it reach the parts of a text that is animated by part.)
+  const mixed = own.textDecoration !== 'NONE' && (split !== null || node.styleRanges.some((range) => !same(decorated(rangeCharacterStyle(node, range)), decorated(own))));
   const base: CharacterStyle = mixed ? { ...own, textDecoration: 'NONE' } : own;
   const layout = layoutText(node, measurer);
+  const sizes = node.styleRanges.some((range) => {
+    const style = rangeCharacterStyle(node, range);
+    return style.fontSize !== base.fontSize || lineHeightOf(style) !== lineHeightOf(base) || style.fontFamily !== base.fontFamily;
+  });
+  const inParts = split
+    ? splitTextHtml(node, split.split, sheet, measurer, hint, split.classOf, (style, html) => {
+        const changes = styleChanges(style, base, topFill(node)?.opacity ?? 1);
+        if (sizes) changes.push(['line-height', px(lineHeightOf(style))]);
+        const cls = sheet.classFor(changes, `${hint} text`);
+        const attribute = cls ? ` class="${cls}"` : '';
+        const target = style.hyperlink && href ? href(style.hyperlink) : null;
+        if (target) return `<a${attribute} href="${escapeHtml(target)}"${externalAttributes(target)}>${html}</a>`;
+        return cls ? `<span${attribute}>${html}</span>` : html;
+      })
+    : null;
   const fill = topFill(node);
   const opacity = fill?.type === 'SOLID' ? fill.opacity : 1;
   const out: Declarations = [];
   if (!fill) out.push(['color', 'transparent']);
   else if (fill.type === 'SOLID') out.push(['color', color(fill.color, fill.opacity)]);
-  else out.push(['background-image', linearGradient(fill as GradientPaint, node.width, node.height)], ['-webkit-background-clip', 'text'], ['background-clip', 'text'], ['-webkit-text-fill-color', 'transparent']);
+  else if (!inParts) out.push(['background-image', linearGradient(fill as GradientPaint, node.width, node.height)], ['-webkit-background-clip', 'text'], ['background-clip', 'text'], ['-webkit-text-fill-color', 'transparent']);
   out.push(['font-family', `${fontFamilyCss(base.fontFamily)}, ${FONT_FALLBACK}`], ['font-size', px(base.fontSize)], ['font-weight', num(base.fontWeight)]);
   if (base.italic) out.push(['font-style', 'italic']);
   out.push(['line-height', px(lineHeightOf(base))]);
   if (base.letterSpacing !== 0) out.push(['letter-spacing', px(base.letterSpacing)]);
   if (base.textDecoration !== 'NONE') out.push(...decoration(base));
-  if (node.textCase !== 'ORIGINAL') out.push(['text-transform', { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize' }[node.textCase]]);
+  if (node.textCase !== 'ORIGINAL' && !inParts) out.push(['text-transform', { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize' }[node.textCase]]);
   out.push(...fontFeatureCss(base.fontFeatures, base.fontVariations));
   const wraps = node.textAutoResize !== 'WIDTH_AND_HEIGHT';
   out.push(['white-space', wraps ? 'pre-wrap' : 'pre']);
@@ -134,6 +160,8 @@ export function textHtml(node: TextNode, sheet: StyleSheet, measurer: TextMeasur
   if (align !== 'left' || directions.includes('rtl')) out.push(['text-align', align]);
 
   const inline = (index: number): string => {
+    const cut = inParts?.paragraphs[index];
+    if (cut) return sizes ? `<span class="${sheet.classFor([['display', 'block'], ['line-height', '0']], `${hint} lines`)}">${cut}</span>` : cut;
     const start = starts[index] as number;
     const text = paragraphs[index] as string;
     const pieces = stretches(node, own, start, start + text.length);
@@ -166,7 +194,7 @@ export function textHtml(node: TextNode, sheet: StyleSheet, measurer: TextMeasur
     // Which way the line is put together, as the canvas does it.
     if (directions[0] === 'rtl') out.push(['direction', 'rtl']);
     if (node.paragraphIndent) out.push(['text-indent', px(node.paragraphIndent)]);
-    return { declarations: out, html: inline(0), blocks: false };
+    return { declarations: out, html: inline(0), blocks: false, split: inParts !== null };
   }
 
   // Paragraphs one under another; the space between them is each one's own.
@@ -205,12 +233,13 @@ export function textHtml(node: TextNode, sheet: StyleSheet, measurer: TextMeasur
       // The marker ends a gap before the text, on its first line.
       const end = side === 'left' ? 'right' : 'left';
       look.push(['position', 'absolute'], ['top', '0'], [end, `calc(100% - ${num(inset - markerGap)}px)`], ['white-space', 'pre'], ['text-indent', '0'], ['text-decoration', 'none']);
-      marker = `<span class="${sheet.classFor(look, `${hint} marker`)}">${listMarker(first.listType, level, counters[level] as number)}</span>`;
+      const moves = inParts?.markers[index];
+      marker = `<span class="${sheet.classFor(look, `${hint} marker`)}${moves ? ` ${moves}` : ''}">${listMarker(first.listType, level, counters[level] as number)}</span>`;
     } else counters.length = 0;
     const cls = sheet.classFor(block, `${hint} paragraph`);
     return `<p${cls ? ` class="${cls}"` : ''}${directions[index] === 'rtl' ? ' dir="rtl"' : ''}>${marker}${inline(index)}</p>`;
   });
-  return { declarations: out, html: blocks.join(''), blocks: true };
+  return { declarations: out, html: blocks.join(''), blocks: true, split: inParts !== null };
 }
 
 /** How far the first and last lines of a trimmed text reach beyond its box, as negative margins. `offset` is how far down its box the text starts. */

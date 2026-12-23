@@ -1,4 +1,4 @@
-import { approximateMeasurer, createId, isVideoMimeType, readFig, referencedAssetHashes, sha256Hex, slidesNotWritten, toFile, writeFig, type Document, type FigEnvironment, type FigIconFont, type TextMeasurer } from '../core';
+import { approximateMeasurer, createId, isSoundAsset, isVideoMimeType, readFig, referencedAssetHashes, sha256Hex, slidesNotWritten, toFile, writeFig, type Document, type FigEnvironment, type FigIconFont, type TextMeasurer } from '../core';
 import { buildTrueType, type OutlineCommand, type SubsetGlyph } from '../core/text/sfnt';
 import { iconFontsOf } from '../state/figIconShapes';
 import { deflateRaw, inflateRaw } from './compression';
@@ -94,8 +94,8 @@ export async function exportFigBytes(storage: Pick<DocumentStorage, 'loadAsset'>
   const images: Record<string, { bytes: Uint8Array }> = {};
   for (const hash of referencedAssetHashes(doc)) {
     const asset = await storage.loadAsset(hash);
-    // A video fill goes as its poster frame: the video itself is not written.
-    if (asset && !isVideoMimeType(asset.mimeType)) images[hash] = { bytes: new Uint8Array(asset.bytes) };
+    // A video fill goes as its poster frame: the video itself is not written, and neither are sounds.
+    if (asset && !isVideoMimeType(asset.mimeType) && !isSoundAsset(doc.assets[hash])) images[hash] = { bytes: new Uint8Array(asset.bytes) };
   }
   const iconFonts = await iconFontsOf(doc, async (hash) => images[hash]?.bytes ?? null);
   const slides = slidesNotWritten(doc);

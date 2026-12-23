@@ -551,7 +551,14 @@ class FileWriter {
       return when === null ? jsx : [`if (${when}) {`, ...indent(jsx), '}'];
     });
     for (const prop of props) for (const type of ['ReactNode', 'ComponentType']) if (prop.type.startsWith(type)) this.types.add(type);
-    const motion = cases.flatMap(({ node }) => (isFrame(node) && node.motion && node.motion.tracks.length > 0 ? [motionCss(this.kit.doc, node.id, node.motion, (id) => this.classOf.get(id) ?? null)] : [])).filter(Boolean);
+    const motion = cases.flatMap(({ node }) => {
+      if (!isFrame(node) || !node.motion || node.motion.tracks.length === 0) return [];
+      // The text is written as one piece, so it moves as one.
+      const { splits, sounds, ...whole } = node.motion;
+      if (splits?.length) this.kit.notes.add(`Text in “${node.name}” that moves letter by letter, word by word or line by line moves as one piece in the code.`);
+      if (sounds?.length) this.kit.notes.add(`The sounds of “${node.name}” are left out of the code.`);
+      return [motionCss(this.kit.doc, node.id, whole, (id) => this.classOf.get(id) ?? null)];
+    }).filter(Boolean);
     const css = [...(this.rules.length > 0 ? [`.${this.root},\n.${this.root} * {\n  box-sizing: border-box;\n  margin: 0;\n}`, ...this.rules] : []), ...motion].join('\n\n');
     const typed = [...props.map((prop) => `  ${prop.name}?: ${prop.type};`), '  className?: string;', '  style?: CSSProperties;'];
     const taken = [...props.map((prop) => (prop.fallback === null ? prop.name : `${prop.name} = ${prop.fallback}`)), 'className', 'style'];

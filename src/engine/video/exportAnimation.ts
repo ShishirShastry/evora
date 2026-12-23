@@ -1,11 +1,14 @@
-import { approximateMeasurer, safeFileName, type Document, type TextMeasurer } from '../../core';
+import { approximateMeasurer, NO_SOUND, safeFileName, type Document, type TextMeasurer } from '../../core';
 import type { AssetLoader, ImageSource } from '../images/imageCache';
+import { SoundBank } from '../media/sounds';
 import { renderScene } from '../render/scene';
 import { ExportMedia, type ExportMediaOptions } from './exportMedia';
 import { autoFlowScript, frameCount, frameStepper, frameTime, prototypeStepper, type AnimationSource, type FrameState, type FrameStepper } from './frameSources';
 import { createGifSink, type GifSink } from './gifClient';
 import { gifDelays, type GifOptions } from './gifEncoder';
-import { VideoFileWriter, type VideoQuality } from './videoEncoder';
+import { chooseAudioConfig, encodeSound, mixSound, SoundSchedule } from './soundtrack';
+import type { AudioTrack } from './track';
+import { VideoFileWriter, type VideoFormat, type VideoQuality } from './videoEncoder';
 
 /**
  * Exports an animation as an MP4, WebM or GIF file: each frame is painted by
@@ -74,6 +77,10 @@ export interface ExportedAnimation {
   frames: number;
   /** The codec the video was encoded with. */
   codec?: string;
+  /** What the sound was encoded with, if there is sound. */
+  soundCodec?: string;
+  /** What could not be written. */
+  warnings: string[];
 }
 
 export const MAX_ANIMATION_SIDE = 3840;
@@ -145,6 +152,22 @@ function abortError(): Error {
   return typeof DOMException !== 'undefined' ? new DOMException('The export was cancelled.', 'AbortError') : Object.assign(new Error('The export was cancelled.'), { name: 'AbortError' });
 }
 
+/** The sound of a video, encoded, and what is to be said of it. A video whose sound cannot be made is made without. */
+async function soundOf(schedule: SoundSchedule, duration: number, format: VideoFormat, env: AnimationEnvironment): Promise<{ audio: AudioTrack | null; codec?: string; warnings: string[] }> {
+  const clips = schedule.clips(duration);
+  if (clips.length === 0) return { audio: null, warnings: [] };
+  if (typeof OfflineAudioContext === 'undefined') return { audio: null, warnings: [`${NO_SOUND}, as this browser cannot mix sound.`] };
+  const config = await chooseAudioConfig(format);
+  if (!config) return { audio: null, warnings: [`${NO_SOUND}, as this browser cannot encode sound.`] };
+  const bank = new SoundBank(env.load);
+  const { buffer, missing } = await mixSound(clips, duration, (hash) => bank.load(hash));
+  const warnings = missing > 0 ? [`${missing === 1 ? 'A sound was' : `${missing} sounds were`} left out: ${missing === 1 ? 'its file is' : 'their files are'} missing or cannot be played.`] : [];
+  if (!buffer) return { audio: null, warnings };
+  const audio = await encodeSound(buffer, config);
+  if (format === 'MP4' && audio.track.codec === 'opus') warnings.push('The sound is Opus, as this browser cannot make AAC: QuickTime and some other players will not play it.');
+  return { audio, codec: audio.track.codec, warnings };
+}
+
 /** Makes the file. Throws an AbortError when `signal` aborts. */
 export async function exportAnimation(doc: Document, options: AnimationExportOptions, env: AnimationEnvironment, control: { signal?: AbortSignal; onProgress?: (progress: AnimationProgress) => void } = {}): Promise<ExportedAnimation> {
   const { signal, onProgress } = control;
@@ -160,6 +183,9 @@ export async function exportAnimation(doc: Document, options: AnimationExportOpt
   const ctx = canvas.getContext('2d', { willReadFrequently: options.format === 'GIF' }) as Ctx | null;
   if (!ctx) throw new AnimationExportError('This browser could not make a picture to draw on.');
   const delays = gifDelays(frames, fps);
+  const schedule = new SoundSchedule();
+  const warnings: string[] = [];
+  let soundCodec: string | undefined;
   let gif: GifSink | null = null;
   let video: Pick<VideoFileWriter, 'addFrame' | 'finish' | 'close'> | null = null;
   let codec: string | undefined;
@@ -173,6 +199,7 @@ export async function exportAnimation(doc: Document, options: AnimationExportOpt
       if (signal?.aborted) throw abortError();
       const time = frameTime(index, fps);
       const state = stepper.step(time);
+      schedule.at(time, stepper.sounds());
       for (const command of state.commands) await media.apply(command, time);
       await media.prepare(state.doc, state.mediaRoot, time, state.playAll);
       if (stepper.mediaEvent) for (const { nodeId, event } of await media.poll(time)) stepper.mediaEvent(nodeId, event);
@@ -183,10 +210,21 @@ export async function exportAnimation(doc: Document, options: AnimationExportOpt
     }
     if (signal?.aborted) throw abortError();
     onProgress?.({ frame: frames, frames, fraction: 0.96, stage: 'FINISHING' });
-    const bytes = gif ? await gif.finish() : await (video as NonNullable<typeof video>).finish();
+    let bytes: Uint8Array;
+    if (gif) {
+      if (schedule.clips(duration).length > 0) warnings.push(`${NO_SOUND} (GIF files have none).`);
+      bytes = await gif.finish();
+    } else {
+      // As long as the pictures, which are whole frames.
+      const sound = await soundOf(schedule, (frames * 1000) / fps, options.format as VideoFormat, env);
+      warnings.push(...sound.warnings);
+      soundCodec = sound.codec;
+      if (signal?.aborted) throw abortError();
+      bytes = await (video as NonNullable<typeof video>).finish(sound.audio);
+    }
     if (signal?.aborted) throw abortError();
     onProgress?.({ frame: frames, frames, fraction: 1, stage: 'FINISHING' });
-    return { name: `${safeFileName(options.name) || 'animation'}.${format.extension}`, mimeType: format.mimeType, bytes, width, height, frames, codec };
+    return { name: `${safeFileName(options.name) || 'animation'}.${format.extension}`, mimeType: format.mimeType, bytes, width, height, frames, codec, ...(soundCodec ? { soundCodec } : {}), warnings };
   } catch (error) {
     gif?.cancel();
     video?.close();

@@ -5,12 +5,14 @@ import { restoreLayout } from '../layout/restore';
 import type { Point, Rect } from '../math/geometry';
 import { swapInstances } from '../ops/components';
 import { hitTestDeepest } from '../scene/hitTest';
+import type { Motion } from '../document/motionTypes';
 import { getAncestorIds, getChildIds, getDescendantIds, getPageIdOf, getWorldBounds } from '../scene/tree';
 import type { TextMeasurer } from '../text/layout';
 import { isEasing, type Resolved } from '../tokens/paths';
 import { modeFor, resolveVariable, resolveVariableInMode, splitModeReference } from '../tokens/tokens';
 import { evaluate, ExpressionError, truthy, valueText, type Value } from './expression';
 import { durationOf } from './easing';
+import { hasSound } from '../media/sound';
 import { motionDone, motionOverrides, motionTime } from './motion';
 import { carryScroll, momentumStep, placeManualOverlay, resetComponentStates, scrollbarFor, type Scrollbar } from './navigation';
 import { buildStage, directionVector, ease, matchedLayers, overlayOrigin, smartAnimate, STAGE_ID, type Size, type StagePart } from './stage';
@@ -192,6 +194,15 @@ export class Player {
       if (!motionDone(frame.motion, this.now - start)) out.push({ frameId, start });
     }
     return out;
+  }
+
+  /** The timelines with sound of frames that are showing: how long ago each started, in milliseconds (negative while it waits). */
+  sounds(): { frameId: NodeId; motion: Motion; elapsed: number }[] {
+    if (this.motions.size === 0) return [];
+    return this.playingMotions().flatMap(({ frameId, start }) => {
+      const frame = this.doc.nodes[frameId] as FrameNode;
+      return frame.motion && hasSound(frame.motion) ? [{ frameId, motion: frame.motion, elapsed: this.now - start }] : [];
+    });
   }
 
   /** Starts a frame's keyframe animation from its beginning, now or after `wait` milliseconds. Returns whether it has one. */

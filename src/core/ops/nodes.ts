@@ -13,6 +13,7 @@ import {
 import { createId } from '../ids';
 import { getChildIds, getDescendantIds, sortByPaintOrder, topLevelIds } from '../scene/tree';
 import { relinkConnectors, withLabels } from '../board/connectors';
+import { relinkMotion } from '../prototype/motion';
 import { insertionKeys, topIndex } from './ordering';
 
 /**
@@ -99,5 +100,5 @@ export function duplicateNodes(doc: Document, ids: readonly NodeId[]): { doc: Do
     next = setNodes(next, changes);
     created.push(root.id);
   }
-  return { doc: relinkConnectors(next, copies), ids: created };
+  return { doc: relinkMotion(relinkConnectors(next, copies), copies), ids: created };
 }

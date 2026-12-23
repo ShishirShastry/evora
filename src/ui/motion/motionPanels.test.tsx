@@ -64,6 +64,52 @@ describe('Prototype settings', () => {
   });
 });
 
+describe('splitting a text in the Timeline', () => {
+  it('offers it for texts only, lengthens the timeline for the parts, and goes back to the whole text', () => {
+    const { store, frame, box } = setup();
+    let title = '';
+    store.getState().apply('Edit', (doc: Document) => {
+      const made = addLayer(doc, 'TEXT', frame, { x: 0, y: 0, width: 200, height: 40, name: 'Title', characters: 'Twelve letters', textAutoResize: 'NONE' } as never);
+      title = made.id;
+      return made.doc;
+    });
+    setTimeline({ open: true });
+    store.getState().setSelection([box]);
+    mount(store, <TimelineMount />);
+    expect(screen.queryByLabelText('Split text by')).toBeNull();
+    act(() => store.getState().setSelection([title]));
+    fireEvent.change(screen.getByLabelText('Split text by'), { target: { value: 'LETTER' } });
+    expect(frameOf(store, frame).motion?.splits).toEqual([{ nodeId: title, by: 'LETTER', order: 'FORWARD', delay: 50 }]);
+    expect(screen.getByText(/Nothing to split yet/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Presets'));
+    fireEvent.click(screen.getByText('Apply preset'));
+    const first = frameOf(store, frame).motion!;
+    const own = Math.max(...first.tracks.flatMap((track) => track.keyframes.map((key) => key.time)));
+    fireEvent.change(screen.getByLabelText('Split order'), { target: { value: 'RANDOM' } });
+    const delay = screen.getByLabelText('Delay between parts');
+    fireEvent.focus(delay);
+    fireEvent.change(delay, { target: { value: '200' } });
+    fireEvent.keyDown(delay, { key: 'Enter' });
+    fireEvent.blur(delay);
+    // Thirteen letters: the last waits twelve delays.
+    expect(frameOf(store, frame).motion).toMatchObject({ duration: own + 12 * 200, splits: [{ order: 'RANDOM', delay: 200 }] });
+    expect(screen.queryByLabelText('Split delay in use')).toBeNull();
+    // Cut shorter by hand: it says so, and offers to undo that.
+    const length = screen.getByLabelText('Animation duration');
+    fireEvent.focus(length);
+    fireEvent.change(length, { target: { value: '1500' } });
+    fireEvent.keyDown(length, { key: 'Enter' });
+    fireEvent.blur(length);
+    expect(screen.getByLabelText('Split delay in use').textContent).toContain('ms between parts');
+    fireEvent.click(screen.getByText('Lengthen to fit'));
+    expect(frameOf(store, frame).motion?.duration).toBe(own + 12 * 200);
+    fireEvent.change(screen.getByLabelText('Split text by'), { target: { value: 'WHOLE' } });
+    expect(frameOf(store, frame).motion?.splits).toBeUndefined();
+    act(() => store.getState().undo());
+    expect(frameOf(store, frame).motion?.splits).toHaveLength(1);
+  });
+});
+
 describe('the Timeline panel', () => {
   it('opens from the View command and the Prototype panel', () => {
     const { store, frame } = setup();

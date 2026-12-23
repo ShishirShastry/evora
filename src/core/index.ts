@@ -2,6 +2,7 @@
 export * from './ids';
 export * from './assets';
 export * from './media/media';
+export * from './media/sound';
 export * from './color';
 export * from './contrast';
 export * from './math/geometry';
@@ -115,6 +116,7 @@ export * from './prototype/navigation';
 export * from './prototype/player';
 export * from './prototype/motion';
 export * from './prototype/autoKeyframe';
+export * from './prototype/textSplit';
 export * from './prototype/motionPresets';
 export * from './prototype/motionTokens';
 export * from './prototype/motionCode';

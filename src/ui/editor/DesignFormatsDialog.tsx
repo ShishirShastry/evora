@@ -102,7 +102,7 @@ export function DesignExportDialog({ onClose }: { onClose: () => void }) {
     try {
       const env = exportEnvironment(storage, images);
       const current = store.getState().doc;
-      const out = await exportDesign(kind, current, root, { loadAsset: (hash) => storage.loadAsset(hash), rasterize: async (d, id, hidden, s) => rasterizeLayer(d, id, hidden, s, env) }, { scale, fps, pageIds: allPages ? undefined : [store.getState().pageId] });
+      const out = await exportDesign(kind, current, root, { loadAsset: (hash) => storage.loadAsset(hash), rasterize: async (d, id, hidden, s) => rasterizeLayer(d, id, hidden, s, env), measurer: getBrowserMeasurer() ?? undefined }, { scale, fps, pageIds: allPages ? undefined : [store.getState().pageId] });
       const bridge = desktopBridge();
       if (bridge) {
         const saved = await bridge.save({ path: null, suggestedName: out.name, kind: 'export', extension: out.extension, filterName: info.label, data: out.bytes });

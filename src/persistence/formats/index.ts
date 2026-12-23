@@ -177,6 +177,8 @@ export interface DesignExportEnvironment {
   loadAsset(hash: string): Promise<{ mimeType: string; bytes: ArrayBuffer } | null>;
   /** Draws layers, for Photoshop. */
   rasterize?: PsdWriteEnvironment['rasterize'];
+  /** Measures text as it is drawn, for texts whose letters move one by one. */
+  measurer?: TextMeasurer;
 }
 
 export interface DesignExportOptions {

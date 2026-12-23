@@ -43,6 +43,7 @@ import {
 import { ImageCache } from '../../engine/images/imageCache';
 import { MediaPlayback, type VideoControlState } from '../../engine/media/playback';
 import { codeOnStage, PrototypeCode, samePlaces, type StageCode } from './PrototypeCode';
+import { SoundButton, usePresentedSound } from './SoundButton';
 import { sameControls, VideoControls } from './VideoControls';
 import { hasAnimatedFills, renderScene } from '../../engine/render/scene';
 import { renderBudget } from '../../engine/perf/budget';
@@ -410,6 +411,9 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
     made.restart();
     return made;
   }, [doc, start, viewportKey, measurer]);
+  const sound = usePresentedSound(doc, loadAsset);
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
   // Recording a session to export as a video (File › Export animation…).
   const recorder = useSessionRecorder(player, start, viewportKey ? (viewport ?? null) : null);
 
@@ -476,6 +480,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
           } else if (!padButton.pressed) held.delete(id);
         });
       }
+      soundRef.current.sync(player.sounds().map(({ frameId, motion, elapsed }) => ({ key: frameId, motion, elapsed })));
       const stage = player.stage();
       // Media: start what came on screen, carry out video actions, and report what the videos did to their triggers.
       media.sync(stage);
@@ -601,7 +606,8 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
   const bezel = device === 'PHONE' ? { padding: 12, borderRadius: 44 } : device === 'TABLET' ? { padding: 16, borderRadius: 32 } : device === 'DESKTOP' ? { padding: 10, borderRadius: 12 } : null;
 
   return (
-    <div ref={root} className="flex h-full flex-col bg-bg">
+    <div ref={root} className="relative flex h-full flex-col bg-bg">
+      {(fullScreen || options.hideUi) && <SoundButton sound={sound} floating />}
       {!fullScreen && !options.hideUi && (
         // A quiet bar floating above the stage: leaving on the left, where you are in the middle, the controls on the right.
         // On a narrow window the controls wrap onto a second line rather than run off the edge.
@@ -666,6 +672,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
             <Glyph name="restart" />
             Restart
           </button>
+          <SoundButton sound={sound} />
           <button
             type="button"
             className="ev-button !h-7 flex-none !gap-1.5 !pl-2 !pr-2.5"
