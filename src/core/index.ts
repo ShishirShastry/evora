@@ -94,6 +94,7 @@ export * from './dev/measurements';
 export * from './dev/focus';
 export * from './dev/assets';
 export * from './dev/instanceDiff';
+export * from './dev/playground';
 export * from './ops/handoff';
 export * from './files/zip';
 export * from './code/codeLayer';

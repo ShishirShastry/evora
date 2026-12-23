@@ -22,6 +22,7 @@ import {
   measurementsOn,
   newExportSetting,
   outermostInstance,
+  playgroundComponent,
   removeAnnotation,
   removeAnnotationCategory,
   removeDevResource,
@@ -70,6 +71,7 @@ import { InstanceChangesSection } from './InstanceChanges';
 import { Markdown } from './Markdown';
 import { MotionCodeSection } from './MotionCodeSection';
 import { choosePluginLanguage, CodegenOutput, PluginLanguageOptions, useActivePluginLanguage, usePluginLanguages } from '../plugins/CodegenSection';
+import { Playground } from './Playground';
 import { ReactExport } from './ReactExport';
 import { CodeBlock, codeFor, copyText, EMPTY, LINK_ROW, NOTE, STATUS_LABELS, svgOfLayer, WELL } from './inspectParts';
 import { dateLocale } from '../../i18n/translate';
@@ -123,6 +125,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
   const [exported, setExported] = useState('');
   const [comparing, setComparing] = useState(false);
   const [copied, setCopied] = useState('');
+  const [playing, setPlaying] = useState(false);
   const noteInput = useRef<HTMLInputElement>(null);
   const seenRequest = useRef(annotateRequest);
   useEffect(() => {
@@ -208,6 +211,12 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
             Compare changes
           </button>
         </Row>
+        {playgroundComponent(doc, layer.id) && (
+          <button type="button" className="ev-button !h-7 !px-2" title="Try its variants and properties; the file is not changed" onClick={() => setPlaying(true)}>
+            Open in playground
+          </button>
+        )}
+        {playing && <Playground id={layer.id} onClose={() => setPlaying(false)} />}
       </Section>
       {changes && (
         <Section title="Changes since marked ready">
@@ -240,6 +249,9 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
                 <dt className="w-[84px] flex-none text-dim">{row.label}</dt>
                 <dd className="m-0 flex min-w-0 flex-1 items-start gap-1.5 break-words text-ink">
                   {row.color && <span aria-hidden className="mt-px h-3.5 w-3.5 flex-none rounded-[4px] border border-line" style={{ background: cssColor(row.color) }} />}
+                  {row.markdown ? (
+                    <Markdown text={row.value} className="flex min-w-0 select-text flex-col gap-1 leading-[1.45]" />
+                  ) : (
                   <span className="min-w-0 select-text tabular-nums">
                     <button type="button" title="Copy" aria-label={`Copy ${row.label}: ${row.value}`} className="cursor-copy border-0 bg-transparent p-0 text-left text-inherit hover:text-accent" onClick={() => copyValue(row.label, row.value)}>
                       {row.value}
@@ -250,6 +262,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
                       </button>
                     )}
                   </span>
+                  )}
                 </dd>
               </div>
             ))}

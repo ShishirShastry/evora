@@ -25,6 +25,8 @@ export interface InspectRow {
   color?: RGB;
   /** The name of the variable or style the value comes from. */
   token?: string;
+  /** The value is Markdown somebody wrote (a description), to be shown as such. */
+  markdown?: boolean;
 }
 
 export interface InspectSection {
@@ -237,7 +239,9 @@ export function inspectLayer(doc: Document, id: NodeId): InspectSection[] {
       const value = instance?.propValues[prop.id];
       if (value !== undefined) rows.push({ label: prop.name, value: prop.type === 'INSTANCE_SWAP' ? (doc.nodes[String(value)]?.name ?? '') : String(value) });
     }
-    if (component.description) rows.push({ label: 'Description', value: component.description });
+    // A variant's own, or the set's for all of its variants.
+    const description = component.description || (set?.description ?? '');
+    if (description) rows.push({ label: 'Description', value: description, markdown: true });
     if (instance && instance.id !== id) rows.push({ label: 'This layer', value: 'is part of the instance' });
     section('Component', rows);
   }

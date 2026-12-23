@@ -6,6 +6,7 @@ import { insertInstance } from '../../state/commands';
 import { exportEnvironment } from '../editor/exporting';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { Dialog } from './Dialog';
+import { withoutMarkdown } from '../panels/Markdown';
 import { Icon } from './Icon';
 
 /** Pictures of components, by the document they were drawn from and the component: made once, when first shown. */
@@ -197,7 +198,7 @@ export function ComponentPicker({ mode, onClose, prop, onPick }: ComponentPicker
                       role="option"
                       aria-selected={on}
                       aria-label={item.setName ? `${item.path} (${item.setName})` : item.path}
-                      title={[item.path, item.description].filter(Boolean).join('\n')}
+                      title={[item.path, withoutMarkdown(item.description)].filter(Boolean).join('\n')}
                       draggable
                       onDragStart={(event) => {
                         event.dataTransfer.setData(COMPONENT_DRAG_TYPE, item.id);
@@ -210,7 +211,7 @@ export function ComponentPicker({ mode, onClose, prop, onPick }: ComponentPicker
                       <ComponentThumbnail doc={doc} id={item.id} size={grid ? 72 : 32} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{item.setName ?? item.name}</span>
-                        {!grid && item.description && <span className="block truncate text-[11px] text-faint">{item.description}</span>}
+                        {!grid && item.description && <span className="block truncate text-[11px] text-faint">{withoutMarkdown(item.description)}</span>}
                       </span>
                     </div>
                   );
