@@ -61,7 +61,7 @@ export function documentHasSound(doc: Document): boolean {
   return false;
 }
 
-/** Said wherever a format has no sound. */
+/** Said in code that is written out, which stays in English. What an export says is written out in full there, so that it can be translated. */
 export const NO_SOUND = 'The sound on the timeline was left out';
 
 // --------------------------------------------------------------- what is heard

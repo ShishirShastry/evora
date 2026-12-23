@@ -92,7 +92,7 @@ async function shots(page: Page, spec: ReturnType<typeof frame>, times: number[]
       }
       return { webm, still: picture(doc), at: times.map((time) => picture(core.documentAt(doc, 'screen', time))), svg: new TextDecoder().decode(file.bytes) };
     },
-    { spec, times, video } as never,
+    { spec, times, video },
   );
 }
 

@@ -36,6 +36,7 @@ npm run i18n -- --merge de FILE   # puts in the translations of a JSON file, and
 
 - **Two meanings.** When one English word needs two translations, add it to `MEANINGS` in `rules.ts`.
 - **A text that stays in English** though it has a translation, or is not listed: the rules did not take it for words. Most often it is an argument of a function that shows it (`TEXT_ARGUMENTS`) or the value of a property that usually holds code (`CODE_PROPERTIES`).
+- **One word, or one word and a value** (`'frame'`, `Line ${line}`) outside of JSX: the rules take these for code. Put them in `phrase(…)` from `src/i18n/phrase.ts`.
 - **Put sentences together whole.** `Hide ${isFill ? 'fill' : 'stroke'}` works, because each choice gives a text of its own. `Hide ${noun}` does not: the word stays English inside the translated sentence.
 
 ## Words the code relies on

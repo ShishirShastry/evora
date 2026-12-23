@@ -1,4 +1,4 @@
-import { approximateMeasurer, NO_SOUND, safeFileName, type Document, type TextMeasurer } from '../../core';
+import { approximateMeasurer, safeFileName, type Document, type TextMeasurer } from '../../core';
 import type { AssetLoader, ImageSource } from '../images/imageCache';
 import { SoundBank } from '../media/sounds';
 import { renderScene } from '../render/scene';
@@ -156,12 +156,19 @@ function abortError(): Error {
 async function soundOf(schedule: SoundSchedule, duration: number, format: VideoFormat, env: AnimationEnvironment): Promise<{ audio: AudioTrack | null; codec?: string; warnings: string[] }> {
   const clips = schedule.clips(duration);
   if (clips.length === 0) return { audio: null, warnings: [] };
-  if (typeof OfflineAudioContext === 'undefined') return { audio: null, warnings: [`${NO_SOUND}, as this browser cannot mix sound.`] };
+  const warnings: string[] = [];
+  if (typeof OfflineAudioContext === 'undefined') {
+    warnings.push('The sound on the timeline was left out, as this browser cannot mix sound.');
+    return { audio: null, warnings };
+  }
   const config = await chooseAudioConfig(format);
-  if (!config) return { audio: null, warnings: [`${NO_SOUND}, as this browser cannot encode sound.`] };
+  if (!config) {
+    warnings.push('The sound on the timeline was left out, as this browser cannot encode sound.');
+    return { audio: null, warnings };
+  }
   const bank = new SoundBank(env.load);
   const { buffer, missing } = await mixSound(clips, duration, (hash) => bank.load(hash));
-  const warnings = missing > 0 ? [`${missing === 1 ? 'A sound was' : `${missing} sounds were`} left out: ${missing === 1 ? 'its file is' : 'their files are'} missing or cannot be played.`] : [];
+  if (missing > 0) warnings.push(missing === 1 ? 'A sound was left out: its file is missing or cannot be played.' : `${missing} sounds were left out: their files are missing or cannot be played.`);
   if (!buffer) return { audio: null, warnings };
   const audio = await encodeSound(buffer, config);
   if (format === 'MP4' && audio.track.codec === 'opus') warnings.push('The sound is Opus, as this browser cannot make AAC: QuickTime and some other players will not play it.');
@@ -212,7 +219,7 @@ export async function exportAnimation(doc: Document, options: AnimationExportOpt
     onProgress?.({ frame: frames, frames, fraction: 0.96, stage: 'FINISHING' });
     let bytes: Uint8Array;
     if (gif) {
-      if (schedule.clips(duration).length > 0) warnings.push(`${NO_SOUND} (GIF files have none).`);
+      if (schedule.clips(duration).length > 0) warnings.push('The sound on the timeline was left out (GIF files have none).');
       bytes = await gif.finish();
     } else {
       // As long as the pictures, which are whole frames.

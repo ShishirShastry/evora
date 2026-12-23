@@ -51,6 +51,11 @@ describe('finding the texts of the interface', () => {
     expect(texts('const A = <style>{`[data-mode="true"] canvas { cursor: ${cursor} !important; }`}</style>;')).toEqual([]);
   });
 
+  it('takes words marked as such, and messages that have code in them, by the function they are given to', () => {
+    expect(texts("const KINDS = { FRAME: phrase('frame') }; export const f = (n: string) => phrase(`Undid: ${n}`);", 'src/ui/sample.ts')).toEqual(['frame', 'Undid: {0}']);
+    expect(texts("export function f(this: Parser, tag: string) { this.mistake(`<${tag}> is not closed.`); this.note(`<${tag}> is a tag.`); }", 'src/core/sample.ts')).toEqual(['<{0}> is not closed.']);
+  });
+
   it('takes only errors and remarks from the files that are not the interface', () => {
     const source = `
       const name = 'Drop shadow';

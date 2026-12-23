@@ -2,7 +2,6 @@ import { splitRegionFills } from '../../ops/regionLayers';
 import type { Keyframe, Motion, MotionProperty, MotionTrack } from '../../document/motionTypes';
 import { isLayer, type Document, type FrameNode, type LayerNode, type NodeId, type Paint, type RGB, type TextNode } from '../../document/schema';
 import { applyToPoint, invert, multiply, type Matrix } from '../../math/matrix';
-import { NO_SOUND } from '../../media/sound';
 import { evenBlurOf, sampleTrack } from '../../prototype/motion';
 import { delayedTrack, lastRank, splitDelay, splitOf, splitRanks, textParts } from '../../prototype/textSplit';
 import { approximateMeasurer, layoutText, type TextMeasurer } from '../../text/layout';
@@ -494,7 +493,7 @@ export async function writeLottieJson(source: Document, frameId: NodeId, env: Lo
   }
   const ctx: Ctx = { doc, env, fr, op: Math.max(1, Math.round((duration / 1000) * fr)), tracks, motion, measurer: env.measurer ?? approximateMeasurer, assets: [], fonts: new Map(), images: new Map(), warnings: [], ind: 0, seq: 0 };
   if (tracks.has(frameId)) warnOnce(ctx.warnings, 'Animations of the exported frame itself were left out (it is the whole animation).');
-  if ((motion?.sounds ?? []).length > 0) warnOnce(ctx.warnings, `${NO_SOUND} (Lottie files have none).`);
+  if ((motion?.sounds ?? []).length > 0) warnOnce(ctx.warnings, 'The sound on the timeline was left out (Lottie files have none).');
   if (motion && motion.trigger === 'AFTER_DELAY' && motion.delay > 0) warnOnce(ctx.warnings, 'The delay before the animation starts was left out.');
   let layers: Json[];
   if (node.type === 'FRAME' || node.type === 'GROUP') {

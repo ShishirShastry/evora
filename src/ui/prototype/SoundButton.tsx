@@ -60,18 +60,18 @@ export function usePresentedSound(doc: Document, load: SoundLoader): PresentedSo
   return { any, state, toggle, sync };
 }
 
-const LABELS: Record<SoundState, { name: string; text: string; title: string }> = {
-  ON: { name: 'Mute sound', text: 'Sound on', title: 'Sound is on: click to mute it' },
-  MUTED: { name: 'Unmute sound', text: 'Sound off', title: 'Sound is off: click to hear it' },
-  BLOCKED: { name: 'Turn on sound', text: 'Turn on sound', title: 'The browser plays sound only after a click' },
+const LABELS: Record<SoundState, { label: string; text: string; title: string }> = {
+  ON: { label: 'Mute sound', text: 'Sound on', title: 'Sound is on: click to mute it' },
+  MUTED: { label: 'Unmute sound', text: 'Sound off', title: 'Sound is off: click to hear it' },
+  BLOCKED: { label: 'Turn on sound', text: 'Turn on sound', title: 'The browser plays sound only after a click' },
 };
 
 /** Mutes and unmutes a presentation, and says when the browser still holds its sound back. `floating` where there is no bar to be in. */
 export function SoundButton({ sound, floating = false }: { sound: PresentedSound; floating?: boolean }) {
   if (!sound.any) return null;
-  const { name, text, title } = LABELS[sound.state];
+  const { label, text, title } = LABELS[sound.state];
   return (
-    <button type="button" className={`ev-button !h-7 flex-none !gap-1 !px-2.5 ${floating ? 'absolute bottom-4 right-4 z-10' : ''} ${sound.state === 'BLOCKED' ? 'ev-button-primary' : ''}`} aria-label={name} title={title} onClick={sound.toggle}>
+    <button type="button" className={`ev-button !h-7 flex-none !gap-1 !px-2.5 ${floating ? 'absolute bottom-4 right-4 z-10' : ''} ${sound.state === 'BLOCKED' ? 'ev-button-primary' : ''}`} aria-label={label} title={title} onClick={sound.toggle}>
       <span aria-hidden>♪</span>
       {text}
     </button>

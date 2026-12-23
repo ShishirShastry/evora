@@ -1,4 +1,5 @@
 import { deckForExport, isLayer, newExportSetting, safeFileName, shownSlides, writeZip, type Document, type ExportTarget, type CodeOptions, type NodeId, type ReactStyling, approximateMeasurer } from '../../core';
+import { phrase } from '../../i18n/phrase';
 import { ExportError, exportAll, type ExportCanvas, type ExportedFile, type ExportEnvironment } from '../../engine/export/export';
 import type { ImageCache } from '../../engine/images/imageCache';
 import { getBrowserMeasurer } from '../../engine/text/measure';
@@ -74,7 +75,7 @@ export async function saveReact(doc: Document, id: NodeId, styling: ReactStyling
   const [first] = files;
   if (files.length === 1 && first) {
     downloadBytes(first.path, first.mimeType, first.bytes);
-    return { message: `Saved ${name}.tsx.`, notes };
+    return { message: phrase(`Saved ${name}.tsx.`), notes };
   }
   downloadBytes(`${name}.zip`, 'application/zip', writeZip(files.map((file) => ({ name: file.path, bytes: file.bytes }))));
   return { message: `Saved ${files.length} files in ${name}.zip.`, notes };

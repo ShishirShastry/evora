@@ -94,7 +94,7 @@ function PropsSection({ id }: { id: NodeId }) {
               <span className="w-20 flex-none truncate text-dim" title={bound ? `${prop.name}: ${bound.name}` : prop.name}>
                 {prop.name}
               </span>
-              <PropField prop={prop} value={values[prop.name]} onChange={(value, phase) => set(prop.name, value, phase)} />
+              <PropField label={`Prop ${prop.name}`} prop={prop} value={values[prop.name]} onChange={(value, phase) => set(prop.name, value, phase)} />
               {isSet && !bound && (
                 <button type="button" className="ev-icon-button !h-6 !w-6 flex-none" aria-label={`Reset prop ${prop.name}`} title={owner ? 'Reset to the main component' : 'Reset to the default'} onClick={() => set(prop.name, undefined)}>
                   ↺
@@ -108,8 +108,7 @@ function PropsSection({ id }: { id: NodeId }) {
   );
 }
 
-function PropField({ prop, value, onChange }: { prop: CodeProp; value: CodePropValue | undefined; onChange: (value: CodePropValue, phase?: 'live' | 'commit') => void }) {
-  const label = `Prop ${prop.name}`;
+function PropField({ label, prop, value, onChange }: { label: string; prop: CodeProp; value: CodePropValue | undefined; onChange: (value: CodePropValue, phase?: 'live' | 'commit') => void }) {
   const shown = value ?? prop.fallback;
   if (prop.kind === 'boolean') return <input type="checkbox" className="h-3.5 w-3.5 flex-none accent-[var(--ev-accent)]" aria-label={label} checked={shown === true} onChange={(event) => onChange(event.currentTarget.checked)} />;
   if (prop.kind === 'number') {

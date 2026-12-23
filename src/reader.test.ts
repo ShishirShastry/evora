@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateNKeysBetween } from 'fractional-indexing';
 import { addLayer, createDocument, createLayer, getPages, patchNode, type Document, type LayerNode, type NodeId } from './core';
-import { deleteSelection, getCommand, nudgeSelection, runCommand, setZoom } from './state/commands';
+import { createComponentsSelection, createSetSelection, deleteSelection, getCommand, groupSelection, nudgeSelection, runCommand, setZoom, ungroupSelection } from './state/commands';
 import { createEditorStore, type EditorStore } from './state/editorStore';
 import { reader, readerOn, setReaderDetected, viewShowing } from './state/reader';
 import { loadPreferences, savePreferences } from './persistence/prefs';
@@ -109,6 +109,21 @@ describe('what is said when something happens', () => {
         store.getState().commitGesture('Move');
       }),
     ).toEqual({ step: 'Moved Box to x 20, y 15' });
+  });
+
+  it('names the step when layers are put into something new or taken out of it, though their own numbers change', () => {
+    const { doc, page, box } = sample();
+    const other = addLayer(doc, 'RECTANGLE', page, { name: 'Other', x: 600, y: 10 });
+    const store = createEditorStore(other.doc);
+    const both = (): void => store.getState().setSelection([box, other.id]);
+    both();
+    expect(watch(store, () => groupSelection(store)).step).toBe('Group: 2 layers');
+    expect(watch(store, () => ungroupSelection(store)).step).toBe('Ungroup');
+    both();
+    expect(watch(store, () => createComponentsSelection(store)).step).toBe('Create multiple components: 2 layers');
+    store.getState().undo();
+    both();
+    expect(watch(store, () => createSetSelection(store)).step).toBe('Create component set: 2 layers');
   });
 
   it('says one thing for many alike, and never waits for long', () => {
