@@ -39,6 +39,9 @@ export function reactSandbox(): Plugin {
   return {
     name: 'evora-react-sandbox',
     enforce: 'pre',
+    // The development server looks for packages without asking plugins to load files. Without this it
+    // fails on this module, finds the packages one by one later, and reloads the page for each.
+    config: () => ({ optimizeDeps: { exclude: [NAME] } }),
     resolveId: (source) => (source === NAME ? FILE : null),
     async load(id) {
       if (!id.replace(/\\/g, '/').endsWith('/scripts/react-sandbox.js')) return null;

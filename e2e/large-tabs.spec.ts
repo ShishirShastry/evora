@@ -31,7 +31,8 @@ test('large files that are not in view do not stay in memory, and come back with
   };
   await page.addInitScript((layers) => localStorage.setItem('evora.keptLayers', String(layers)), LAYERS / 2);
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Import file…' })).toBeVisible();
+  // The first page a run opens: the development server may still be preparing the app.
+  await expect(page.getByRole('button', { name: 'Import file…' })).toBeVisible({ timeout: 60_000 });
 
   const { doc } = flatDocument(LAYERS);
   const open = async (name: string): Promise<void> => {
