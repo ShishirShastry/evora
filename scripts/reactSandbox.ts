@@ -8,7 +8,7 @@ import { build, type Plugin } from 'vite';
 
 const NAME = 'virtual:evora-react-sandbox';
 // A made-up file here rather than a \0 name, so that test runners load it through Vite too.
-const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.react-sandbox.js').replace(/\\/g, '/');
+const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'react-sandbox.js').replace(/\\/g, '/');
 const ENTRY = fileURLToPath(new URL('../src/ui/code/reactSandbox.ts', import.meta.url));
 
 let made: Promise<string> | null = null;
@@ -41,7 +41,7 @@ export function reactSandbox(): Plugin {
     enforce: 'pre',
     resolveId: (source) => (source === NAME ? FILE : null),
     async load(id) {
-      if (!id.replace(/\\/g, '/').endsWith('/scripts/.react-sandbox.js')) return null;
+      if (!id.replace(/\\/g, '/').endsWith('/scripts/react-sandbox.js')) return null;
       return `export default ${JSON.stringify(await (made ??= script()))};`;
     },
   };
