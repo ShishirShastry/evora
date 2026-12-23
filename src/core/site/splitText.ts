@@ -146,7 +146,8 @@ export function splitTextHtml(
         html += escapeHtml(all);
         return;
       }
-      const more: Declarations = [];
+      // Browsers round the width of each element up to a 64th of a pixel: enough, over many letters, to break a full line early.
+      const more: Declarations = [['margin-inline-end', '-0.016px']];
       const before = run[index - 1];
       if (before) {
         // Where the letters are closer together (or further apart) than each by itself would be.
