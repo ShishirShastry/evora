@@ -15,6 +15,7 @@ import {
   patchNode,
   refitDocument,
   restoreLayout,
+  settleSlideFields,
   settleSlides,
   type AssetInfo,
   type AnnotationCategory,
@@ -379,7 +380,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
   // After layout, a layer that was handed to developers and has been edited since is marked as changed.
   const normalize = (previous: Document, next: Document): Document => markChanged(previous, restoreLayout(previous, next, measurer));
   /** As `normalize`, for a finished edit: the slides of a slides page also lie where the deck's order puts them. */
-  const settle = (previous: Document, next: Document): Document => arrangeSlides(normalize(previous, next));
+  const settle = (previous: Document, next: Document): Document => arrangeSlides(normalize(previous, settleSlideFields(previous, next)));
 
   return createStore<EditorState & EditorActions>()((set, get) => {
     /** Switches page (if needed) and selection after a history step or page change. */
@@ -499,7 +500,9 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         const state = get();
         if (!state.gesture) return;
         // A slide dragged on the canvas takes the place in the deck it was dropped at.
-        const next = settleSlides(state.gesture.doc, state.doc);
+        const settled = settleSlides(state.gesture.doc, state.doc);
+        const fields = settleSlideFields(state.gesture.doc, settled);
+        const next = fields === settled ? settled : arrangeSlides(normalize(settled, fields));
         const patch = diffDocuments(state.gesture.doc, next);
         if (!patch) {
           set({ gesture: null, doc: next });

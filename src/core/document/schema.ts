@@ -536,6 +536,10 @@ export interface Guide {
   color?: string;
 }
 
+/** What a text layer on a slide says for the deck: the slide's number, or the footer (slides/fields.ts). */
+export type SlideField = 'NUMBER' | 'FOOTER';
+export const SLIDE_FIELDS: readonly SlideField[] = ['NUMBER', 'FOOTER'];
+
 /** Pages that are not for designs (see document/pageKind.ts). */
 export type PageKind = 'WHITEBOARD' | 'SLIDES';
 export const PAGE_KINDS: readonly PageKind[] = ['WHITEBOARD', 'SLIDES'];
@@ -545,6 +549,10 @@ export interface PageNode extends NodeBase {
   parentId: null;
   /** Optional: what the page is for. Absent: a design. */
   pageKind?: PageKind;
+  /** Optional, on a slides page (slides/fields.ts): every slide has its number, */
+  slideNumbers?: boolean;
+  /** and this text at its foot. */
+  slideFooter?: string;
   backgroundColor: RGB;
   /** Ruler guides. Like layout grids they help while designing and are never exported. */
   guides: Guide[];
@@ -1659,6 +1667,8 @@ export interface TextNode extends LayerBase, TextDetailStyle {
   type: 'TEXT';
   /** Optional: the text runs along a vector layer's path (Draw tools). */
   textPath?: TextPathSettings | null;
+  /** Optional, on a slide: this text is the slide's number or the deck's footer. */
+  slideField?: SlideField;
   characters: string;
   fontFamily: string;
   fontSize: number;
@@ -1974,6 +1984,6 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   regionFills?: RegionFill[];
 } & Partial<Omit<TextNode, keyof LayerBase>>;
 
-export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'website' | 'exportSettings' | 'measurements' | 'annotationCategories'>>;
+export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'website' | 'exportSettings' | 'measurements' | 'annotationCategories' | 'slideNumbers' | 'slideFooter'>>;
 
 export type NodePatch = LayerPatch | PagePatch;

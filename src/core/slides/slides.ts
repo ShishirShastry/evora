@@ -2,6 +2,7 @@ import { createLayer, solidPaint } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import { pageKindOf } from '../document/pageKind';
 import { isLayer, isPage, type DesignNode, type Document, type FrameNode, type LayerNode, type LayerPatch, type NodeId, type PageNode, type Paint, type RGB, type Transition } from '../document/schema';
+import { addDeckFields, settleSlideNumbers } from './fields';
 import type { Rect } from '../math/geometry';
 import { insertionKeys } from '../ops/ordering';
 import { getAncestorIds, getChildIds, getPageIdOf, getPages } from '../scene/tree';
@@ -279,7 +280,8 @@ export function addSlide(doc: Document, pageId: NodeId, options: { afterId?: Nod
   const { keys, rekeyed } = insertionKeys(doc, pageId, layerIndex(doc, pageId, index, new Set()), 1);
   const made = makeSlide(pageId, keys[0] as string, `Slide ${number}`, options.layout ?? 'TITLE_BODY', slides[index - 1] ?? slides[0]);
   const added = Object.fromEntries(made.map((layer) => [layer.id, layer]));
-  return { doc: arrangeSlides(setNodes(patchNodes(doc, rekeyed), added)), id: (made[0] as LayerNode).id };
+  const id = (made[0] as LayerNode).id;
+  return { doc: arrangeSlides(addDeckFields(setNodes(patchNodes(doc, rekeyed), added), id)), id };
 }
 
 /** Sets the speaker notes of a slide; empty text takes them away. */
@@ -308,7 +310,7 @@ export function deckForExport(doc: Document, pageId: NodeId): Document {
   const patches: Record<NodeId, { visible: boolean }> = {};
   const shown = new Set(shownSlides(doc, pageId).map((slide) => slide.id));
   for (const id of getChildIds(doc, pageId)) if (!shown.has(id)) patches[id] = { visible: false };
-  return patchNodes(doc, patches);
+  return settleSlideNumbers(patchNodes(doc, patches));
 }
 
 /**

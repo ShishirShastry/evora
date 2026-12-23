@@ -5,6 +5,7 @@ import { isPage, type DesignNode, type Document, type NodeId } from '../document
 import { getChildIds, getDescendantIds, getPages } from '../scene/tree';
 import { cloneSubtree } from './nodes';
 import { relinkConnectors } from '../board/connectors';
+import { deckSettings } from '../slides/fields';
 import { insertionKeys } from './ordering';
 
 /** Adds an empty page after `afterId`, of the same kind (a design, a whiteboard…), or at the end, of the file's kind. */
@@ -38,7 +39,7 @@ export function duplicatePage(doc: Document, pageId: NodeId): { doc: Document; i
     });
   }
   const next = patchNodes(setNodes(added.doc, changes), {
-    [added.id]: { backgroundColor: { ...source.backgroundColor }, guides: source.guides.map((guide) => ({ ...guide })) },
+    [added.id]: { backgroundColor: { ...source.backgroundColor }, guides: source.guides.map((guide) => ({ ...guide })), ...deckSettings(source) },
   });
   return { doc: relinkConnectors(next, copies), id: added.id };
 }

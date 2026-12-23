@@ -12,6 +12,7 @@ import { boardItemOf, connectorOf } from './boardTypes';
 import { normalizeLayoutExtras } from './layoutExtras';
 import {
   PAGE_KINDS,
+  SLIDE_FIELDS,
   ARROW_TYPES,
   BLEND_MODES,
   BOOLEAN_OPERATIONS,
@@ -102,6 +103,7 @@ import {
   type LayoutGrid,
   type NodeId,
   type PageKind,
+  type SlideField,
   type PageNode,
   type Paint,
   type RGB,
@@ -483,6 +485,8 @@ function exportSettings(value: unknown): ExportSetting[] {
 
 /** The most characters the speaker notes of one slide may have. */
 export const SLIDE_NOTES_LIMIT = 20_000;
+/** The most characters the footer of a deck may have. */
+export const SLIDE_FOOTER_LIMIT = 500;
 /** The most text plugin data on one layer may hold, all of it together. */
 export const PLUGIN_DATA_LIMIT = 100_000;
 /** The most a frame keeps of its deleted main component, for "Restore component". */
@@ -1014,6 +1018,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
       exportSettings: exportSettings(raw.exportSettings),
     };
     if ((PAGE_KINDS as readonly unknown[]).includes(raw.pageKind)) page.pageKind = raw.pageKind as PageKind;
+    if (raw.slideNumbers === true) page.slideNumbers = true;
+    if (typeof raw.slideFooter === 'string' && raw.slideFooter) page.slideFooter = raw.slideFooter.slice(0, SLIDE_FOOTER_LIMIT);
     const settings = prototypeSettingsOf(raw.prototypeSettings);
     if (settings) page.prototypeSettings = settings;
     const website = siteSettingsOf(raw.website);
@@ -1151,6 +1157,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.pointCount = Math.round(finite(raw.pointCount, 5, 3, 60));
     layer.innerRadius = finite(raw.innerRadius, 0.382, 0, 1);
   } else if (layer.type === 'TEXT') {
+    if ((SLIDE_FIELDS as readonly unknown[]).includes(raw.slideField)) layer.slideField = raw.slideField as SlideField;
     layer.characters = typeof raw.characters === 'string' ? raw.characters : '';
     layer.fontFamily = typeof raw.fontFamily === 'string' && raw.fontFamily.trim() ? raw.fontFamily : layer.fontFamily;
     layer.fontSize = finite(raw.fontSize, layer.fontSize, 1, 2000);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { adjacentSlide, shownSlides, slideNumber, slideOf, type Document, type NodeId } from '../../core';
+import { adjacentSlide, settleSlideNumbers, shownSlides, slideNumber, slideOf, type Document, type NodeId } from '../../core';
 import { dateLocale } from '../../i18n/translate';
 import { ImageCache } from '../../engine/images/imageCache';
 import type { StoredAsset } from '../../persistence/storage';
@@ -40,7 +40,8 @@ export function formatElapsed(ms: number): string {
  * one, the speaker notes, a timer and every slide to jump to. It follows the
  * show, and steers it: whatever is pressed here happens there.
  */
-export function PresenterView({ doc, pageId, session, loadAsset }: { doc: Document; pageId: NodeId; session: string; loadAsset: (hash: string) => Promise<StoredAsset | null> }) {
+export function PresenterView({ doc: opened, pageId, session, loadAsset }: { doc: Document; pageId: NodeId; session: string; loadAsset: (hash: string) => Promise<StoredAsset | null> }) {
+  const doc = useMemo(() => settleSlideNumbers(opened), [opened]);
   const deck = useMemo(() => shownSlides(doc, pageId), [doc, pageId]);
   const images = useMemo(() => new ImageCache(loadAsset), [loadAsset]);
   const [show, setShow] = useState<ShowState | null>(null);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { linkOrigin } from '../../collab/endpoint';
-import { adjacentSlide, approximateMeasurer, createId, Player, shownSlides, slideNumber, slideOf, STAGE_ID, type Document, type NodeId, type Transition } from '../../core';
+import { adjacentSlide, approximateMeasurer, createId, Player, settleSlideNumbers, shownSlides, slideNumber, slideOf, STAGE_ID, type Document, type NodeId, type Transition } from '../../core';
 import { ImageCache } from '../../engine/images/imageCache';
 import { MediaPlayback, type VideoControlState } from '../../engine/media/playback';
 import { renderBudget } from '../../engine/perf/budget';
@@ -26,7 +26,8 @@ const opensOutside = (url: string): boolean => /^(https?:\/\/|mailto:)/i.test(ur
  * by the prototype player, so interactions, motion and videos on them work; a
  * click that finds nothing to do goes to the next slide.
  */
-export function SlideShow({ loadAsset, doc, pageId, startId, onExit, exitLabel, target, offline = false }: PresentationProps & { pageId: NodeId }) {
+export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exitLabel, target, offline = false }: PresentationProps & { pageId: NodeId }) {
+  const doc = useMemo(() => settleSlideNumbers(opened), [opened]);
   const deck = useMemo(() => shownSlides(doc, pageId), [doc, pageId]);
   const start = slideOf(doc, startId)?.id ?? deck[0]?.id ?? null;
   const options = useMemo(() => presentOptions(window.location.hash), []);
