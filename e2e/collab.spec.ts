@@ -528,7 +528,7 @@ test.describe.serial('collaboration', () => {
         });
       socket.onmessage = (event) => {
         const message = JSON.parse(String(event.data)) as (typeof messages)[number];
-        if (message.t !== 'presence' && message.t !== 'board') messages.push(message);
+        if (!['presence', 'board', 'polls'].includes(message.t)) messages.push(message);
       };
       await new Promise((resolve) => (socket.onopen = resolve));
       socket.send(JSON.stringify({ t: 'hello', docId, since: 0, clientId: 'viewertest1', token }));

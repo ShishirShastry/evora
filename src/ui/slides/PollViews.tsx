@@ -392,7 +392,7 @@ function SectionState({ node, polls, onShare }: { node: PollNode; polls: Polls; 
   return (
     <>
       <span role="status" className="text-[11px] leading-[1.4] text-dim">
-        {status === 'online' && !state && held ? `Closed · ${people(held.voters)}` : pollStatus(status, state)}
+        {status === 'online' && !state && held ? `Poll closed · ${people(held.voters)}` : pollStatus(status, state)}
       </span>
       {status === 'local' && (
         <button type="button" className="ev-button" onClick={onShare}>

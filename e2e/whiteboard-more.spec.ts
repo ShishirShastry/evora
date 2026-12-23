@@ -188,12 +188,13 @@ test('templates: offered on an empty board, and more from the toolbar', async ({
   await page.screenshot({ path: test.info().outputPath('dialog.png') });
   await dialog.getByRole('button', { name: 'Retrospective' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(layer(page, 'Went well')).toBeVisible();
-  await expect(layer(page, 'Request comes in')).toBeVisible();
+  await expect(layer(page, 'Went well').first()).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('retro.png') });
   await canvas(page).focus();
   await page.keyboard.press('Control+z');
   await expect(layer(page, 'Went well')).toHaveCount(0);
+  // The flowchart was left as it was. (Before the undo its rows are out of view, and not made.)
+  await expect(layer(page, 'Request comes in')).toBeVisible();
   await page.keyboard.press('Control+z');
   await expect(layers(page).getByRole('treeitem')).toHaveCount(0);
 
