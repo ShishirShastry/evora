@@ -15,6 +15,8 @@ import {
   SOCKET_PATH,
   textNodeOf,
   tick,
+  type CallMessage,
+  type CallRequest,
   type ClientMessage,
   type ClockState,
   type CommentEvent,
@@ -324,6 +326,10 @@ export interface LiveDocument {
   onBoard(callback: (message: BoardMessage) => void): () => void;
   /** Polls on slides, or those that changed (servers before 2.1 never send any). */
   onPolls(callback: (message: PollsMessage) => void): () => void;
+  /** The file's audio call: who is in it, and what others in it send (servers before 2.2 never send any). */
+  onCall(callback: (message: CallMessage) => void): () => void;
+  /** Whether it could be sent: not while the connection is lost. */
+  sendCall(message: CallRequest): boolean;
   /** Changes made here that the server has not acknowledged yet. */
   pendingCount(): number;
   onPending(callback: (count: number) => void): () => void;
@@ -467,6 +473,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   const commentListeners = listeners<[CommentEvent]>();
   const boardListeners = listeners<[BoardMessage]>();
   const pollsListeners = listeners<[PollsMessage]>();
+  const callListeners = listeners<[CallMessage]>();
   const pendingListeners = listeners<[number]>();
   const droppedListeners = listeners<[number]>();
 
@@ -923,6 +930,12 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       case 'polls':
         pollsListeners.emit(message);
         break;
+      case 'call':
+      case 'call-joined':
+      case 'call-signal':
+      case 'call-ended':
+        callListeners.emit(message);
+        break;
       case 'access':
         linkAccess = message.linkAccess;
         if (info) info = { ...info, role: message.role, linkAccess: message.linkAccess };
@@ -1078,6 +1091,8 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
     onComment: (callback) => commentListeners.add(callback),
     onBoard: (callback) => boardListeners.add(callback),
     onPolls: (callback) => pollsListeners.add(callback),
+    onCall: (callback) => callListeners.add(callback),
+    sendCall: (message) => online() && send(message),
     pendingCount: () => map.pendingCount,
     onPending: (callback) => pendingListeners.add(callback),
     onDropped: (callback) => droppedListeners.add(callback),

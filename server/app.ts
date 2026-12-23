@@ -17,6 +17,7 @@ import * as webhooks from './webhooks.ts';
 import * as plugins from './plugins.ts';
 import * as versions from './versions.ts';
 import * as board from './board.ts';
+import * as calls from './calls.ts';
 import * as polls from './polls.ts';
 import * as reviews from './reviews.ts';
 import * as sharing from './sharing.ts';
@@ -34,6 +35,7 @@ import { WebSocketConnection, handshake } from './websocket.ts';
 import { serveStatic } from './static.ts';
 import type { GoogleConfig } from './google.ts';
 import type { Mailer } from './mail.ts';
+import { startStun } from './stun.ts';
 import { TRUST_NOTHING, resolveClientAddress, setClientAddress, type TrustProxy } from './proxy.ts';
 
 /** The close code live connections get when the server stops (1012, "service restart"): the app reconnects on it. */
@@ -73,6 +75,8 @@ export interface ServerOptions {
   sites?: sites.SiteOptions;
   /** Whether the app may show the Community's public list, which is on GitHub: yes unless turned off (EVORA_PUBLIC_LIST). */
   publicList?: boolean;
+  /** Servers that help people in a call to connect (server/calls.ts); none unless set. `stunPort`: this server's own, on that UDP port. */
+  calls?: Partial<calls.CallOptions>;
 }
 
 export interface RunningServer {
@@ -113,11 +117,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const store = new Store(options.dataDir);
   const hub = new Hub(store, { heartbeatMs: options.heartbeatMs ?? 15_000 });
   // The parts built on the API: their tables, then their routes.
-  for (const part of [versions, reviews, plugins, community, developer, webhooks, sharing, sites, board, polls]) part.setup(store);
+  for (const part of [versions, reviews, plugins, community, developer, webhooks, sharing, sites, board, polls, calls]) part.setup(store);
   // Sends webhooks: hears the store's events and delivers them, trying again when an endpoint fails.
   const dispatcher = new webhooks.WebhookDispatcher(store, options.webhooks);
+  const stun = typeof options.calls?.stunPort === 'number' ? await startStun(options.calls.stunPort).catch((error: Error) => {
+    store.close();
+    throw error;
+  }) : null;
+  const audio = new calls.Calls(store, hub, { ...calls.NO_CALL_SERVERS, ...options.calls, stunPort: stun?.port ?? null });
   const api = createApi(store, hub, {
-    extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension, sharing.extension, sites.extensionFor(options.sites, options.publicUrl ?? null), board.extension, polls.extension],
+    extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension, sharing.extension, sites.extensionFor(options.sites, options.publicUrl ?? null), board.extension, polls.extension, calls.extensionFor(audio)],
     version,
     maxJsonBytes: options.maxJsonBytes ?? 2 * MB,
     maxUploadBytes: maxMessageBytes,
@@ -287,6 +296,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     } catch {
       // A database that cannot be checkpointed is still closed; SQLite finishes the log when it is next opened.
     }
+    await stun?.close();
     options.mailer?.close();
     dispatcher.stop();
     store.close();

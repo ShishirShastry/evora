@@ -7,6 +7,9 @@
   <true/>
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
   <true/>
+  <!-- Audio calls. macOS asks the person first, with NSMicrophoneUsageDescription (package.json). -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
   <key>com.apple.security.network.client</key>
   <true/>
   <key>com.apple.security.network.server</key>

@@ -109,6 +109,8 @@ export function securityHeaders(req: IncomingMessage, res: ServerResponse): void
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  // Nothing served from here uses the camera; the microphone is for the app's own pages (server/static.ts), never a website's.
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=()');
   const forwarded = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim().toLowerCase();
   if ((req.socket as { encrypted?: boolean }).encrypted || forwarded === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 }

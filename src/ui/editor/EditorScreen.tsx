@@ -61,6 +61,7 @@ import { GuestPrompt } from '../collab/Screens';
 import { AccessGate } from '../collab/AccessGate';
 import { AccessCover } from '../collab/AccessCover';
 import { SharingSync } from '../collab/SharingSync';
+import { CallBar } from '../collab/Call';
 import { createCollabSession, type CollabSession } from '../collab/session';
 import { SlowBack } from '../components/BackButton';
 import { PanelResizer } from '../components/PanelResizer';
@@ -721,6 +722,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
             .then(() => said(ids.length === 1 ? `Copied “${doc.nodes[first]?.name}” as PNG at 2x.` : `Copied ${ids.length} layers as one PNG at 2x.`), refused);
         }
       },
+      toggleCallMute: () => session.call.setMuted(!session.call.store.getState().muted),
       copyLink: () => {
         const { selection } = store.getState();
         if (selection.length === 0 || !navigator.clipboard) return;
@@ -1090,6 +1092,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
             <CanvasView />
             {!hideUI && (whiteboard ? <BoardDock /> : <ToolDock />)}
             <TimerPill />
+            {sharedId !== null && <CallBar />}
             <PollCards />
             {!hideUI && whiteboard && <BoardPanels />}
           </div>

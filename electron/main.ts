@@ -21,7 +21,7 @@
  * data folder; the tests give each run its own). `--smoke-test` checks that an
  * installed copy works and quits (electron/smoke.ts).
  */
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell, systemPreferences, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -764,6 +764,15 @@ function handleAuthUrl(value: string): void {
 /** Permissions the app's pages use: writing to the clipboard (Copy as PNG/SVG/CSS), full screen, and reading the installed fonts for the font menu. Everything else is refused. */
 const ALLOWED_PERMISSIONS = new Set<string>(['clipboard-sanitized-write', 'fullscreen', 'local-fonts']);
 
+/**
+ * Audio calls (src/collab/call.ts): the microphone, and choosing the speaker, for the app's own page only. Never the
+ * camera, and never a frame in the page: code layers, plugins and websites are shown in those.
+ */
+function forCall(permission: string, media: readonly string[], main: boolean, url: string): boolean {
+  if (!main || !fromApp(url)) return false;
+  return permission === 'speaker-selection' || (permission === 'media' && media.length > 0 && media.every((type) => type === 'audio'));
+}
+
 /** The one window a page may open: the presenter view of a slide show (src/ui/slides/PresenterView.tsx), at an address of the app's own. */
 function isPresenterView(url: string): boolean {
   return fromApp(url) && /#\/(proto|doc)\/[^?]*\?presenter=[0-9A-Za-z_-]+$/.test(url);
@@ -787,9 +796,21 @@ function presenterWindow(): Electron.BrowserWindowConstructorOptions {
 function secure(): void {
   const appSession = session.defaultSession;
   appSession.setPermissionRequestHandler((contents, permission, callback, details) => {
-    callback(ALLOWED_PERMISSIONS.has(permission) && fromApp(details.requestingUrl ?? contents?.getURL() ?? ''));
+    const url = details.requestingUrl ?? contents?.getURL() ?? '';
+    if (forCall(permission, 'mediaTypes' in details ? (details.mediaTypes ?? []) : [], details.isMainFrame, url)) {
+      // macOS asks the person once, and keeps the answer in its System Settings.
+      if (permission === 'media' && process.platform === 'darwin') void systemPreferences.askForMediaAccess('microphone').then(callback, () => callback(false));
+      else callback(true);
+      return;
+    }
+    callback(ALLOWED_PERMISSIONS.has(permission) && fromApp(url));
   });
-  appSession.setPermissionCheckHandler((_contents, permission, origin) => ALLOWED_PERMISSIONS.has(permission) && fromApp(`${origin}/`));
+  appSession.setPermissionCheckHandler((_contents, permission, origin, details) => {
+    const from = `${origin.replace(/\/$/, '')}/`;
+    // On macOS not before the person has allowed it: the request that then follows asks them.
+    if (forCall(permission, details.mediaType ? [details.mediaType] : [], details.isMainFrame, from)) return permission !== 'media' || process.platform !== 'darwin' || systemPreferences.getMediaAccessStatus('microphone') === 'granted';
+    return ALLOWED_PERMISSIONS.has(permission) && fromApp(from);
+  });
   appSession.setDevicePermissionHandler(() => false);
 
   if (DEV_URL) {

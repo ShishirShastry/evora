@@ -224,7 +224,7 @@ const MENU_ORDER: Record<Exclude<CommandGroup, 'Tools'>, string[]> = {
     'edit.findLayers',
     'edit.nudgeAmount',
   ],
-  View: ['view.present', 'view.copyPrototypeLink', 'view.prototypeTab', 'view.timeline', 'view.inspectTab', 'view.annotate', 'view.annotations', 'view.measure', 'view.focus', '-', 'view.zoomIn', 'view.zoomOut', '-', 'view.zoomFit', 'view.zoomSelection', 'view.zoom100', '-', 'view.snapping', 'view.pixelSnap', 'view.rulers', 'view.layoutGrids', 'view.pixelGrid', 'view.maskOutlines', 'view.outline', 'view.hideUI', '-', 'view.playVideos', 'view.previewVideosOnHover', '-', 'view.simulate.none', 'view.simulate.protanopia', 'view.simulate.deuteranopia', 'view.simulate.tritanopia', 'view.simulate.achromatopsia', '-', 'view.lightTheme', 'view.followSystemTheme', 'view.enhancedContrast', 'view.screenReader', 'view.language'],
+  View: ['view.present', 'view.copyPrototypeLink', 'view.callMute', 'view.prototypeTab', 'view.timeline', 'view.inspectTab', 'view.annotate', 'view.annotations', 'view.measure', 'view.focus', '-', 'view.zoomIn', 'view.zoomOut', '-', 'view.zoomFit', 'view.zoomSelection', 'view.zoom100', '-', 'view.snapping', 'view.pixelSnap', 'view.rulers', 'view.layoutGrids', 'view.pixelGrid', 'view.maskOutlines', 'view.outline', 'view.hideUI', '-', 'view.playVideos', 'view.previewVideosOnHover', '-', 'view.simulate.none', 'view.simulate.protanopia', 'view.simulate.deuteranopia', 'view.simulate.tritanopia', 'view.simulate.achromatopsia', '-', 'view.lightTheme', 'view.followSystemTheme', 'view.enhancedContrast', 'view.screenReader', 'view.language'],
   Object: [
     'object.group',
     'object.ungroup',

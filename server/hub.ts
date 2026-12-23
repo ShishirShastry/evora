@@ -32,6 +32,7 @@ import { CLOSE_GOING_AWAY, CLOSE_POLICY, prepareText, type WebSocketConnection }
 import {
   SOCKET_CLOSE,
   CURSOR_CHAT_MAX,
+  type CallRequest,
   canEdit,
   type ClientMessage,
   type CommentEvent,
@@ -86,6 +87,27 @@ interface Client {
   listening: boolean;
   /** Messages counted in the current window, against floods. */
   window: { start: number; count: number };
+}
+
+/** Someone connected to a file, as the calls know them. */
+export interface CallSeat {
+  docId: string;
+  clientId: string;
+  /** Their person ID: the same in all their windows. */
+  person: string;
+  ref: UserRef;
+  /** They may open the whole file, not only its prototype. */
+  whole: boolean;
+}
+
+/** The calls of the files (server/calls.ts), as the hub tells them what happens. */
+export interface HubCalls {
+  welcome(seat: CallSeat): void;
+  receive(seat: CallSeat, message: CallRequest): void;
+  /** A connection is gone: for good (`lasting`: access taken away, signed out), or perhaps only for a moment. */
+  gone(docId: string, clientId: string, lasting: boolean): void;
+  renamed(seat: CallSeat): void;
+  close(): void;
 }
 
 export interface HubOptions {
@@ -152,6 +174,9 @@ export class Hub {
   /** The same for what a slide show's audience is told as well (server/polls.ts), given what they may do too. */
   readonly showWelcomes: ((docId: string, person: string, role: Role | null) => ServerMessage)[] = [];
 
+  /** Audio calls, once there are any (server/calls.ts). */
+  calls: HubCalls | null = null;
+
   constructor(store: Store, options: HubOptions) {
     this.store = store;
     this.options = options;
@@ -196,6 +221,7 @@ export class Hub {
     clearInterval(this.heartbeat);
     for (const timer of this.feeds.values()) clearTimeout(timer);
     this.feeds.clear();
+    this.calls?.close();
     for (const client of [...this.clients]) client.conn.close(CLOSE_GOING_AWAY, 'The server is stopping');
   }
 
@@ -321,6 +347,7 @@ export class Hub {
     if (client.listening) this.send(client, { t: 'error', code: 'bad-request', message: 'This connection only listens' });
     else if (message.t === 'ops') this.ops(client, message);
     else if (message.t === 'presence') this.presence(client, message.presence);
+    else if (message.t === 'call' && this.calls) this.calls.receive(this.seat(client), message);
     else this.send(client, { t: 'error', code: 'bad-request', message: `Unknown message type ${(message as { t: string }).t}` });
   }
 
@@ -390,6 +417,7 @@ export class Hub {
       room.delete(clientId);
       this.clients.delete(previous);
       previous.conn.close(CLOSE_REPLACED, 'Connected again');
+      this.calls?.gone(doc.id, clientId, false);
     }
     const watches = this.prototypeOnly(doc, identity, role);
     const peers = [...room.values()].map((other) => (watches ? { ...this.peer(other), presence: null } : this.peer(other)));
@@ -415,6 +443,7 @@ export class Hub {
     });
     if (!watches) for (const more of this.welcomes) this.send(client, more(doc.id, personId(identity) as string));
     this.welcomeToShow(client, doc.id);
+    this.calls?.welcome(this.seat(client));
     this.tellOfPeer(doc.id, client);
   }
 
@@ -472,7 +501,8 @@ export class Hub {
     this.broadcast(client.docId as string, { t: 'presence', peer: this.peer(client) }, client, null);
   }
 
-  private leave(client: Client): void {
+  /** `lasting`: they may not come back as they were (access taken away, signed out). */
+  private leave(client: Client, lasting = false): void {
     if (client.helloTimer) clearTimeout(client.helloTimer);
     this.clients.delete(client);
     const docId = client.docId;
@@ -489,6 +519,7 @@ export class Hub {
     room.delete(client.clientId);
     if (room.size === 0) this.rooms.delete(docId);
     else this.broadcast(docId, { t: 'leave', clientId: client.clientId });
+    this.calls?.gone(docId, client.clientId, lasting);
   }
 
   private beat(): void {
@@ -538,6 +569,16 @@ export class Hub {
     for (const client of this.everyone(docId)) this.send(client, message(personId(client.identity) as string));
   }
 
+  /** Tells one connection of a document something, if it is there. */
+  tellClient(docId: string, clientId: string, message: ServerMessage): void {
+    const client = this.rooms.get(docId)?.get(clientId);
+    if (client) this.send(client, message);
+  }
+
+  private seat(client: Client): CallSeat {
+    return { docId: client.docId as string, clientId: client.clientId, person: personId(client.identity) as string, ref: client.ref, whole: client.watched === null };
+  }
+
   private everyone(docId: string): Client[] {
     return [...(this.rooms.get(docId)?.values() ?? []), ...(this.listeners.get(docId) ?? [])];
   }
@@ -562,7 +603,7 @@ export class Hub {
         const linkAccess: LinkAccess = doc ? doc.link_access : 'none';
         if (doc && role !== null && !client.listening && this.prototypeOnly(doc, client.identity, role) !== (client.watched !== null)) {
           // The whole file instead of its prototype, or the other way round: they connect again and get what they may have now.
-          this.leave(client);
+          this.leave(client, true);
           client.conn.close(CLOSE_CONNECT_AGAIN, 'What you may open has changed');
           continue;
         }
@@ -572,7 +613,7 @@ export class Hub {
         client.linkAccess = linkAccess;
         this.send(client, { t: 'access', role, linkAccess });
         if (role === null) {
-          this.leave(client);
+          this.leave(client, true);
           client.conn.close(CLOSE_FORBIDDEN, 'Access removed');
         } else if (roleChanged) {
           this.welcomeToShow(client, docId);
@@ -587,7 +628,7 @@ export class Hub {
     for (const client of [...this.clients]) {
       if (client.identity.kind === 'user' && client.identity.sessionHash === sessionHash) {
         this.send(client, { t: 'error', code: 'unauthorized', message: 'Signed out' });
-        this.leave(client);
+        this.leave(client, true);
         client.conn.close(CLOSE_UNAUTHORIZED, 'Signed out');
       }
     }
@@ -599,7 +640,9 @@ export class Hub {
       if (client.identity.kind !== 'user' || client.identity.user.id !== user.id || !client.docId) continue;
       client.identity = { ...client.identity, user };
       client.ref = userRef(user);
-      if (!client.listening) this.tellOfPeer(client.docId, client);
+      if (client.listening) continue;
+      this.tellOfPeer(client.docId, client);
+      this.calls?.renamed(this.seat(client));
     }
   }
 }

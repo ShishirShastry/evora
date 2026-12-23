@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { documentLink, errorMessage, type EvoraApi, type MembersResult } from '../../collab/api';
 import { linkOrigin } from '../../collab/endpoint';
 import type { DocInfo, LinkAccess, Member, Peer, Role, Workspace } from '../../collab/protocol';
@@ -106,6 +106,8 @@ interface DocumentShareDialogProps {
   prototypeStartId?: string | null;
   /** Who has the file open now. */
   here?: readonly Peer[];
+  /** Whether the file has audio calls, for its owners to change. */
+  calls?: ReactNode;
 }
 
 /**
@@ -113,7 +115,7 @@ interface DocumentShareDialogProps {
  * role, see and change who has access, choose who can open it by its link,
  * and copy the link. Free, with no limit on the number of people.
  */
-export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, origin, signedIn = true, prototypeStartId = null, here = [] }: DocumentShareDialogProps) {
+export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, origin, signedIn = true, prototypeStartId = null, here = [], calls }: DocumentShareDialogProps) {
   const [members, setMembers] = useState<MembersResult | null>(null);
   const [workspaceMembers, setWorkspaceMembers] = useState<Member[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -289,6 +291,7 @@ export function DocumentShareDialog({ api, info, role, meId, onInfo, onClose, or
             onMembersChanged={() => act(async () => setMembers(await api.documentMembers(info.id)))}
           />
         )}
+        {calls}
         <p className="m-0 border-t border-line pt-3 text-center text-[11px] text-dim">Free · unlimited people. Everyone can edit, view and comment at no cost.</p>
       </div>
     </Dialog>

@@ -39,6 +39,8 @@ export type IconName =
   | 'vote'
   | 'sound'
   | 'soundOff'
+  | 'microphone'
+  | 'microphoneOff'
   | 'close'
   | 'file'
   | 'more'
@@ -189,6 +191,8 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   sound: <path {...s} d="M2.5 6.2v3.6h2.3L8 12.6V3.4L4.8 6.2zM10.3 6a2.8 2.8 0 0 1 0 4M12 4.2a5.4 5.4 0 0 1 0 7.6" />,
   soundOff: <path {...s} d="M2.5 6.2v3.6h2.3L8 12.6V3.4L4.8 6.2zM10.5 6.2l3.5 3.6M14 6.2l-3.5 3.6" />,
+  microphone: <path {...s} d="M8 2a2 2 0 0 0-2 2v3.5a2 2 0 0 0 4 0V4a2 2 0 0 0-2-2zM3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2" />,
+  microphoneOff: <path {...s} d="M6 5.8v1.7a2 2 0 0 0 3 1.7M10 7V4a2 2 0 0 0-3.8-.9M3.5 7.5a4.5 4.5 0 0 0 7 3.7M12.5 7.5a4.5 4.5 0 0 1-.4 1.8M8 12v2M2.5 2.5l11 11" />,
   close: <path {...s} d="M4 4l8 8M12 4l-8 8" />,
   file: <path {...s} d="M4 2.5h5l3 3v8H4zM9 2.5v3h3" />,
   more: (
