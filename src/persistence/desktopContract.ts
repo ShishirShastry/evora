@@ -80,6 +80,8 @@ export interface DocState {
   dirty: boolean;
   /** Whether the open file is a shared one (on a collaboration server). */
   shared: boolean;
+  /** A copy of a file is being saved in the background: the window waits for it when it is closed. */
+  copying?: boolean;
   /** The window's tabs, home first, for the Window menu (src/state/tabs.ts). */
   tabs?: { title: string; active: boolean }[];
 }

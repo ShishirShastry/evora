@@ -3,7 +3,7 @@ import { FILE_EXTENSION, LEGACY_FILE_EXTENSIONS } from '../core';
 /** Reading and writing `.evora` files on the user's disk from the browser (and reading `.opendesign` ones from before the rename). */
 
 interface PickerWindow {
-  showSaveFilePicker?: (options: unknown) => Promise<{ createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }> }>;
+  showSaveFilePicker?: (options: unknown) => Promise<{ createWritable(): Promise<{ write(data: string | Uint8Array<ArrayBuffer>): Promise<void>; close(): Promise<void>; abort?(): Promise<void> }> }>;
   showOpenFilePicker?: (options: unknown) => Promise<{ getFile(): Promise<File> }[]>;
 }
 
@@ -16,15 +16,22 @@ function isAbort(error: unknown): boolean {
 /**
  * Saves text to a file the user chooses. Uses the native save dialog where the
  * browser has one and falls back to a download. Returns false if the user
- * cancelled.
+ * cancelled. What takes long to make is given as a function: the dialog comes
+ * first, as a browser shows none long after the click that asked for it.
  */
-export async function saveTextToDisk(fileName: string, text: string): Promise<boolean> {
+export async function saveTextToDisk(fileName: string, content: string | (() => Promise<Uint8Array<ArrayBuffer>>)): Promise<boolean> {
+  const made = async (): Promise<string | Uint8Array<ArrayBuffer>> => (typeof content === 'string' ? content : content());
   const picker = (window as unknown as PickerWindow).showSaveFilePicker;
   if (picker) {
     try {
       const handle = await picker.call(window, { suggestedName: fileName, types: PICKER_TYPES });
       const writable = await handle.createWritable();
-      await writable.write(text);
+      try {
+        await writable.write(await made());
+      } catch (error) {
+        await writable.abort?.();
+        throw error;
+      }
       await writable.close();
       return true;
     } catch (error) {
@@ -32,7 +39,7 @@ export async function saveTextToDisk(fileName: string, text: string): Promise<bo
       // Fall through to a plain download if the picker is not usable here.
     }
   }
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob([await made()], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;

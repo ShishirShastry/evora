@@ -806,6 +806,31 @@ export function oweLayout(doc: Document, ids: readonly NodeId[], measurer: TextM
   settle(PASS, doc.nodes, doc.nodes, [measurer, textLayoutEpoch()], [], [...new Set(ids)]);
 }
 
+/**
+ * Finds out ahead of the first edit where a layout has something to change (`oweLayout`), a piece of the document at a
+ * time (layout/ahead.ts). Each piece is all that is in some of the outermost layers: a layout reads nothing further away.
+ */
+export function* layoutAhead(doc: Document, measurer: TextMeasurer, pieces: readonly (readonly NodeId[])[]): Generator<void, void> {
+  // A font that arrives meanwhile changes how text measures: then it is done again from the beginning.
+  while (!knownInOrder(doc, measurer)) {
+    const epoch = textLayoutEpoch();
+    const owed: NodeId[] = [];
+    for (const piece of pieces) {
+      const nodes: Record<NodeId, DesignNode> = {};
+      for (const id of piece) {
+        const node = doc.nodes[id] as DesignNode;
+        const parent = node.parentId === null ? undefined : doc.nodes[node.parentId];
+        if (parent) nodes[parent.id] = parent;
+        nodes[id] = node;
+      }
+      for (const id of changedIds(nodes, applyAutoLayout({ ...doc, nodes }, measurer, true).nodes)) owed.push(id);
+      yield;
+      if (textLayoutEpoch() !== epoch) break;
+    }
+    if (textLayoutEpoch() === epoch) oweLayout(doc, owed, measurer);
+  }
+}
+
 /** The nodes at rest that share the outermost layer they are in with something that changed: a layout reads nothing further away. */
 function besides(doc: Document, changed: ReadonlySet<NodeId>, resting: readonly NodeId[]): NodeId[] {
   if (resting.length === 0) return [];

@@ -306,8 +306,8 @@ function askPage(record: WindowRecord, action: CloseAction): Promise<boolean> {
   if (!record.ready || record.window.isDestroyed() || record.window.webContents.isCrashed()) return Promise.resolve(action !== 'save');
   const requestId = nextRequest++;
   return new Promise<boolean>((resolvePromise) => {
-    // A page that does not answer (it hangs) does not keep the window open, unless it was asked to save.
-    const timer = setTimeout(() => finish(action !== 'save'), action === 'save' ? 10 * 60_000 : 5000);
+    // A page that does not answer (it hangs) does not keep the window open, unless it was asked to save or is saving a copy.
+    const timer = setTimeout(() => finish(action !== 'save'), action === 'save' || record.doc?.copying ? 10 * 60_000 : 5000);
     function finish(ok: boolean): void {
       clearTimeout(timer);
       waiting.delete(requestId);

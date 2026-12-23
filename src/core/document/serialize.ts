@@ -494,3 +494,39 @@ export function toFile(doc: Document, meta: FileMeta): EvoraFile {
 export function serializeFile(file: EvoraFile): string {
   return JSON.stringify(file);
 }
+
+/** How many layers are in one of the pieces of `serializeInPieces`. */
+const PIECE = 100;
+
+/** `serializeFile` a piece at a time: joined they are the same text to the letter. For a large file, whose text takes seconds to make. */
+export function* serializeInPieces(file: EvoraFile & { assetData?: Readonly<Record<string, string>> }): Generator<string, void> {
+  /** The entries of an object as JSON writes them: those without a value left out, in their order. */
+  function* entries(of: object, piece: (key: string, value: unknown) => Iterable<string> | null): Generator<string, void> {
+    let first = true;
+    yield '{';
+    for (const key of Object.keys(of)) {
+      const value = (of as Raw)[key];
+      const inside = piece(key, value);
+      const text = inside ? '' : JSON.stringify(value);
+      if (text === undefined) continue;
+      yield `${first ? '' : ','}${JSON.stringify(key)}:${text}`;
+      if (inside) yield* inside;
+      first = false;
+    }
+    yield '}';
+  }
+  function* nodes(of: EvoraFile['document']['nodes']): Generator<string, void> {
+    const ids = Object.keys(of);
+    yield '{';
+    for (let at = 0; at < ids.length; at += PIECE) {
+      const run: Raw = {};
+      for (const id of ids.slice(at, at + PIECE)) run[id] = of[id];
+      yield (at === 0 ? '' : ',') + JSON.stringify(run).slice(1, -1);
+    }
+    yield '}';
+  }
+  yield* entries(file, (key, value) => {
+    if (key === 'document') return entries(value as object, (inner, held) => (inner === 'nodes' ? nodes(held as EvoraFile['document']['nodes']) : null));
+    return key === 'assetData' && value ? entries(value as object, () => null) : null;
+  });
+}

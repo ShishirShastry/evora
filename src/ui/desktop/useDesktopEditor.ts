@@ -8,6 +8,7 @@ import { translateMessage } from '../../i18n/translate';
 import type { DocumentStorage } from '../../persistence/storage';
 import { getCommand, runCommand, type AppActions } from '../../state/commands';
 import type { EditorStore } from '../../state/editorStore';
+import { savingCopy } from '../../state/saveCopy';
 import { commandRestricted } from '../../state/shareRestrictions';
 import type { ImageCache } from '../../engine/images/imageCache';
 import { createMcpHandler } from './mcpHandler';
@@ -119,7 +120,15 @@ export function useDesktopEditor(options: Options): void {
       recoveryTimer = setTimeout(() => void writeRecovery(), RECOVERY_DELAY);
     };
 
-    const save = async (mode: SaveMode | 'fig' | 'sketch'): Promise<boolean> => {
+    /** Files are written one after the other: writing a large one takes seconds, during which the window answers, and a later Save must not be overtaken. */
+    let writing: Promise<unknown> = Promise.resolve();
+    const save = (mode: SaveMode | 'fig' | 'sketch'): Promise<boolean> => {
+      if (mode === 'fig' || mode === 'sketch') return saveNow(mode);
+      const saved = writing.then(() => saveNow(mode));
+      writing = saved;
+      return saved;
+    };
+    const saveNow = async (mode: SaveMode | 'fig' | 'sketch'): Promise<boolean> => {
       try {
         if (shared) {
           // A shared file lives on its server; a copy of it is saved with the editor's own dialog.
@@ -131,16 +140,16 @@ export function useDesktopEditor(options: Options): void {
         }
         const target = await settled();
         if (mode === 'sketch') {
-          const notWritten = await saveSketchToDisk(storage, bridge, target.doc);
+          const notWritten = await savingCopy(saveSketchToDisk(storage, bridge, target.doc));
           if (notWritten && notWritten.length > 0) notify('Saved as a Sketch file. A .sketch file cannot hold everything in this file:', notWritten);
           return notWritten !== null;
         }
         if (mode === 'fig') {
-          const notWritten = await saveFigToDisk(storage, bridge, target.doc);
+          const notWritten = await savingCopy(saveFigToDisk(storage, bridge, target.doc));
           if (notWritten && notWritten.length > 0) notify('Saved as a Figma file. A .fig file cannot hold everything in this file:', notWritten);
           return notWritten !== null;
         }
-        const path = await saveToDisk(storage, bridge, target, mode);
+        const path = await savingCopy(saveToDisk(storage, bridge, target, mode));
         if (path === null) return false;
         if (mode !== 'copy') {
           link = await bridge.linkFor(fileId);

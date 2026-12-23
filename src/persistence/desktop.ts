@@ -1,13 +1,13 @@
 import { diffDocuments, FileFormatError, nameFromFile, type Document, type FileMeta, type TextMeasurer } from '../core';
 import { canSaveInPlace, diskFileKind, type DiskFile, type DiskLink, type EvoraDesktop } from './desktopContract';
-import { exportFigBytes } from './fig';
 import { importFigFile } from '../state/figImport';
+import { writeCopy } from '../state/saveCopy';
 import { importPdfBytes, type ReadPdfOptions } from './pdf';
-import { exportSketchBytes, importSketchBytes } from './sketch';
+import { importSketchBytes } from './sketch';
 import { importDesignBytes } from './formats';
 import { snapshotPage } from './formats/html';
 import { restoreFromTrash } from './deviceFolders';
-import { createFile, exportFileName, exportFileText, importFileText, openFile } from './files';
+import { createFile, exportFileBytes, exportFileName, importFileText, openFile } from './files';
 import type { DocumentStorage } from './storage';
 
 /**
@@ -123,8 +123,8 @@ type SaveBridge = Pick<EvoraDesktop, 'linkFor' | 'setLink' | 'save' | 'clearReco
 export async function saveToDisk(storage: DocumentStorage, bridge: SaveBridge, target: SaveTarget, mode: SaveMode): Promise<string | null> {
   const link = await bridge.linkFor(target.fileId);
   const path = mode === 'save' && link && canSaveInPlace(link.path) ? link.path : null;
-  const text = await exportFileText(storage, target.doc, target.meta);
-  const saved = await bridge.save({ path, suggestedName: exportFileName(target.doc.name), kind: 'evora', data: text });
+  const data = await exportFileBytes(storage, target.doc, target.meta);
+  const saved = await bridge.save({ path, suggestedName: exportFileName(target.doc.name), kind: 'evora', data });
   if (!saved) return null;
   if (mode !== 'copy') {
     await bridge.setLink({ fileId: target.fileId, path: saved.path, savedUpdatedAt: target.meta.updatedAt, mtimeMs: saved.mtimeMs });
@@ -135,7 +135,7 @@ export async function saveToDisk(storage: DocumentStorage, bridge: SaveBridge, t
 
 /** "Save a copy as .sketch": asks where, and returns what a Sketch file cannot hold (null when cancelled). */
 export async function saveSketchToDisk(storage: DocumentStorage, bridge: Pick<EvoraDesktop, 'save'>, doc: Document): Promise<string[] | null> {
-  const out = await exportSketchBytes(storage, doc);
+  const out = await writeCopy('sketch', storage, doc);
   const name = exportFileName(doc.name).replace(/\.evora$/, '.sketch');
   const saved = await bridge.save({ path: null, suggestedName: name, kind: 'sketch', data: out.bytes });
   return saved ? out.notWritten : null;
@@ -143,7 +143,7 @@ export async function saveSketchToDisk(storage: DocumentStorage, bridge: Pick<Ev
 
 /** "Save a copy as .fig": asks where, and returns what a Figma file cannot hold (null when cancelled). */
 export async function saveFigToDisk(storage: DocumentStorage, bridge: Pick<EvoraDesktop, 'save'>, doc: Document): Promise<string[] | null> {
-  const out = await exportFigBytes(storage, doc);
+  const out = await writeCopy('fig', storage, doc);
   const name = exportFileName(doc.name).replace(/\.evora$/, '.fig');
   const saved = await bridge.save({ path: null, suggestedName: name, kind: 'fig', data: out.bytes });
   return saved ? out.notWritten : null;

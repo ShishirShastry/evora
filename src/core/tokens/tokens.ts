@@ -1,4 +1,4 @@
-import { idsOf, inOrderOf, settle, touchedSince } from '../document/changes';
+import { idsOf, inOrderOf, inRuns, settle, touchedSince } from '../document/changes';
 import { withInside } from '../scene/facts';
 import { modeFitsCollection, variableValueIn } from './extended';
 import { patchNodes } from '../document/mutate';
@@ -347,8 +347,31 @@ function percentagesGoing(now: Props, patch: Props): Props {
  */
 export function applyTokens(previous: Document, doc: Document, capture: boolean): Document {
   const basis = [doc.styles, doc.variables, doc.variableCollections];
-  const users = tokenUsers(PASS, doc, basis, (node) => isLayer(node) && (hasKeys(node.styleRefs) || hasKeys(node.boundVariables)));
+  const { patches, sizes } = tokenChanges(previous, doc, capture, tokenUsers(PASS, doc, basis, usesTokens));
+  let next = patchNodes(doc, patches);
+  // A size goes through the operation that keeps what is in a layer in step with its box.
+  for (const [id, size] of sizes) next = setLayerBox(next, id, size);
+  settle(PASS, doc.nodes, next.nodes, basis);
+  return next;
+}
 
+const usesTokens = (node: DesignNode): boolean => isLayer(node) && (hasKeys(node.styleRefs) || hasKeys(node.boundVariables));
+
+/** Finds out ahead of the first edit which layers do not have the values of their styles and variables, pausing now and then (layout/ahead.ts). */
+export function* tokensAhead(doc: Document): Generator<void, void> {
+  const basis = [doc.styles, doc.variables, doc.variableCollections];
+  if (touchedSince(PASS, doc.nodes, basis)) return;
+  const owed: NodeId[] = [];
+  for (const ids of inRuns(idsOf(doc.nodes))) {
+    const { patches, sizes } = tokenChanges(doc, doc, false, ids.filter((id) => usesTokens(doc.nodes[id] as DesignNode)));
+    owed.push(...Object.keys(patches), ...sizes.map(([id]) => id));
+    yield;
+  }
+  settle(PASS, doc.nodes, doc.nodes, basis, [], owed);
+}
+
+/** What `applyTokens` changes about some of the layers that use styles and variables. */
+function tokenChanges(previous: Document, doc: Document, capture: boolean, users: readonly NodeId[]): { patches: Record<NodeId, LayerPatch>; sizes: [NodeId, { width?: number; height?: number }][] } {
   const patches: Record<NodeId, LayerPatch> = {};
   const sizes: [NodeId, { width?: number; height?: number }][] = [];
   for (const id of users) {
@@ -420,11 +443,7 @@ export function applyTokens(previous: Document, doc: Document, capture: boolean)
     if (!same(boundVariables, node.boundVariables)) patch.boundVariables = boundVariables;
     if (Object.keys(patch).length > 0) patches[id] = patch as LayerPatch;
   }
-  let next = patchNodes(doc, patches);
-  // A size goes through the operation that keeps what is in a layer in step with its box.
-  for (const [id, size] of sizes) next = setLayerBox(next, id, size);
-  settle(PASS, doc.nodes, next.nodes, basis);
-  return next;
+  return { patches, sizes };
 }
 
 /** The name under which it is remembered that a document's layers have the values of their styles and variables. */

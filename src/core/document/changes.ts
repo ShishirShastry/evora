@@ -152,6 +152,11 @@ export function idsOf(nodes: NodeMap): readonly NodeId[] {
   return known;
 }
 
+/** A list of IDs a few hundred at a time, for work that pauses in between. */
+export function* inRuns(ids: readonly NodeId[], size = 500): Generator<readonly NodeId[], void> {
+  for (let at = 0; at < ids.length; at += size) yield ids.slice(at, at + size);
+}
+
 /** From this many nodes, a map is copied faster by its known list of IDs than by spreading it. */
 const LARGE = 1000;
 

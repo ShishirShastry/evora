@@ -29,6 +29,7 @@ import {
   type LayerNode,
   type NodeId,
   type NodeMap,
+  type NodeTest,
   type Rect,
   type TextMeasurer,
 } from '../../core';
@@ -90,9 +91,16 @@ function readsBackdrop(node: LayerNode): boolean {
   return node.effects.some((effect) => effect.visible && (effect.type === 'BACKGROUND_BLUR' || effect.type === 'GLASS'));
 }
 
+const BACKDROPS: NodeTest = ['backdrops', (node) => isLayer(node) && readsBackdrop(node)];
+const PATTERNS: NodeTest = ['patterns', (node) => isLayer(node) && [...node.fills, ...node.strokes].some((paint) => paint.type === 'PATTERN')];
+const EFFECTS: NodeTest = ['effects', (node) => isLayer(node) && node.effects.length > 0];
+
+/** What the tiles ask about a document after its first change: found ahead in a large one (`settleAhead`). */
+export const TILE_QUESTIONS: readonly NodeTest[] = [BACKDROPS, PATTERNS, EFFECTS];
+
 /** The layers of a page that read what is painted behind them, in the order they are painted. */
 function backdropsOn(doc: Document, pageId: NodeId): NodeId[] {
-  return shownInPaintOrder(doc, pageId, nodesThat(doc.nodes, 'backdrops', (node) => isLayer(node) && readsBackdrop(node)), true);
+  return shownInPaintOrder(doc, pageId, nodesThat(doc.nodes, ...BACKDROPS), true);
 }
 
 export class TileCache {
@@ -294,7 +302,7 @@ export class TileCache {
       for (const id of changed) if (getAncestorIds(after, id).includes(sourceId) || getAncestorIds(before, id).includes(sourceId)) return true;
       return false;
     };
-    const patterned = nodesThat(after.nodes, 'patterns', (node) => isLayer(node) && [...node.fills, ...node.strokes].some((paint) => paint.type === 'PATTERN'));
+    const patterned = nodesThat(after.nodes, ...PATTERNS);
     for (const id of shownInPaintOrder(after, pageId, patterned, true)) {
       const node = after.nodes[id] as LayerNode;
       for (const paint of [...node.fills, ...node.strokes]) if (paint.type === 'PATTERN' && touches(paint.sourceNodeId)) rects.push(getRenderBounds(after, id));
@@ -325,7 +333,7 @@ export class TileCache {
   private padOf(doc: Document): number {
     if (this.padFor === doc.nodes) return this.pad;
     let reach = 0;
-    for (const id of nodesThat(doc.nodes, 'effects', (each) => isLayer(each) && each.effects.length > 0)) {
+    for (const id of nodesThat(doc.nodes, ...EFFECTS)) {
       const node = doc.nodes[id];
       if (!isLayer(node)) continue;
       for (const effect of node.effects) {

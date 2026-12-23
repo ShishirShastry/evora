@@ -21,8 +21,7 @@ import { isLargeDocument } from '../../persistence/parts';
 import { registerEmbeddedFonts } from '../../engine/text/localFonts';
 import { prepareShaping } from '../../engine/text/shaping';
 import { IMPORT_ACCEPT, importDesignFile, opensAsFile, setImportReport, takeImportReport } from '../../persistence/importDesign';
-import { exportSketchBytes } from '../../persistence/sketch';
-import { exportFileName, exportFileText, openFile } from '../../persistence/files';
+import { exportFileBytes, exportFileName, openFile } from '../../persistence/files';
 import { DEFAULT_PREFERENCES, loadPreferences, PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, savePreferences } from '../../persistence/prefs';
 import { LARGE_FIG } from '../../state/figImport';
 import { loadSession, saveSession } from '../../persistence/session';
@@ -48,8 +47,8 @@ import { LibraryUpdatesContext, LibraryUpdatesNotice, useLibraryUpdateChecks } f
 import { ExportDialog } from '../panels/ExportSection';
 import { AnimationExportHost } from './AnimationExportDialog';
 import { downloadBytes, exportDeck, exportEnvironment } from './exporting';
-import { exportFigBytes } from '../../persistence/fig';
 import { exportOne, pngOfLayers, svgOf } from '../../engine/export/export';
+import { TILE_QUESTIONS } from '../../engine/render/tiles';
 import { Logo } from '../components/Icon';
 import { CollabContext } from '../collab/CollabContext';
 import { goToThread } from '../collab/CommentsPanel';
@@ -88,6 +87,8 @@ import { FileHeader, ToolDock, ViewControls } from './TopBar';
 import { ActionsPalette } from './ActionsPalette';
 import { useAppearance } from './useAppearance';
 import { useStore } from 'zustand';
+import { copiesUnderWay, savingCopy, writeCopy } from '../../state/saveCopy';
+import { settleWhenIdle } from '../../state/settleWhenIdle';
 import { viewModes } from '../../state/viewModes';
 import { replaceWithImage } from '../../state/rasterize';
 import { getRenderBounds } from '../../engine/render/scene';
@@ -415,6 +416,12 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   const [pickerMode, setPickerMode] = useState<'insert' | 'swap' | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [saveAsOpen, setSaveAsOpen] = useState(false);
+  /** Said in the editor, not in the dialog: that may be closed long before a large copy is written. */
+  const copyFailed = (error: unknown): null => {
+    setSaveAsOpen(false);
+    setNotice({ title: 'The copy could not be saved.', lines: [error instanceof Error ? error.message : String(error)] });
+    return null;
+  };
   const [notice, setNotice] = useState<{ title: string; lines: string[] } | null>(
     () => (repairs.length > 0 ? { title: 'This file had problems that were repaired when it was opened.', lines: repairs } : takeImportReport(store.getState().doc.id)),
   );
@@ -753,10 +760,10 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         void pickFile(IMPORT_ACCEPT).then((file) => (file ? openImported(file) : undefined));
       },
       saveSketch: () => {
-        void exportSketchBytes(storage, store.getState().doc).then((out) => {
+        void writeCopy('sketch', storage, store.getState().doc).then((out) => {
           downloadBytes(`${safeFileName(store.getState().doc.name)}.sketch`, 'application/octet-stream', out.bytes);
           if (out.notWritten.length > 0) setNotice({ title: 'Saved as a Sketch file. A .sketch file cannot hold everything in this file:', lines: out.notWritten });
-        });
+        }, copyFailed);
       },
       placeImage: () => {
         void pickImageFiles().then((files) => (files.length > 0 ? placeFiles(files) : undefined));
@@ -840,7 +847,8 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
     };
     const onBeforeUnload = (event: BeforeUnloadEvent): void => {
       // A shared document asks only while changes made here have not reached the server.
-      if (autosaver === null ? session.store.getState().pending === 0 : store.getState().saveStatus === 'saved') return;
+      // A copy still being saved would be lost.
+      if (!copiesUnderWay() && (autosaver === null ? session.store.getState().pending === 0 : store.getState().saveStatus === 'saved')) return;
       // Start the write and ask the browser to wait so it can finish.
       flush();
       event.preventDefault();
@@ -989,6 +997,9 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
     [store],
   );
 
+  // The first edit of a file just opened looks at all of it. In a large file that takes seconds, so it is done ahead.
+  useEffect(() => settleWhenIdle(store, getBrowserMeasurer() ?? approximateMeasurer, TILE_QUESTIONS), [store]);
+
   // Boolean groups take the letters of text layers from the fonts.
   useEffect(() => provideTextOutlines(getBrowserMeasurer() ?? approximateMeasurer), []);
 
@@ -1101,17 +1112,19 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
           saveEvora={() => {
             const state = store.getState();
             const fileMeta = saver.current?.meta() ?? meta;
-            void exportFileText(storage, state.doc, fileMeta).then((text) => saveTextToDisk(exportFileName(state.doc.name), text));
+            void savingCopy(saveTextToDisk(exportFileName(state.doc.name), () => exportFileBytes(storage, state.doc, fileMeta))).catch(copyFailed);
           }}
           saveFig={async () => {
             const state = store.getState();
-            const out = await exportFigBytes(storage, state.doc);
+            const out = await writeCopy('fig', storage, state.doc).catch(copyFailed);
+            if (!out) return null;
             downloadBytes(`${safeFileName(state.doc.name)}.fig`, 'application/octet-stream', out.bytes);
             return out.notWritten;
           }}
           saveSketch={async () => {
             const state = store.getState();
-            const out = await exportSketchBytes(storage, state.doc);
+            const out = await writeCopy('sketch', storage, state.doc).catch(copyFailed);
+            if (!out) return null;
             downloadBytes(`${safeFileName(state.doc.name)}.sketch`, 'application/octet-stream', out.bytes);
             return out.notWritten;
           }}
@@ -1127,7 +1140,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
 }
 
 /** "Save a copy to disk": as an Evora file, or as a Figma file, with what a Figma file cannot hold said. */
-function SaveCopyDialog({ onClose, saveEvora, saveFig, saveSketch }: { onClose: () => void; saveEvora: () => void; saveFig: () => Promise<string[]>; saveSketch: () => Promise<string[]> }) {
+function SaveCopyDialog({ onClose, saveEvora, saveFig, saveSketch }: { onClose: () => void; saveEvora: () => void; saveFig: () => Promise<string[] | null>; saveSketch: () => Promise<string[] | null> }) {
   const [figResult, setFigResult] = useState<string[] | null>(null);
   const [sketchResult, setSketchResult] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);

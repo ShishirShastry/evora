@@ -1,4 +1,5 @@
 import type { DocState, EvoraDesktop } from '../../persistence/desktopContract';
+import { copiesUnderWay } from '../../state/saveCopy';
 import { tabKey, tabsStore, tabs } from '../../state/tabs';
 
 /**
@@ -23,5 +24,5 @@ export function sendDocState(bridge: EvoraDesktop, state?: DocState): void {
     // The tab's mark for a disk file with unsaved changes, kept while the tab is in the background.
     if (state.editor && state.fileId) tabs.update(tabKey(state.shared ? 'doc' : 'file', state.fileId), { diskDirty: state.dirty && state.path !== null, path: state.path });
   }
-  bridge.setDocState({ ...last, tabs: menuTabs() });
+  bridge.setDocState({ ...last, ...(copiesUnderWay() ? { copying: true } : {}), tabs: menuTabs() });
 }

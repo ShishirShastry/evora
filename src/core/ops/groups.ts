@@ -1,6 +1,6 @@
-import { nodesThat } from '../scene/facts';
+import { nodesThat, type NodeTest } from '../scene/facts';
 import { Draft } from '../document/draft';
-import { idsOf, settle, touchedSince } from '../document/changes';
+import { changedIds, idsOf, overLayers, settle, touchedSince } from '../document/changes';
 import { createLayer, nextLayerName } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import {
@@ -149,20 +149,44 @@ export function normalizeGroups(doc: Document): Document {
 /** The name under which it is remembered that a document's groups are right. */
 const PASS = 'groups';
 
+/**
+ * Finds out ahead of the first edit which groups are not right, a piece of the document at a time (layout/ahead.ts).
+ * What is in one piece is in no other.
+ */
+export function* groupsAhead(doc: Document, pieces: readonly (readonly NodeId[])[]): Generator<void, void> {
+  if (touchedSince(PASS, doc.nodes)) return;
+  const owed: NodeId[] = [];
+  for (const piece of pieces) {
+    const groups = piece.filter((id) => isGroupOfAnyKind(doc, id));
+    if (groups.length > 0) {
+      overLayers(() => {
+        for (const id of changedIds(doc.nodes, normalized(doc, groups).nodes)) owed.push(id);
+        return doc;
+      });
+    }
+    yield;
+  }
+  settle(PASS, doc.nodes, doc.nodes, [], [], owed);
+}
+
+function isGroupOfAnyKind(doc: Document, id: NodeId): boolean {
+  const type = doc.nodes[id]?.type;
+  return type === 'GROUP' || type === 'BOOLEAN_OPERATION';
+}
+
+/** Boolean groups with letters in them. */
+export const LETTERED: NodeTest = ['letteredBooleans', (node) => node.type === 'BOOLEAN_OPERATION' && node.includeText === true];
+
 function groupsToCheck(doc: Document): NodeId[] {
-  const isGroupOfAnyKind = (id: NodeId): boolean => {
-    const type = doc.nodes[id]?.type;
-    return type === 'GROUP' || type === 'BOOLEAN_OPERATION';
-  };
   const touched = touchedSince(PASS, doc.nodes);
-  if (!touched) return idsOf(doc.nodes).filter(isGroupOfAnyKind);
+  if (!touched) return idsOf(doc.nodes).filter((id) => isGroupOfAnyKind(doc, id));
   const within = new Set<NodeId>();
   // Letters in a boolean group come and go with their font, which no edit tells of.
-  const lettered = nodesThat(doc.nodes, 'letteredBooleans', (node) => node.type === 'BOOLEAN_OPERATION' && node.includeText === true);
-  for (const id of [...touched.ids, ...touched.left, ...lettered]) {
+  const lettered = nodesThat(doc.nodes, ...LETTERED);
+  for (const id of [...touched.ids, ...touched.left, ...touched.owed, ...lettered]) {
     for (let current: NodeId | null | undefined = id; current != null && !within.has(current); current = doc.nodes[current]?.parentId) within.add(current);
   }
-  return [...within].filter(isGroupOfAnyKind);
+  return [...within].filter((id) => isGroupOfAnyKind(doc, id));
 }
 
 function normalized(doc: Document, all: NodeId[]): Document {
