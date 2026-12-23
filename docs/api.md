@@ -927,6 +927,24 @@ written as 64 lowercase hex characters.
   person's votes. The votes are in the server's database until then. At the end
   the totals are stored and the votes themselves are deleted.
 
+### Polls on slides
+
+| Route | Access | Body | Answer |
+|---|---|---|---|
+| `POST /api/documents/:id/polls/:layerId/open` | Editor | — | `{}` |
+| `PUT /api/documents/:id/polls/:layerId/answer` | Account or guest who can open it, also with a prototype-only link | `{poll, options: [option IDs]}` | `{mine}` |
+| `POST /api/documents/:id/polls/:layerId/close` | Editor | — | `{}` |
+| `POST /api/documents/:id/polls/:layerId/reset` | Editor | — | `{}` |
+
+- `layerId` is a frame with a `poll`. **Opening** keeps its question and answers
+  as they are then (`404` when it is no poll, `409` while it is open).
+- **An answer** replaces the sender's last one; an empty list takes it back.
+  `poll` is the `id` of this opening. `410` once it has closed; `429` above 600
+  requests in 15 minutes.
+- **Closing** deletes who chose what, keeps the totals and writes them into the
+  document (`pollResults`). **Resetting** deletes the answers or the totals.
+- What polls are now arrives in [`polls` messages](#messages-the-server-sends).
+
 ### Versions and branches
 
 Versions are saved copies of a shared document. The server also makes
@@ -1471,6 +1489,7 @@ socket.onmessage = (event) => console.log(JSON.parse(event.data));
 | `leave` | `clientId` | Someone left. |
 | `comment` | `event` | A thread was made, changed or deleted: `{kind: "thread", thread: Thread}` or `{kind: "deleted", threadId}`. |
 | `board` | `now`, `timer?`, `voting?`, `results?` | The whiteboard's timer and voting: all of it right after `welcome`, later what changed. Not sent to someone who may open only the prototype. |
+| `polls` | `polls`, `all?`, `run?`, `gone?` | Polls on slides that were ever opened (`all`) right after `welcome` with `run`, whether you may open them; later those that changed, and `gone`, the layers whose poll was reset. Each has `layerId`, `id`, `open`, `poll`, `voters`, `votes` by option and `mine`, your own answer. A connection whose `hello` has `only: "polls"` gets these in place of `welcome`, and nothing of the document. |
 | `access` | `role`, `linkAccess` | What you may do changed. `role: null` means you may no longer open it, and the connection closes. |
 | `error` | `code`, `message` | Something was wrong. `code` is `unauthorized`, `forbidden`, `not-found` or `bad-request`. |
 | `pong` | — | The answer to `ping`. |
