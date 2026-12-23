@@ -1,13 +1,19 @@
 import type { Document, ImagePaint, ImageScaleMode } from './document/schema';
 import type { Rect } from './math/geometry';
 import { componentCopyHashes } from './components/componentCopies';
+import { collectionPictures } from './site/collections';
 
 /** The hashes of the image assets that layers in the document actually use, and of its embedded fonts, without duplicates. */
 export function referencedAssetHashes(doc: Document): string[] {
   const hashes = new Set<string>();
   for (const id in doc.nodes) {
     const node = doc.nodes[id];
-    if (!node || node.type === 'PAGE') continue;
+    if (!node) continue;
+    if (node.type === 'PAGE') {
+      // The pictures of a website's content, shown by no layer.
+      for (const hash of collectionPictures(node.website)) if (doc.assets[hash]) hashes.add(hash);
+      continue;
+    }
     for (const paint of [...node.fills, ...node.strokes]) {
       if (paint.type !== 'IMAGE') continue;
       hashes.add(paint.imageHash);

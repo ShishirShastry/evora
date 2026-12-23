@@ -92,6 +92,7 @@ export * from './dev/focus';
 export * from './ops/handoff';
 export * from './files/zip';
 export * from './code/codeLayer';
+export * from './site/collections';
 export * from './site/settings';
 export * from './site/html';
 export * from './fig/fig';

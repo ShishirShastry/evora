@@ -1,10 +1,15 @@
+import { isInstance, setOf } from '../components/instances';
 import { withCodeOptions } from '../dev/options';
 import { gridChildCss } from '../dev/gridCode';
 import { CODE_SANDBOX, codeDocument, codeOf } from '../code/codeLayer';
 import { videoFillOf } from '../dev/mediaCode';
-import { isFrame, isLayer, type Document, type FrameNode, type ImagePaint, type LayerCode, type LayerNode, type NodeId, type Paint, type ShadowEffect } from '../document/schema';
+import { isFrame, isLayer, type Document, type FrameNode, type ImagePaint, type LayerCode, type LayerNode, type NodeId, type Paint, type Reaction, type ShadowEffect, type Transition } from '../document/schema';
+import type { Motion, MotionTrack } from '../document/motionTypes';
 import { TYPE_LABELS } from '../document/factory';
 import { stretchedAcross } from '../layout/autoLayout';
+import { restoreLayout } from '../layout/restore';
+import { swapInstances } from '../ops/components';
+import { directionVector } from '../prototype/stage';
 import { gridColumns, gridRows } from '../layout/grid';
 import { spreads } from '../layout/flow';
 import { gridTrackCss } from '../ops/gridLayout';
@@ -14,8 +19,11 @@ import { isVideoPaint } from '../media/media';
 import type { Rect } from '../math/geometry';
 import { getChildIds, getDescendantIds } from '../scene/tree';
 import { layoutText, type TextMeasurer } from '../text/layout';
-import { blendCss, color, escapeHtml, linearGradient, num, percent, px, StyleSheet, type Declarations } from './css';
-import { framesOfSitePage, sitePageFile, type SitePage, type SiteSettings } from './settings';
+import { blendCss, color, escapeHtml, linearGradient, num, percent, px, StyleSheet, type Declarations, type SheetState } from './css';
+import { canRepeat, documentFor, type SiteCollection, type SiteItem } from './collections';
+import { motionKeyframes, transitionCss } from './motion';
+import { SITE_SCRIPT, scriptPolicy } from './script';
+import { framesOfSitePage, itemFile, sitePageFile, templateOf, type SitePage, type SiteSettings } from './settings';
 import { externalAttributes, textFonts, textHtml, writableText } from './text';
 
 /**
@@ -35,6 +43,12 @@ export type SitePicturePart = 'WHOLE' | 'LOOK';
 
 export type SiteAsset =
   | { path: string; kind: 'FILE'; hash: string }
+  | (SiteDrawing & {
+      /** The design it is drawn from, when that is not the one the site is made of: a layer in another variant, or showing an item. */
+      doc?: Document;
+    });
+
+type SiteDrawing =
   /** A mask with the layers it covers, in `box` of what they are in. */
   | { path: string; kind: 'MASKED'; nodeId: NodeId; layers: NodeId[]; box: Rect }
   /** The layer upright and opaque, in its box grown by `reach`. */
@@ -54,7 +68,8 @@ export interface SiteFont {
 }
 
 export interface SiteSource {
-  pages: { path: string; html: string }[];
+  /** Each with the page of the settings it is from: a template is written once for each item. */
+  pages: { path: string; title: string; page: SitePage; html: string }[];
   /** The rules for every page, without the fonts. */
   css: string;
   assets: SiteAsset[];
@@ -66,16 +81,19 @@ export interface SiteSource {
 export interface SiteOptions {
   measurer: TextMeasurer;
   /** How far what is drawn of a layer reaches beyond its box, on each side: the renderer knows. An SVG (`vector`) has none of the layer's effects. */
-  reach(nodeId: NodeId, part: SitePicturePart, vector: boolean): Insets;
+  reach(nodeId: NodeId, part: SitePicturePart, vector: boolean, doc: Document): Insets;
   /** What a mask with the layers it covers can show, in the space of the layer they are in. */
-  maskedBox(maskId: NodeId, layers: readonly NodeId[]): Rect;
+  maskedBox(maskId: NodeId, layers: readonly NodeId[], doc: Document): Rect;
 }
 
 const NOTES = {
-  interactions: 'Only links work on the website: clicks that open a page or an address, scroll to a layer or go back. Other interactions were left out.',
+  interactions: 'On the website, clicks open pages, addresses and overlays, scroll to a layer or go back, and instances change to another variant while hovered or pressed. Other interactions were left out.',
   nested: 'A link inside another link was left out: on a web page only the outer one can work.',
   lost: 'A link to a frame that is not in the website was left out.',
-  motion: 'Animations made with Motion are not in the website; the layer is still.',
+  motion: 'An animation that only starts on an interaction, or of a layer that is part of a picture, was left out; the layer is still.',
+  moving: 'The colour or corners of a layer drawn as a picture are not animated on the website.',
+  list: 'A layer is repeated for the items of a collection only in a frame with Auto Layout (a row or a column).',
+  empty: 'A link to the pages of a collection was left out, as it has no items.',
   glass: 'Glass is shown as a plain blur of what is behind it.',
   behind: 'A blur of what is behind the layer was left out, as the layer is a picture on the website.',
   fade: 'A progressive blur of what is behind the layer is even all over on the website.',
@@ -165,6 +183,9 @@ export function drawingOf(doc: Document, node: LayerNode): Drawing {
 type Parent =
   | { kind: 'ROOT' }
   | { kind: 'FLOW' | 'FREE'; frame: FrameNode; top: boolean }
+  /** One of the looks of a layer that changes while it is hovered or pressed, in an element that has its place. */
+  | { kind: 'STATE'; fillX: boolean; fillY: boolean; rest: boolean }
+  | { kind: 'OVERLAY' }
   /** In a group, whose layers grow with it in the directions it can grow. */
   | { kind: 'GROUP'; group: LayerNode; growsX: boolean; growsY: boolean };
 
@@ -178,6 +199,12 @@ function altText(node: LayerNode): string {
   return auto.test(name) || /\.(png|jpe?g|webp|gif|svg|mp4|webm|mov)$/i.test(name) ? '' : name;
 }
 
+/** The interactions of a layer: its own and, for an instance, those of the component it shows. */
+function reactionsOf(doc: Document, node: LayerNode): readonly Reaction[] {
+  const component = isInstance(node) && node.componentId ? doc.nodes[node.componentId] : undefined;
+  return isLayer(component) ? [...node.reactions, ...component.reactions] : node.reactions;
+}
+
 class SiteWriter {
   readonly sheet = new StyleSheet();
   readonly assets = new Map<string, SiteAsset>();
@@ -188,22 +215,58 @@ class SiteWriter {
   /** Layers something links to, which get an id of their own. */
   private readonly targets = new Set<NodeId>();
   private page: SitePage;
-  needsBack = false;
+  private needsScript = false;
+  /** The design as it is now being written: with a layer in another variant, or showing an item. */
+  private doc: Document;
+  /** What such a design adds to the names of the pictures drawn from it. */
+  private suffix = '';
+  /** The item being written for, on a page or in a list. */
+  private item: { collection: SiteCollection; item: SiteItem } | null = null;
+  /** Layers whose hovered and pressed looks are being written already. */
+  private readonly inStates = new Set<NodeId>();
+  /** A layer whose link is known: one that looks different while it is hovered has the same link in all its looks. */
+  private given: { layer: NodeId; link: string | null; bare: boolean } | null = null;
+  /** The overlay being written, and those this page opens. */
+  private overlay: NodeId | null = null;
+  private overlays = new Map<NodeId, Transition>();
+  /** The timelines the layers in the site move by. */
+  private readonly moving = new Map<NodeId, { frame: NodeId; motion: Motion; tracks: MotionTrack[] }>();
+  private readonly moved = new Map<string, string>();
+  private readonly movedLayers = new Set<NodeId>();
+  private readonly groups = new Map<string, string>();
 
   constructor(
-    private readonly doc: Document,
+    private readonly design: Document,
     private readonly pageId: NodeId,
     private readonly settings: SiteSettings,
     private readonly options: SiteOptions,
   ) {
+    const doc = design;
+    this.doc = design;
     this.page = settings.pages[0] as SitePage;
-    this.sheet.reserve('screen');
+    for (const name of ['screen', 'js', 'seen', 'moves', 'states', 'has-hover', 'has-press', 'state-rest', 'state-hover', 'state-press', 'overlay']) this.sheet.reserve(name);
     for (const page of settings.pages) for (const frame of framesOfSitePage(doc, pageId, page)) this.pageOf.set(frame.id, page);
-    for (const frameId of this.pageOf.keys()) {
+    const roots = new Set(this.pageOf.keys());
+    // Overlays are added while they are gone through: one can open another.
+    for (const frameId of roots) {
       for (const id of [frameId, ...getDescendantIds(doc, frameId)]) {
         const node = doc.nodes[id];
         if (!isLayer(node)) continue;
-        for (const reaction of node.reactions) for (const action of reaction.actions) if (action.type === 'SCROLL_TO' && action.destinationId) this.targets.add(action.destinationId);
+        if (isFrame(node) && node.motion && node.motion.trigger !== 'NONE') {
+          for (const track of node.motion.tracks) {
+            if (track.keyframes.length === 0) continue;
+            const known = this.moving.get(track.nodeId);
+            // A layer moves by one timeline: that of the frame nearest to it.
+            if (known && known.frame === id) known.tracks.push(track);
+            else this.moving.set(track.nodeId, { frame: id, motion: node.motion, tracks: [track] });
+          }
+        }
+        for (const reaction of reactionsOf(doc, node)) {
+          for (const action of reaction.actions) {
+            if (action.type === 'SCROLL_TO' && action.destinationId) this.targets.add(action.destinationId);
+            if ((action.type === 'OPEN_OVERLAY' || action.type === 'SWAP_OVERLAY') && action.destinationId && isFrame(doc.nodes[action.destinationId])) roots.add(action.destinationId);
+          }
+        }
         if (node.type === 'TEXT') for (const range of node.styleRanges) if (range.hyperlink?.startsWith('#')) this.targets.add(range.hyperlink.slice(1));
       }
     }
@@ -229,12 +292,17 @@ class SiteWriter {
     return path;
   }
 
+  /** The design a picture is drawn from, when it is not the site's own. */
+  private drawnFrom(): { doc?: Document } {
+    return this.doc === this.design ? {} : { doc: this.doc };
+  }
+
   private picture(node: LayerNode, kind: 'PNG' | 'SVG', part: SitePicturePart): { path: string; reach: Insets } {
-    const raw = this.options.reach(node.id, part, kind === 'SVG');
+    const raw = this.options.reach(node.id, part, kind === 'SVG', this.doc);
     const reach = { top: Math.ceil(raw.top), right: Math.ceil(raw.right), bottom: Math.ceil(raw.bottom), left: Math.ceil(raw.left) };
     const name = node.id.replace(/[^A-Za-z0-9_-]/g, '-');
-    const path = `assets/${part === 'LOOK' ? 'box-' : 'layer-'}${name}.${kind.toLowerCase()}`;
-    this.assets.set(path, kind === 'PNG' ? { path, kind, nodeId: node.id, part, reach } : { path, kind, nodeId: node.id, reach });
+    const path = `assets/${part === 'LOOK' ? 'box-' : 'layer-'}${name}${this.suffix}.${kind.toLowerCase()}`;
+    this.assets.set(path, kind === 'PNG' ? { path, kind, nodeId: node.id, part, reach, ...this.drawnFrom() } : { path, kind, nodeId: node.id, reach, ...this.drawnFrom() });
     return { path, reach };
   }
 
@@ -254,13 +322,13 @@ class SiteWriter {
   }
 
   private maskedPicture(mask: LayerNode, layers: NodeId[]): string {
-    const raw = this.options.maskedBox(mask.id, layers);
+    const raw = this.options.maskedBox(mask.id, layers, this.doc);
     const box = { x: Math.floor(raw.x), y: Math.floor(raw.y), width: Math.ceil(raw.x + raw.width) - Math.floor(raw.x), height: Math.ceil(raw.y + raw.height) - Math.floor(raw.y) };
     if (box.width <= 0 || box.height <= 0) return '';
-    const path = `assets/layer-${mask.id.replace(/[^A-Za-z0-9_-]/g, '-')}.png`;
-    this.assets.set(path, { path, kind: 'MASKED', nodeId: mask.id, layers, box });
+    const path = `assets/layer-${mask.id.replace(/[^A-Za-z0-9_-]/g, '-')}${this.suffix}.png`;
+    this.assets.set(path, { path, kind: 'MASKED', nodeId: mask.id, layers, box, ...this.drawnFrom() });
     const inside = layers.flatMap((id) => [id, ...getDescendantIds(this.doc, id)]).map((id) => this.doc.nodes[id]);
-    if (inside.some((node) => isLayer(node) && node.reactions.length > 0)) this.note(NOTES.interactions, mask);
+    if (inside.some((node) => isLayer(node) && reactionsOf(this.doc, node).length > 0)) this.note(NOTES.interactions, mask);
     const names = layers.map((id) => altText(this.doc.nodes[id] as LayerNode)).filter(Boolean);
     const cls = this.sheet.classFor([['position', 'absolute'], ['left', px(box.x)], ['top', px(box.y)], ['width', px(box.width)], ['height', px(box.height)], ['max-width', 'none']], 'picture');
     return `<img class="${cls}" src="${path}" alt="${escapeHtml(names.join(', '))}" loading="lazy" decoding="async">`;
@@ -271,6 +339,12 @@ class SiteWriter {
   private pageLink(frameId: NodeId): string | null {
     const page = this.pageOf.get(frameId);
     if (!page) return null;
+    const collection = templateOf(this.settings, page);
+    if (collection) {
+      // The page of the item it is written for; from elsewhere, of the first.
+      const item = this.item?.collection === collection ? this.item.item : collection.items[0];
+      return item ? itemFile(this.settings, page, item) : null;
+    }
     return page === this.page ? '#' : sitePageFile(this.settings, page);
   }
 
@@ -285,8 +359,9 @@ class SiteWriter {
     if (!isLayer(node)) return null;
     while (isLayer(node) && !this.pageOf.has(node.id)) node = this.doc.nodes[node.parentId];
     const page = isLayer(node) ? this.pageOf.get(node.id) : undefined;
-    if (!page) return null;
-    return `${page === this.page ? '' : sitePageFile(this.settings, page)}#${this.anchor(id)}`;
+    if (!page || !isLayer(node)) return null;
+    const file = page === this.page ? '' : this.pageLink(node.id);
+    return file === null ? null : `${file}#${this.anchor(id)}`;
   }
 
   private textLink(node: LayerNode, link: string): string | null {
@@ -299,16 +374,20 @@ class SiteWriter {
   /** What a click on a layer does on the website, as the attributes of a link; null when it does nothing there. */
   private linkOf(node: LayerNode): string | null {
     let found: string | null = null;
-    for (const reaction of node.reactions) {
+    let closes = false;
+    const states = this.statesOf(node);
+    for (const reaction of reactionsOf(this.doc, node)) {
+      if (states.used.has(reaction)) continue;
       if (reaction.trigger.type !== 'ON_CLICK' && reaction.trigger.type !== 'ON_PRESS') {
         if (reaction.actions.length > 0) this.note(NOTES.interactions, node);
         continue;
       }
       for (const action of reaction.actions) {
         let link: string | null = null;
+        const frame = action.destinationId ? this.design.nodes[action.destinationId] : undefined;
         if (action.type === 'NAVIGATE' && action.destinationId) {
           const href = this.pageLink(action.destinationId);
-          if (href === null) this.note(NOTES.lost, node);
+          if (href === null) this.note(this.pageOf.has(action.destinationId) ? NOTES.empty : NOTES.lost, node);
           else link = `href="${href}"`;
         } else if (action.type === 'SCROLL_TO' && action.destinationId) {
           const href = this.layerLink(action.destinationId);
@@ -317,14 +396,256 @@ class SiteWriter {
         } else if (action.type === 'OPEN_LINK') {
           const target = action.expression.trim();
           if (/^(https?:\/\/|mailto:|tel:)\S+$/i.test(target)) link = `href="${escapeHtml(target)}"${action.newTab === false ? '' : externalAttributes(target)}`;
+        } else if ((action.type === 'OPEN_OVERLAY' || action.type === 'SWAP_OVERLAY') && isFrame(frame)) {
+          if (frame.id === this.overlay) continue;
+          // With no overlay open there is nothing to swap but the page.
+          const href = action.type === 'SWAP_OVERLAY' && this.overlay === null ? this.pageLink(frame.id) : null;
+          if (href !== null) link = `href="${href}"`;
+          else {
+            this.needsScript = true;
+            if (!this.overlays.has(frame.id)) this.overlays.set(frame.id, action.transition);
+            const at = frame.overlayPosition === 'MANUAL' ? ` data-at="${num(action.overlayOffset?.x ?? 0)},${num(action.overlayOffset?.y ?? 0)}"` : '';
+            const id = this.overlayId(frame.id);
+            link = `href="#${id}" role="button" aria-haspopup="dialog" data-${action.type === 'SWAP_OVERLAY' && this.overlay !== null ? 'swap' : 'open'}="${id}"${at}`;
+          }
+        } else if (action.type === 'CLOSE_OVERLAY' || (action.type === 'BACK' && this.overlay !== null)) {
+          if (this.overlay !== null) closes = true;
         } else if (action.type === 'BACK') {
-          this.needsBack = true;
+          this.needsScript = true;
           link = `href="${sitePageFile(this.settings, this.settings.pages[0] as SitePage)}" data-back`;
         } else this.note(NOTES.interactions, node);
         found ??= link;
       }
     }
-    return found;
+    if (closes && !found) return 'href="#" role="button" data-close';
+    return closes && found && !/ data-/.test(found) ? `${found} data-close` : found;
+  }
+
+  private overlayId(id: NodeId): string {
+    return `overlay-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`;
+  }
+
+  // ---------------------------------------------------------------- hovered and pressed
+
+  /** The variants an instance changes to while it is hovered and pressed, and the interactions that say so. */
+  private statesOf(node: LayerNode): { hover: State | null; press: State | null; used: Set<Reaction> } {
+    const used = new Set<Reaction>();
+    const none = { hover: null, press: null, used };
+    if (!isInstance(node) || node.componentId === null) return none;
+    const own = node.componentId;
+    const set = setOf(this.design, own);
+    if (!set) return none;
+    const change = (reactions: readonly Reaction[], type: Reaction['trigger']['type']): { reaction: Reaction; state: State } | null => {
+      for (const reaction of reactions) {
+        const action = reaction.trigger.type === type && reaction.actions.length === 1 ? reaction.actions[0] : undefined;
+        if (action?.type !== 'CHANGE_TO' || !action.destinationId || action.destinationId === own || setOf(this.design, action.destinationId)?.id !== set.id) continue;
+        return { reaction, state: { variant: action.destinationId, transition: action.transition } };
+      }
+      return null;
+    };
+    const ofVariant = (id: NodeId): readonly Reaction[] => {
+      const variant = this.design.nodes[id];
+      return isLayer(variant) ? variant.reactions : [];
+    };
+    let hover = change(reactionsOf(this.design, node), 'MOUSE_ENTER');
+    if (!hover) {
+      // "Mouse enter" to a variant that "mouse leave" brings back from is the same as hovering.
+      const enter = change(reactionsOf(this.design, node), 'MOUSE_ENTER_ONCE');
+      const back = enter && ofVariant(enter.state.variant).some((reaction) => reaction.trigger.type === 'MOUSE_LEAVE' && reaction.actions.some((action) => action.type === 'CHANGE_TO' && action.destinationId === own));
+      if (back) hover = enter;
+    }
+    const press = change(reactionsOf(this.design, node), 'ON_PRESS') ?? (hover && change(ofVariant(hover.state.variant), 'ON_PRESS'));
+    for (const found of [hover, press]) if (found) used.add(found.reaction);
+    return { hover: hover?.state ?? null, press: press?.state ?? null, used };
+  }
+
+  /** Writes something of the design as it is with a change made to it. */
+  private inDocument<T>(doc: Document, suffix: string, write: () => T): T {
+    const before = { doc: this.doc, suffix: this.suffix };
+    this.doc = doc;
+    this.suffix += suffix;
+    try {
+      return write();
+    } finally {
+      this.doc = before.doc;
+      this.suffix = before.suffix;
+    }
+  }
+
+  /**
+   * An instance that looks different while it is hovered or pressed. When
+   * its variants are built alike, each element gets the other variant's
+   * declarations while it lasts, which CSS can also animate; otherwise the
+   * variants are written one over the other and faded between.
+   */
+  private withStates(node: LayerNode, parent: Parent, index: number, z: number, linked: boolean): string[] | null {
+    const { hover, press } = this.statesOf(node);
+    if (!hover && !press) return null;
+    this.inStates.add(node.id);
+    const outer = this.given;
+    try {
+      const shown = (state: State | null): Document | null => {
+        if (!state) return null;
+        const next = restoreLayout(this.doc, swapInstances(this.doc, [node.id], state.variant), this.options.measurer);
+        return isLayer(next.nodes[node.id]) ? next : null;
+      };
+      const states = [
+        { state: hover, doc: shown(hover), name: 'hover' as const },
+        { state: press, doc: shown(press), name: 'press' as const },
+      ].flatMap(({ state, doc, name }) => (state && doc ? [{ state, doc, name }] : []));
+      if (states.length === 0) return null;
+      // A click comes while it is hovered, so what the hovered variant does on a click counts too.
+      const link = this.linkOf(node) ?? (hover && this.quietly(() => this.linkOf({ ...node, reactions: [], componentId: hover.variant } as LayerNode))) ?? this.itemHref(node);
+      this.given = { layer: node.id, link, bare: false };
+      const rest = this.layer(node, parent, index, z, linked);
+
+      const before = { sheet: this.sheet.state(), assets: new Map(this.assets), notes: new Map([...this.notes].map(([message, layers]) => [message, new Set(layers)] as const)), fonts: new Map(this.fonts) };
+      const written = states.map(({ doc, name }) => this.inDocument(doc, `-${name}`, () => this.layer(doc.nodes[node.id] as LayerNode, parent, index, z, linked)));
+      const same = this.sameBuild(rest, states.map(({ state, name }, at) => ({ state, name, html: written[at] as string[] })), before.sheet);
+      if (same) return same;
+      // Take back what was written to compare.
+      this.sheet.restore(before.sheet);
+      for (const [now, was] of [[this.assets, before.assets], [this.notes, before.notes], [this.fonts, before.fonts]] as [Map<string, unknown>, Map<string, unknown>][]) {
+        now.clear();
+        for (const [key, value] of was) now.set(key, value);
+      }
+
+      const { place, pinned } = this.placed(node, parent, index, z);
+      const fills = (axis: 'x' | 'y'): boolean => {
+        if (parent.kind === 'GROUP') return axis === 'x' ? parent.growsX : parent.growsY;
+        if (parent.kind === 'FREE') return ['STRETCH', 'SCALE'].includes(axis === 'x' ? node.constraints.horizontal : node.constraints.vertical);
+        return (axis === 'x' ? node.layoutSizingHorizontal : node.layoutSizingVertical) === 'FILL' || stretchedAcross(this.doc, node) === (axis === 'x' ? 'horizontal' : 'vertical');
+      };
+      const within = (rests: boolean): Parent => ({ kind: 'STATE', fillX: fills('x'), fillY: fills('y'), rest: rests });
+      if (link && linked) this.note(NOTES.nested, node);
+      const href = linked ? null : link;
+      const timing = transitionCss((hover ?? (press as State)).transition);
+      const cls = this.sheet.classFor([...place, ['display', 'block'], ...(timing ? ([['--state', `${timing.time} ${timing.curve} ${timing.delay}`]] as Declarations) : [])], node.name);
+      this.given = { layer: node.id, link: null, bare: true };
+      const look = (doc: Document, name: 'rest' | 'hover' | 'press'): string[] => {
+        const lines = this.inDocument(doc, name === 'rest' ? '' : `-${name}`, () => this.layer(doc.nodes[node.id] as LayerNode, within(name === 'rest'), 0, 0, linked || href !== null));
+        return withClass(lines, `state-${name}`);
+      };
+      const tag = href ? 'a' : 'div';
+      const has = states.map(({ name }) => ` has-${name}`).join('');
+      const open = `<${tag} class="${cls} states${has}"${this.targets.has(node.id) ? ` id="${this.anchor(node.id)}"` : ''}${href ? ` ${href}` : ''}>`;
+      const lines = [open, ...[...look(this.doc, 'rest'), ...states.flatMap(({ doc, name }) => look(doc, name))].map((line) => `  ${line}`), `</${tag}>`];
+      return pinned ? [`<div${this.cls(node, pinned)}>`, ...lines, '</div>'] : lines;
+    } finally {
+      this.inStates.delete(node.id);
+      this.given = outer;
+    }
+  }
+
+  /** Does something without its notes. */
+  private quietly<T>(run: () => T): T {
+    const notes = new Map([...this.notes].map(([message, layers]) => [message, new Set(layers)]));
+    const out = run();
+    this.notes.clear();
+    for (const [message, layers] of notes) this.notes.set(message, layers);
+    return out;
+  }
+
+  private itemHref(node: LayerNode): string | null {
+    return this.itemLink?.layer === node.id ? `href="${this.itemLink.href}"` : null;
+  }
+
+  /** The element of an instance with the rules for its other variants, when their HTML is the same but for the classes. */
+  private sameBuild(rest: string[], states: { state: State; name: 'hover' | 'press'; html: string[] }[], before: SheetState): string[] | null {
+    const CLASS = /(<[a-z][a-z0-9]*)((?: class="[^"]*")?)/g;
+    const bare = (html: string): string => html.replace(CLASS, '$1');
+    const base = rest.join('\n');
+    if (states.some(({ html }) => bare(html.join('\n')) !== bare(base))) return null;
+    const classes = (html: string): string[][] => [...html.matchAll(CLASS)].map((match) => (match[2] ? match[2].slice(8, -1).split(' ').filter(Boolean) : []));
+    const first = classes(base);
+    const others = states.map(({ html }) => classes(html.join('\n')));
+    const changed = first.map((own, at) => others.some((list) => (list[at] as string[]).join(' ') !== own.join(' ')));
+    // The element itself is what is hovered.
+    changed[0] = true;
+    const look = (names: readonly string[], part: 'body' | 'after'): Declarations => names.flatMap((name) => this.sheet.declarationsOf(name)?.[part] ?? []);
+    const parts = first.flatMap((own, at) => (changed[at] ? [{ at, own, others: others.map((list) => list[at] as string[]) }] : []));
+    const rules: { at: number; name: 'hover' | 'press'; part: 'body' | 'after'; text: string }[] = [];
+    for (const { at, own, others: ones } of parts) {
+      for (const part of ['body', 'after'] as const) {
+        const was = new Map(look(own, part));
+        // What it has by the rules so far: a press also comes while it is hovered.
+        const known = new Map(was);
+        states.forEach(({ name }, index) => {
+          const wanted = new Map(look(ones[index] as string[], part));
+          const gone = [...known].filter(([property, value]) => !wanted.has(property) && (was.has(property) || value !== unset(property))).map(([property]): [string, string] => [property, unset(property)]);
+          const set = [...wanted].filter(([property, value]) => was.get(property) !== value || known.get(property) !== value);
+          for (const [property, value] of [...gone, ...set]) known.set(property, value);
+          const list = part === 'after' && wanted.size === 0 && gone.length > 0 ? ([['content', 'none']] as Declarations) : [...gone, ...set];
+          if (list.length > 0) rules.push({ at, name, part, text: list.map(([property, value]) => `  ${property}: ${value};\n`).join('') });
+        });
+      }
+    }
+    this.sheet.restore(before);
+    const timings = states.map(({ state }) => transitionCss(state.transition));
+    const key = JSON.stringify([rules, timings, parts.map(({ at }) => at)]);
+    let group = this.groups.get(key);
+    const fresh = group === undefined;
+    if (group === undefined) this.groups.set(key, (group = this.sheet.name('state')));
+    const partClass = (at: number): string => (at === 0 ? (group as string) : `${group as string}-part-${at}`);
+    if (fresh) {
+      const g = group;
+      const when = { hover: ['hover', 'focus-visible'], press: ['active'] };
+      const selector = (at: number, name: 'hover' | 'press' | null, part: 'body' | 'after'): string =>
+        (name === null ? [''] : when[name].map((one) => `:${one}`)).map((state) => `.${g}${state}${at === 0 ? '' : ` .${partClass(at)}`}${part === 'after' ? '::after' : ''}`).join(', ');
+      for (const name of ['hover', 'press'] as const) for (const rule of rules) if (rule.name === name) this.sheet.add(`${selector(rule.at, name, rule.part)} {\n${rule.text}}`);
+      states.forEach(({ name }, index) => {
+        const timing = timings[index];
+        if (!timing && index === 0) return;
+        const targets = parts.flatMap(({ at }) => (['body', 'after'] as const).filter((part) => rules.some((rule) => rule.at === at && rule.part === part)).map((part) => selector(at, index === 0 ? null : name, part)));
+        if (targets.length > 0) this.sheet.add(`@media (prefers-reduced-motion: no-preference) {\n  ${targets.join(',\n  ')} {\n    transition: ${timing ? `all ${timing.time} ${timing.curve} ${timing.delay}` : 'none'};\n  }\n}`);
+      });
+    }
+    const names = new Map(parts.map(({ at }) => [at, partClass(at)]));
+    let at = -1;
+    return base
+      .replace(CLASS, (whole, tag: string, list: string) => {
+        at++;
+        const extra = names.get(at);
+        if (!extra) return whole;
+        return list ? `${tag}${list.slice(0, -1)} ${extra}"` : `${tag} class="${extra}"`;
+      })
+      .split('\n');
+  }
+
+  // ---------------------------------------------------------------- animations
+
+  /** An element with the animation its layer has on a timeline. */
+  private animated(node: LayerNode, lines: string[], drawing: Drawing): string[] {
+    let out = lines;
+    const moving = this.moving.get(node.id);
+    if (moving) {
+      const { motion, tracks } = moving;
+      this.movedLayers.add(node.id);
+      const solid = node.fills.filter(shows);
+      const { animations, missing } = motionKeyframes({ node, fill: drawing === 'TEXT' ? 'color' : drawing === 'BOX' && solid.length === 1 && solid[0]?.type === 'SOLID' ? 'background-color' : null, corners: drawing === 'BOX' && node.type !== 'ELLIPSE' }, motion, tracks);
+      if (missing.length > 0) this.note(NOTES.moving, node);
+      if (animations.length > 0) {
+        const key = `${node.id}|${JSON.stringify(animations)}`;
+        let name = this.moved.get(key);
+        if (name === undefined) {
+          name = this.sheet.name(`move-${node.name}`);
+          this.moved.set(key, name);
+          const delay = motion.trigger === 'AFTER_DELAY' ? Math.max(0, motion.delay) : 0;
+          const frames = animations.map(({ property, body }) => `  @keyframes ${name as string}-${property} {\n${body}\n  }`);
+          const list = (time: string, end: string): string => animations.map(({ property }) => `${name as string}-${property} ${time} ${end}`).join(', ');
+          this.sheet.add(`${frames.join('\n').replace(/^ {2}/gm, '')}\n\n@media (prefers-reduced-motion: no-preference) {\n  .${name} {\n    animation: ${list(`${num(motion.duration)}ms linear ${num(delay)}ms`, motion.loop ? 'infinite both' : 'both')};\n  }\n}`);
+          // Those who asked for less motion see where it ends.
+          if (!motion.loop) this.sheet.add(`@media (prefers-reduced-motion: reduce) {\n  .${name} {\n    animation: ${list('1ms linear', 'both')};\n  }\n}`);
+        }
+        out = withClass(out, `${name} moves`);
+      }
+    }
+    // A frame on a page waits with its animation until it is seen.
+    if (isFrame(node) && this.overlay === null && !this.pageOf.has(node.id) && node.motion && [...this.moving.values()].some((entry) => entry.frame === node.id)) {
+      this.needsScript = true;
+      out = [(out[0] as string).replace(/^<([a-z]+)/, '<$1 data-appear'), ...out.slice(1)];
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- place and size
@@ -599,16 +920,40 @@ class SiteWriter {
     return out;
   }
 
+  /** Whether a layer that is clear by design is made to show by an animation. */
+  private appears(id: NodeId): boolean {
+    return this.moving.get(id)?.tracks.some((track) => track.property === 'opacity') ?? false;
+  }
+
+  /** A layer once for each item of the collection it lists. */
+  private list(node: LayerNode, collection: SiteCollection, write: (node: LayerNode, linked: boolean) => string[], linked: boolean): string[] {
+    const outer = this.item;
+    const template = this.settings.pages.find((page) => templateOf(this.settings, page) === collection);
+    const links = [node.id, ...getDescendantIds(this.doc, node.id)].some((id) => reactionsOf(this.doc, this.doc.nodes[id] as LayerNode).length > 0);
+    const html = collection.items.flatMap((item) => {
+      this.item = { collection, item };
+      const doc = documentFor(this.doc, node.id, this.settings.bindings ?? [], item, this.settings.language, this.options.measurer);
+      // An item with nothing in it to click opens its page.
+      this.itemLink = !linked && !links && template ? { layer: node.id, href: itemFile(this.settings, template, item) } : null;
+      return this.inDocument(doc, `-${item.slug}`, () => write(doc.nodes[node.id] as LayerNode, linked));
+    });
+    this.item = outer;
+    this.itemLink = null;
+    return html;
+  }
+
+  private itemLink: { layer: NodeId; href: string } | null = null;
+
   /** The layers in a frame or group: in the order they are read in, with where each is painted when that is another. */
   private children(node: LayerNode, parent: Parent, inLink: boolean): { html: string[]; painted: number } {
     const shown = (id: NodeId): LayerNode | null => {
       const child = this.doc.nodes[id];
-      return isLayer(child) && child.visible && child.opacity > 0 && child.type !== 'SLICE' ? child : null;
+      return isLayer(child) && child.visible && (child.opacity > 0 || this.appears(id)) && child.type !== 'SLICE' ? child : null;
     };
     // A layer that is there but clear still takes its place in a layout.
     const holds = (id: NodeId): boolean => {
       const child = this.doc.nodes[id];
-      return isLayer(child) && child.visible && child.type !== 'SLICE' && (child.opacity > 0 || (parent.kind === 'FLOW' && child.layoutPositioning === 'AUTO'));
+      return isLayer(child) && child.visible && child.type !== 'SLICE' && (child.opacity > 0 || this.appears(id) || (parent.kind === 'FLOW' && child.layoutPositioning === 'AUTO'));
     };
     const ids = getChildIds(this.doc, node.id).filter(holds);
     const painted = paintOrderChildIds(this.doc, node.id).filter(holds);
@@ -638,7 +983,15 @@ class SiteWriter {
       }
       const flows = parent.kind === 'FLOW' && child.layoutPositioning === 'AUTO';
       const place: Parent = parent.kind === 'FLOW' && !flows ? { ...parent, kind: 'FREE' } : parent;
-      html.push(...this.layer(child, place, flows ? flowIndex : 0, restacked ? painted.indexOf(id) + 1 : 0, inLink, shown(id) === null));
+      const z = restacked ? painted.indexOf(id) + 1 : 0;
+      const listed = this.item === null || this.overlay !== null ? this.settings.lists?.find((list) => list.layer === id) : undefined;
+      const collection = listed && this.settings.collections?.find((entry) => entry.id === listed.collection);
+      if (collection && !canRepeat(this.doc, id)) this.note(NOTES.list, child);
+      else if (collection) {
+        html.push(...this.list(child, collection, (node, linked) => this.layer(node, place, flowIndex++, z, linked, false), inLink));
+        continue;
+      }
+      html.push(...this.layer(child, place, flows ? flowIndex : 0, z, inLink, shown(id) === null));
       if (flows) flowIndex++;
     }
     return { html, painted: restacked ? painted.length : 0 };
@@ -649,55 +1002,79 @@ class SiteWriter {
     return ` class="${this.sheet.classFor(declarations, node.name || TYPE_LABELS[node.type], after)}"`;
   }
 
+  /** Where an element goes, and the clear strip round it when it sticks. */
+  private placed(node: LayerNode, parent: Parent, index: number, z: number): { place: Declarations; pinned: Declarations | null } {
+    const place: Declarations = [];
+    let pinned: Declarations | null = null;
+    if (parent.kind === 'ROOT') return { place, pinned };
+    if (parent.kind === 'STATE') {
+      place.push(...((parent.rest ? [['position', 'relative']] : [['position', 'absolute'], ['left', '0'], ['top', '0']]) as Declarations));
+      place.push(...(parent.fillX ? ([['width', '100%']] as Declarations) : this.ownSize(node, 'x')), ...(parent.fillY ? ([['height', '100%']] as Declarations) : this.ownSize(node, 'y')), ...this.limits(node, true));
+      return { place, pinned };
+    }
+    if (parent.kind === 'OVERLAY') return { place: [['position', 'relative'], ...this.ownSize(node, 'x'), ...this.ownSize(node, 'y'), ...this.limits(node, false)], pinned };
+    const scrolling = parent.kind === 'FLOW' || parent.kind === 'FREE' ? node.scrollBehavior : 'SCROLLS';
+    if (parent.kind === 'FLOW') {
+      const sticks = scrolling !== 'SCROLLS' && (parent.top || parent.frame.overflow !== 'NONE');
+      place.push(['position', sticks ? 'sticky' : 'relative']);
+      // A layer that stays put starts where it is and is held there; one that sticks travels to the edge first.
+      if (sticks) place.push(['top', scrolling === 'FIXED' ? px(node.y) : '0']);
+      place.push(...this.inFlow(node, parent.frame, index));
+    } else {
+      const spot = parent.kind === 'GROUP' ? this.inGroup(node, parent) : this.free(node, parent.frame);
+      const fixed = parent.kind === 'FREE' && parent.top && scrolling === 'FIXED';
+      if (parent.kind === 'FREE' && parent.top && scrolling === 'STICKY') {
+        // Sticking needs room to travel: a clear strip from where the layer is to the end of the frame.
+        pinned = [['position', 'absolute'], ...spot.filter(([property]) => !['height', 'bottom'].includes(property)), ['bottom', '0'], ['pointer-events', 'none']];
+        if (!pinned.some(([property]) => property === 'top')) pinned.push(['top', px(node.y)]);
+        place.push(['position', 'sticky'], ['top', '0'], ['pointer-events', 'auto'], ...this.ownSize(node, 'y'));
+      } else place.push(['position', fixed ? 'fixed' : 'absolute'], ...(fixed ? this.fixedPlace(spot, parent.frame) : spot));
+    }
+    if (z > 0) (pinned ?? place).push(['z-index', String(z)]);
+    return { place, pinned };
+  }
+
   layer(node: LayerNode, parent: Parent, index: number, z: number, linked: boolean, clear = false): string[] {
     const root = parent.kind === 'ROOT';
     // The frame a page is made from is always its box, whatever is in it.
-    const drawing = root ? 'BOX' : drawingOf(this.doc, node);
-    const place: Declarations = [];
-    const scrolling = parent.kind === 'FLOW' || parent.kind === 'FREE' ? node.scrollBehavior : 'SCROLLS';
-    let pinned: Declarations | null = null;
-    if (!root) {
-      if (parent.kind === 'FLOW') {
-        const sticks = scrolling !== 'SCROLLS' && (parent.top || parent.frame.overflow !== 'NONE');
-        place.push(['position', sticks ? 'sticky' : 'relative']);
-        // A layer that stays put starts where it is and is held there; one that sticks travels to the edge first.
-        if (sticks) place.push(['top', scrolling === 'FIXED' ? px(node.y) : '0']);
-        place.push(...this.inFlow(node, parent.frame, index));
-      } else {
-        const spot = parent.kind === 'GROUP' ? this.inGroup(node, parent) : this.free(node, parent.frame);
-        const fixed = parent.kind === 'FREE' && parent.top && scrolling === 'FIXED';
-        if (parent.kind === 'FREE' && parent.top && scrolling === 'STICKY') {
-          // Sticking needs room to travel: a clear strip from where the layer is to the end of the frame.
-          pinned = [['position', 'absolute'], ...spot.filter(([property]) => !['height', 'bottom'].includes(property)), ['bottom', '0'], ['pointer-events', 'none']];
-          if (!pinned.some(([property]) => property === 'top')) pinned.push(['top', px(node.y)]);
-          place.push(['position', 'sticky'], ['top', '0'], ['pointer-events', 'auto'], ...this.ownSize(node, 'y'));
-        } else place.push(['position', fixed ? 'fixed' : 'absolute'], ...(fixed ? this.fixedPlace(spot, parent.frame) : spot));
-      }
+    const drawing = root || parent.kind === 'OVERLAY' ? 'BOX' : drawingOf(this.doc, node);
+    if (!clear && !root && !this.inStates.has(node.id)) {
+      const lines = this.withStates(node, parent, index, z, linked);
+      if (lines) return this.animated(node, lines, 'SVG');
     }
-    if (z > 0) (pinned ?? place).push(['z-index', String(z)]);
+    return this.plain(node, parent, index, z, linked, clear, root, drawing);
+  }
+
+  private plain(node: LayerNode, parent: Parent, index: number, z: number, linked: boolean, clear: boolean, root: boolean, drawing: Drawing): string[] {
+    const { place, pinned } = this.placed(node, parent, index, z);
     if (clear) return [`<div${this.cls(node, place)}></div>`];
 
     // Links: one inside another cannot be.
-    const link = this.linkOf(node);
+    // In the element of a layer with several looks, that element has its link.
+    const given = this.given?.layer === node.id ? this.given : null;
+    const bare = given?.bare ?? false;
+    const link = given ? given.link : (this.linkOf(node) ?? this.itemHref(node));
     const href = link && !linked ? link : null;
     if (link && linked) this.note(NOTES.nested, node);
     const inLink = linked || href !== null;
-    if (isFrame(node) && node.motion && node.motion.tracks.length > 0) this.note(NOTES.motion, node);
-    const attributes = `${this.targets.has(node.id) ? ` id="${this.anchor(node.id)}"` : ''}${href ? ` ${href}` : ''}`;
+    if (isFrame(node) && node.motion && node.motion.trigger === 'NONE' && node.motion.tracks.length > 0) this.note(NOTES.motion, node);
+    const attributes = `${this.targets.has(node.id) && !bare ? ` id="${this.anchor(node.id)}"` : ''}${href ? ` ${href}` : ''}`;
     const wrap = (lines: string[]): string[] => (pinned ? [`<div${this.cls(node, pinned)}>`, ...lines, '</div>'] : lines);
     const element = (declarations: Declarations, inner: string[], after: Declarations = [], extra = '', tag = 'div'): string[] => {
       const name = href ? 'a' : tag;
       if (name === 'a' && !declarations.some(([property]) => property === 'display')) declarations.push(['display', 'block']);
       const open = `<${name}${this.cls(node, declarations, after)}${attributes}${extra}>`;
-      if (inner.length <= 1) return wrap([`${open}${inner[0] ?? ''}</${name}>`]);
-      return wrap([open, ...inner.map((line) => `  ${line}`), `</${name}>`]);
+      const lines = inner.length <= 1 ? [`${open}${inner[0] ?? ''}</${name}>`] : [open, ...inner.map((line) => `  ${line}`), `</${name}>`];
+      return wrap(bare ? lines : this.animated(node, lines, drawing));
     };
 
     if (drawing === 'TEXT' && node.type === 'TEXT') return this.text(node, place, inLink, element);
     if (drawing === 'PNG' || drawing === 'SVG') {
       if (node.type === 'TEXT') this.note(NOTES.text, node);
       if ([node.id, ...getDescendantIds(this.doc, node.id)].some((id) => codeOf(this.doc.nodes[id]))) this.note(NOTES.code, node);
-      if (isFrame(node) && getDescendantIds(this.doc, node.id).some((id) => (this.doc.nodes[id] as LayerNode).reactions.length > 0)) this.note(NOTES.interactions, node);
+      const under = getDescendantIds(this.doc, node.id);
+      if (isFrame(node) && under.some((id) => reactionsOf(this.doc, this.doc.nodes[id] as LayerNode).length > 0)) this.note(NOTES.interactions, node);
+      if (under.some((id) => this.moving.has(id))) this.note(NOTES.motion, node);
       const picture = this.picture(node, drawing, 'WHOLE');
       // A PNG has the layer's effects in it already.
       const effects = drawing === 'SVG' ? this.effects(node, drawing, false) : [];
@@ -833,17 +1210,69 @@ class SiteWriter {
   }
 
   /** The name of the page as search results and tabs show it. */
-  private titleOf(page: SitePage): string {
+  private titleOf(page: SitePage, item?: SiteItem): string {
     const site = this.settings.title.trim();
-    const own = page.title.trim();
+    const own = (item?.title ?? page.title).trim();
     if (page === this.settings.pages[0]) return site || own || 'Home';
     if (!own) return site || page.path;
     return site ? `${own} – ${site}` : own;
   }
 
-  write(page: SitePage): string {
+  /** The files of a page: one, or for the template of a collection one for each item. */
+  pages(page: SitePage): SiteSource['pages'] {
+    const collection = templateOf(this.settings, page);
+    if (!collection) return [{ path: sitePageFile(this.settings, page), title: page.title || page.path, page, html: this.write(page) }];
+    return collection.items.map((item) => {
+      this.item = { collection, item };
+      let doc = this.design;
+      for (const frame of framesOfSitePage(this.design, this.pageId, page)) doc = documentFor(doc, frame.id, this.settings.bindings ?? [], item, this.settings.language, this.options.measurer);
+      const html = this.inDocument(doc, `-${item.slug}`, () => this.write(page, item));
+      this.item = null;
+      return { path: itemFile(this.settings, page, item), title: item.title || item.slug, page, html };
+    });
+  }
+
+  /** An overlay the page opens: a dialog, over everything else and out of reach until then. */
+  private dialog(id: NodeId, transition: Transition): string[] {
+    const frame = this.doc.nodes[id];
+    if (!isFrame(frame)) return [];
+    this.overlay = id;
+    const inner = this.layer(frame, { kind: 'OVERLAY' }, 0, 0, false);
+    this.overlay = null;
+    const position = frame.overlayPosition;
+    const [top, bottom] = [position.startsWith('TOP') ? '0' : 'auto', position.startsWith('BOTTOM') ? '0' : 'auto'];
+    const [left, right] = [position.endsWith('LEFT') ? '0' : 'auto', position.endsWith('RIGHT') ? '0' : 'auto'];
+    const place: Declarations = position === 'MANUAL' ? [['inset', '0 auto auto 0'], ['margin', '0']] : [['inset', '0'], ['margin', `${top} ${right} ${bottom} ${left}`]];
+    const cls = this.sheet.classFor([...place, ['width', this.hugs(frame, 'x') ? 'max-content' : px(frame.width)], ['height', 'max-content']], `${frame.name} overlay`);
+    const names = ['overlay', cls];
+    // One larger than the window scrolls; otherwise nothing cuts off its shadow.
+    const fits = this.sheet.name(`fits-${Math.ceil(frame.width)}-${Math.ceil(frame.height)}`);
+    this.sheet.add(`@media (max-width: ${Math.ceil(frame.width) + 1}px), (max-height: ${Math.ceil(frame.height) + 1}px) {\n  .${fits} {\n    overflow: auto;\n  }\n}`);
+    names.push(fits);
+    const ground = frame.overlayBackground;
+    if (ground) {
+      const dim = this.sheet.name('dims');
+      const blur = (ground.blur ?? 0) > 0 ? `  -webkit-backdrop-filter: blur(${px(ground.blur ?? 0)});\n  backdrop-filter: blur(${px(ground.blur ?? 0)});\n` : '';
+      this.sheet.add(`.${dim}::backdrop {\n  background: ${color(ground.color, ground.opacity)};\n${blur}}`);
+      names.push(dim);
+    }
+    const timing = transitionCss(transition);
+    if (timing && transition.type !== 'MOVE_OUT' && transition.type !== 'SLIDE_OUT') {
+      const opens = this.sheet.name('opens');
+      const way = directionVector(transition.direction);
+      const from = transition.type === 'DISSOLVE' || transition.type === 'SMART_ANIMATE' ? 'opacity: 0' : `translate: ${num(-way.x * 100)}vw ${num(-way.y * 100)}vh`;
+      this.sheet.add(`@keyframes ${opens} {\n  from {\n    ${from};\n  }\n}\n\n@keyframes ${opens}-ground {\n  from {\n    opacity: 0;\n  }\n}\n\n@media (prefers-reduced-motion: no-preference) {\n  .${opens}[open] {\n    animation: ${opens} ${timing.time} ${timing.curve} ${timing.delay} backwards;\n  }\n\n  .${opens}[open]::backdrop {\n    animation: ${opens}-ground ${timing.time} ease-out ${timing.delay} backwards;\n  }\n}`);
+      names.push(opens);
+    }
+    // One with nothing behind it that stays until it is closed leaves the page in use.
+    const flags = `${ground || frame.overlayCloseOutside ? ' data-modal' : ''}${frame.overlayCloseOutside ? ' data-outside' : ''}`;
+    return [`<dialog class="${names.join(' ')}" id="${this.overlayId(id)}" aria-label="${escapeHtml(frame.name)}"${flags}>`, ...inner.map((line) => `  ${line}`), '</dialog>'];
+  }
+
+  private write(page: SitePage, item?: SiteItem): string {
     this.page = page;
-    this.needsBack = false;
+    this.needsScript = false;
+    this.overlays = new Map();
     const frames = framesOfSitePage(this.doc, this.pageId, page);
     const body: string[] = [];
     frames.forEach((frame, index) => {
@@ -860,14 +1289,18 @@ class SiteWriter {
       if (to > 0) classes.push(this.only(`to-${to}`, `(min-width: ${to}px)`));
       body.push(`<div class="${classes.join(' ')}">`, ...this.layer(frame, { kind: 'ROOT' }, 0, 0, false).map((line) => `  ${line}`), '</div>');
     });
+    // An overlay can open others, which are then written too.
+    for (const [id, transition] of this.overlays) body.push(...this.dialog(id, transition));
     const smallest = frames[0];
     // A page only designed wide and for one width is shown whole on a phone, as desktop pages are.
     const viewport = smallest && !isFluid(this.doc, smallest) && smallest.width > 600 ? `width=${Math.round(smallest.width)}` : 'width=device-width, initial-scale=1';
-    const title = escapeHtml(this.titleOf(page));
-    const description = escapeHtml((page.description?.trim() || this.settings.description.trim()).replace(/\s+/g, ' '));
+    const title = escapeHtml(this.titleOf(page, item));
+    const description = escapeHtml(((item && item.text.trim().slice(0, 200)) || page.description?.trim() || this.settings.description.trim()).replace(/\s+/g, ' '));
     const head = [
       '<meta charset="utf-8">',
       `<meta name="viewport" content="${viewport}">`,
+      // The page of a code layer is held to its own policy, and would be to this one too.
+      ...(body.some((line) => line.includes('<iframe ')) ? [] : [`<meta http-equiv="Content-Security-Policy" content="${scriptPolicy(this.needsScript)}">`]),
       `<title>${title}</title>`,
       ...(description ? [`<meta name="description" content="${description}">`] : []),
       `<meta property="og:title" content="${title}">`,
@@ -877,7 +1310,7 @@ class SiteWriter {
       '<link rel="icon" href="data:,">',
       '<link rel="stylesheet" href="style.css">',
     ];
-    const script = this.needsBack ? ["<script>addEventListener('click', function (event) { var link = event.target.closest && event.target.closest('[data-back]'); if (link && history.length > 1) { event.preventDefault(); history.back(); } });</script>"] : [];
+    const script = this.needsScript ? [`<script>${SITE_SCRIPT}</script>`] : [];
     return ['<!DOCTYPE html>', `<html lang="${escapeHtml(this.settings.language)}">`, '<head>', ...head.map((line) => `  ${line}`), '</head>', '<body>', ...body, ...script, '</body>', '</html>', ''].join('\n');
   }
 
@@ -892,6 +1325,26 @@ class SiteWriter {
     }
     return name;
   }
+}
+
+interface State {
+  variant: NodeId;
+  transition: Transition;
+}
+
+/** Lines of HTML with another class on their first element. */
+function withClass(lines: string[], name: string): string[] {
+  const [first = '', ...rest] = lines;
+  const tag = /^\s*<[^>]*>/.exec(first)?.[0] ?? '';
+  const changed = / class="/.test(tag) ? tag.replace(/ class="([^"]*)"/, ` class="$1 ${name}"`) : tag.replace(/^(\s*<[a-z][a-z0-9]*)/, `$1 class="${name}"`);
+  return [changed + first.slice(tag.length), ...rest];
+}
+
+/** What takes a declaration back to what the page has without it. */
+function unset(property: string): string {
+  if (property === 'margin') return '0';
+  if (property === 'color') return 'inherit';
+  return property === 'text-decoration' ? 'none' : 'revert';
 }
 
 /** Whether a frame follows the width of the window: it lays out its layers, or some of them are tied to its other edge. */
@@ -934,10 +1387,57 @@ a {
   }
 }`;
 
+/** The looks of a layer one over the other, of which one shows. */
+const STATES_CSS = `.states > .state-hover, .states > .state-press,
+.has-hover:hover > .state-rest, .has-hover:focus-visible > .state-rest, .has-press:active > .state-rest,
+.has-press.has-hover:active > .state-hover {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.has-hover:hover > .state-hover, .has-hover:focus-visible > .state-hover,
+.states.has-press:active > .state-press {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .states > .state-rest, .states > .state-hover, .states > .state-press {
+    transition: opacity var(--state, 0s), visibility var(--state, 0s);
+  }
+}`;
+
+const OVERLAY_CSS = `.overlay {
+  position: fixed;
+  z-index: 2147483000;
+  max-width: 100vw;
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+  outline: none;
+}
+
+.overlay::backdrop {
+  background: none;
+}`;
+
+/** An animation of a frame further down waits until it is seen; without the script it runs at once. */
+const APPEAR_CSS = `.js [data-appear]:not(.seen).moves, .js [data-appear]:not(.seen) .moves {
+  animation-play-state: paused;
+}`;
+
 /** Writes the website of a page of the design. */
 export function buildSite(doc: Document, pageId: NodeId, settings: SiteSettings, options: SiteOptions): SiteSource {
   const writer = new SiteWriter(doc, pageId, settings, options);
   writer.sheet.add(BASE_CSS);
-  const pages = settings.pages.map((page) => ({ path: sitePageFile(settings, page), html: writer.write(page) }));
+  const pages = settings.pages.flatMap((page) => writer.pages(page));
+  const uses = (part: string): boolean => pages.some((page) => page.html.includes(part));
+  // Last, so that they win over what a layer has.
+  if (uses(' states has-')) writer.sheet.add(STATES_CSS);
+  if (uses('<dialog ')) writer.sheet.add(OVERLAY_CSS);
+  if (uses(' data-appear')) writer.sheet.add(APPEAR_CSS);
   return { pages, css: writer.sheet.toString(), assets: [...writer.assets.values()], fonts: [...writer.fonts.values()], notes: writer.allNotes() };
 }

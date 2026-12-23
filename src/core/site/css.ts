@@ -55,11 +55,19 @@ export function fontFamilyCss(family: string): string {
   return cleaned ? `"${cleaned}"` : 'sans-serif';
 }
 
+/** A stylesheet at a moment (`StyleSheet.state`). */
+export interface SheetState {
+  classes: ReadonlyMap<string, string>;
+  names: ReadonlySet<string>;
+  rules: number;
+}
+
 /** The rules of a stylesheet: the same declarations give the same class. */
 export class StyleSheet {
   private readonly classes = new Map<string, string>();
   private readonly names = new Set<string>();
   private readonly rules: string[] = [];
+  private readonly known = new Map<string, { body: Declarations; after: Declarations }>();
 
   /** The class for some declarations, named after `hint` when it is new. Empty for none. `after` is what an overlay (`::after`) has. */
   classFor(declarations: Declarations, hint: string, after: Declarations = []): string {
@@ -69,15 +77,40 @@ export class StyleSheet {
     const key = `${body}|${overlay}`;
     const known = this.classes.get(key);
     if (known) return known;
+    const name = this.name(hint);
+    this.classes.set(key, name);
+    this.known.set(name, { body: declarations, after });
+    if (body) this.rules.push(`.${name} {\n${body}}`);
+    if (overlay) this.rules.push(`.${name}::after {\n${overlay}}`);
+    return name;
+  }
+
+  /** A class name after `hint` that no other rule has. */
+  name(hint: string): string {
     const cleaned = hint.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') || 'layer';
     const base = /^[a-z]/.test(cleaned) ? cleaned : `layer-${cleaned}`;
     let name = base;
     for (let n = 2; this.names.has(name); n++) name = `${base}-${n}`;
     this.names.add(name);
-    this.classes.set(key, name);
-    if (body) this.rules.push(`.${name} {\n${body}}`);
-    if (overlay) this.rules.push(`.${name}::after {\n${overlay}}`);
     return name;
+  }
+
+  /** What a class made by `classFor` declares. */
+  declarationsOf(name: string): { body: Declarations; after: Declarations } | undefined {
+    return this.known.get(name);
+  }
+
+  /** How it is now, to come back to when what is written next is not kept. */
+  state(): SheetState {
+    return { classes: new Map(this.classes), names: new Set(this.names), rules: this.rules.length };
+  }
+
+  restore(state: SheetState): void {
+    this.rules.length = state.rules;
+    this.classes.clear();
+    for (const [key, value] of state.classes) this.classes.set(key, value);
+    this.names.clear();
+    for (const value of state.names) this.names.add(value);
   }
 
   /** Keeps a class name for a rule written by hand. */

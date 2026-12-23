@@ -1,10 +1,29 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  addCollection,
+  addItem,
   approximateMeasurer,
   buildSite,
+  createComponentSet,
+  createInstance,
+  DEFAULT_TRANSITION,
+  newAction,
+  restoreLayout,
+  solidPaint,
+  changeCollection,
+  changeItem,
   changeSitePage,
   createDocument,
   createLayer,
+  dateText,
+  documentFor,
+  isLayer,
+  itemFile,
+  referencedAssetHashes,
+  repeatLayer,
+  setTemplate,
+  templateOf,
   defaultSite,
   framesOfSitePage,
   makeHomePage,
@@ -18,8 +37,11 @@ import {
   type Document,
   type LayerNode,
   type NodeId,
+  type SiteItem,
   type SiteSettings,
 } from './core';
+import { motionKeyframes, timingOf } from './core/site/motion';
+import { SITE_SCRIPT, SITE_SCRIPT_HASH } from './core/site/script';
 import { siteName, siteUrl } from './collab/sites';
 import { sitePreview, type SiteFile } from './engine/export/website';
 import { ImageCache } from './engine/images/imageCache';
@@ -178,4 +200,158 @@ it('names a website for the server', () => {
   expect(siteName('日本')).toBe('my-site');
   expect(siteName(`${'a'.repeat(47)}-b`)).toBe('a'.repeat(47));
   expect(siteUrl('x-y', 'https://evora.example')).toBe('https://evora.example/site/x-y/');
+});
+
+/** A design with a button that has variants, and a frame with an instance of it. */
+function withVariants(change: Props, options: { type?: string; press?: Props; same?: boolean } = {}): { doc: Document; pageId: NodeId; instance: NodeId; rest: NodeId } {
+  const { doc: empty, pageId, ids } = design([['Home', { x: 3000 }]]);
+  let doc = empty;
+  const button = (name: string, y: number, props: Props, label: string): NodeId => {
+    const frame = createLayer('FRAME', pageId, `z${y}`, { name, x: 0, y, width: 120, height: 40, fills: [solidPaint({ r: 1, g: 0, b: 0 })], ...props } as never) as LayerNode;
+    const child = createLayer('TEXT', frame.id, 'a0', { name: 'Label', characters: label, x: 10, y: 10, width: 60, height: 20 } as never) as LayerNode;
+    doc = { ...doc, nodes: { ...doc.nodes, [frame.id]: { ...frame, kind: 'COMPONENT' } as LayerNode, [child.id]: child } };
+    return frame.id;
+  };
+  const rest = button('Button/Rest', 0, {}, 'Buy');
+  const hover = button('Button/Hover', 100, change, options.same === false ? 'Buy now' : 'Buy');
+  const pressed = options.press ? button('Button/Pressed', 200, options.press, 'Buy') : null;
+  const set = createComponentSet(doc, [rest, hover, ...(pressed ? [pressed] : [])]);
+  doc = set?.doc as Document;
+  const to = (type: string, destinationId: NodeId) => ({ id: type, trigger: { type, delay: 0, key: '' }, actions: [newAction('CHANGE_TO', { destinationId, transition: { ...DEFAULT_TRANSITION, type: (options.type ?? 'SMART_ANIMATE') as never } })] });
+  const patch = (id: NodeId, reactions: unknown[]): void => void (doc = { ...doc, nodes: { ...doc.nodes, [id]: { ...(doc.nodes[id] as LayerNode), reactions } as LayerNode } });
+  patch(rest, [to('MOUSE_ENTER', hover)]);
+  if (pressed) patch(hover, [to('ON_PRESS', pressed)]);
+  const made = createInstance(doc, rest, { parentId: ids.Home as NodeId, at: { x: 20, y: 30 } });
+  doc = restoreLayout(empty, made?.doc as Document, approximateMeasurer);
+  return { doc, pageId, instance: made?.id as NodeId, rest };
+}
+
+describe('hovered and pressed', () => {
+  it('writes variants built alike as rules, with their transition for those who want motion', () => {
+    const { doc, pageId } = withVariants({ fills: [solidPaint({ r: 0, g: 0, b: 1 })], cornerRadius: 8 }, { press: { fills: [solidPaint({ r: 0, g: 1, b: 0 })] } });
+    const site = write(doc, pageId, defaultSite(doc, pageId));
+    expect(site.pages).toHaveLength(1);
+    expect(site.pages[0]?.html.match(/>Buy</g)).toHaveLength(1);
+    const name = /\.([\w-]+):hover, \.\1:focus-visible \{\n([^}]*)\}/.exec(site.css);
+    expect(name?.[2]).toContain('background-color: #0000ff');
+    expect(name?.[2]).toContain('border-radius: 8px');
+    const active = new RegExp(`\\.${name?.[1]}:active \\{\\n([^}]*)\\}`).exec(site.css)?.[1];
+    expect(active).toContain('background-color: #00ff00');
+    expect(active).toContain('border-radius: revert');
+    expect(site.css.indexOf(':active')).toBeGreaterThan(site.css.indexOf(':hover'));
+    expect(site.css).toMatch(/prefers-reduced-motion: no-preference\) \{\n {2}\.[\w-]+ \{\n {4}transition: all 300ms cubic-bezier\(0, 0, 0.58, 1\)/);
+    expect(site.pages[0]?.html).toContain(`class="button ${name?.[1]}"`);
+    expect(site.notes).toEqual([]);
+  });
+
+  it('writes variants built differently one over the other', () => {
+    const { doc, pageId } = withVariants({}, { same: false, type: 'INSTANT' });
+    const { pages, css, notes } = write(doc, pageId, defaultSite(doc, pageId));
+    const html = pages[0]?.html as string;
+    expect(html).toMatch(/class="[\w-]+ states has-hover">[^]*state-rest[^]*>Buy<[^]*state-hover[^]*>Buy now</);
+    expect(css).toContain('.has-hover:hover > .state-hover');
+    expect(css).not.toContain('--state: ');
+    expect(notes).toEqual([]);
+  });
+
+  it('leaves out changes that a click makes, and says so', () => {
+    const { doc, pageId, rest: instance } = withVariants({});
+    const node = doc.nodes[instance] as LayerNode;
+    const reactions = node.reactions.map((reaction) => ({ ...reaction, trigger: { ...reaction.trigger, type: 'ON_CLICK' as const } }));
+    const site = write({ ...doc, nodes: { ...doc.nodes, [instance]: { ...node, reactions } } }, pageId);
+    expect(site.css).not.toContain(':hover');
+    expect(site.notes.map((note) => note.layers)).toEqual([['Button']]);
+  });
+});
+
+describe('the script of a page', () => {
+  it('is named by its hash, holds nothing that ends it, and is only there when it is needed', () => {
+    expect(SITE_SCRIPT_HASH).toBe(`sha256-${createHash('sha256').update(SITE_SCRIPT).digest('base64')}`);
+    expect(SITE_SCRIPT).not.toMatch(/<\/script|<!--/i);
+    const { doc, pageId, ids } = design([['Home'], ['About']]);
+    const plain = write(doc, pageId).pages[0]?.html ?? '';
+    expect(plain).toContain(`content="script-src 'none'; `);
+    expect(plain).not.toContain('<script');
+    const back = createLayer('RECTANGLE', ids.Home as string, 'a0', { name: 'Back', width: 10, height: 10, reactions: [{ id: 'r', trigger: { type: 'ON_CLICK', delay: 0, key: '' }, actions: [newAction('BACK')] }] } as never) as LayerNode;
+    const html = write({ ...doc, nodes: { ...doc.nodes, [back.id]: back } }, pageId).pages[0]?.html ?? '';
+    expect(html).toContain(`script-src '${SITE_SCRIPT_HASH}'`);
+    expect(html.match(/<script>([^]*?)<\/script>/)?.[1]).toBe(SITE_SCRIPT);
+  });
+});
+
+describe('animations', () => {
+  it('writes springs as points, and two directions that move on their own as steps', () => {
+    expect(timingOf({ easing: 'LINEAR' })).toBe('linear');
+    expect(timingOf({ easing: 'BOUNCY' })).toMatch(/^linear\(0, [\d., -]+, 1\)$/);
+    const node = createLayer('RECTANGLE', 'p', 'a0', { x: 10, y: 20, width: 5, height: 5, rotation: 30 } as never) as LayerNode;
+    const track = (property: string, times: number[], easing = 'EASE_OUT') => ({ nodeId: node.id, property, keyframes: times.map((time, i) => ({ time, value: i * 10, easing })) }) as never;
+    const motion = { duration: 100, loop: false, trigger: 'ON_LOAD' as const, delay: 0, tracks: [] };
+    const of = (...tracks: never[]) => motionKeyframes({ node, fill: null, corners: false }, motion, tracks);
+    expect(of(track('x', [0, 50]))).toEqual({ missing: [], animations: [{ property: 'translate', body: expect.stringContaining('50% {\n      translate: 0 0;') }] });
+    expect(of(track('x', [0, 50]), track('y', [0, 100])).animations[0]?.body.match(/translate:/g)?.length).toBeGreaterThan(40);
+    expect(of(track('rotation', [0, 100])).animations[0]?.body).toContain('rotate: -30deg');
+    expect(of(track('fill', [0, 100]), track('cornerRadius', [0, 100])).missing).toEqual(['cornerRadius', 'fill']);
+  });
+});
+
+describe('content', () => {
+  const settings: SiteSettings = { title: 'S', description: '', language: 'en', pages: [{ path: 'home', title: 'Home', frames: ['h'] }, { path: 'blog', title: 'Blog', frames: ['b'] }, { path: 'blog-one', title: 'Taken', frames: ['c'] }] };
+  const empty = createDocument('D');
+
+  it('is checked when it is read', () => {
+    const read = siteSettingsOf({
+      pages: [{ path: 'home', collection: 'a' }, { path: 'blog', collection: 'gone' }, { path: 'news', collection: 'a' }],
+      collections: [{ id: 'a', name: 5, items: [{ id: '1', title: '<b>', slug: '../x', date: '2026-02-31', picture: 'javascript:1', text: {} }, { id: '1' }, { id: '2', slug: 'x' }, null] }, { id: 'a' }, 'x'],
+      lists: [{ layer: 'l', collection: 'a' }, { layer: 'l', collection: 'a' }, { layer: 'm', collection: 'gone' }, {}],
+      bindings: [{ layer: 't', field: 'title' }, { layer: 'u', field: '__proto__' }, { layer: 7, field: 'text' }],
+    });
+    expect(read).toMatchObject({
+      collections: [{ id: 'a', name: '', items: [{ id: '1', title: '<b>', slug: 'x', date: '', picture: '', text: '' }, { id: '2', slug: 'x-2' }] }],
+      lists: [{ layer: 'l', collection: 'a' }],
+      bindings: [{ layer: 't', field: 'title' }],
+    });
+    expect(read?.collections).toHaveLength(1);
+    expect(read?.pages.map((page) => page.collection)).toEqual(['a', undefined, 'a']);
+    // A home page is always shown itself.
+    expect(templateOf(read as SiteSettings, read?.pages[0] as never)).toBeNull();
+    // Files from before have none of it.
+    expect(siteSettingsOf({ pages: [{ path: 'home' }] })).not.toHaveProperty('collections');
+  });
+
+  it('is edited, and items get addresses no other page has', () => {
+    let site = addCollection(settings, 'a', 'Posts');
+    site = changeCollection(site, 'a', (c) => addItem(addItem(c, '1', 'One', '2026-01-02'), '2', 'One', 'yesterday'));
+    site = setTemplate(site, empty, 'blog', 'a');
+    const [second, first] = site.collections?.[0]?.items as [SiteItem, SiteItem];
+    expect([first.slug, second.slug, second.date]).toEqual(['one', 'one-2', '']);
+    expect(itemFile(site, site.pages[1] as never, first)).toBe('blog-one-3.html');
+    expect(new Set([first, second].map((item) => itemFile(site, site.pages[1] as never, item))).size).toBe(2);
+    // The address follows the title until it is changed itself.
+    site = changeCollection(site, 'a', (c) => changeItem(c, '1', { title: 'First!' }));
+    expect(site.collections?.[0]?.items[1]).toMatchObject({ title: 'First!', slug: 'first' });
+    site = changeCollection(site, 'a', (c) => changeItem(changeItem(c, '1', { slug: 'Own one' }), '1', { title: 'Again' }));
+    expect(site.collections?.[0]?.items[1]).toMatchObject({ title: 'Again', slug: 'own-one' });
+    site = repeatLayer(site, empty, 'l', 'a');
+    expect(changeCollection(site, 'a', null)).toEqual(settings);
+  });
+
+  it('shows an item in the layers of an instance too, and leaves the design as it was', () => {
+    const { doc, pageId, instance } = withVariants({});
+    const label = Object.values(doc.nodes).find((node) => node.type === 'TEXT' && node.parentId === instance) as LayerNode;
+    const item: SiteItem = { id: '1', title: 'Shown', slug: 'shown', date: '2026-02-03', picture: '', text: '' };
+    const next = documentFor(doc, instance, [{ layer: label.id, field: 'title' }], item, 'en', approximateMeasurer);
+    expect(next.nodes[label.id]).toMatchObject({ characters: 'Shown' });
+    expect(doc.nodes[label.id]).toMatchObject({ characters: 'Buy' });
+    expect(dateText('2026-02-03', 'de')).toBe('3. Februar 2026');
+    expect(isLayer(next.nodes[pageId])).toBe(false);
+  });
+
+  it('keeps its pictures with the file', () => {
+    const { doc, pageId } = design([['Home']]);
+    const hash = 'ab'.repeat(32);
+    const website = siteSettingsOf({ pages: [{ path: 'home' }], collections: [{ id: 'a', items: [{ id: '1', picture: hash }] }] });
+    const page = { ...(doc.nodes[pageId] as object), website } as never;
+    const assets = { [hash]: { mimeType: 'image/png', width: 1, height: 1, name: 'p.png' } } as never;
+    expect(referencedAssetHashes({ ...doc, assets, nodes: { ...doc.nodes, [pageId]: page } })).toEqual([hash]);
+  });
 });

@@ -20,6 +20,7 @@ import * as board from './board.ts';
 import * as reviews from './reviews.ts';
 import * as sharing from './sharing.ts';
 import * as sites from './sites.ts';
+import { siteAtHost } from './site-domains.ts';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { readFileSync } from 'node:fs';
@@ -115,7 +116,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   // Sends webhooks: hears the store's events and delivers them, trying again when an endpoint fails.
   const dispatcher = new webhooks.WebhookDispatcher(store, options.webhooks);
   const api = createApi(store, hub, {
-    extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension, sharing.extension, sites.extensionFor(options.sites), board.extension],
+    extensions: [versions.extension, reviews.extension, plugins.extension, community.extension, libraries.extension, developer.extension, webhooks.extension, sharing.extension, sites.extensionFor(options.sites, options.publicUrl ?? null), board.extension],
     version,
     maxJsonBytes: options.maxJsonBytes ?? 2 * MB,
     maxUploadBytes: maxMessageBytes,
@@ -158,8 +159,21 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     sendJson(res, 200, { version, node: process.versions.node, database });
   }
 
+  /** The file whose website the domain asked for shows; null for the app's own address. */
+  function siteOf(req: IncomingMessage): string | null {
+    try {
+      return siteAtHost(store, req.headers.host);
+    } catch {
+      // A database that cannot be read: health says so.
+      return null;
+    }
+  }
+
   function handle(req: IncomingMessage, res: ServerResponse): void {
     setClientAddress(req, resolveClientAddress(req.socket.remoteAddress, req.headers['x-forwarded-for'], trust));
+    // First of all: the domain of a website shows that and nothing else, not even the server's health.
+    const site = siteOf(req);
+    if (site !== null) return sites.serveSite(store, options.sites ?? {}, req, res, site);
     const path = (req.url ?? '/').split('?')[0] as string;
     if (path === `${API_BASE}/health` && (req.method === 'GET' || req.method === 'HEAD')) return health(res);
     if (path === `${API_BASE}/version`) {
@@ -209,7 +223,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       return;
     }
     const path = (req.url ?? '/').split('?')[0];
-    if (path !== SOCKET_PATH) {
+    if (path !== SOCKET_PATH || siteOf(req) !== null) {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       return;
     }

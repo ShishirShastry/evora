@@ -1,4 +1,4 @@
-import { buildSite, bytesToBase64, getWorldRotation, getWorldBounds, isLayer, type Document, type Insets, type LayerNode, type NodeId, type Rect, type SiteAsset, type SiteFont, type SiteNote, type SitePicturePart, type SiteSettings } from '../../core';
+import { buildSite, bytesToBase64, getWorldRotation, getWorldBounds, isLayer, type Document, type Insets, type LayerNode, type NodeId, type Rect, type SiteAsset, type SiteFont, type SiteNote, type SitePage, type SitePicturePart, type SiteSettings } from '../../core';
 import { fontFamilyCss } from '../../core/site/css';
 import { getRenderBounds } from '../render/scene';
 import { BUNDLED_FONT_FAMILY } from '../text/fonts';
@@ -20,6 +20,8 @@ export interface SiteFile {
 }
 
 export interface Website {
+  /** Its pages, in order, each with the page of the settings it is made from. */
+  pages: { path: string; title: string; page: SitePage }[];
   files: SiteFile[];
   notes: SiteNote[];
 }
@@ -203,8 +205,8 @@ const encoder = new TextEncoder();
 export async function exportWebsite(doc: Document, pageId: NodeId, settings: SiteSettings, env: ExportEnvironment, control: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {}): Promise<Website> {
   const source = buildSite(doc, pageId, settings, {
     measurer: env.measurer,
-    reach: (id, part, vector) => siteReach(doc, id, part, vector),
-    maskedBox: (id, layers) => maskedBox(doc, id, layers),
+    reach: (id, part, vector, from) => siteReach(from, id, part, vector),
+    maskedBox: (id, layers, from) => maskedBox(from, id, layers),
   });
   const notes = [...source.notes];
   const files: SiteFile[] = [];
@@ -222,7 +224,7 @@ export async function exportWebsite(doc: Document, pageId: NodeId, settings: Sit
       if (stored) file = { path: asset.path, mimeType: stored.mimeType, bytes: new Uint8Array(stored.bytes) };
     } else {
       try {
-        file = await drawnWhole(doc, asset, env, control.signal);
+        file = await drawnWhole(asset.doc ?? doc, asset, env, control.signal);
       } catch (error) {
         if (!(error instanceof ExportError)) throw error;
       }
@@ -254,6 +256,7 @@ export async function exportWebsite(doc: Document, pageId: NodeId, settings: Sit
   if (fonts.missing.length > 0) notes.push({ message: 'These fonts are not in the file, so visitors who do not have them see another one. Add them with Upload font… in the list of fonts to include them.', layers: fonts.missing });
   control.signal?.throwIfAborted();
   return {
+    pages: source.pages.map(({ path, title, page }) => ({ path, title, page })),
     files: [
       ...source.pages.map((page) => ({ path: page.path, mimeType: 'text/html', bytes: encoder.encode(rewrite(page.html)) })),
       { path: 'style.css', mimeType: 'text/css', bytes: encoder.encode(fonts.css ? `${fonts.css}\n\n${source.css}` : source.css) },

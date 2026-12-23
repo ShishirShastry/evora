@@ -151,6 +151,68 @@ for a long time (the server pings each live connection every 15 seconds).
 With a proxy in front, keep Evora listening on `127.0.0.1` (or only on the
 container network), so that nobody can reach it around the proxy.
 
+### Domains for websites
+
+A website [published from a file](api.md#websites) can have a domain of its
+own, for example `https://www.my-studio.com/`, beside `/site/<name>/`.
+
+1. Set `EVORA_PUBLIC_URL` to the address of Evora itself. Without it there are
+   no domains, since the server could not tell its own name from a website's.
+2. In **File ▸ Publish as website…**, an editor types the domain and gets a TXT
+   record to add at `_evora.<domain>`. **Check domain** looks it up; from then
+   on the domain is that website's. Until then asking for a domain changes
+   nothing, and no two websites can have the same one.
+3. The domain's owner points it at your server: an `A`/`AAAA` record, or a
+   `CNAME` to Evora's name.
+4. The proxy has to take requests for it, with a certificate, and pass them on
+   **with the `Host` header as it came**: that is how Evora knows the website.
+
+A request for such a domain is answered with files of its website or 404,
+never with the app, `/api` or `/ws`, also when the website is taken down.
+Keep the TXT record: if it is gone, someone who can add their own record for
+the domain can have it for another website. After **Remove domain**, take the
+domain out of your DNS and proxy too: a name Evora does not know shows the app.
+
+**Caddy** gets each certificate when it is first needed, and asks Evora first
+whether a website has that domain. Beside the block for Evora's own name:
+
+```
+{
+	on_demand_tls {
+		ask http://127.0.0.1:8787/api/site-domains/check
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:8787
+}
+```
+
+With Docker Compose, write `evora:8787` in both places. Certificates come from
+Let's Encrypt or ZeroSSL and cost nothing.
+
+**nginx** needs a server block and a certificate for each domain:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name www.my-studio.com;
+    ssl_certificate     /etc/letsencrypt/live/www.my-studio.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/www.my-studio.com/privkey.pem;
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+`certbot certonly --nginx -d www.my-studio.com` gets the certificate.
+
 ### Trust proxy
 
 Evora limits repeated attempts per client address (wrong passwords, accounts and
@@ -431,7 +493,9 @@ benchmarks.
   `/site/<name>/`, open to everyone who reaches the server. Its pages cannot
   reach the app, accounts or files, but they are on your server's address:
   on a server that people you do not know may sign up to, turn this off with
-  `EVORA_SITES=off`, since a page can be made to look like anything.
+  `EVORA_SITES=off`, since a page can be made to look like anything. A website
+  with [a domain of its own](#domains-for-websites) is only ever answered with
+  its files there.
 - Webhooks send requests from the server to addresses people with an account
   give. Endpoints on the server's machine and private networks are refused
   unless `EVORA_WEBHOOKS_ALLOW_PRIVATE` is on; turn it on only when everyone

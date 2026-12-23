@@ -206,11 +206,11 @@ test('pages link to each other, and each window gets the frame made for it', asy
     [
       { type: 'FRAME', id: 'home-wide', props: { name: 'Home – Desktop', x: 0, width: 1200, height: 900 }, children: [text('Wide home', { x: 20, y: 20 }), text('About us', { x: 20, y: 60, reactions: [reaction({ type: 'NAVIGATE', destinationId: 'about' })] }), text('To the end', { x: 20, y: 100, reactions: [reaction({ type: 'SCROLL_TO', destinationId: 'end' })] }), { type: 'RECTANGLE', id: 'end', props: { name: 'The end', x: 20, y: 800, width: 50, height: 50 } }] },
       { type: 'FRAME', id: 'home-small', props: { name: 'Home – Mobile', x: 1300, width: 400, height: 600 }, children: [text('Small home', { x: 20, y: 20 })] },
-      { type: 'FRAME', id: 'about', props: { name: 'About us', x: 1800, width: 1200, height: 700 }, children: [text('Read more here', { x: 20, y: 20, styleRanges: [{ start: 10, end: 14, hyperlink: 'https://example.com/more' }] }), rect({ name: 'Back', x: 20, y: 80, width: 60, height: 30, reactions: [reaction({ type: 'BACK' })] }), rect({ name: 'Hover me', x: 20, y: 130, width: 60, height: 30, reactions: [reaction({ type: 'OPEN_OVERLAY', destinationId: 'home-small' })] }), rect({ name: 'Bad link', x: 20, y: 180, width: 60, height: 30, reactions: [reaction({ type: 'OPEN_LINK', expression: 'javascript:alert(1)' })] })] },
+      { type: 'FRAME', id: 'about', props: { name: 'About us', x: 1800, width: 1200, height: 700 }, children: [text('Read more here', { x: 20, y: 20, styleRanges: [{ start: 10, end: 14, hyperlink: 'https://example.com/more' }] }), rect({ name: 'Back', x: 20, y: 80, width: 60, height: 30, reactions: [reaction({ type: 'BACK' })] }), rect({ name: 'Hover me', x: 20, y: 130, width: 60, height: 30, reactions: [reaction({ type: 'SET_VARIABLE' })] }), rect({ name: 'Bad link', x: 20, y: 180, width: 60, height: 30, reactions: [reaction({ type: 'OPEN_LINK', expression: 'javascript:alert(1)' })] })] },
     ],
   );
   expect(Object.keys(site.files).filter((path) => path.endsWith('.html'))).toEqual(['index.html', 'about-us.html']);
-  expect(site.notes.find((note) => note.message.startsWith('Only links'))?.layers).toEqual(['Hover me']);
+  expect(site.notes.find((note) => note.message.endsWith('Other interactions were left out.'))?.layers).toEqual(['Hover me']);
   const visitor = await visit(context, site, { width: 1200, height: 500 });
   await expect(visitor.getByText('Wide home')).toBeVisible();
   await expect(visitor.getByText('Small home')).toBeHidden();

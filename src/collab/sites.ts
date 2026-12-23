@@ -12,15 +12,33 @@ export interface PublishedSite {
   files: number;
 }
 
+/** The domain chosen for a website (server/site-domains.ts), and the TXT record that proves whose it is. */
+export interface SiteDomain {
+  domain: string;
+  verified: boolean;
+  record: { name: string; value: string };
+}
+
+export interface SiteStatus {
+  enabled: boolean;
+  site: PublishedSite | null;
+  /** Whether websites can have domains of their own on this server. */
+  domains?: boolean;
+  domain?: SiteDomain | null;
+}
+
 const path = (docId: string): string => `/documents/${encodeURIComponent(docId)}/site`;
 
 export function sitesApi(api: EvoraApi) {
   return {
     /** The file's website, and whether the server publishes websites at all. */
-    get: (docId: string) => api.request<{ enabled: boolean; site: PublishedSite | null }>('GET', path(docId)),
+    get: (docId: string) => api.request<SiteStatus>('GET', path(docId)),
     /** Publishes a website, a ZIP archive of its files, in place of the one before. */
     publish: (docId: string, name: string, title: string, archive: Uint8Array) =>
       api.upload<PublishedSite>('PUT', `${path(docId)}?${new URLSearchParams({ name, title }).toString()}`, archive, 'application/zip'),
+    chooseDomain: (docId: string, domain: string) => api.request<SiteDomain>('PUT', `${path(docId)}/domain`, { domain }),
+    checkDomain: (docId: string) => api.request<SiteDomain>('POST', `${path(docId)}/domain/check`),
+    dropDomain: (docId: string) => api.request<Record<string, never>>('DELETE', `${path(docId)}/domain`),
     takeDown: (docId: string) => api.request<Record<string, never>>('DELETE', path(docId)),
   };
 }
