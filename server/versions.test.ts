@@ -174,6 +174,78 @@ describe('versions', () => {
     expect(content.body.registers.find((r: Register) => r.k === 'n:rect:x').v).toBe(13);
   });
 
+  describe('while a file is first being shared', () => {
+    /** A new, empty document and someone sending content to it, `layers` at a time, as the app does. */
+    async function sending(name: string) {
+      const owner = await signUp(server, name);
+      const doc = await newDoc(server, owner.token, name);
+      const { socket } = await TestSocket.join(server, doc.id, { token: owner.token }, 'sharing');
+      let batch = 0;
+      const send = async (values: Record<string, unknown>): Promise<void> => {
+        const id = `b${++batch}`;
+        socket.send({ t: 'ops', id, ops: Object.entries(values).map(([k, v]) => ({ k, v, c: clock(Date.now(), 'sharing', batch) })) });
+        await socket.next('ack', (message) => message.id === id);
+      };
+      const layers = (from: number, to: number): Record<string, unknown> => Object.fromEntries(Array.from({ length: to - from }, (_, i) => [`n:l${from + i}:x`, from + i]));
+      const list = async (): Promise<{ kind: string; seq: number }[]> => (await call(server, 'GET', `/api/documents/${doc.id}/versions`, { token: owner.token })).body;
+      return { owner, doc, socket, send, layers, list };
+    }
+
+    it('none are made, and the first change to what was shared is preceded by one', async () => {
+      autoVersions.everyChanges = 10;
+      const { socket, send, layers, list } = await sending('Filling');
+      for (let i = 0; i < 6; i++) await send(layers(i * 20, i * 20 + 20));
+      // The same again, as after a lost connection, is nothing new.
+      expect(await list()).toEqual([]);
+      const seq = 121;
+      await send({ 'n:l3:x': 999 });
+      expect(await list()).toMatchObject([{ kind: 'auto', seq }]);
+      // Whatever follows closely does not make one after another.
+      for (let i = 6; i < 9; i++) await send(layers(i * 20, i * 20 + 20));
+      expect(await list()).toHaveLength(1);
+      // A while later the number of changes counts again.
+      const later = Date.now() + autoVersions.everyChangesMinMs;
+      autoVersions.now = () => later;
+      await send(layers(200, 201));
+      expect(await list()).toHaveLength(2);
+      await socket.close();
+    });
+
+    it('one that is interrupted still gets its versions', async () => {
+      autoVersions.everyChanges = 10;
+      const { socket, send, layers, list } = await sending('Interrupted');
+      await send(layers(0, 40));
+      expect(await list()).toEqual([]);
+      // The next thing to arrive after a pause, even something new, is preceded by a version of what had arrived.
+      const later = Date.now() + autoVersions.settleMs + 1;
+      autoVersions.now = () => later;
+      await send(layers(40, 41));
+      expect(await list()).toMatchObject([{ kind: 'auto', seq: 41 }]);
+      await socket.close();
+    });
+
+    it('one that takes very long is kept every ten minutes', async () => {
+      const { socket, send, layers, list } = await sending('Slow');
+      await send(layers(0, 40));
+      const later = Date.now() + autoVersions.intervalMs + 1000;
+      autoVersions.now = () => later;
+      await send(layers(40, 80));
+      expect(await list()).toHaveLength(1);
+      await socket.close();
+    });
+
+    it('a version saved by hand does not hold back the next automatic one', async () => {
+      autoVersions.everyChanges = 10;
+      const { owner, doc, socket, send, layers, list } = await sending('By hand');
+      await send(layers(0, 5));
+      await call(server, 'POST', `/api/documents/${doc.id}/versions`, { token: owner.token, body: { name: 'Mine' } });
+      await send(layers(5, 25));
+      await send(layers(25, 26));
+      expect((await list()).map((version) => version.kind)).toEqual(['auto', 'named']);
+      await socket.close();
+    });
+  });
+
   it('are restored for everyone connected, after a “Before restoring” version', async () => {
     const { owner, editor, viewer, doc } = await team('Restore');
     const saved = await call(server, 'POST', `/api/documents/${doc.id}/versions`, { token: owner.token, body: { name: 'Good' } });

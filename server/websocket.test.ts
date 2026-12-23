@@ -7,7 +7,8 @@
 import { connect, type Socket } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { acceptKey, OP_BINARY, OP_CLOSE, OP_CONTINUATION, OP_PING, OP_PONG, OP_TEXT } from './websocket.ts';
+import { Duplex } from 'node:stream';
+import { acceptKey, OP_BINARY, OP_CLOSE, OP_CONTINUATION, OP_PING, OP_PONG, OP_TEXT, prepareText, WebSocketConnection, WRITE_INTERVAL_MS, type ConnectionOptions } from './websocket.ts';
 import { clock, newDoc, signUp, testServer, TestSocket, type TestServer } from './testing.ts';
 
 interface Frame {
@@ -345,5 +346,127 @@ describe('the heartbeat', () => {
     expect(alive.socket.ws.readyState).toBe(WebSocket.OPEN);
     await alive.socket.close();
     await quick.stop();
+  });
+});
+
+/** A socket that only keeps what is written to it. */
+class FakeSocket extends Duplex {
+  writes: Buffer[] = [];
+  /** Set: nothing written is ever taken, as with a peer that has stopped reading. */
+  stuck = false;
+  override _read(): void {}
+  override _write(chunk: Buffer, _encoding: string, done: () => void): void {
+    this.writes.push(chunk);
+    if (!this.stuck) done();
+  }
+  override _writev(chunks: { chunk: Buffer }[], done: () => void): void {
+    this.writes.push(Buffer.concat(chunks.map(({ chunk }) => chunk)));
+    if (!this.stuck) done();
+  }
+  /** The frames written, as `opcode:first characters`. */
+  frames(): string[] {
+    const all = Buffer.concat(this.writes);
+    const out: string[] = [];
+    for (let at = 0; at < all.length; ) {
+      let length = (all[at + 1] as number) & 0x7f;
+      let offset = 2;
+      if (length === 126) [length, offset] = [all.readUInt16BE(at + 2), 4];
+      else if (length === 127) [length, offset] = [Number(all.readBigUInt64BE(at + 2)), 10];
+      out.push(`${(all[at] as number) & 0x0f}:${all.toString('latin1', at + offset, at + offset + Math.min(length, 8))}`);
+      at += offset + length;
+    }
+    return out;
+  }
+}
+
+describe('writing in groups', () => {
+  const connection = (options: Partial<ConnectionOptions> = {}): { socket: FakeSocket; conn: WebSocketConnection } => {
+    const socket = new FakeSocket();
+    return { socket, conn: new WebSocketConnection(socket, Buffer.alloc(0), { maxMessageBytes: 1024, ...options }) };
+  };
+  const pause = (ms = WRITE_INTERVAL_MS * 3): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('writes a message on its own at once, and those right after it together, in order', async () => {
+    const { socket, conn } = connection();
+    conn.send('0');
+    expect(socket.frames()).toEqual(['1:0']);
+    for (let i = 1; i <= 50; i++) conn.send(String(i));
+    conn.ping(Buffer.from('p'));
+    conn.sendPrepared(prepareText('last'));
+    expect(socket.writes).toHaveLength(1);
+    await pause();
+    expect(socket.writes).toHaveLength(2);
+    expect(socket.frames()).toEqual([...Array.from({ length: 51 }, (_, i) => `1:${i}`), '9:p', '1:last']);
+    // Quiet again: at once.
+    conn.send('later');
+    expect(socket.writes).toHaveLength(3);
+    conn.terminate();
+  });
+
+  it('sends a large message at once, after what waited before it', () => {
+    const { socket, conn } = connection();
+    conn.send('a');
+    conn.send('b');
+    conn.send('L'.repeat(200_000));
+    conn.send('c');
+    expect(socket.frames()).toEqual(['1:a', '1:b', '1:LLLLLLLL']);
+    conn.close();
+    expect(socket.frames().slice(3)).toEqual(['1:c', `8:${String.fromCharCode(3, 0xe8)}`]);
+    conn.terminate();
+  });
+
+  it('writes a group that has grown large without waiting', () => {
+    const { socket, conn } = connection();
+    for (let i = 0; i < 10; i++) conn.send(`${i}`.repeat(10_000));
+    expect(socket.writes.length).toBe(2);
+    expect(socket.frames()).toHaveLength(8);
+    conn.terminate();
+  });
+
+  it('sends everything before the close frame, and nothing after it', async () => {
+    const { socket, conn } = connection({ closeTimeoutMs: 20 });
+    conn.send('a');
+    conn.send('b');
+    conn.close(1001, 'x');
+    conn.send('never');
+    conn.ping();
+    expect(socket.frames().map((frame) => frame[0])).toEqual(['1', '1', '8']);
+    await pause();
+    expect(socket.frames()).toHaveLength(3);
+    expect(conn.state).toBe('closed');
+  });
+
+  it('sends what waits when the other side ends the connection, and forgets it when dropped', async () => {
+    const ended = connection();
+    ended.conn.send('a');
+    ended.conn.send('b');
+    ended.socket.push(null);
+    await pause();
+    expect(ended.socket.frames()).toEqual(['1:a', '1:b']);
+
+    const dropped = connection();
+    dropped.conn.send('a');
+    dropped.conn.send('b');
+    dropped.conn.terminate();
+    await pause();
+    expect(dropped.socket.frames()).toEqual(['1:a']);
+    expect(dropped.conn.state).toBe('closed');
+  });
+
+  it('counts what waits towards the limit on how far a peer may fall behind', () => {
+    const waitingOnly = connection({ maxBufferedBytes: 1000 });
+    waitingOnly.conn.send('first');
+    for (let i = 0; i < 9; i++) waitingOnly.conn.send('x'.repeat(100));
+    expect(waitingOnly.conn.state).toBe('open');
+    waitingOnly.conn.send('x'.repeat(100));
+    expect(waitingOnly.conn.state).toBe('closed');
+
+    const stuck = connection({ maxBufferedBytes: 100_000 });
+    stuck.socket.stuck = true;
+    let closed = 0;
+    stuck.conn.onClose = () => closed++;
+    for (let i = 0; i < 30; i++) stuck.conn.send('y'.repeat(5000));
+    expect(stuck.conn.state).toBe('closed');
+    expect(closed).toBe(1);
   });
 });

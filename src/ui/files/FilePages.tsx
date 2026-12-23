@@ -1,5 +1,5 @@
 import { openInNewTab } from '../../state/tabs';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { errorMessage, type EvoraApi } from '../../collab/api';
 import { serverGone } from '../../collab/serverStatus';
 import { filterFiles, localFavorites, localRecents, setLocalFavorite, sortFiles, type BranchFields, type FileInfo, type FilesApi, type Project, type TrashedFile } from '../../collab/files';
@@ -384,13 +384,22 @@ export function TrashPage({ files, workspace, onChanged }: TrashPageProps) {
 interface MoveDialogProps {
   api: EvoraApi;
   files: FilesApi;
-  file: { id: string; name: string; workspaceId: string; projectId: string | null };
+  /** The files to move: one, or several at once. */
+  moving: readonly { id: string; name: string; workspaceId: string; projectId: string | null }[];
+  /** Something to say about the move (which of the files chosen it leaves out). */
+  note?: ReactNode;
   onClose: () => void;
-  onMoved: (moved: FileInfo) => void;
+  /** Moves them; when it fails the dialog stays open and says why. */
+  onMove: (to: { workspaceId: string; projectId: string | null }) => Promise<unknown>;
 }
 
-/** Moving a shared file to another project, or to another workspace where you can edit. */
-export function MoveDialog({ api, files, file, onClose, onMoved }: MoveDialogProps) {
+/** Moving shared files to another project, or to another workspace where you can edit. */
+export function MoveDialog({ api, files, moving, note, onClose, onMove }: MoveDialogProps) {
+  const many = moving.length > 1;
+  const from = moving[0] as MoveDialogProps['moving'][number];
+  /** Where they all are now, as far as it is the same place. */
+  const file = { ...from, projectId: moving.every((other) => other.projectId === from.projectId) ? from.projectId : null };
+  const together = moving.every((other) => other.workspaceId === from.workspaceId);
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
   const [workspaceId, setWorkspaceId] = useState(file.workspaceId);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -419,12 +428,8 @@ export function MoveDialog({ api, files, file, onClose, onMoved }: MoveDialogPro
     event.preventDefault();
     setBusy(true);
     setError(null);
-    void files
-      .moveFile(file.id, { workspaceId, projectId: projectId || null })
-      .then((moved) => {
-        onMoved(moved);
-        onClose();
-      })
+    void onMove({ workspaceId, projectId: projectId || null })
+      .then(onClose)
       .catch((cause: unknown) => {
         setError(errorMessage(cause));
         setBusy(false);
@@ -432,12 +437,12 @@ export function MoveDialog({ api, files, file, onClose, onMoved }: MoveDialogPro
   };
 
   return (
-    <Dialog title={`Move “${file.name}”`} onClose={onClose} width={400}>
+    <Dialog title={many ? `Move ${moving.length} files` : `Move “${file.name}”`} onClose={onClose} width={400}>
       <form className="flex flex-col gap-3" onSubmit={submit}>
         <label className="flex flex-col gap-1">
           <span className="text-dim">Workspace</span>
           <select className="ev-field" value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
-            {!workspaces?.some((workspace) => workspace.id === file.workspaceId) && <option value={file.workspaceId}>Its current workspace</option>}
+            {!workspaces?.some((workspace) => workspace.id === file.workspaceId) && <option value={file.workspaceId}>{!many ? 'Its current workspace' : together ? 'Their current workspace' : `The workspace of “${file.name}”`}</option>}
             {workspaces?.map((workspace) => (
               <option key={workspace.id} value={workspace.id}>
                 {workspace.name}
@@ -456,7 +461,8 @@ export function MoveDialog({ api, files, file, onClose, onMoved }: MoveDialogPro
             ))}
           </select>
         </label>
-        {workspaceId !== file.workspaceId && <p className="m-0 text-[11.5px] text-dim">Members of the new workspace will have access; members of its current one will lose the access the workspace gave them.</p>}
+        {(workspaceId !== file.workspaceId || !together) && <p className="m-0 text-[11.5px] text-dim">Members of the new workspace will have access; members of its current one will lose the access the workspace gave them.</p>}
+        {note && <p className="m-0 text-[11.5px] text-dim">{note}</p>}
         {error && (
           <p role="alert" className="m-0 text-danger">
             {error}

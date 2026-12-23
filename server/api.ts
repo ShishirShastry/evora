@@ -16,7 +16,8 @@
  * (`ListedDoc`: `mainId` and `branches`).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { scopeOf, withoutNotes } from './sharing.ts';
+import { prototypeScope } from './prototype-scope.ts';
+import { scopeOf, takesPart } from './sharing.ts';
 import { createHash } from 'node:crypto';
 import { createReadStream, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -1029,7 +1030,11 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
     route('GET', '/api/documents/:id/registers', (ctx, params) => {
       const { doc, role } = docOf(ctx, params.id as string);
       const registers = store.registersSince(doc.id, 0);
-      return { seq: doc.seq, registers: scopeOf(store, doc, ctx.who, role) === 'prototype' ? withoutNotes(registers) : registers };
+      if (scopeOf(store, doc, ctx.who, role) !== 'prototype') return { seq: doc.seq, registers };
+      // Only what the prototype can reach, from the frame the link names too; as of 0, since it is not the whole document (see hub.ts).
+      const start = new URL(ctx.req.url ?? '/', 'http://x').searchParams.get('start') ?? undefined;
+      const scope = prototypeScope(registers, start);
+      return { seq: 0, registers: registers.filter((register) => scope.has(register.k)) };
     }),
 
     // ---- images
@@ -1087,7 +1092,11 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
 
     // ---- comments
 
-    route('GET', '/api/documents/:id/threads', (ctx, params) => store.threadsOf(docOf(ctx, params.id as string).doc.id)),
+    route('GET', '/api/documents/:id/threads', (ctx, params) => {
+      const { doc, role } = docOf(ctx, params.id as string);
+      const threads = store.threadsOf(doc.id);
+      return scopeOf(store, doc, ctx.who, role) === 'prototype' ? threads.filter((thread) => takesPart(thread, ctx.who)) : threads;
+    }),
 
     route('POST', '/api/documents/:id/threads', async (ctx, params) => {
       const { doc } = docOf(ctx, params.id as string);

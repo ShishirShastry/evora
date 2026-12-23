@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import type { DocInfo } from '../../collab/protocol';
-import { BranchList, BranchToggle, useOpenBranches, type BranchRow } from '../files/parts';
+import { BranchList, BranchToggle, SelectBox, useOpenBranches, type BranchRow, type FileSelection } from '../files/parts';
 import { TextEdit } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
@@ -19,7 +19,10 @@ function hueOf(id: string): number {
 
 interface DocGridProps {
   docs: DocInfo[];
-  onOpen: (doc: DocInfo) => void;
+  /** A click on a card (with the event, for one with Ctrl or Shift that chooses it). */
+  onOpen: (doc: DocInfo, event: MouseEvent) => void;
+  /** Which cards are chosen, when several can be. */
+  selection?: FileSelection;
   /** The actions of a card's menu. */
   menuFor: (doc: DocInfo, rename: () => void) => MenuItem[];
   onRename: (doc: DocInfo, name: string) => void;
@@ -34,7 +37,7 @@ function defaultBranches(): BranchRow[] {
 }
 
 /** Shared documents as cards, like the files on this device, with the owner's avatar on each. */
-export function DocGrid({ docs, onOpen, menuFor, onRename, label, branchesOf = defaultBranches }: DocGridProps) {
+export function DocGrid({ docs, onOpen, menuFor, onRename, label, selection, branchesOf = defaultBranches }: DocGridProps) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [isOpen, toggle, prefix] = useOpenBranches();
@@ -53,7 +56,7 @@ export function DocGrid({ docs, onOpen, menuFor, onRename, label, branchesOf = d
           return (
             <li
               key={doc.id}
-              className="group relative flex flex-col rounded-[12px] bg-panel shadow-[var(--ev-shadow-panel)] transition-[translate,box-shadow] duration-150 ease-[var(--ev-ease)] hover:-translate-y-0.5 hover:shadow-[var(--ev-shadow-pop)]"
+              className={`group relative flex flex-col rounded-[12px] ${selection?.has(doc.id) ? 'bg-selected' : 'bg-panel'} shadow-[var(--ev-shadow-panel)] transition-[translate,box-shadow] duration-150 ease-[var(--ev-ease)] hover:-translate-y-0.5 hover:shadow-[var(--ev-shadow-pop)]`}
               onContextMenu={(event) => {
                 event.preventDefault();
                 openMenu(doc, event.clientX, event.clientY);
@@ -82,6 +85,7 @@ export function DocGrid({ docs, onOpen, menuFor, onRename, label, branchesOf = d
                   Shared
                 </span>
               </div>
+              {selection && <SelectBox id={doc.id} name={doc.name} selection={selection} className="absolute left-3.5 top-3.5 z-10" />}
               <div className="flex min-h-[50px] items-center gap-1 py-1.5 pl-3 pr-1.5">
                 {renaming === doc.id ? (
                   <div className="min-w-0 flex-1">
@@ -101,7 +105,7 @@ export function DocGrid({ docs, onOpen, menuFor, onRename, label, branchesOf = d
                     type="button"
                     className="flex min-w-0 flex-1 cursor-pointer flex-col items-start justify-center gap-0.5 border-0 bg-transparent p-0 text-left after:absolute after:inset-0 after:rounded-[12px] after:transition-shadow after:duration-150 focus-visible:!outline-none focus-visible:after:shadow-[0_0_0_2px_var(--ev-ring)]"
                     aria-label={`Open ${doc.name}`}
-                    onClick={() => onOpen(doc)}
+                    onClick={(event) => onOpen(doc, event)}
                   >
                     <span className="max-w-full truncate text-[12.5px] font-medium text-ink">{doc.name}</span>
                     <span className="flex max-w-full items-center gap-1 truncate text-[11px] text-dim">

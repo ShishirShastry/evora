@@ -9,7 +9,8 @@
  * the value of every register (without clocks), as gzipped JSON. Versions are
  * named (made by someone, with a name and a description) or automatic (made
  * by the server: when a document changes again after `autoVersions.intervalMs`
- * since its last version, or after `autoVersions.everyChanges` changes).
+ * since its last version, or after `autoVersions.everyChanges` changes; not
+ * while the document's first content is still arriving, see `checkpointIfDue`).
  * Automatic ones are thinned out as they age: all of the last day, then the
  * last of each day for 30 days, then the last of each week. Named ones are kept.
  *
@@ -41,7 +42,7 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { canEdit, parseKey, type Register, type StoredRegister, type UserRef } from '../src/collab/protocol.ts';
+import { canEdit, parseKey, wins, type Register, type StoredRegister, type UserRef } from '../src/collab/protocol.ts';
 import type { ApiExtension, ApiKit, Ctx } from './api.ts';
 import { mergeRefusal, recordMerge, reviewStatusOf, type ReviewStatus } from './reviews.ts';
 import { TRASH_WORKSPACE, newId, now, type BranchFields, type DocRow, type FileBranch, type Identity, type Store } from './store.ts';
@@ -54,6 +55,10 @@ export const autoVersions = {
   intervalMs: 10 * 60 * 1000,
   /** So does a change arriving after this many changes since its last version. */
   everyChanges: 1000,
+  /** ... but no sooner than this after the last automatic one, or many people editing a large file would have the server do little else. */
+  everyChangesMinMs: 10 * 1000,
+  /** A document without a version yet, given only new things within this long of its last change, is still being filled. */
+  settleMs: 5 * 1000,
   /** The time, as milliseconds. */
   now: (): number => Date.now(),
 };
@@ -416,16 +421,41 @@ function pruneVersions(store: Store, docId: string, nowMs: number): void {
  * Before a change is merged into a document: makes an automatic version of it
  * as it is, when it has changed since its last version and that was long
  * enough ago, or enough changes ago.
+ *
+ * A file shared or brought in over the live connection arrives as many
+ * thousands of changes in a row, and a version of the whole after every
+ * thousand would take far longer than the file itself. So the number of
+ * changes does not count while a document that has no version yet is being
+ * filled (`filling`). That is told from the changes themselves, not from
+ * anything the client says, so nothing needs to be finished or taken back
+ * when the sharing is interrupted: the first change after a pause, the first
+ * one that replaces anything already there, and any change once `intervalMs`
+ * has passed are preceded by a version as always.
  */
-export function checkpointIfDue(store: Store, docId: string): VersionInfo | null {
+export function checkpointIfDue(store: Store, docId: string, ops: readonly Register[] = []): VersionInfo | null {
   const doc = store.docById(docId);
   if (!doc || Number(doc.seq) === 0) return null;
-  const last = store.one<{ seq: number; created_ms: number }>(`SELECT seq, created_ms FROM versions WHERE doc_id = ? ORDER BY created_ms DESC, rowid DESC LIMIT 1`, docId);
+  const last = store.one<{ seq: number; kind: VersionKind; created_ms: number }>(`SELECT seq, kind, created_ms FROM versions WHERE doc_id = ? ORDER BY created_ms DESC, rowid DESC LIMIT 1`, docId);
   const lastSeq = last ? Number(last.seq) : 0;
   const lastMs = last ? Number(last.created_ms) : Date.parse(doc.created_at);
   if (Number(doc.seq) <= lastSeq) return null;
-  const due = autoVersions.now() - lastMs >= autoVersions.intervalMs || Number(doc.seq) - lastSeq >= autoVersions.everyChanges;
-  return due ? recordVersion(store, doc, 'auto', '', '', null) : null;
+  const age = autoVersions.now() - lastMs;
+  if (age < autoVersions.intervalMs) {
+    if (Number(doc.seq) - lastSeq < autoVersions.everyChanges) return null;
+    if (last ? last.kind === 'auto' && age < autoVersions.everyChangesMinMs : filling(store, doc, ops)) return null;
+  }
+  return recordVersion(store, doc, 'auto', '', '', null);
+}
+
+/** Whether these changes only go on filling a new document: they follow closely on the last ones and replace nothing in it (its name aside). */
+function filling(store: Store, doc: DocRow, ops: readonly Register[]): boolean {
+  if (autoVersions.now() - Date.parse(doc.updated_at) >= autoVersions.settleMs) return false;
+  return ops.every((op) => {
+    if (op.k === 'd:name') return true;
+    const held = store.register(doc.id, op.k);
+    // Something sent again after the connection was lost is there already, and changes nothing.
+    return !held || !wins(op, held);
+  });
 }
 
 /** Sets registers of a document to values, with the server's clock (so they win), and passes them on to everyone connected. */
@@ -508,8 +538,8 @@ export function setup(store: Store): void {
   store.addDocHooks({
     // Every change to a document goes through `applyRegisters` (the live connection, renames over HTTP, restores and merges):
     // an automatic version is made first when one is due, in the same transaction.
-    beforeApply: (docId) => {
-      checkpointIfDue(store, docId);
+    beforeApply: (docId, ops) => {
+      checkpointIfDue(store, docId, ops);
       seqBefore.set(docId, Number(store.docById(docId)?.seq ?? 0));
     },
     // Publishing a library records a named version, so what each library version held can be looked at and restored.

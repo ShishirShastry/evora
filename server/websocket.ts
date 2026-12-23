@@ -4,6 +4,16 @@
  * binary, messages in fragments, close, ping and pong, lengths in 7, 16 or 64
  * bits) and writing the server's frames (never masked). No extensions are
  * offered, so frames never carry compressed data.
+ *
+ * Frames are written to the socket in groups. A busy document sends every
+ * person hundreds of small messages a second, and a system call for each is
+ * most of what the server does then; so a frame that comes within
+ * WRITE_INTERVAL_MS of the connection's last write waits for the rest of that
+ * interval and goes out with whatever else came meanwhile, in order. A frame
+ * after a quiet moment is written at once, so a message on its own is not
+ * delayed. Nothing is ever sent out of order, a large message and a close
+ * frame take everything waiting before them along at once, and what waits
+ * counts towards the limit on how far a peer may fall behind.
  */
 import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -147,6 +157,35 @@ class ByteQueue {
   }
 }
 
+/** The least time between two grouped writes to one connection: the longest a frame waits. About one frame of a screen. */
+export const WRITE_INTERVAL_MS = 16;
+/** A frame this large is not copied into a group: it is written as it is, after what waits. */
+const LARGE_PAYLOAD_BYTES = 16 * 1024;
+/** A group that has grown to this is written without waiting for its time. */
+const MAX_GROUP_BYTES = 64 * 1024;
+
+/** A text message made ready to send, so that one sent to a whole room is encoded once. */
+export interface PreparedText {
+  readonly header: Buffer;
+  readonly payload: Buffer;
+}
+
+export function prepareText(text: string): PreparedText {
+  const payload = Buffer.from(text, 'utf8');
+  return { header: frameHeader(OP_TEXT, payload.length), payload };
+}
+
+/** The connections with frames waiting, all written by one timer. */
+const waiting = new Set<WebSocketConnection>();
+let writeTimer: ReturnType<typeof setTimeout> | null = null;
+
+function writeWaiting(): void {
+  writeTimer = null;
+  const due = [...waiting];
+  waiting.clear();
+  for (const conn of due) conn.flush();
+}
+
 export interface ConnectionOptions {
   /** The largest message accepted, in bytes; a larger one closes the connection with 1009. */
   maxMessageBytes: number;
@@ -185,6 +224,10 @@ export class WebSocketConnection {
   private closeCode = CLOSE_ABNORMAL;
   private closeReason = '';
   private failed = false;
+  /** Frames not yet given to the socket, in order, and their size. */
+  private group: Buffer[] = [];
+  private groupBytes = 0;
+  private lastWrite = Number.NEGATIVE_INFINITY;
 
   /** The largest message accepted now; the hub lowers it until a connection has said who it is. */
   maxMessageBytes: number;
@@ -205,7 +248,12 @@ export class WebSocketConnection {
 
   /** Sends a text message. */
   send(text: string): void {
-    this.write(OP_TEXT, Buffer.from(text, 'utf8'));
+    this.sendPrepared(prepareText(text));
+  }
+
+  /** Sends a text message made with `prepareText`. */
+  sendPrepared(message: PreparedText): void {
+    if (this.state === 'open') this.queueFrame(message.header, message.payload);
   }
 
   sendBinary(bytes: Buffer): void {
@@ -236,16 +284,44 @@ export class WebSocketConnection {
     this.finish();
   }
 
+  /** Writes every frame waiting to the socket, in one piece. */
+  flush(): void {
+    waiting.delete(this);
+    if (this.group.length === 0) return;
+    const bytes = this.group.length === 1 ? (this.group[0] as Buffer) : Buffer.concat(this.group, this.groupBytes);
+    this.group = [];
+    this.groupBytes = 0;
+    this.lastWrite = performance.now();
+    if (!this.socket.destroyed && !this.socket.writableEnded) this.socket.write(bytes);
+  }
+
   private write(opcode: number, payload: Buffer): void {
-    if (this.state === 'closed' || (this.state === 'closing' && opcode !== OP_CLOSE) || this.socket.destroyed) return;
-    const header = frameHeader(opcode, payload.length);
-    if (payload.length < 16 * 1024) this.socket.write(Buffer.concat([header, payload]));
-    else {
-      this.socket.write(header);
+    if (this.state === 'closed' || (this.state === 'closing' && opcode !== OP_CLOSE)) return;
+    this.queueFrame(frameHeader(opcode, payload.length), payload);
+    // Nothing comes after a close frame, and the connection may be ended right after it.
+    if (opcode === OP_CLOSE) this.flush();
+  }
+
+  private queueFrame(header: Buffer, payload: Buffer): void {
+    if (this.socket.destroyed || this.socket.writableEnded) return;
+    this.group.push(header);
+    this.groupBytes += header.length;
+    if (payload.length >= LARGE_PAYLOAD_BYTES) {
+      // Both in one system call; the payload itself is not copied.
+      this.socket.cork();
+      this.flush();
       this.socket.write(payload);
+      this.socket.uncork();
+    } else {
+      this.group.push(payload);
+      this.groupBytes += payload.length;
+      if (this.groupBytes >= MAX_GROUP_BYTES || performance.now() - this.lastWrite >= WRITE_INTERVAL_MS) this.flush();
+      else {
+        waiting.add(this);
+        writeTimer ??= setTimeout(writeWaiting, WRITE_INTERVAL_MS);
+      }
     }
-    const buffered = (this.socket as Duplex & { writableLength: number }).writableLength;
-    if (buffered > (this.options.maxBufferedBytes ?? 256 * 1024 * 1024)) this.terminate();
+    if (this.socket.writableLength + this.groupBytes > (this.options.maxBufferedBytes ?? 256 * 1024 * 1024)) this.terminate();
   }
 
   /** Fails the connection (RFC 6455 §7.1.7): a close frame with the reason, then the end. */
@@ -255,6 +331,7 @@ export class WebSocketConnection {
     this.closeCode = code;
     this.closeReason = reason;
     this.state = 'closing';
+    this.flush();
     this.socket.end();
   }
 
@@ -263,7 +340,8 @@ export class WebSocketConnection {
     this.state = 'closed';
     if (this.closeTimer) clearTimeout(this.closeTimer);
     this.fragments = [];
-    // Let what was written (a close frame) go out before the socket is let go.
+    // Let what was sent (a close frame) go out before the socket is let go.
+    this.flush();
     if (!this.socket.destroyed) {
       const socket = this.socket as Socket;
       if (typeof socket.destroySoon === 'function') socket.destroySoon();
@@ -370,6 +448,7 @@ export class WebSocketConnection {
       this.closeReason = reason;
     }
     this.state = 'closing';
+    this.flush();
     this.socket.end();
     if (this.closeTimer) clearTimeout(this.closeTimer);
     this.closeTimer = setTimeout(() => this.terminate(), this.options.closeTimeoutMs ?? 5000);

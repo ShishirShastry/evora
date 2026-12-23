@@ -173,6 +173,7 @@ export function EmailSettingsDialog({ onClose, api = defaultApi }: { onClose: ()
               <input type="checkbox" className="mt-[3px]" checked={status.mentionEmails} disabled={busy || !status.mail} onChange={(event) => toggle(event.target.checked)} />
               <span>Email me when someone mentions me in a comment</span>
             </label>
+            <p className="m-0 text-dim">This also covers branches you are asked to review, and the answers to reviews you asked for.</p>
             {!status.mail && <p className="m-0 text-dim">This server does not send email, so nothing is sent whatever this says.</p>}
             {status.mail && !status.verified && <p className="m-0 text-dim">Emails go only to a confirmed address: confirm {status.email} from the link we sent.</p>}
             {status.mail && status.verified && <p className="m-0 text-dim">Emails go to {status.email}. Mentions still show in your notifications either way.</p>}

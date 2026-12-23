@@ -228,7 +228,7 @@ Evora keeps versions of your files so you can look back, compare and restore.
 
 Open the history with the clock button in the file header, or **Main menu ▸ Version history ▸ Show version history**.
 
-**Automatic versions.** For files on this device, Evora saves a version when you open a file that changed since its last version, and every 10 minutes while it changes. For shared files, the server saves a version when changes arrive 10 minutes or 1,000 changes after the last one. Older automatic versions are thinned out: all of the last day are kept, then one a day for 30 days, then one a week.
+**Automatic versions.** For files on this device, Evora saves a version when you open a file that changed since its last version, and every 10 minutes while it changes. For shared files, the server saves a version when changes arrive 10 minutes or 1,000 changes after the last one. While a file is first being shared it saves none until the file has arrived, and many changes in a row make one at most every 10 seconds. Older automatic versions are thinned out: all of the last day are kept, then one a day for 30 days, then one a week.
 
 **Named versions.** Choose **Version history ▸ Save to version history…** (**Shift+Shift+S**) and give the version a title and a description. Named versions are always kept.
 
@@ -1036,7 +1036,7 @@ A workspace holds shared files and projects. Invite people by email, or with an 
 | **Can edit** | Change the design, and invite people (but not make owners). |
 | **Can view** | Look and comment, but not change the design. |
 
-**Email.** When the server's owner has given it a mail server (see the [self-hosting guide](self-hosting.md#sending-email)), Evora emails invitations and @mentions, and asks each person to confirm their address with a link (a notice with **Resend** shows until it is confirmed). An email invitation is then taken up only by an account that has confirmed that address. You can turn mention emails off from the account menu. Without a mail server, no email is sent: an email invitation waits until someone signs up with that address, and addresses are not confirmed, so it goes to whoever signs up with it first. Invite links work at once either way.
+**Email.** When the server's owner has given it a mail server (see the [self-hosting guide](self-hosting.md#sending-email)), Evora emails invitations, @mentions, branches you are asked to review and the answers to reviews you asked for, and asks each person to confirm their address with a link (a notice with **Resend** shows until it is confirmed). An email invitation is then taken up only by an account that has confirmed that address. You can turn the emails about mentions and reviews off from the account menu. Without a mail server, no email is sent: an email invitation waits until someone signs up with that address, and addresses are not confirmed, so it goes to whoever signs up with it first. Invite links work at once either way.
 
 ### Sharing and links
 
@@ -1056,7 +1056,7 @@ If your access is taken away while the file is open, a message covers it. Change
 
 **Sharing controls** (owners and editors, under the link in the Share dialog; free for every file):
 
-- **The link opens: The prototype only.** People who open the link see the prototype, not the file (they can still comment). People invited to the file are not limited.
+- **The link opens: The prototype only.** People who open the link see the prototype, not the file (they can still comment). Only the pages the prototype can reach, and what those use, are sent to them, without notes or other people’s comments. People invited to the file are not limited.
 - **Password.** Type one and choose **Set**: whoever opens the link gives it once. **Change** asks everyone again; **Remove** takes it away. Wrong passwords are limited (10 per person in 15 minutes).
 - **Link expires.** Pick a date and time; after it the link opens nothing (and people who had it open only through the link are disconnected). **Never** takes the date away.
 - **Viewers can't copy, export or use Dev Mode.** For viewers of the file, copying, **Copy as**, **Export**, the Export sections, saving a copy and the **Inspect** tab are off, and the server refuses them the developer API and duplicating.

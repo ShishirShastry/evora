@@ -153,15 +153,18 @@ export function releaseHandOver(docId: string): number | null {
  * was closed) are part of what is shown. Rejects with a `LiveError` whose
  * status is the server's when it refuses (401, 403, 404), and 0 when it cannot
  * be reached and nothing is kept.
+ *
+ * Someone who may open only the file's prototype gets the pages it can reach
+ * from its flows; `startId` is the frame a link starts on, so that its page is among them.
  */
-export async function loadSharedDocument(docId: string, auth: LiveAuth, deps: LiveDeps = {}): Promise<{ doc: Document; seq: number; fromCache: boolean }> {
+export async function loadSharedDocument(docId: string, auth: LiveAuth, deps: LiveDeps = {}, startId?: string): Promise<{ doc: Document; seq: number; fromCache: boolean }> {
   const fetchFn = deps.fetch ?? globalThis.fetch.bind(globalThis);
   const offline = deps.offline === undefined ? defaultOfflineStore() : deps.offline;
   const apiBase = deps.apiBase ?? API_BASE;
 
   let remote: { seq: number; registers: Register[] } | null = null;
   try {
-    const response = await fetchFn(`${documentPath(apiBase, docId)}/registers`, { headers: authHeaders(auth) });
+    const response = await fetchFn(`${documentPath(apiBase, docId)}/registers${startId ? `?start=${encodeURIComponent(startId)}` : ''}`, { headers: authHeaders(auth) });
     if (response.ok) remote = (await response.json()) as { seq: number; registers: Register[] };
     else if (response.status < 500) throw new LiveError(response.status, await errorText(response));
   } catch (error) {

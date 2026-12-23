@@ -676,7 +676,7 @@ routes exist either way; `mail` in the answer says which.
 - **`resend`** makes a new link and sends it; older links stop working. `409`
   when email is off or the address is confirmed already; `429` beyond 5 in 15
   minutes.
-- **`PATCH`**: `mentionEmails` turns the emails about mentions off or on (the
+- **`PATCH`**: `mentionEmails` turns the emails about mentions and branch reviews off or on (the
   notification in the app is not affected). `email` changes the account's
   address (up to 254 characters, lower-cased); it needs the account's current
   `password` when it has one (`403` otherwise, `429` after 10 wrong ones), and
@@ -685,8 +685,10 @@ routes exist either way; `mail` in the answer says which.
   confirmed. With email off, changing the address takes up no invitations.
 - **What is sent.** Invitations to a workspace or a file by email (to the
   address, whether or not it has an account), mentions in comments (to the
-  mentioned person's confirmed address, unless `mentionEmails` is false), and
-  the links above. Sending happens in the background and never delays an
+  mentioned person's confirmed address, unless `mentionEmails` is false),
+  being asked to review a branch and the answers to a review (to the reviewers,
+  and to whoever asked or made the branch, under the same conditions), and the
+  links above. Sending happens in the background and never delays an
   answer.
 
 ### Workspaces and members
@@ -800,6 +802,12 @@ routes exist either way; `mail` in the answer says which.
   (read and start), `…/reads`, `…/branch`, `…/sharing`, favourites and
   recents; everything else on the file answers `403 "This link opens the
   prototype only"`. Members of the file or its workspace are not limited.
+  `…/registers` then holds only what the prototype can reach: whole pages with a
+  flow and those its interactions lead to, the components, images, styles and
+  variables they use, and the page of the frame named by `?start=<frame ID>`. Speaker notes,
+  notes for developers and the published library are left out, `seq` is `0`, and
+  `…/threads` holds only threads the person wrote in. The live connection gives
+  the same, with changes a moment later.
 - **Passwords and expiry** apply to the link only. Before the password is given
   (`unlock`) or after `expiresAt`, the link gives nothing (`403` as for no
   access); open live connections that held access only through it are closed.
@@ -931,7 +939,8 @@ written as 64 lowercase hex characters.
 
 Versions are saved copies of a shared document. The server also makes
 automatic ones: before a change that arrives 10 minutes or more after the last
-version, or 1000 changes after it. Automatic versions are thinned out as they
+version, or 1000 changes after it (at most one every 10 seconds, and none while
+a new document's first content is still arriving). Automatic versions are thinned out as they
 age (all of the last day, one a day for 30 days, then one a week); named ones
 are kept. A document's versions stay after the document is deleted, as a
 backup.
