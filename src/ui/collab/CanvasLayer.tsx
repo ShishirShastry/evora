@@ -6,9 +6,11 @@ import { screenToWorld, worldToScreen } from '../../engine/viewport';
 import { readerOn } from '../../state/reader';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { Avatar, inkOn } from './Avatar';
-import { CommentComposer, ThreadView } from './Comments';
+import { CommentComposer, PinFace, ThreadView } from './Comments';
 import { useCollab, useCollabState } from './CollabContext';
-import { cursorOnScreen, followViewport, pinAt, selectionOutlines, threadAnchor, viewportPresence } from './geometry';
+import { areaOf, cursorOnScreen, followViewport, pinArea, pinAt, rectOf, selectionOutlines, threadAnchor, viewportPresence } from './geometry';
+import { besideComment, COMMENT_CURSOR, CommentArea } from './CommentArea';
+import type { Rect } from '../../core';
 import { useAccount, useGuest } from './hooks';
 import { plainBody, type Mentionable } from './mentions';
 import { clusterPins, isUnread } from './commentList';
@@ -26,11 +28,6 @@ const PIN_DRAG_PX = 4;
 /** How often presence is sent at most, in milliseconds. */
 const PRESENCE_MS = 50;
 const POPOVER_WIDTH = 300;
-
-/** The Comment tool's pointer: a speech bubble whose tip is the place clicked. */
-const COMMENT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M2 22V12a10 10 0 1 1 10 10z" fill="#0d99ff" stroke="#fff" stroke-width="1.5"/><path d="M8 12h8M12 8v8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>',
-)}") 2 22, crosshair`;
 
 /**
  * What collaboration draws over the canvas, as DOM laid over the canvas
@@ -72,6 +69,12 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
   const lastPointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dismissedAsks, setDismissedAsks] = useState<string[]>([]);
   const [dragging, setDragging] = useState<{ id: string; x: number; y: number } | null>(null);
+  /** The rectangle being drawn with the Comment tool, in pixels. */
+  const [band, setBand] = useState<Rect | null>(null);
+  /** The pin pointed at or with the focus: its area is shown. */
+  const [pointed, setPointed] = useState<string | null>(null);
+  /** An area being moved or resized, on the page. */
+  const [editing, setEditing] = useState<{ id: string; rect: Rect } | null>(null);
   const account = useAccount();
   const guest = useGuest();
   const meId = you?.user.id ?? account?.user.id ?? guest?.guest.id ?? null;
@@ -132,12 +135,20 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
     };
   }, [host, session, store]);
 
-  // ------------------------------------------------------------ the Comment tool: a click on the canvas places a comment
+  // ------------------------------------------------------------ the Comment tool: a click on the canvas places a comment, dragging one on an area
   useEffect(() => {
     const element = host.current;
     if (!element) return;
     let spaceDown = false;
-    let took: number | null = null;
+    /** The press under way with the Comment tool, from where on the canvas. */
+    let took: { id: number; x: number; y: number; area: Rect | null } | null = null;
+    const drop = (): void => {
+      took = null;
+      setBand(null);
+      window.removeEventListener('pointermove', onDrag, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', drop, true);
+    };
     const onDown = (event: PointerEvent): void => {
       const state = session.store.getState();
       const onCanvas = event.target instanceof HTMLCanvasElement;
@@ -150,17 +161,34 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
       if (!onCanvas || event.button !== 0 || spaceDown) return;
       event.stopPropagation();
       event.preventDefault();
-      took = event.pointerId;
       const rect = element.getBoundingClientRect();
-      const editor = store.getState();
-      // On the layer under the click, when there is one, so that the comment follows it.
-      session.setDraft(pinAt(editor.doc, editor.pageId, editor.viewport, { x: event.clientX - rect.left, y: event.clientY - rect.top }));
+      took = { id: event.pointerId, x: event.clientX - rect.left, y: event.clientY - rect.top, area: null };
+      session.setDraft(null);
+      window.addEventListener('pointermove', onDrag, true);
+      window.addEventListener('pointerup', onUp, true);
+      window.addEventListener('pointercancel', drop, true);
+    };
+    const onDrag = (event: PointerEvent): void => {
+      if (took?.id !== event.pointerId) return;
+      const rect = element.getBoundingClientRect();
+      const now = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      if (!took.area && Math.hypot(now.x - took.x, now.y - took.y) < PIN_DRAG_PX) return;
+      took.area = rectOf(took, now);
+      setBand(took.area);
     };
     const onUp = (event: PointerEvent): void => {
-      if (took === event.pointerId) {
-        took = null;
-        event.stopPropagation();
-      }
+      if (took?.id !== event.pointerId) return;
+      event.stopPropagation();
+      const { x, y, area } = took;
+      drop();
+      const editor = store.getState();
+      const { zoom } = editor.viewport;
+      // On the layer under the click or the area, when there is one, so that the comment follows it.
+      session.setDraft(
+        area && area.width >= 1 && area.height >= 1
+          ? pinArea(editor.doc, editor.pageId, { ...screenToWorld(editor.viewport, area), width: area.width / zoom, height: area.height / zoom })
+          : pinAt(editor.doc, editor.pageId, editor.viewport, { x, y }),
+      );
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.code === 'Space') spaceDown = true;
@@ -180,6 +208,10 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
           return;
         }
       }
+      if (event.key === 'Escape' && took) {
+        drop();
+        return;
+      }
       if (event.key === 'Escape' && !typing) {
         if (state.draft || state.openThreadId) session.store.setState({ draft: null, openThreadId: null });
         else if (state.commentMode) session.setCommentMode(false);
@@ -196,12 +228,11 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
       if (event.code === 'Space') spaceDown = false;
     };
     element.addEventListener('pointerdown', onDown, true);
-    element.addEventListener('pointerup', onUp, true);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     return () => {
       element.removeEventListener('pointerdown', onDown, true);
-      element.removeEventListener('pointerup', onUp, true);
+      drop();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
@@ -285,10 +316,16 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
   const followers = spotlighting ? followerCount(peers, you?.clientId ?? null) : 0;
   const open = openId ? threads[openId] : undefined;
   const pinScreen = (thread: Pick<Thread, 'pageId' | 'x' | 'y' | 'nodeId'>) => worldToScreen(viewport, threadAnchor(doc, thread));
-  const popoverAt = (point: { x: number; y: number }): { left: number; top: number } => ({
-    left: Math.max(8, Math.min(point.x + 22, size.width - POPOVER_WIDTH - 8)),
-    top: Math.max(8, Math.min(point.y - 28, size.height - 200)),
-  });
+  /** A thread as it is while its pin is dragged or its area changed. */
+  const placed = (thread: Thread): Thread =>
+    dragging?.id === thread.id ? { ...thread, ...screenToWorld(viewport, dragging), nodeId: null } : editing?.id === thread.id ? { ...thread, ...editing.rect, nodeId: null } : thread;
+  /** The area of a thread, or of the comment being written, on the canvas. */
+  const areaScreen = (thread: Pick<Thread, 'pageId' | 'x' | 'y' | 'nodeId' | 'width' | 'height'>): Rect | null => {
+    const area = areaOf(thread);
+    return area && { ...pinScreen(thread), width: area.width * viewport.zoom, height: area.height * viewport.zoom };
+  };
+  const popoverAt = (thread: Parameters<typeof areaScreen>[0]): { left: number; top: number } => besideComment(pinScreen(thread), areaScreen(thread), size, POPOVER_WIDTH);
+  const mayEdit = (thread: Thread): boolean => role === 'owner' || role === 'editor' || thread.comments[0]?.author.id === meId;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden" aria-label="Collaboration" role="group">
@@ -303,8 +340,36 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
         )}
       </svg>
 
+      {/* The areas of the comment that is open, the one pointed at and the one being written; the open one can be changed by who may. */}
+      {onPage
+        .filter((thread) => thread.id === openId || thread.id === pointed || thread.id === dragging?.id)
+        .map((thread) => {
+          const area = areaScreen(placed(thread));
+          if (!area) return null;
+          return (
+            <CommentArea
+              key={thread.id}
+              rect={area}
+              zoom={viewport.zoom}
+              onEdit={
+                thread.id === openId && mayEdit(thread)
+                  ? (rect, done) => {
+                      const view = store.getState().viewport;
+                      const world = { ...screenToWorld(view, rect), width: rect.width / view.zoom, height: rect.height / view.zoom };
+                      setEditing(done ? null : { id: thread.id, rect: world });
+                      if (!done) return;
+                      const { pageId: _, ...pin } = pinArea(store.getState().doc, thread.pageId, world);
+                      void session.moveThread(thread.id, pin).catch(() => undefined);
+                    }
+                  : undefined
+              }
+            />
+          );
+        })}
+      {band && <CommentArea rect={band} zoom={viewport.zoom} />}
+
       {/* Comment pins: drag one to move it; at low zoom, pins close together are one numbered cluster. */}
-      {clusterPins(onPage, (thread) => pinScreen(dragging?.id === thread.id ? { ...thread, ...screenToWorld(viewport, dragging), nodeId: null } : thread), viewport.zoom).map((cluster) => {
+      {clusterPins(onPage, (thread) => pinScreen(placed(thread)), viewport.zoom).map((cluster) => {
         if (cluster.items.length > 1)
           return (
             <button
@@ -342,11 +407,16 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
               background: thread.resolved ? 'var(--ev-field-strong)' : selected ? 'var(--ev-accent)' : 'var(--ev-elevated)',
               outline: unread && !selected ? '2px solid var(--ev-accent)' : undefined,
             }}
+            aria-description={areaOf(thread) ? 'On an area' : undefined}
             aria-label={`Comment by ${first.author.name}${unread ? ' (unread)' : ''}: ${plainBody(first.body)}`}
             title={`${first.author.name}: ${plainBody(first.body).slice(0, 120)}`}
             aria-expanded={selected}
             data-thread={thread.id}
+            onPointerEnter={() => setPointed(thread.id)}
+            onPointerLeave={() => setPointed((id) => (id === thread.id ? null : id))}
+            onBlur={() => setPointed((id) => (id === thread.id ? null : id))}
             onFocus={(event) => {
+              setPointed(thread.id);
               // Reached by keyboard while out of view: the canvas goes to it.
               const layer = event.currentTarget.closest<HTMLElement>('[aria-label="Collaboration"]');
               if (layer) layer.scrollLeft = layer.scrollTop = 0;
@@ -377,8 +447,10 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
                 target.dataset.dragged = 'true';
                 const editor = store.getState();
                 // Dropped on a layer, the comment attaches to it; elsewhere, to the page.
-                const pin = pinAt(editor.doc, editor.pageId, editor.viewport, { x: up.clientX - rect.left, y: up.clientY - rect.top });
-                void session.moveThread(thread.id, { x: pin.x, y: pin.y, nodeId: pin.nodeId }).catch(() => undefined);
+                const at = { x: up.clientX - rect.left, y: up.clientY - rect.top };
+                const area = areaOf(thread);
+                const { pageId: _, ...pin } = area ? pinArea(editor.doc, editor.pageId, { ...screenToWorld(editor.viewport, at), ...area }) : pinAt(editor.doc, editor.pageId, editor.viewport, at);
+                void session.moveThread(thread.id, pin).catch(() => undefined);
               };
               target.addEventListener('pointermove', onMove);
               target.addEventListener('pointerup', onUp);
@@ -393,12 +465,7 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
               session.openThread(selected ? null : thread.id);
             }}
           >
-            <Avatar name={first.author.name} color={first.author.color} picture={first.author.picture} size={22} />
-            {thread.comments.length > 1 && (
-              <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9.5px] font-bold text-white">
-                {thread.comments.length}
-              </span>
-            )}
+            <PinFace thread={thread} />
           </button>
         );
       })}
@@ -442,7 +509,7 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
 
       {/* The open thread, beside its pin. */}
       {open && open.pageId === pageId && (
-        <div className="ev-popover pointer-events-auto absolute" style={{ width: POPOVER_WIDTH, ...popoverAt(pinScreen(open)) }} role="dialog" aria-label="Comment thread">
+        <div className="ev-popover pointer-events-auto absolute" style={{ width: POPOVER_WIDTH, ...popoverAt(placed(open)) }} role="dialog" aria-label="Comment thread">
           <ThreadView
             thread={open}
             meId={meId}
@@ -467,6 +534,7 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
       {/* A new comment being written where the Comment tool was clicked. */}
       {draft && draft.pageId === pageId && (
         <>
+          {areaOf(draft) && <CommentArea rect={areaScreen(draft) as Rect} zoom={viewport.zoom} />}
           <span
             aria-hidden="true"
             className="absolute flex h-7 w-7 items-center justify-center p-0.5 shadow-[var(--ev-shadow-pop)]"
@@ -474,7 +542,7 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
           >
             {me && <Avatar name={me.name} color={me.color} picture={me.picture} size={22} />}
           </span>
-          <div className="ev-popover pointer-events-auto absolute p-2.5" style={{ width: POPOVER_WIDTH, ...popoverAt(pinScreen(draft)) }} role="dialog" aria-label="New comment">
+          <div className="ev-popover pointer-events-auto absolute p-2.5" style={{ width: POPOVER_WIDTH, ...popoverAt(draft) }} role="dialog" aria-label="New comment">
             <CommentComposer
               people={people}
               label="Comment"

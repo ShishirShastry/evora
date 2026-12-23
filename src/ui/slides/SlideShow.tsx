@@ -10,6 +10,7 @@ import { Icon } from '../components/Icon';
 import { copyPrototypeLink, planPrototypeLink, presentOptions } from '../prototype/links';
 import { codeOnStage, PrototypeCode, samePlaces, type StageCode } from '../prototype/PrototypeCode';
 import type { PresentationProps } from '../prototype/PrototypeScreen';
+import { useStageComments } from '../prototype/StageComments';
 import { SoundButton, usePresentedSound } from '../prototype/SoundButton';
 import { sameControls, VideoControls } from '../prototype/VideoControls';
 import { changedLayers, pollsOnStage, PollRunButtons, PollStage, samePollPlaces, useLivePolls, useShowPolls, type PollPlace } from './PollViews';
@@ -29,7 +30,7 @@ const opensOutside = (url: string): boolean => /^(https?:\/\/|mailto:)/i.test(ur
  * by the prototype player, so interactions, motion and videos on them work; a
  * click that finds nothing to do goes to the next slide.
  */
-export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exitLabel, target, offline = false }: PresentationProps & { pageId: NodeId }) {
+export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exitLabel, target, offline = false, comments: access }: PresentationProps & { pageId: NodeId }) {
   const doc = useMemo(() => settlePolls(settleSlideNumbers(opened)), [opened]);
   const deck = useMemo(() => shownSlides(doc, pageId), [doc, pageId]);
   const start = slideOf(doc, startId)?.id ?? deck[0]?.id ?? null;
@@ -85,6 +86,9 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
   const scale = Math.min(room.width / size.width, room.height / size.height);
   // The loop below works out the scale itself, from the size of what it paints: the screen may have changed since React last drew.
   const scaleRef = useRef(scale);
+  const comments = useStageComments({ access: options.hideUi ? undefined : access, doc, player, canvas, root, scale: scaleRef, covered: ended || blank });
+  const commentsRef = useRef(comments);
+  commentsRef.current = comments;
   const roomRef = useRef(room);
   roomRef.current = room;
 
@@ -154,15 +158,19 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
   useEffect(() => {
     const read = createShowKeys();
     const onKey = (event: KeyboardEvent): void => {
+      if (commentsRef.current.onKey(event)) return;
       if (keyIsForControl(event) && !keyForStage(event, player)) return;
       if (event.key === 'Control' || event.key === 'Alt' || event.key === 'Shift' || event.key === 'Meta' || event.key === 'AltGraph') return;
       const { ended: over, blank: black } = state.current;
-      if (!over && !black && player?.key(event.key, event)) {
+      if (!over && !black && !commentsRef.current.on && player?.key(event.key, event)) {
         event.preventDefault();
         return;
       }
       const command = read(event);
-      if (!command) return;
+      if (!command) {
+        if (event.key.toLowerCase() === 'c' && !event.ctrlKey && !event.metaKey && !event.altKey) commentsRef.current.toggle();
+        return;
+      }
       event.preventDefault();
       run(command);
     };
@@ -359,7 +367,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
   const name = doc.nodes[slideId]?.name ?? '';
   const total = steps.total(slideId);
   return (
-    <div ref={root} className={`relative flex h-full items-center justify-center overflow-hidden bg-black ${awake ? '' : 'cursor-none'}`} onClick={(event) => event.target === event.currentTarget && run({ do: 'next' })}>
+    <div ref={root} className={`relative flex h-full items-center justify-center overflow-hidden bg-black ${awake || comments.on ? '' : 'cursor-none'}`} onClick={(event) => event.target === event.currentTarget && !comments.on && run({ do: 'next' })}>
       <p role="status" aria-label="Current slide" className="sr-only">
         {ended ? 'End of the slide show' : `Slide ${number} of ${deck.length}: ${name}${total > 0 ? `, step ${step} of ${total}` : ''}`}
       </p>
@@ -394,10 +402,11 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
           onPointerLeave={() => player.pointerLeave()}
           onWheel={(event) => player.wheel(at(event), event.deltaX / scaleRef.current, event.deltaY / scaleRef.current)}
         />
-        {reading && !blank && !ended && <StageReader player={player} scale={scale} />}
+        {reading && !blank && !ended && <StageReader player={player} scale={scale} instead={comments.on ? comments.commentOn : undefined} />}
         <PrototypeCode layers={codeLayers} scale={scale} />
         <PollStage places={pollPlaces} doc={doc} polls={polls} scale={scale} onShare={target.kind === 'local' ? target.onShare : undefined} />
         <VideoControls controls={videoControls} scale={scale} onCommand={(command) => media.apply(command)} />
+        {comments.surface}
       </div>
       {blank && <div data-blank className="absolute inset-0 bg-black" onClick={() => run({ do: 'next' })} />}
       {ended && (
@@ -432,6 +441,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
             <Icon name="chevronRight" />
           </button>
           <SoundButton sound={sound} />
+          {comments.button}
           <PollRunButtons nodes={pollsOn(doc, slideId)} polls={polls} />
           {offline && (
             <span role="status" aria-label="Offline" title="The server cannot be reached, so this may not be the latest version of the file." className="rounded-[6px] bg-hover px-2 py-0.5 text-[11px] text-dim">
@@ -452,6 +462,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
           </button>
         </header>
       )}
+      {comments.layer}
       {notice && (
         <div role="alert" className="ev-popover absolute left-1/2 top-4 flex w-[min(720px,calc(100%-24px))] -translate-x-1/2 items-center gap-2 py-1.5 pl-3 pr-1.5 text-ink">
           <span className="min-w-0 flex-1 select-text break-words leading-[1.4]">{notice.text}</span>

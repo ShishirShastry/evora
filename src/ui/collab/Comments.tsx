@@ -4,6 +4,7 @@ import { COMMENT_REACTIONS, type Comment, type Thread } from '../../collab/proto
 import { Icon } from '../components/Icon';
 import { PopupMenu, type MenuItem } from '../components/Menu';
 import { Avatar } from './Avatar';
+import { EmojiPicker } from './EmojiPicker';
 import { timeAgo } from './hooks';
 import { decodeBody, encodeBody, insertMention, matchMentions, mentionQueryAt, parseBody, type Mentionable } from './mentions';
 
@@ -199,6 +200,21 @@ export function CommentComposer({ people, label, placeholder, submitLabel, initi
   );
 }
 
+/** What is on a thread's pin: who started it, and how many comments it has. */
+export function PinFace({ thread }: { thread: Thread }) {
+  const author = thread.comments[0]?.author;
+  return (
+    <>
+      {author && <Avatar name={author.name} color={author.color} picture={author.picture} size={22} />}
+      {thread.comments.length > 1 && (
+        <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9.5px] font-bold text-white">
+          {thread.comments.length}
+        </span>
+      )}
+    </>
+  );
+}
+
 interface ThreadViewProps {
   thread: Thread;
   /** The person looking, to tell their own comments. */
@@ -336,7 +352,8 @@ export function ThreadView({ thread, meId, moderate, people, onReply, onResolve,
 
 /** A comment's reactions, each with its count (pressed when this person reacted), and a button to add one. */
 export function Reactions({ comment, meId, onReact }: { comment: Comment; meId: string | null; onReact: (emoji: string) => void }) {
-  const [picking, setPicking] = useState<{ x: number; y: number } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const add = useRef<HTMLButtonElement>(null);
   const reactions = comment.reactions ?? [];
   return (
     <div className="flex flex-wrap items-center gap-1 pt-0.5">
@@ -359,24 +376,24 @@ export function Reactions({ comment, meId, onReact }: { comment: Comment; meId: 
         );
       })}
       <button
+        ref={add}
         type="button"
-        className="flex h-5 items-center rounded-full border border-line bg-transparent px-1.5 text-[11px] text-dim opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+        className={`flex h-5 items-center rounded-full border border-line bg-transparent px-1.5 text-[11px] text-dim transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 ${picking ? '' : 'opacity-0'}`}
         aria-label="Add reaction"
-        aria-haspopup="menu"
-        onClick={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          setPicking({ x: rect.left, y: rect.bottom + 4 });
-        }}
+        aria-haspopup="dialog"
+        aria-expanded={picking}
+        onClick={() => setPicking((open) => !open)}
       >
         +&#x1F642;
       </button>
       {picking && (
-        <PopupMenu
-          x={picking.x}
-          y={picking.y}
-          label="Reactions"
-          onClose={() => setPicking(null)}
-          items={Object.entries(COMMENT_REACTIONS).map(([code, emoji]) => ({ label: `${emoji}  :${code}:`, onSelect: () => onReact(code) }))}
+        <EmojiPicker
+          anchor={add.current}
+          onClose={() => setPicking(false)}
+          onPick={(code) => {
+            setPicking(false);
+            onReact(code);
+          }}
         />
       )}
     </div>

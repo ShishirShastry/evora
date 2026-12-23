@@ -1,11 +1,13 @@
 import { getPageIdOf, getPages, isLayer, type NodeId } from '../../core';
-import type { Thread } from '../../collab/protocol';
+import { useEffect, useState } from 'react';
+import { errorMessage } from '../../collab/api';
+import type { NotifyLevel, NotifySetting, Thread } from '../../collab/protocol';
 import type { EditorStore } from '../../state/editorStore';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { Icon } from '../components/Icon';
 import { Avatar } from './Avatar';
 import { useCollab, useCollabState } from './CollabContext';
-import { centredOn, threadAnchor } from './geometry';
+import { areaOf, centredOn, threadAnchor } from './geometry';
 import { FREE_NOTE, timeAgo } from './hooks';
 import { plainBody } from './mentions';
 import type { CollabSession } from './session';
@@ -20,7 +22,9 @@ export function goToThread(editor: EditorStore, session: CollabSession, thread: 
   }
   if (state.pageId !== thread.pageId) state.setPage(thread.pageId as NodeId);
   const now = editor.getState();
-  const anchor = threadAnchor(now.doc, thread);
+  const at = threadAnchor(now.doc, thread);
+  const area = areaOf(thread);
+  const anchor = area ? { x: at.x + area.width / 2, y: at.y + area.height / 2 } : at;
   if (now.canvasSize.width > 0) now.setViewport(centredOn(anchor, now.viewport, now.canvasSize));
   session.openThread(thread.id);
 }
@@ -50,6 +54,59 @@ function LocalComments({ session }: { session: CollabSession }) {
       </button>
       <p className="m-0 text-[11px] text-faint">{FREE_NOTE}</p>
     </div>
+  );
+}
+
+const LEVELS: { value: NotifyLevel; label: string; note: string }[] = [
+  { value: 'all', label: 'Every comment', note: 'In Evora, and by email if this server sends any.' },
+  { value: 'mentions', label: 'Mentions and answers to me', note: 'In Evora, and by email if this server sends any.' },
+  { value: 'none', label: 'Nothing', note: 'No comment in this file is told to you, not even one that mentions you.' },
+];
+
+/** What this person is told of the file's comments. Nothing is shown with a server that has no such setting. */
+function NotifyLevelField() {
+  const session = useCollab();
+  const { api, docId } = session;
+  const [setting, setSetting] = useState<NotifySetting | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!docId || typeof api.notifySetting !== 'function') return;
+    let current = true;
+    api.notifySetting(docId).then((held) => current && LEVELS.some((level) => level.value === held?.level) && setSetting(held), () => undefined);
+    return () => {
+      current = false;
+    };
+  }, [api, docId]);
+  if (!docId || !setting) return null;
+  const choose = (level: NotifyLevel): void => {
+    setError(null);
+    setSetting({ level, chosen: true });
+    api.setNotifyLevel(docId, level).then(setSetting, (cause: unknown) => {
+      setSetting(setting);
+      setError(errorMessage(cause));
+    });
+  };
+  return (
+    <label className="flex flex-col gap-1 text-[11px] text-dim">
+      <span className="flex items-center gap-1.5">
+        <span className="flex-none">Notify me about</span>
+        <select className="ev-input min-w-0 flex-1" aria-label="Notify me about" value={setting.chosen ? setting.level : ''} onChange={(event) => choose(event.target.value as NotifyLevel)}>
+          {/* Until they choose, as it always was. */}
+          {!setting.chosen && <option value="">Mentions and answers (emails: only mentions)</option>}
+          {LEVELS.map((level) => (
+            <option key={level.value} value={level.value}>
+              {level.label}
+            </option>
+          ))}
+        </select>
+      </span>
+      {setting.chosen && <span className="text-[10.5px]">{LEVELS.find((level) => level.value === setting.level)?.note}</span>}
+      {error && (
+        <span role="alert" className="text-danger">
+          {error}
+        </span>
+      )}
+    </label>
   );
 }
 
@@ -130,6 +187,7 @@ function SharedComments() {
             ))}
           </select>
         </div>
+        <NotifyLevelField />
         {unread > 0 && <span className="text-[10.5px] font-semibold text-accent">{unread} unread</span>}
       </div>
       {error && (
@@ -139,7 +197,7 @@ function SharedComments() {
       )}
       {shown.length === 0 && !error && (
         <p className="m-0 px-4 py-6 text-center leading-relaxed text-dim">
-          {filter === 'open' ? 'No open comments. Press C, or the comment button in the toolbar, then click the canvas to add one.' : 'No resolved comments.'}
+          {filter === 'open' ? 'No open comments. Press C, or the comment button in the toolbar, then click the canvas, or drag over an area, to add one.' : 'No resolved comments.'}
         </p>
       )}
       <ul aria-label="Comment threads" className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-1.5 pt-0">

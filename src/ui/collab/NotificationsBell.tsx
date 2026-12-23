@@ -18,6 +18,8 @@ export function notificationTitle(notification: Notification): string {
       return `${who} mentioned you`;
     case 'reply':
       return `${who} replied to a comment`;
+    case 'comment':
+      return `${who} commented on a file`;
     case 'invite':
       return `${who} invited you to a workspace`;
     case 'shared':

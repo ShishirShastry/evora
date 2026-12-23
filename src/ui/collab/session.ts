@@ -45,6 +45,9 @@ export interface DraftPin {
   nodeId: string | null;
   x: number;
   y: number;
+  /** For a comment on an area: its size (see Thread). */
+  width?: number;
+  height?: number;
 }
 
 export interface CollabState {
@@ -140,7 +143,9 @@ export interface CollabSession {
   /** Marks a thread read or unread for this person. */
   markRead(threadId: string, read: boolean): Promise<void>;
   /** Moves a comment's pin (dragged on the canvas), attaching it to the layer under it. */
-  moveThread(threadId: string, pin: { x: number; y: number; nodeId: string | null }): Promise<void>;
+  moveThread(threadId: string, pin: { x: number; y: number; nodeId: string | null; width?: number; height?: number }): Promise<void>;
+  /** Reads the comments again, where there is no live connection to tell of them (a prototype). */
+  refreshThreads(): Promise<void>;
   /** The document's details were changed (in the Share dialog). */
   setInfo(info: DocInfo): void;
 }
@@ -186,23 +191,39 @@ interface SessionOptions {
   editor?: EditorStore;
   /** Whether someone is signed in with an account here (a guest is not); the account on this device by default. */
   signedIn?: () => boolean;
+  /** For a prototype: the frame its link names, which the server needs to tell what such a link reaches. */
+  start?: string;
 }
 
 /**
  * Images added to a shared document are sent to the server by the live
  * connection itself (given this device's storage), so the session leaves them alone.
  */
-export function createCollabSession({ docId, api, editor, signedIn = () => getAccount() !== null }: SessionOptions): CollabSession {
+export function createCollabSession({ docId, api, editor, signedIn = () => getAccount() !== null, start }: SessionOptions): CollabSession {
   const store = createStore<CollabState>()(() => initialCollabState(docId));
   let live: LiveConnection | null = null;
   /** The person this one asked to spotlight, while the request stands. */
   let asked: string | null = null;
   const set = (partial: Partial<CollabState>): void => store.setState(partial);
-  const putThread = (thread: Thread): void => set({ threads: { ...store.getState().threads, [thread.id]: thread } });
+  /** Counts what changed the threads here, so that a list asked for before it does not take it back. */
+  let changes = 0;
+  const putThread = (thread: Thread): void => {
+    changes++;
+    const held = store.getState().threads[thread.id];
+    // An answer about a thread the link's first frame led to may not say where it is: that has not changed.
+    const placed = start && held && (!thread.pageId || (!thread.nodeId && held.nodeId)) ? { ...thread, pageId: held.pageId, nodeId: held.nodeId } : thread;
+    set({ threads: { ...store.getState().threads, [thread.id]: placed } });
+  };
+  const listed = (threads: Thread[]): void => {
+    const byId: Record<string, Thread> = {};
+    for (const thread of threads) byId[thread.id] = thread;
+    set({ threads: byId, threadsError: null });
+  };
 
   const applyCommentEvent = (event: CommentEvent): void => {
     if (event.kind === 'thread') putThread(event.thread);
     else {
+      changes++;
       const threads = { ...store.getState().threads };
       delete threads[event.threadId];
       set({ threads, openThreadId: store.getState().openThreadId === event.threadId ? null : store.getState().openThreadId });
@@ -290,15 +311,13 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
 
     async refresh() {
       if (!docId) return;
-      const [info, threads] = await Promise.allSettled([api.getDocument(docId), api.listThreads(docId)]);
+      const [info, threads] = await Promise.allSettled([api.getDocument(docId), api.listThreads(docId, start)]);
       if (info.status === 'fulfilled') {
         set({ info: info.value, role: store.getState().role ?? info.value.role, linkAccess: info.value.linkAccess });
         applyAccess(store.getState().role);
       }
       if (threads.status === 'fulfilled') {
-        const byId: Record<string, Thread> = {};
-        for (const thread of threads.value) byId[thread.id] = thread;
-        set({ threads: byId, threadsError: null });
+        listed(threads.value);
       } else set({ threadsError: errorMessage(threads.reason) });
       // Read and unread are kept per person; a server without them leaves every thread read.
       if (typeof api.threadReads === 'function') {
@@ -321,6 +340,13 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
         for (const member of list.value.members) if (!members.some((known) => known.user.id === member.user.id)) members.push(member);
       }
       set({ members });
+    },
+
+    async refreshThreads() {
+      if (!docId) return;
+      const before = changes;
+      const threads = await api.listThreads(docId, start);
+      if (changes === before) listed(threads);
     },
 
     applyCommentEvent,
@@ -374,7 +400,7 @@ export function createCollabSession({ docId, api, editor, signedIn = () => getAc
 
     async postThread(draft, body) {
       if (!docId) throw new Error('Comments are kept with shared files.');
-      const thread = await api.createThread(docId, draft, body);
+      const thread = await api.createThread(docId, draft, body, start);
       putThread(thread);
       set({ draft: null, openThreadId: thread.id });
       return thread;

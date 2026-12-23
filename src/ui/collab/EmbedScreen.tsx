@@ -73,7 +73,7 @@ export function EmbedScreen({ storage, docId, mode, api = defaultApi }: EmbedScr
 
   if (allowed && (account || guest)) {
     return shown === 'prototype' ? (
-      <PrototypeScreen source="shared" storage={storage} fileId={docId} api={api} onExit={openInEvora} onHome={openInEvora} exitLabel="Open in Evora" />
+      <PrototypeScreen source="shared" storage={storage} fileId={docId} api={api} onExit={openInEvora} onHome={openInEvora} exitLabel="Open in Evora" comments={false} />
     ) : (
       <EditorScreen source="shared" storage={storage} fileId={docId} onExit={openInEvora} />
     );
