@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { base, canvasOf, joined } from '../src/fig-jam-shape';
 import { arrive, checkErrors, inviteToWorkspace, signUp, status, type Person } from './v13-people';
 import { button, canvas, click, drag, layer, layers, section } from './v11-helpers';
 
@@ -199,5 +200,25 @@ test('templates: offered on an empty board, and more from the toolbar', async ({
   // Put away, it does not come back on this page.
   await offer.getByRole('button', { name: 'Start empty' }).click();
   await expect(offer).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a FigJam board opens as a whiteboard, whose connectors follow its notes', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Import file…').click()]);
+  await chooser.setFiles({ name: 'Plan.jam', mimeType: 'application/octet-stream', buffer: Buffer.from(canvasOf([...base(), ...joined()])) });
+  await expect(button(page, /^File name: Plan/)).toBeVisible();
+  await expect(tool(page, 'Sticky note')).toBeVisible();
+  const x = page.getByRole('textbox', { name: 'X position', exact: true });
+  await layer(page, 'goes to').click();
+  const before = Number(await x.inputValue());
+  await layer(page, 'Store').click();
+  await x.fill('900');
+  await x.press('Enter');
+  await layer(page, 'goes to').click();
+  await expect.poll(async () => Number(await x.inputValue())).toBeGreaterThan(before + 100);
+  await page.screenshot({ path: test.info().outputPath('jam.png') });
   expect(errors).toEqual([]);
 });

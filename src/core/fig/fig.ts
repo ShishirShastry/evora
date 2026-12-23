@@ -18,6 +18,8 @@ import { FIG_ICON_SKIP, figDrawnTexts, FigIcons, FigIconsOut, isIconFamily, type
 import { slotMirror } from '../components/slots';
 import { applyConstraints, setLayerBox } from '../ops/transform';
 import { patchNodes, setNodes } from '../document/mutate';
+import { pageKindProps } from '../document/pageKind';
+import { isJamKind, jamConnectors, jamNote, type JamConnector } from './figJam';
 import { mapNetwork, networkBounds, scaleNetwork, translateNetwork } from '../vector/network';
 import { FIGMA_SCOPES } from '../tokens/tokens';
 import { createLayer, createPage } from '../document/factory';
@@ -150,7 +152,7 @@ export { FIG_SCHEMA } from './figSchema';
 // ------------------------------------------------------------------ reading
 
 /** The chunks of a `canvas.fig`, after its header. */
-function chunks(bytes: Uint8Array): { version: number; parts: Uint8Array[] } {
+function chunks(bytes: Uint8Array): { version: number; parts: Uint8Array[]; jam: boolean } {
   const header = String.fromCharCode(...bytes.subarray(0, 8));
   // FigJam files say "fig-jam." in the same place, and are laid out the same way.
   if (header !== MAGIC && header !== 'fig-jam.') throw new FigError('This is not a Figma file: it does not begin as one does.');
@@ -166,7 +168,7 @@ function chunks(bytes: Uint8Array): { version: number; parts: Uint8Array[] } {
     at += size;
   }
   if (parts.length < 2) throw new FigError('The Figma file has no data in it.');
-  return { version, parts };
+  return { version, parts, jam: header !== MAGIC };
 }
 
 async function unpack(part: Uint8Array, env: FigEnvironment): Promise<Uint8Array> {
@@ -387,11 +389,11 @@ export async function readFig(bytes: Uint8Array, name: string, env: FigEnvironme
       throw new FigError(`The Figma file could not be opened as an archive. ${error instanceof Error ? error.message : ''}`);
     }
     for (const entry of entries) zipped.set(entry.name, entry.bytes);
-    const found = zipped.get('canvas.fig') ?? [...zipped.entries()].find(([entry]) => entry.endsWith('.fig'))?.[1];
+    const found = zipped.get('canvas.fig') ?? [...zipped.entries()].find(([entry]) => /\.(fig|jam)$/.test(entry))?.[1];
     if (!found) throw new FigError('The archive has no canvas.fig in it: it is not a Figma file.');
     canvas = found;
   }
-  const { version, parts } = chunks(canvas);
+  const { version, parts, jam } = chunks(canvas);
   let message: KiwiObject;
   let drawn: (() => KiwiObject[]) | undefined;
   try {
@@ -408,7 +410,7 @@ const codec = compileSchema(schema);
     if (error instanceof KiwiError || error instanceof ZstdError) throw new FigError(`The Figma file's data could not be read: ${error.message}`);
     throw error;
   }
-  return convert(message, zipped, name, version, env, drawn);
+  return convert(message, zipped, name, version, env, drawn, jam);
 }
 
 /** A shape as Figma shows it under a transform that skews it: a vector of its outline, moved point by point. */
@@ -423,7 +425,7 @@ function skewedShape(node: LayerNode, m: Matrix): LayerNode {
   return { ...made, id: node.id } as LayerNode;
 }
 
-async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, name: string, version: number, env: FigEnvironment, drawn?: () => KiwiObject[]): Promise<FigRead> {
+async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, name: string, version: number, env: FigEnvironment, drawn?: () => KiwiObject[], jam = false): Promise<FigRead> {
   const missed = new Map<string, number>();
   const miss = (what: string): void => {
     missed.set(what, (missed.get(what) ?? 0) + 1);
@@ -755,6 +757,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
       continue;
     }
     const page = { ...createPage(str(canvasNode.name, 'Page'), pageKeys[pageIndex++] as string), id: idOf(guidKey(canvasNode.guid)) };
+    // The pages of a FigJam board, which say so themselves in newer files.
+    if (str(canvasNode.pageType, jam ? 'WHITEBOARD' : '') === 'WHITEBOARD') Object.assign(page, pageKindProps('WHITEBOARD'));
     if (canvasNode.backgroundColor) page.backgroundColor = colour(canvasNode.backgroundColor).color;
     // The device a page's prototype is shown on: the nearest of the phone, tablet and desktop in one word (as older
     // files here kept it), and the device itself, its turn and the background in the prototype settings.
@@ -1143,6 +1147,7 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
   // `pre` is laid over a layer's own transform: what a flipped frame or group passes to what is in it, as it is kept unflipped itself.
   // In a frame that is turned over its top is Figma's bottom, so what keeps to the one keeps to the other here.
   const TURNED: Partial<Record<Constraints['vertical'], Constraints['vertical']>> = { MIN: 'MAX', MAX: 'MIN' };
+  const connectors: JamConnector[] = [];
   const layer = async (change: KiwiObject, parentId: NodeId, order: string, parentChange: KiwiObject | null, pageId: NodeId, pre: Matrix | null = null): Promise<void> => {
     // A layer is made once: a file that lists a node twice, or a node inside itself (a cycle of parents), would otherwise be walked for ever.
     const guidOfLayer = guidKey(change.guid);
@@ -1155,16 +1160,18 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     // A frame that fits round what is in it is how Figma keeps a group. Its fills and clipping, where the file has any, are not the group's.
     const isGroup = kind === 'GROUP' || (kind === 'FRAME' && change.resizeToFit === true && !change.stackMode);
     const inside0 = children.get(guidKey(change.guid)) ?? [];
-    // Kinds this application has no layer of its own for (FigJam's stickies, shapes and connectors, tables, code
+    // Kinds this application has no layer of its own for (FigJam's tables, stamps and code
     // blocks, slices, and kinds Figma adds later) are kept as the nearest thing: what holds layers is a frame, what
     // has an outline is a vector of it, anything else is a box; the text they carry is kept as a text layer in them.
     let type: LayerType | undefined = isGroup ? 'GROUP' : TYPES[kind];
     let approximated = false;
+    // A connector whose ends the file does not give is kept as it is drawn.
+    const jamKind = isJamKind(kind) && (kind !== 'CONNECTOR' || change.connectorStart !== undefined || change.connectorEnd !== undefined) ? kind : null;
     if (!type) {
       approximated = true;
       const outline = geometryOf(change.fillGeometry).length > 0 || geometryOf(change.strokeGeometry).length > 0;
-      type = inside0.length > 0 || change.textData ? 'FRAME' : outline || change.vectorData ? 'VECTOR' : 'RECTANGLE';
-      miss(`Layers of the kind “${kind}” (kept as ${type === 'FRAME' ? 'frames' : type === 'VECTOR' ? 'vectors of their outline' : 'boxes'})`);
+      type = jamKind ? (jamKind === 'CONNECTOR' ? 'VECTOR' : 'FRAME') : inside0.length > 0 || change.textData ? 'FRAME' : outline || change.vectorData ? 'VECTOR' : 'RECTANGLE';
+      if (!jamKind) miss(`Layers of the kind “${kind}” (kept as ${type === 'FRAME' ? 'frames' : type === 'VECTOR' ? 'vectors of their outline' : 'boxes'})`);
     }
     const id = idOf(guidKey(change.guid));
     pageOfLayer.set(id, pageId);
@@ -1463,6 +1470,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
           props.strokes = [];
         }
       }
+      // A connector's path is worked out from its ends.
+      if (!network && jamKind === 'CONNECTOR') network = { vertices: [], segments: [] };
       if (!network) {
         miss('Vectors whose points are not in the file');
         return;
@@ -1520,8 +1529,16 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     nodes[id] = createLayer(type, parentId, order, props as LayerPatch);
     nodes[id] = { ...nodes[id], id } as DesignNode;
     if (redrawn) nodes[id] = skewedShape(nodes[id] as LayerNode, m);
-    // The text a node of another kind carries (a sticky note, a shape with text, a table cell) is a text layer in it.
-    if (approximated && change.textData && str(obj(change.textData).characters) !== '') {
+    if (jamKind) {
+      const characters = str(obj(change.textData).characters);
+      const written = { characters, ...typeSettings(change), styleRanges: normalizeRanges(await styleRangesOf(change, characters), characters.length) } as LayerPatch;
+      if (change.fontSize === undefined) delete written.fontSize;
+      const page = nodes[pageId];
+      if (jamKind === 'CONNECTOR') connectors.push({ id, change, text: characters.trim() ? written : null });
+      else if (isPage(page)) Object.assign(nodes, jamNote(change, nodes[id] as LayerNode, page, written, idOf, guidOfLayer, miss));
+    }
+    // The text a node of another kind carries (a code block, a table cell) is a text layer in it.
+    else if (approximated && change.textData && str(obj(change.textData).characters) !== '') {
       const textId = idOf(`text:${guidKey(change.guid)}`);
       const padding = Math.min(16, width / 8, height / 8);
       nodes[textId] = { ...createLayer('TEXT', id, '~', { name: 'Text', x: padding, y: padding, width: Math.max(1, width - padding * 2), height: Math.max(1, height - padding * 2), textAutoResize: 'HEIGHT', characters: str(obj(change.textData).characters), ...typeSettings(change), fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, opacity: 1, visible: true }] } as LayerPatch), id: textId } as DesignNode;
@@ -1542,6 +1559,8 @@ async function convert(message: KiwiObject, zipped: Map<string, Uint8Array>, nam
     const keys = freshKeys(Math.max(1, inside.length));
     for (let i = 0; i < inside.length; i++) await layer(inside[i] as KiwiObject, pageId, keys[i] as string, null, pageId);
   }
+
+  jamConnectors(connectors, nodes, (guid) => ids.get(guidKey(guid)), (id) => pageOfLayer.get(id));
 
   // Instances: their component, what is changed in them, and their properties' values.
   const tree = new FigTree(changes, children);

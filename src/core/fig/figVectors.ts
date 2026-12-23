@@ -97,7 +97,7 @@ export function writeBlobStyles(blob: Uint8Array, points: ReadonlyMap<number, nu
 
 // ------------------------------------------------------------------ ends
 
-const ARROW_OF: Readonly<Record<string, ArrowType>> = { ARROW_LINES: 'LINE', ARROW_EQUILATERAL: 'TRIANGLE', TRIANGLE_FILLED: 'TRIANGLE_REVERSED', CIRCLE_FILLED: 'CIRCLE', DIAMOND_FILLED: 'DIAMOND' };
+export const ARROW_OF: Readonly<Record<string, ArrowType>> = { ARROW_LINES: 'LINE', ARROW_EQUILATERAL: 'TRIANGLE', TRIANGLE_FILLED: 'TRIANGLE_REVERSED', CIRCLE_FILLED: 'CIRCLE', DIAMOND_FILLED: 'DIAMOND' };
 const NAME_OF_ARROW = Object.fromEntries(Object.entries(ARROW_OF).map(([name, arrow]) => [arrow, name])) as Readonly<Record<ArrowType, string | undefined>>;
 
 const plainCap = (name: string): StrokeCap => (name === 'ROUND' || name === 'SQUARE' ? name : 'NONE');

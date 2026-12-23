@@ -78,7 +78,7 @@ test('a design saved as a .fig file and opened again from it', async ({ page }) 
 test('a Figma file with something this application keeps only approximately says so before it opens', async ({ page }) => {
   const { compileSchema, encodeBinarySchema, parseSchemaText, writeZip } = await import('../src/core');
   const { deflateRawSync } = await import('node:zlib');
-  // A file laid out as Figma's: a page with a FigJam sticky note on it, which is kept as a frame with its text.
+  // A file laid out as Figma's: a page with a FigJam code block on it, which is kept as a frame with its text.
   const schema = parseSchemaText(`
     struct GUID { uint sessionID; uint localID; }
     struct Color { float r; float g; float b; float a; }
@@ -96,7 +96,7 @@ test('a Figma file with something this application keeps only approximately says
     nodeChanges: [
       { guid: g(0), type: 'DOCUMENT', name: 'Document' },
       { guid: g(1), type: 'CANVAS', name: 'Board', parentIndex: { guid: g(0), position: 'a' } },
-      { guid: g(2), type: 'STICKY', name: 'Note', parentIndex: { guid: g(1), position: 'a' }, size: { x: 200, y: 200 }, transform: { m00: 1, m01: 0, m02: 40, m10: 0, m11: 1, m12: 40 }, fillPaints: [{ type: 'SOLID', color: { r: 1, g: 0.9, b: 0.5, a: 1 }, opacity: 1, visible: true }], textData: { characters: 'Remember this' }, fontSize: 16 },
+      { guid: g(2), type: 'CODE_BLOCK', name: 'Note', parentIndex: { guid: g(1), position: 'a' }, size: { x: 200, y: 200 }, transform: { m00: 1, m01: 0, m02: 40, m10: 0, m11: 1, m12: 40 }, fillPaints: [{ type: 'SOLID', color: { r: 1, g: 0.9, b: 0.5, a: 1 }, opacity: 1, visible: true }], textData: { characters: 'Remember this' }, fontSize: 16 },
     ],
   });
   const parts = [new Uint8Array(deflateRawSync(encodeBinarySchema(schema))), new Uint8Array(deflateRawSync(message))];
@@ -120,9 +120,9 @@ test('a Figma file with something this application keeps only approximately says
   // What was kept only approximately is listed first.
   const report = page.getByRole('dialog', { name: 'Figma file opened' });
   await expect(report).toBeVisible();
-  await expect(report.getByRole('list', { name: 'Not converted' }).getByRole('listitem')).toHaveText(['Layers of the kind “STICKY” (kept as frames): 1']);
+  await expect(report.getByRole('list', { name: 'Not converted' }).getByRole('listitem')).toHaveText(['Layers of the kind “CODE_BLOCK” (kept as frames): 1']);
   await report.getByRole('button', { name: 'Open the file' }).click();
-  // The note is there, a frame with its words in it.
+  // The block is there, a frame with its words in it.
   await expect(canvas(page)).toBeVisible();
   await layer(page, 'Note').click();
   await expect(field(page, 'Width')).toHaveValue('200');

@@ -18,7 +18,7 @@ function environment(measurer?: TextMeasurer, prepareText?: FigEnvironment['prep
 
 /** Whether bytes look like a `.fig` file: an archive, or a bare canvas. */
 export function looksLikeFig(name: string, bytes: Uint8Array): boolean {
-  if (/\.fig$/i.test(name)) return true;
+  if (/\.(fig|jam)$/i.test(name)) return true;
   const head = String.fromCharCode(...bytes.subarray(0, 8));
   return head === 'fig-kiwi' || head === 'fig-jam.';
 }
