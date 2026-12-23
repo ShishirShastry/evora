@@ -84,7 +84,7 @@ describe('frame stepping', () => {
 
   it('samples a frame’s timeline at each moment, on its own clock', () => {
     const { doc, frameId, boxId } = motionScene();
-    expect(frameAnimates(doc, frameId)).toEqual({ motion: true, fills: false });
+    expect(frameAnimates(doc, frameId)).toEqual({ motion: true, fills: false, sound: false });
     const stepper = frameStepper(doc, frameId);
     expect(stepper.size).toEqual({ width: 200, height: 100 });
     expect(stepper.duration).toBe(1000);

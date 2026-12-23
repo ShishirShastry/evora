@@ -1,5 +1,5 @@
 import type { AssetInfo, Document, NodeId } from '../document/schema';
-import { MAX_MOTION_SOUNDS, MOTION_MAX_DURATION, type Motion, type MotionSound } from '../document/motionTypes';
+import { DEFAULT_MOTION, MAX_MOTION_SOUNDS, MOTION_MAX_DURATION, type Motion, type MotionSound } from '../document/motionTypes';
 
 /**
  * Sound on a frame's timeline. A sound is a file, kept as an asset of the
@@ -8,7 +8,7 @@ import { MAX_MOTION_SOUNDS, MOTION_MAX_DURATION, type Motion, type MotionSound }
  * again with it when the timeline goes round. What is heard when is worked
  * out here (`soundClips`), alike for the Timeline, the prototype viewer,
  * slide shows and exported videos, which only play or mix it
- * (`engine/media/soundPlayback.ts`, `engine/video/soundtrack.ts`).
+ * (`engine/media/sounds.ts`, `engine/video/soundtrack.ts`).
  */
 
 /** Sound files that can be added; whether a browser can play one shows when it is decoded. */
@@ -145,11 +145,11 @@ export function newMotionSound(id: string, hash: string, name: string, seconds: 
   return { id, hash, name, start: Math.max(0, Math.round(start)), trimStart: 0, trimEnd: Math.max(MIN_SOUND_LENGTH, Math.round(seconds * 1000)), volume: 1, muted: false, fadeIn: 0, fadeOut: 0, loop: false };
 }
 
-/** A timeline with a sound on it. One without anything on it yet becomes as long as the sound. */
+/** A timeline with a sound on it. One without anything on it, whose length nobody has set, becomes as long as the sound. */
 export function addMotionSound(motion: Motion, sound: MotionSound): Motion {
   const sounds = motion.sounds ?? [];
   if (sounds.length >= MAX_MOTION_SOUNDS) return motion;
-  const empty = motion.tracks.length === 0 && sounds.length === 0 && !motion.durationVariable;
+  const empty = motion.tracks.length === 0 && sounds.length === 0 && !motion.durationVariable && motion.duration === DEFAULT_MOTION.duration;
   return { ...motion, ...(empty ? { duration: Math.min(MOTION_MAX_DURATION, Math.max(1, sound.start + sound.trimEnd - sound.trimStart)) } : {}), sounds: [...sounds, sound] };
 }
 

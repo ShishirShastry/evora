@@ -111,22 +111,22 @@ export function SoundRows({ doc, motion, time, bank, disabled, selected, onSelec
         <div role="group" aria-label="Selected sound" className="flex flex-none flex-wrap items-center gap-2 border-t border-line px-3 py-1.5">
           <span className="max-w-40 truncate text-dim">{chosen.name}</span>
           <div className="w-28">
-            <NumberField label="Sound start" prefix="Starts" suffix="ms" value={Math.round(chosen.start)} min={0} max={MOTION_MAX_DURATION} onCommit={(start) => set('Move sound', { start })} />
+            <NumberField label="Sound start" prefix="Starts" suffix="ms" value={Math.round(chosen.start)} min={0} max={MOTION_MAX_DURATION} disabled={disabled} onCommit={(start) => set('Move sound', { start })} />
           </div>
           <div className="w-28">
-            <NumberField label="Sound trim start" prefix="From" suffix="ms" value={Math.round(chosen.trimStart)} min={0} max={Math.max(0, Math.round(chosen.trimEnd) - MIN_SOUND_LENGTH)} onCommit={(trimStart) => set('Trim sound', { trimStart })} />
+            <NumberField label="Sound trim start" prefix="From" suffix="ms" value={Math.round(chosen.trimStart)} min={0} max={Math.max(0, Math.round(chosen.trimEnd) - MIN_SOUND_LENGTH)} disabled={disabled} onCommit={(trimStart) => set('Trim sound', { trimStart })} />
           </div>
           <div className="w-28">
-            <NumberField label="Sound trim end" prefix="To" suffix="ms" value={Math.round(chosen.trimEnd)} min={Math.round(chosen.trimStart) + MIN_SOUND_LENGTH} max={chosenLength} onCommit={(trimEnd) => set('Trim sound', { trimEnd })} />
+            <NumberField label="Sound trim end" prefix="To" suffix="ms" value={Math.round(chosen.trimEnd)} min={Math.round(chosen.trimStart) + MIN_SOUND_LENGTH} max={chosenLength} disabled={disabled} onCommit={(trimEnd) => set('Trim sound', { trimEnd })} />
           </div>
           <div className="w-28">
-            <NumberField label="Sound volume" prefix="Volume" suffix="%" value={Math.round(chosen.volume * 100)} min={0} max={100} onCommit={(volume) => set('Change sound volume', { volume: volume / 100 })} />
+            <NumberField label="Sound volume" prefix="Volume" suffix="%" value={Math.round(chosen.volume * 100)} min={0} max={100} disabled={disabled} onCommit={(volume) => set('Change sound volume', { volume: volume / 100 })} />
           </div>
           <div className="w-28">
-            <NumberField label="Sound fade in" prefix="Fade in" suffix="ms" value={Math.round(chosen.fadeIn)} min={0} max={MOTION_MAX_DURATION} onCommit={(fadeIn) => set('Change sound fade', { fadeIn })} />
+            <NumberField label="Sound fade in" prefix="Fade in" suffix="ms" value={Math.round(chosen.fadeIn)} min={0} max={MOTION_MAX_DURATION} disabled={disabled} onCommit={(fadeIn) => set('Change sound fade', { fadeIn })} />
           </div>
           <div className="w-32">
-            <NumberField label="Sound fade out" prefix="Fade out" suffix="ms" value={Math.round(chosen.fadeOut)} min={0} max={MOTION_MAX_DURATION} onCommit={(fadeOut) => set('Change sound fade', { fadeOut })} />
+            <NumberField label="Sound fade out" prefix="Fade out" suffix="ms" value={Math.round(chosen.fadeOut)} min={0} max={MOTION_MAX_DURATION} disabled={disabled} onCommit={(fadeOut) => set('Change sound fade', { fadeOut })} />
           </div>
           <label className="flex items-center gap-1" title="Repeats the part that is heard until the timeline ends">
             <input type="checkbox" aria-label="Loop sound" checked={chosen.loop} disabled={disabled} onChange={(event) => set('Change sound loop', { loop: event.currentTarget.checked })} />
