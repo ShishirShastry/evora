@@ -1,6 +1,7 @@
 import { useEffect, type MutableRefObject } from 'react';
 import { idsOf, type FileMeta } from '../../core';
 import { releaseHandOver } from '../../collab/live';
+import { collectLetGo } from '../../engine/perf/collect';
 import type { Autosaver } from '../../persistence/autosave';
 import type { EditorState, EditorStore } from '../../state/editorStore';
 import { tabs, tabsStore } from '../../state/tabs';
@@ -111,11 +112,18 @@ export function makeRoom(limit = keptLayers()): void {
   const active = tabsStore.getState().active;
   const background = [...kept].filter(([key]) => key !== active).map(([key, entry]) => ({ key, entry, layers: layersOf(entry) }));
   let total = 0;
-  for (const each of background) if (each.layers <= limit || !rest(each.key, each.entry)) total += each.layers;
+  let gone = false;
   for (const each of background) {
-    if (total <= limit) return;
-    if (each.layers <= limit && rest(each.key, each.entry)) total -= each.layers;
+    if (each.layers > limit && rest(each.key, each.entry)) gone = true;
+    else total += each.layers;
   }
+  for (const each of background) {
+    if (total <= limit) break;
+    if (each.layers > limit || !rest(each.key, each.entry)) continue;
+    total -= each.layers;
+    gone = true;
+  }
+  if (gone) setTimeout(collectLetGo, 1000);
 }
 
 /**
@@ -149,7 +157,10 @@ export function keepEditor(key: string, entry: Omit<KeptEditor, 'settled' | 'pen
 }
 
 export function forgetEditor(key: string): void {
+  const entry = kept.get(key);
   kept.delete(key);
+  // (The editor is unmounted, and its last change written, a moment after its tab is closed.)
+  if (entry && layersOf(entry) > KEPT_LAYERS) setTimeout(collectLetGo, 1000);
   resting.delete(key);
 }
 

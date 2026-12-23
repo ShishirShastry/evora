@@ -80,6 +80,8 @@ if (process.env.EVORA_USER_DATA) app.setPath('userData', resolve(process.env.EVO
 // Before the single-instance lock, which belongs to the data folder: a smoke test runs beside an open Evora.
 if (SMOKE_TEST) prepareSmokeTest();
 app.setAppUserModelId('org.evora.app');
+// Lets a window free a very large file it has closed before it reads the next (src/engine/perf/collect.ts).
+app.commandLine.appendSwitch('js-flags', '--expose-gc');
 registerAppScheme();
 
 const DEV_URL = process.env.EVORA_DEV_URL ? new URL(process.env.EVORA_DEV_URL).origin : null;
