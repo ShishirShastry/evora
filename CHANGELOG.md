@@ -11,6 +11,8 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-23
+
 ### Added
 
 - Section tool (Shift+S): drag or click to draw a section. Layers wholly inside go into it, also when a section is made larger. With layers selected Shift+S wraps them, as before.
