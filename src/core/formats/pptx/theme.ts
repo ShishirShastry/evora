@@ -52,8 +52,8 @@ export function hexColor(text: string | undefined): RGB | null {
   return { r: at(0), g: at(2), b: at(4) };
 }
 
-const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-const fromLinear = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+export const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+export const fromLinear = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 
 function toHsl({ r, g, b }: RGB): [number, number, number] {
   const max = Math.max(r, g, b);

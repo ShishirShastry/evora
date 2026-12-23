@@ -40,7 +40,7 @@ import { layoutText, type TextMeasurer } from '../../text/layout';
 import { normalizeRanges } from '../../text/ranges';
 import { clamp01, FormatImportError, imageSize, round2, vectorFromSubpaths } from '../common';
 import { adjustments, customPaths, isKnownPreset, presetPaths } from './shapes';
-import { attribute, child, childrenOf, colorIn, DEFAULT_MAP, readTheme, type Color, type Palette, type Theme } from './theme';
+import { attribute, child, childrenOf, colorIn, DEFAULT_MAP, fromLinear, readTheme, toLinear, type Color, type Palette, type Theme } from './theme';
 
 /**
  * PowerPoint files (`.pptx`, and the shows and templates `.ppsx` and
@@ -230,7 +230,7 @@ class PptxReader {
   private readonly layouts = new Map<string, LayoutParts>();
   private readonly variables: Record<string, Variable> = {};
   private readonly collections: Record<string, VariableCollection> = {};
-  private readonly slots = new Map<Theme, Map<string, string>>();
+  private readonly slots = new Map<string, Map<string, string>>();
   private readonly slideIds = new Map<string, NodeId>();
   private xmlRead = 0;
   private layers = 0;
@@ -338,7 +338,9 @@ class PptxReader {
   private variableOf(theme: Theme, slot: string | undefined): string | null {
     const color = slot === undefined ? undefined : theme.colors.get(slot);
     if (!color) return null;
-    let held = this.slots.get(theme);
+    // A file can have the same theme once for every master (LibreOffice writes it so): that is one palette.
+    const key = JSON.stringify([theme.name, [...theme.colors]]);
+    let held = this.slots.get(key);
     if (!held) {
       const collectionId = createId();
       const modeId = createId();
@@ -351,7 +353,7 @@ class PptxReader {
       }
       const named = `Theme colours: ${theme.name.slice(0, 80)}`;
       this.collections[collectionId] = { id: collectionId, name: named, modes: [{ id: modeId, name: 'Default' }], remote: null };
-      this.slots.set(theme, held);
+      this.slots.set(key, held);
     }
     return held.get(slot as string) ?? null;
   }
@@ -1259,7 +1261,9 @@ class PptxReader {
           const heading = r === 0 && on(attribute(settings, 'firstRow'));
           const accent = slot('accent1').color;
           const banded = on(attribute(settings, 'bandRow')) && (r - (on(attribute(settings, 'firstRow')) ? 1 : 0)) % 2 === 0;
-          const light = (by: number): RGB => ({ r: accent.r * by + 1 - by, g: accent.g * by + 1 - by, b: accent.b * by + 1 - by });
+          // Tints are mixed with white in light, not in the numbers of the colour.
+          const mix = (value: number, by: number): number => fromLinear(toLinear(value) * by + 1 - by);
+          const light = (by: number): RGB => ({ r: mix(accent.r, by), g: mix(accent.g, by), b: mix(accent.b, by) });
           patch.fills = [solidPaint(heading ? accent : light(banded ? 0.4 : 0.2))];
           const variable = heading ? this.variableOf(place.palette.theme, 'accent1') : null;
           if (variable) bound['fills.0'] = variable;
