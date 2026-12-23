@@ -96,6 +96,7 @@ export * from './ops/handoff';
 export * from './files/zip';
 export * from './code/codeLayer';
 export * from './code/reactLayer';
+export * from './scene/reading';
 export * from './site/collections';
 export * from './site/settings';
 export * from './site/html';

@@ -3,6 +3,7 @@ import { commandForKey } from '../../state/commands';
 import { boardCommandForKey } from '../../state/boardCommands';
 import type { Peer, Presence, Thread } from '../../collab/protocol';
 import { screenToWorld, worldToScreen } from '../../engine/viewport';
+import { readerOn } from '../../state/reader';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { Avatar, inkOn } from './Avatar';
 import { CommentComposer, ThreadView } from './Comments';
@@ -254,6 +255,20 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
     return () => session.setChat(null);
   }, [chatOpen, session]);
 
+  // A thread opened from its pin with the keyboard gives the focus back to the pin; a comment being written, to the canvas.
+  const opener = useRef<string | null>(null);
+  const writing = draft !== null;
+  useEffect(() => {
+    const back = (): void => {
+      if (document.activeElement !== document.body && document.activeElement !== null) return;
+      const layer = host.current;
+      const pin = [...(layer?.querySelectorAll<HTMLElement>('[data-thread]') ?? [])].find((element) => element.dataset.thread === opener.current);
+      (pin ?? layer?.querySelector<HTMLElement>('[data-canvas-mirror] [tabindex="0"]'))?.focus({ preventScroll: true });
+      opener.current = null;
+    };
+    if (openId === null && !writing && (opener.current !== null || readerOn())) back();
+  }, [openId, writing, host]);
+
   // ------------------------------------------------------------ what is drawn
   const others = peers.filter((peer) => peer.clientId !== you?.clientId);
   const people = useMemo<Mentionable[]>(() => {
@@ -330,6 +345,16 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
             aria-label={`Comment by ${first.author.name}${unread ? ' (unread)' : ''}: ${plainBody(first.body)}`}
             title={`${first.author.name}: ${plainBody(first.body).slice(0, 120)}`}
             aria-expanded={selected}
+            data-thread={thread.id}
+            onFocus={(event) => {
+              // Reached by keyboard while out of view: the canvas goes to it.
+              const layer = event.currentTarget.closest<HTMLElement>('[aria-label="Collaboration"]');
+              if (layer) layer.scrollLeft = layer.scrollTop = 0;
+              if (!event.currentTarget.matches(':focus-visible') || (at.x >= 0 && at.y >= 28 && at.x <= size.width - 28 && at.y <= size.height)) return;
+              const { viewport: view, setViewport } = store.getState();
+              const world = screenToWorld(view, at);
+              setViewport({ x: world.x - size.width / 2 / view.zoom, y: world.y - size.height / 2 / view.zoom, zoom: view.zoom });
+            }}
             onPointerDown={(event) => {
               if (event.button !== 0) return;
               const element = host.current;
@@ -364,6 +389,7 @@ function SharedLayer({ host }: { host: RefObject<HTMLDivElement | null> }) {
                 delete event.currentTarget.dataset.dragged;
                 return;
               }
+              if (event.detail === 0) opener.current = thread.id;
               session.openThread(selected ? null : thread.id);
             }}
           >

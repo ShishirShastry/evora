@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
+import { rememberOpener } from './useModalFocus';
 
 export type MenuItem =
   | { type?: 'item'; label: string; shortcut?: string; disabled?: boolean; checked?: boolean; danger?: boolean; onSelect: () => void }
@@ -23,6 +24,21 @@ function focusSibling(current: HTMLElement, direction: 1 | -1): void {
   const index = items.indexOf(current);
   const next = items[(index + direction + items.length) % items.length];
   next?.focus();
+}
+
+const itemsBeside = (current: HTMLElement): HTMLElement[] => [...(current.closest('[role="menu"]')?.querySelectorAll<HTMLElement>(':scope > [role^="menuitem"]:not([aria-disabled="true"])') ?? [])];
+
+function focusEnd(current: HTMLElement, last: boolean): void {
+  const items = itemsBeside(current);
+  items[last ? items.length - 1 : 0]?.focus();
+}
+
+/** The next item that begins with a letter, as in the menus of the system. */
+function focusLetter(current: HTMLElement, letter: string): void {
+  const items = itemsBeside(current);
+  const at = items.indexOf(current);
+  const found = [...items.slice(at + 1), ...items.slice(0, at + 1)].find((item) => item.textContent?.trim().toLowerCase().startsWith(letter.toLowerCase()));
+  found?.focus();
 }
 
 /** Where a submenu hangs off its item: moved up as far as it must be to stay inside the window, and scrolled if taller than it. */
@@ -63,7 +79,10 @@ function MenuList({ items, label, onClose, onBack, autoFocus }: MenuListProps) {
     else if (event.key === 'ArrowUp') focusSibling(target, -1);
     else if (event.key === 'ArrowRight' && item.type === 'submenu') setOpenIndex(index);
     else if (event.key === 'ArrowLeft' && onBack) onBack();
-    else if (event.key === 'Escape') onClose();
+    // The menu is out of the page's order: Tab puts it away, and the focus goes back to what opened it.
+    else if (event.key === 'Escape' || event.key === 'Tab') onClose();
+    else if (event.key === 'Home' || event.key === 'End') focusEnd(target, event.key === 'End');
+    else if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) focusLetter(target, event.key);
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -93,6 +112,8 @@ function MenuList({ items, label, onClose, onBack, autoFocus }: MenuListProps) {
               onMouseEnter={() => setOpenIndex(index)}
               onClick={() => setOpenIndex(index)}
               onKeyDown={(event) => {
+                // Keys pressed in the open submenu are its items' own: Enter presses them.
+                if (event.target !== event.currentTarget) return;
                 if (event.key === 'Enter' || event.key === ' ') {
                   setOpenIndex(index);
                   event.preventDefault();
@@ -160,6 +181,15 @@ function MenuList({ items, label, onClose, onBack, autoFocus }: MenuListProps) {
   );
 }
 
+/** Where the focus was when a menu was opened: asked before the menu takes it, and kept for a dialog that one of its items opens. */
+function menuOpenedFrom(): HTMLElement | null {
+  const from = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null);
+  // A button pressed with the mouse does not get the focus back: Enter and Space are to go on working on the design.
+  const kept = from && from !== document.body && (from.tagName !== 'BUTTON' || from.matches(':focus-visible')) ? from : null;
+  rememberOpener(kept);
+  return kept;
+}
+
 interface PopupMenuProps {
   /** Viewport position of the menu's top-left corner. */
   x: number;
@@ -185,11 +215,14 @@ export function PopupMenu({ x, y, items, label, onClose }: PopupMenuProps) {
     });
   }, [x, y]);
 
-  // Return focus to where it was when the menu closes.
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    return () => previous?.focus?.();
-  }, []);
+  // Return focus to where it was when the menu closes, unless what was chosen has taken it.
+  const [opener] = useState(menuOpenedFrom);
+  useEffect(
+    () => () => {
+      if (document.activeElement === null || document.activeElement === document.body) opener?.focus({ preventScroll: true });
+    },
+    [opener],
+  );
 
   // In a portal on the body, so no panel's stacking (the tool dock, the canvas) can cover the menu.
   const menu = (

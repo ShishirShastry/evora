@@ -7,6 +7,7 @@ import { videoFillOf } from '../dev/mediaCode';
 import { isFrame, isLayer, type Document, type FrameNode, type ImagePaint, type LayerCode, type LayerNode, type NodeId, type Paint, type Reaction, type ShadowEffect, type Transition } from '../document/schema';
 import type { Motion, MotionTrack } from '../document/motionTypes';
 import { TYPE_LABELS } from '../document/factory';
+import { altText, headingLevels, reactionsOfLayer, type HeadingLevel } from '../scene/reading';
 import { stretchedAcross } from '../layout/autoLayout';
 import { restoreLayout } from '../layout/restore';
 import { swapInstances } from '../ops/components';
@@ -199,23 +200,13 @@ type Parent =
 
 const round360 = (value: number): number => ((value % 360) + 360) % 360;
 
-/** What to call a picture for those who cannot see it: the layer's name, when someone gave it one. */
-function altText(node: LayerNode): string {
-  const name = node.name.trim();
-  const auto = new RegExp(`^(${Object.values(TYPE_LABELS).join('|')}|Image|Union|Subtract|Intersect|Exclude)( \\d+)?$`, 'i');
-  if (node.type === 'TEXT') return node.characters.trim();
-  return auto.test(name) || /\.(png|jpe?g|webp|gif|svg|mp4|webm|mov)$/i.test(name) ? '' : name;
-}
-
-/** The interactions of a layer: its own and, for an instance, those of the component it shows. */
-function reactionsOf(doc: Document, node: LayerNode): readonly Reaction[] {
-  const component = isInstance(node) && node.componentId ? doc.nodes[node.componentId] : undefined;
-  return isLayer(component) ? [...node.reactions, ...component.reactions] : node.reactions;
-}
+const reactionsOf = reactionsOfLayer;
 
 class SiteWriter {
   readonly sheet = new StyleSheet();
   readonly assets = new Map<string, SiteAsset>();
+  /** The texts of the page being written that are headings. */
+  private headings = new Map<NodeId, HeadingLevel>();
   private readonly notes = new Map<string, Set<string>>();
   readonly fonts = new Map<string, SiteFont>();
   /** The site page each frame is on. */
@@ -1128,7 +1119,9 @@ class SiteWriter {
     const element = (declarations: Declarations, inner: string[], after: Declarations = [], extra = '', tag = 'div'): string[] => {
       const name = href ? 'a' : tag;
       if (name === 'a' && !declarations.some(([property]) => property === 'display')) declarations.push(['display', 'block']);
-      const open = `<${name}${this.cls(node, declarations, after)}${attributes}${extra}>`;
+      // A link that is only a drawing is called what its layer is called.
+      const silent = href !== null && !inner.some((line) => / alt="[^"]/.test(line) || / aria-label="/.test(line) || line.replace(/<[^>]*>/g, '').trim() !== '');
+      const open = `<${name}${this.cls(node, declarations, after)}${attributes}${silent ? ` aria-label="${escapeHtml(altText(node) || node.name)}"` : ''}${extra}>`;
       const lines = inner.length <= 1 ? [`${open}${inner[0] ?? ''}</${name}>`] : [open, ...inner.map((line) => `  ${line}`), `</${name}>`];
       return wrap(bare ? lines : this.animated(node, lines, drawing));
     };
@@ -1185,7 +1178,8 @@ class SiteWriter {
       }
     } else if (maxLines !== null) limits.push(['max-height', px(layout.height)], ['overflow', 'hidden']);
     const effects = this.effects(node, 'TEXT', false);
-    return element([...place, ...text.declarations, ...limits, ...this.common(node, false, 'TEXT'), ...effects], [html], [], node.language ? ` lang="${escapeHtml(node.language)}"` : '', blocks ? 'div' : 'p');
+    const heading = inLink ? undefined : this.headings.get(node.id);
+    return element([...place, ...text.declarations, ...limits, ...this.common(node, false, 'TEXT'), ...effects], [html], [], `${node.language ? ` lang="${escapeHtml(node.language)}"` : ''}${heading && blocks ? ` role="heading" aria-level="${heading}"` : ''}`, blocks ? 'div' : heading ? `h${heading}` : 'p');
   }
 
   private box(node: LayerNode, parent: Parent, place: Declarations, inLink: boolean, element: (declarations: Declarations, inner: string[], after?: Declarations, extra?: string) => string[]): string[] {
@@ -1311,6 +1305,7 @@ class SiteWriter {
     const frame = this.doc.nodes[id];
     if (!isFrame(frame)) return [];
     this.overlay = id;
+    this.headings = headingLevels(this.doc, id);
     const inner = this.layer(frame, { kind: 'OVERLAY' }, 0, 0, false);
     this.overlay = null;
     const position = frame.overlayPosition;
@@ -1361,7 +1356,8 @@ class SiteWriter {
       classes.push(ground);
       if (from > 0) classes.push(this.only(`from-${from}`, `(max-width: ${from - 0.02}px)`));
       if (to > 0) classes.push(this.only(`to-${to}`, `(min-width: ${to}px)`));
-      body.push(`<div class="${classes.join(' ')}">`, ...this.layer(frame, { kind: 'ROOT' }, 0, 0, false).map((line) => `  ${line}`), '</div>');
+      this.headings = headingLevels(this.doc, frame.id);
+      body.push(`<main class="${classes.join(' ')}">`, ...this.layer(frame, { kind: 'ROOT' }, 0, 0, false).map((line) => `  ${line}`), '</main>');
     });
     // An overlay can open others, which are then written too.
     for (const [id, transition] of this.overlays) body.push(...this.dialog(id, transition));
@@ -1440,8 +1436,13 @@ html {
   text-size-adjust: 100%;
 }
 
-body, p {
+body, p, h1, h2, h3 {
   margin: 0;
+}
+
+h1, h2, h3 {
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 a {

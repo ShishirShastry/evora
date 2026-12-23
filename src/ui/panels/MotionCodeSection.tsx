@@ -6,7 +6,7 @@ import { Section } from './panelParts';
 
 type MotionCode = 'CSS' | 'REACT' | 'JS' | 'JSON';
 const CODES: Record<MotionCode, { label: string; write: (doc: Document, frameId: NodeId, motion: Motion, measurer?: TextMeasurer) => string }> = {
-  CSS: { label: 'CSS', write: motionCss },
+  CSS: { label: 'CSS', write: (doc, frameId, motion, measurer) => motionCss(doc, frameId, motion, null, measurer) },
   REACT: { label: 'React (Motion)', write: motionReact },
   JS: { label: 'JavaScript (Motion)', write: motionJavaScript },
   JSON: { label: 'JSON', write: motionJson },

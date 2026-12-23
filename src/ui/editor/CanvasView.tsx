@@ -34,6 +34,8 @@ import type { SpacingEditRequest } from '../../engine/input/spacingHandles';
 import { toast } from '../plugins/state';
 import { FindBar } from './FindBar';
 import { useStore } from 'zustand';
+import { useReaderOn } from '../reader/useReader';
+import { CanvasMirror } from '../reader/CanvasMirror';
 import { enhancedContrast, viewModes } from '../../state/viewModes';
 
 const DOUBLE_CLICK_MS = 400;
@@ -82,6 +84,7 @@ function CanvasHost() {
   const [labelEdit, setLabelEdit] = useState<FrameLabel | null>(null);
   const editingTextId = useEditor((s) => s.editingTextId);
   const [memory, setMemory] = useState<MemoryLevel>(currentLevel);
+  const reading = useReaderOn();
   const simulation = useStore(viewModes, (modes) => modes.simulation);
 
   useEffect(() => {
@@ -506,8 +509,13 @@ function CanvasHost() {
         className="absolute left-0 top-0 block touch-none outline-none"
         role="application"
         aria-label="Design canvas"
-        tabIndex={0}
+        aria-keyshortcuts="Control+Alt+Z"
+        aria-description="Press Ctrl+Alt+Z to turn on screen reader support, which lets the layers be read"
+        // With screen reader support on, the mirror stands in for it, and takes the focus it is given.
+        aria-hidden={reading ? true : undefined}
+        tabIndex={reading ? -1 : 0}
       />
+      {reading && <CanvasMirror canvas={overlayRef} />}
       <CanvasCodeLayers />
       <CanvasMediaButtons memory={memory} />
       <FindBar />

@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
+import { useModalFocus } from './useModalFocus';
 
 interface DialogProps {
   title: string;
@@ -18,13 +19,8 @@ export function Dialog({ title, onClose, children, footer, width = 420 }: Dialog
   const ref = useRef<HTMLDivElement>(null);
   const overCover = useContext(DialogOverCover);
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    // A field marked data-autofocus wins over the Close button that comes before it in the header.
-    const focusable = ref.current?.querySelector<HTMLElement>('[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>('button, input');
-    (focusable ?? ref.current)?.focus();
-    return () => previous?.focus?.();
-  }, []);
+  // A field marked data-autofocus wins over the Close button that comes before it in the header.
+  useModalFocus(ref, onClose);
 
   const dialog = (
     <div

@@ -87,6 +87,7 @@ import { BoardContext } from '../board/BoardContext';
 import { BoardPanels, TimerPill } from '../board/BoardPanels';
 import { FileHeader, ToolDock, ViewControls } from './TopBar';
 import { ActionsPalette } from './ActionsPalette';
+import { readerOn } from '../../state/reader';
 import { useAppearance } from './useAppearance';
 import { useStore } from 'zustand';
 import { copiesUnderWay, savingCopy, writeCopy } from '../../state/saveCopy';
@@ -895,7 +896,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
 
     // Space and Enter operate a focused button, list item or tree item; they must not be taken from it.
     const onControl = (target: EventTarget | null): boolean =>
-      target instanceof HTMLElement && target.closest('button, a[href], [role="option"], [role="treeitem"]') !== null;
+      target instanceof HTMLElement && target.closest('button, a[href], [role="option"], [role="treeitem"]') !== null && target.closest('[data-canvas-mirror]') === null;
 
     const onKeyDown = (event: KeyboardEvent): void => {
       if (isTyping(event.target) || overlayOpen()) return;
@@ -914,6 +915,8 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         return;
       }
       if ((event.code === 'Enter' || event.code === 'NumpadEnter') && onControl(event.target)) return;
+      // With screen reader support on, Tab goes from layer to layer on the canvas only: in the panels it moves the focus, as anywhere.
+      if (event.key === 'Tab' && readerOn() && event.target instanceof HTMLElement && event.target !== document.body && !event.target.closest('[data-canvas-mirror]')) return;
       const command = boardCommandForKey(event, store.getState()) ?? commandForKey(event);
       if (!command) return;
       // While text is being edited and the keyboard is in the properties panel, only Escape acts on the design.
@@ -1049,7 +1052,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       <LibraryUpdatesContext.Provider value={libraryUpdates}>
       {/* Figma's arrangement: the panels float beside the canvas, each a card of its own on the window's dark ground. */}
       <div className="flex h-full gap-1.5 bg-bg p-1.5">
-        <nav aria-label="Pages and layers" hidden={hideUI} className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" style={{ width: panels.left, display: hideUI ? 'none' : undefined }}>
+        <nav aria-label="Pages and layers" data-region="layers" hidden={hideUI} className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" style={{ width: panels.left, display: hideUI ? 'none' : undefined }}>
           <FileHeader />
           {(!slides || severalPages) && <PagesPanel />}
           {slides && <SlidesPanel />}
@@ -1093,7 +1096,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
           {!hideUI && <TimelineMount />}
           {!hideUI && <SlideNotesMount />}
         </div>
-        <div className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" hidden={hideUI} style={{ width: panels.right, display: hideUI ? 'none' : undefined }}>
+        <div data-region="properties" className="ev-panel relative z-10 flex flex-none flex-col overflow-hidden" hidden={hideUI} style={{ width: panels.right, display: hideUI ? 'none' : undefined }}>
           <PanelResizer
             label="Resize the design panel"
             side="right"

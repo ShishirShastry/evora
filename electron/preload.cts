@@ -44,6 +44,7 @@ const CHANNELS = {
   recover: 'evora:recover',
   hostChanged: 'evora:host-changed',
   updateChanged: 'evora:update-changed',
+  assistiveChanged: 'evora:assistive-changed',
 } as const satisfies typeof Channels;
 
 function listen<T>(channel: string, callback: (value: T) => void): () => void {
@@ -106,6 +107,7 @@ const bridge: EvoraDesktop = {
   fontCachePut: (url, bytes) => ipcRenderer.invoke(CHANNELS.fontCachePut, url, bytes),
   onRecover: (callback) => listen(CHANNELS.recover, callback),
   onHostStatus: (callback) => listen(CHANNELS.hostChanged, callback),
+  onAssistive: (callback) => listen(CHANNELS.assistiveChanged, callback),
   onUpdateStatus: (callback) => listen(CHANNELS.updateChanged, callback),
   // A call from Evora's MCP server (electron/mcpBridge.ts); the answer goes back to the main process.
   onMcpRequest: (callback) =>

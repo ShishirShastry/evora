@@ -15,6 +15,7 @@ import { EmbedScreen } from './collab/EmbedScreen';
 import { ResetPasswordScreen } from './collab/AccountSecurity';
 import { tabs, tabsStore } from '../state/tabs';
 import { TabsHost } from './tabs/TabBar';
+import { moveInRow } from './reader/arrowKeys';
 import { useStore } from 'zustand';
 
 type Route =
@@ -103,6 +104,12 @@ export function App({ storage }: { storage: DocumentStorage }) {
     const onHashChange = (): void => setRoute(parseRoute(window.location.hash));
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // In the document, so that it comes before the editor's own shortcuts, which listen on the window.
+  useEffect(() => {
+    document.addEventListener('keydown', moveInRow);
+    return () => document.removeEventListener('keydown', moveInRow);
   }, []);
 
   const go = (hash: string): void => {

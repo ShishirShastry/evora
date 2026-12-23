@@ -26,6 +26,15 @@ export function Popover({ anchor, label, onClose, children, width = 320, alignRi
     setPlace({ left: Math.max(8, Math.min(left, window.innerWidth - width - 8)), top: rect.bottom + 6 });
   }, [anchor, width, alignRight]);
 
+  // Into the panel when it opens, as it is far from its button in the page's order, and back when it closes.
+  useEffect(() => {
+    const panel = ref.current;
+    if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+    return () => {
+      if (panel?.contains(document.activeElement) || document.activeElement === document.body) anchor?.focus({ preventScroll: true });
+    };
+  }, [anchor]);
+
   useEffect(() => {
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target as Node | null;
@@ -51,7 +60,8 @@ export function Popover({ anchor, label, onClose, children, width = 320, alignRi
       ref={ref}
       role="dialog"
       aria-label={label}
-      className="ev-popover fixed z-50 flex max-h-[min(520px,80vh)] flex-col overflow-hidden"
+      tabIndex={-1}
+      className="ev-popover fixed z-50 flex max-h-[min(520px,80vh)] flex-col overflow-hidden outline-none"
       style={{ width, left: place?.left ?? -9999, top: place?.top ?? -9999 }}
     >
       {children}

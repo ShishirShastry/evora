@@ -543,7 +543,7 @@ function registerBridge(): void {
       record.ready = true;
       for (const action of record.queue.splice(0)) action();
     }
-    return { platform: process.platform, version: app.getVersion(), packaged: app.isPackaged, firstWindow: records.size === 1 };
+    return { platform: process.platform, version: app.getVersion(), packaged: app.isPackaged, firstWindow: records.size === 1, assistive: app.accessibilitySupportEnabled };
   });
   handle(CHANNELS.openDialog, async (event) => {
     const path = await showOpenDialog(windowOf(event));
@@ -884,6 +884,10 @@ function start(): void {
   app.on('will-quit', () => killHost());
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin' || quitting) app.quit();
+  });
+  // Screen reader support comes on by itself while the system says that one runs (src/state/reader.ts).
+  app.on('accessibility-support-changed', (_event, running) => {
+    for (const record of records.values()) send(record, CHANNELS.assistiveChanged, running);
   });
   app.on('activate', () => {
     if (records.size === 0 && app.isReady()) createWindow();

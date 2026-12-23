@@ -47,6 +47,15 @@ export function ColorPicker({ label, value, anchor, onChange, onClose }: ColorPi
     });
   }, [value]);
 
+  // The focus goes back to the button that opened the picker, when it was in the picker.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    const element = panel.current;
+    return () => {
+      if (element?.contains(document.activeElement)) before?.focus({ preventScroll: true });
+    };
+  }, []);
+
   // Close on Escape and on a press anywhere else.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {

@@ -5,6 +5,7 @@ import { getBrowserMeasurer } from '../../engine/text/measure';
 import { createFile, importFileText } from '../../persistence/files';
 import { desktopBridge, openDiskFile } from '../../persistence/desktop';
 import { diskFileKind, type DiskFile, type EvoraDesktop, type NativeEdit } from '../../persistence/desktopContract';
+import { readerOn, setReader, setReaderDetected } from '../../state/reader';
 import { openLanguageDialog, savedLanguage } from '../../i18n/language';
 import { translateMessage } from '../../i18n/translate';
 import type { DocumentStorage } from '../../persistence/storage';
@@ -79,6 +80,10 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       // The page's choice of language is the one that counts; the native menus follow it.
       if (settings.language !== savedLanguage()) void bridge.setSettings({ language: savedLanguage() });
     });
+  }, [bridge]);
+
+  useEffect(() => {
+    return bridge.onAssistive?.(setReaderDetected);
   }, [bridge]);
 
   useEffect(() => {
@@ -162,6 +167,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       if (editor) editor.run(id);
       else if (id === 'file.home') go('#/');
       else if (id === 'view.language') openLanguageDialog();
+      else if (id === 'view.screenReader') setReader(!readerOn());
     };
 
     // The shortcuts of the desktop app's own File commands, before the editor's (which would save to the library only).
@@ -255,6 +261,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
     // Tells the desktop app this page listens now: files and recoveries waiting for it are sent.
     // The first window brings back the tabs open when the app was last closed, and the one that was active.
     void bridge.info().then((info) => {
+      setReaderDetected(info.assistive === true);
       if (!info.firstWindow) return;
       const active = restoreSavedTabs();
       const atHome = window.location.hash === '' || window.location.hash === '#/' || window.location.hash === '#';

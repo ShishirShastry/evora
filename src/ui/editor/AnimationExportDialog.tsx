@@ -162,7 +162,7 @@ export function AnimationExportDialog({ frameId: asked, onClose }: { frameId: No
   };
 
   const radio = (value: SourceKind, label: string, enabled: boolean, note: string) => (
-    <label className={`flex items-start gap-2 rounded-[8px] px-2 py-1.5 ${enabled ? 'cursor-pointer hover:bg-hover' : 'opacity-50'}`}>
+    <label className={`flex items-start gap-2 rounded-[8px] px-2 py-1.5 ${enabled ? 'cursor-pointer hover:bg-hover' : 'text-dim'}`}>
       <input type="radio" name="animation-source" className="mt-0.5" checked={kind === value} disabled={!enabled || busy} onChange={() => setKind(value)} />
       <span className="flex flex-col">
         <span>{label}</span>
