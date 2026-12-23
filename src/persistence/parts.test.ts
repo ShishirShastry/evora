@@ -122,3 +122,12 @@ it('keeps versions of a large file packed, and makes none when nothing changed',
   expect(await versions.content(made?.id as string)).toBeNull();
   expect(await versions.list('file')).toHaveLength(1);
 }, 60_000);
+
+it('gives up a version of a large file that is abandoned before it is made', async () => {
+  const versions = new LocalVersionStore(indexedDB, `parts-${count++}`);
+  let asked = 0;
+  expect(await versions.checkpoint('file', kit.doc, undefined, () => ++asked > 2)).toBeNull();
+  expect(asked).toBe(3);
+  expect(await versions.list('file')).toEqual([]);
+  expect(await versions.checkpoint('file', kit.doc, undefined, () => false)).not.toBeNull();
+}, 60_000);

@@ -9,7 +9,6 @@ import { addLayer, createDocument, documentHasSlots, getPages, idsOf, patchNode,
 import { createAutosaver, type Autosaver } from './persistence/autosave';
 import { openFile } from './persistence/files';
 import { IndexedDbStorage } from './persistence/indexedDbStorage';
-import { LocalVersionStore } from './persistence/versions';
 import { MemoryStorage, type DocumentStorage } from './persistence/storage';
 import { createEditorStore, type EditorStore } from './state/editorStore';
 import { holdsDocument, makeRoomToRead, setLeaveLargeFile } from './state/room';
@@ -232,14 +231,4 @@ describe('before a very large file is read', () => {
     expect(keptEditor('file:big')).toBeUndefined();
     expect((await storage.load(doc.id))?.document.nodes[idsOf(doc.nodes)[5] as NodeId]).toMatchObject({ x: 500 });
   });
-
-  it('an automatic version of a file closed unchanged is given up, not finished', async () => {
-    const versions = new LocalVersionStore(indexedDB, 'closed-files-versions');
-    const { doc } = flatKit(5_200);
-    let asked = 0;
-    expect(await versions.checkpoint(doc.id, doc, undefined, () => ++asked > 2)).toBeNull();
-    expect(asked).toBe(3);
-    expect(await versions.list(doc.id)).toEqual([]);
-    expect(await versions.checkpoint(doc.id, doc, undefined, () => false)).not.toBeNull();
-  }, 60_000);
 });
