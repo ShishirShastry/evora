@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { adjacentSlide, shownSlides, slideNumber, slideOf, type Document, type NodeId } from '../../core';
+import { adjacentSlide, settleSlideNumbers, shownSlides, slideNumber, slideSteps, slideOf, type Document, type NodeId } from '../../core';
 import { dateLocale } from '../../i18n/translate';
 import { ImageCache } from '../../engine/images/imageCache';
 import type { StoredAsset } from '../../persistence/storage';
@@ -40,7 +40,8 @@ export function formatElapsed(ms: number): string {
  * one, the speaker notes, a timer and every slide to jump to. It follows the
  * show, and steers it: whatever is pressed here happens there.
  */
-export function PresenterView({ doc, pageId, session, loadAsset }: { doc: Document; pageId: NodeId; session: string; loadAsset: (hash: string) => Promise<StoredAsset | null> }) {
+export function PresenterView({ doc: opened, pageId, session, loadAsset }: { doc: Document; pageId: NodeId; session: string; loadAsset: (hash: string) => Promise<StoredAsset | null> }) {
+  const doc = useMemo(() => settleSlideNumbers(opened), [opened]);
   const deck = useMemo(() => shownSlides(doc, pageId), [doc, pageId]);
   const images = useMemo(() => new ImageCache(loadAsset), [loadAsset]);
   const [show, setShow] = useState<ShowState | null>(null);
@@ -100,7 +101,11 @@ export function PresenterView({ doc, pageId, session, loadAsset }: { doc: Docume
   }, [doc.name]);
 
   const current = show?.slideId;
-  const next = current === undefined || show?.ended ? null : adjacentSlide(doc, pageId, current, 1);
+  const step = show?.step ?? 0;
+  const steps = useMemo(() => (current === undefined ? 0 : slideSteps(doc, current).length), [doc, current]);
+  // What the next press brings: another part of this slide, or the next slide before any of its parts.
+  const more = current !== undefined && !show?.ended && step < steps;
+  const next = current === undefined || show?.ended ? null : more ? slideOf(doc, current) : adjacentSlide(doc, pageId, current, 1);
   const [mainBox, mainWidth] = useFit(ratioOf(doc, current));
   const [nextBox, nextWidth] = useFit(ratioOf(doc, next?.id));
   useEffect(() => {
@@ -141,7 +146,7 @@ export function PresenterView({ doc, pageId, session, loadAsset }: { doc: Docume
           <div ref={mainBox} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-black">
             {current !== undefined && mainWidth > 0 && (
               <div className={show?.ended || show?.blank ? 'opacity-30' : ''}>
-                <SlidePicture doc={doc} id={current} width={mainWidth} images={images} label={doc.nodes[current]?.name} />
+                <SlidePicture doc={doc} id={current} width={mainWidth} images={images} step={step} label={doc.nodes[current]?.name} />
               </div>
             )}
             {(show?.ended || show?.blank) && <p className="absolute m-0 rounded-md bg-black/70 px-3 py-1.5 text-white">{show.ended ? 'End of the slide show' : 'The screen is black'}</p>}
@@ -154,6 +159,11 @@ export function PresenterView({ doc, pageId, session, loadAsset }: { doc: Docume
             <span role="status" aria-label="Slide number" className="min-w-[96px] text-center tabular-nums text-ink">
               Slide {number} of {deck.length}
             </span>
+            {steps > 0 && (
+              <span role="status" aria-label="Step" className="tabular-nums text-dim">
+                Step {step} of {steps}
+              </span>
+            )}
             <button type="button" className="ev-button ev-button-primary !gap-1" disabled={closed} onClick={() => send({ do: 'next' })}>
               Next
               <Icon name="chevronRight" />
@@ -167,7 +177,7 @@ export function PresenterView({ doc, pageId, session, loadAsset }: { doc: Docume
           <section aria-label="Next slide" className="flex min-h-0 flex-[2] flex-col gap-1">
             <h2 className="ev-section-title">Next</h2>
             <div ref={nextBox} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-black/40">
-              {next ? nextWidth > 0 && <SlidePicture doc={doc} id={next.id} width={nextWidth} images={images} label={next.name} /> : <p className="m-0 text-dim">{show?.ended ? 'The show is over' : 'This is the last slide'}</p>}
+              {next ? nextWidth > 0 && <SlidePicture doc={doc} id={next.id} width={nextWidth} images={images} step={more ? step + 1 : 0} label={next.name} /> : <p className="m-0 text-dim">{show?.ended ? 'The show is over' : 'This is the last slide'}</p>}
             </div>
           </section>
           <section aria-label="Speaker notes" className="ev-panel flex min-h-0 flex-[3] flex-col gap-1 p-3">

@@ -15,6 +15,8 @@ export type ShowCommand =
 /** What the slide show says it is showing. The show is in charge; the presenter view only follows and asks. */
 export interface ShowState {
   slideId: NodeId;
+  /** How many of the slide's parts that appear one by one have come. */
+  step: number;
   /** Past the last slide. */
   ended: boolean;
   /** The screen is black (B). */

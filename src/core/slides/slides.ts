@@ -2,6 +2,8 @@ import { createLayer, solidPaint } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import { pageKindOf } from '../document/pageKind';
 import { isLayer, isPage, type DesignNode, type Document, type FrameNode, type LayerNode, type LayerPatch, type NodeId, type PageNode, type Paint, type RGB, type Transition } from '../document/schema';
+import { addDeckFields, settleSlideNumbers } from './fields';
+import { addThemedSlide } from './themes';
 import type { Rect } from '../math/geometry';
 import { insertionKeys } from '../ops/ordering';
 import { getAncestorIds, getChildIds, getPageIdOf, getPages } from '../scene/tree';
@@ -141,7 +143,7 @@ export function moveSlides(doc: Document, ids: readonly NodeId[], index: number)
 }
 
 /** Text of a layout's layer, or a plain box, on a slide of 1920 × 1080. */
-interface LayoutPart {
+export interface LayoutPart {
   name: string;
   box: Rect;
   text?: string;
@@ -235,14 +237,14 @@ function makeSlide(pageId: NodeId, order: string, name: string, layoutId: SlideL
   const width = model?.width ?? SLIDE_WIDTH;
   const height = model?.height ?? SLIDE_HEIGHT;
   const fills = model ? structuredClone(model.fills) : [solidPaint(WHITE)];
-  const slide = createLayer('FRAME', pageId, order, { name, width, height, fills });
+  const slide = createLayer('FRAME', pageId, order, { name, width, height, fills, slideLayout: layoutId }) as FrameNode;
   const ink = slideInk(fills);
   const sx = width / SLIDE_WIDTH;
   const sy = height / SLIDE_HEIGHT;
   const parts = SLIDE_LAYOUTS.find((entry) => entry.id === layoutId)?.parts ?? [];
   const layers = parts.map((part, i) => {
     const box = { x: part.box.x * sx, y: part.box.y * sy, width: part.box.width * sx, height: part.box.height * sy };
-    const common = { name: part.name, ...box, constraints: { horizontal: 'SCALE' as const, vertical: 'SCALE' as const } };
+    const common = { name: part.name, slidePart: part.name, ...box, constraints: { horizontal: 'SCALE' as const, vertical: 'SCALE' as const } };
     if (part.text === undefined) return createLayer('RECTANGLE', slide.id, `a${i}`, { ...common, fills: [solidPaint(ink, 0.12)] });
     return createLayer('TEXT', slide.id, `a${i}`, {
       ...common,
@@ -266,7 +268,7 @@ export function starterSlides(page: PageNode): LayerNode[] {
 
 /**
  * Adds a slide after `afterId` (or at the end), with the layers of a layout.
- * It takes its size and its background from the slide before it.
+ * It takes its size, its theme and (without one) its background from the slide before it.
  */
 export function addSlide(doc: Document, pageId: NodeId, options: { afterId?: NodeId; layout?: SlideLayout } = {}): { doc: Document; id: NodeId } | null {
   if (!isSlidesPage(doc, pageId)) return null;
@@ -277,9 +279,14 @@ export function addSlide(doc: Document, pageId: NodeId, options: { afterId?: Nod
   let number = slides.length + 1;
   while (taken.has(`Slide ${number}`)) number++;
   const { keys, rekeyed } = insertionKeys(doc, pageId, layerIndex(doc, pageId, index, new Set()), 1);
-  const made = makeSlide(pageId, keys[0] as string, `Slide ${number}`, options.layout ?? 'TITLE_BODY', slides[index - 1] ?? slides[0]);
-  const added = Object.fromEntries(made.map((layer) => [layer.id, layer]));
-  return { doc: arrangeSlides(setNodes(patchNodes(doc, rekeyed), added)), id: (made[0] as LayerNode).id };
+  const layout = options.layout ?? 'TITLE_BODY';
+  const model = slides[index - 1] ?? slides[0];
+  const room = patchNodes(doc, rekeyed);
+  const theme = model?.slideTheme;
+  const made = makeSlide(pageId, keys[0] as string, `Slide ${number}`, theme ? 'BLANK' : layout, model);
+  const slide = made[0] as FrameNode;
+  const added = theme ? addThemedSlide(room, slide, layout, theme) : setNodes(room, Object.fromEntries(made.map((layer) => [layer.id, layer])));
+  return { doc: arrangeSlides(addDeckFields(added, slide.id)), id: slide.id };
 }
 
 /** Sets the speaker notes of a slide; empty text takes them away. */
@@ -308,7 +315,7 @@ export function deckForExport(doc: Document, pageId: NodeId): Document {
   const patches: Record<NodeId, { visible: boolean }> = {};
   const shown = new Set(shownSlides(doc, pageId).map((slide) => slide.id));
   for (const id of getChildIds(doc, pageId)) if (!shown.has(id)) patches[id] = { visible: false };
-  return patchNodes(doc, patches);
+  return settleSlideNumbers(patchNodes(doc, patches));
 }
 
 /**

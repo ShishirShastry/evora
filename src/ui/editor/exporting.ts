@@ -66,16 +66,32 @@ export async function runExport(doc: Document, targets: readonly ExportTarget[],
   return out;
 }
 
+const PPTX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
 /** The width of a deck's PDF pages, in points: 13.33 inches, as slides made elsewhere are. */
 const DECK_PAGE_WIDTH = 960;
+
+/** The name of a file made of one page: the file's, and the page's too when there are several. */
+function pageFileName(doc: Document, pageId: NodeId): string {
+  const page = doc.nodes[pageId];
+  const several = Object.values(doc.nodes).filter((node) => node.type === 'PAGE').length > 1;
+  return safeFileName(several && page && !isLayer(page) ? `${doc.name} - ${page.name}` : doc.name);
+}
+
+/** Saves a slides page as a PowerPoint file. Returns what is in it another way than in the deck. */
+export async function exportPowerPoint(doc: Document, pageId: NodeId, env: ExportEnvironment): Promise<string[]> {
+  // Only fetched when somebody saves one.
+  const { exportPptx } = await import('../../engine/export/pptx');
+  const out = await exportPptx(doc, pageId, env);
+  downloadBytes(`${pageFileName(doc, pageId)}.pptx`, PPTX_MIME_TYPE, out.bytes);
+  return out.notWritten;
+}
 
 /** Saves a slides page as a PDF with one page for each slide the slide show has. Returns what could not be written as designed. */
 export async function exportDeck(doc: Document, pageId: NodeId, env: ExportEnvironment): Promise<string[]> {
   const first = shownSlides(doc, pageId)[0];
   if (!first) throw new ExportError('There is no slide to export: every slide is skipped.');
-  const page = doc.nodes[pageId];
-  const several = Object.values(doc.nodes).filter((node) => node.type === 'PAGE').length > 1;
-  const name = safeFileName(several && page && !isLayer(page) ? `${doc.name} - ${page.name}` : doc.name);
+  const name = pageFileName(doc, pageId);
   const setting = newExportSetting({ format: 'PDF', constraint: { type: 'SCALE', value: DECK_PAGE_WIDTH / first.width } });
   const out = await runExport(deckForExport(doc, pageId), [{ nodeId: pageId, fileName: `${name}.pdf`, setting }], env, name);
   return out.warnings;

@@ -12,6 +12,8 @@ import { boardItemOf, connectorOf } from './boardTypes';
 import { normalizeLayoutExtras } from './layoutExtras';
 import {
   PAGE_KINDS,
+  SLIDE_FIELDS,
+  SLIDE_THEME_IDS,
   ARROW_TYPES,
   BLEND_MODES,
   BOOLEAN_OPERATIONS,
@@ -102,6 +104,8 @@ import {
   type LayoutGrid,
   type NodeId,
   type PageKind,
+  type SlideField,
+  type SlideThemeId,
   type PageNode,
   type Paint,
   type RGB,
@@ -483,6 +487,8 @@ function exportSettings(value: unknown): ExportSetting[] {
 
 /** The most characters the speaker notes of one slide may have. */
 export const SLIDE_NOTES_LIMIT = 20_000;
+/** The most characters the footer of a deck may have. */
+export const SLIDE_FOOTER_LIMIT = 500;
 /** The most text plugin data on one layer may hold, all of it together. */
 export const PLUGIN_DATA_LIMIT = 100_000;
 /** The most a frame keeps of its deleted main component, for "Restore component". */
@@ -1014,6 +1020,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
       exportSettings: exportSettings(raw.exportSettings),
     };
     if ((PAGE_KINDS as readonly unknown[]).includes(raw.pageKind)) page.pageKind = raw.pageKind as PageKind;
+    if (raw.slideNumbers === true) page.slideNumbers = true;
+    if (typeof raw.slideFooter === 'string' && raw.slideFooter) page.slideFooter = raw.slideFooter.slice(0, SLIDE_FOOTER_LIMIT);
     const settings = prototypeSettingsOf(raw.prototypeSettings);
     if (settings) page.prototypeSettings = settings;
     const website = siteSettingsOf(raw.website);
@@ -1085,6 +1093,11 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
   } as LayerNode;
   applyLayerExtras(layer, raw);
   applyDrawExtras(layer, raw);
+  if (typeof raw.slidePart === 'string' && raw.slidePart) layer.slidePart = raw.slidePart.slice(0, 100);
+  if (typeof raw.slideStep === 'number' && Number.isInteger(raw.slideStep) && raw.slideStep >= 1 && raw.slideStep <= 100_000) {
+    layer.slideStep = raw.slideStep;
+    if (raw.slideStepEffect === 'APPEAR') layer.slideStepEffect = 'APPEAR';
+  }
 
   if (layer.type === 'FRAME') {
     layer.clipsContent = raw.clipsContent !== false;
@@ -1099,6 +1112,8 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
       if (next.type !== 'INSTANT') layer.slideTransition = next;
     }
     if (raw.slideSkipped === true) layer.slideSkipped = true;
+    if ((SLIDE_THEME_IDS as readonly unknown[]).includes(raw.slideTheme)) layer.slideTheme = raw.slideTheme as SlideThemeId;
+    if (typeof raw.slideLayout === 'string' && /^[A-Z_]{1,40}$/.test(raw.slideLayout)) layer.slideLayout = raw.slideLayout;
     layer.overlayBackground = isObject(raw.overlayBackground) ? { color: rgb(raw.overlayBackground.color, BLACK_RGB), opacity: finite(raw.overlayBackground.opacity, 0.5, 0, 1), ...(typeof raw.overlayBackground.blur === 'number' && finite(raw.overlayBackground.blur, 0, 0, 200) > 0 ? { blur: finite(raw.overlayBackground.blur, 0, 0, 200) } : {}) } : null;
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);
@@ -1151,6 +1166,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.pointCount = Math.round(finite(raw.pointCount, 5, 3, 60));
     layer.innerRadius = finite(raw.innerRadius, 0.382, 0, 1);
   } else if (layer.type === 'TEXT') {
+    if ((SLIDE_FIELDS as readonly unknown[]).includes(raw.slideField)) layer.slideField = raw.slideField as SlideField;
     layer.characters = typeof raw.characters === 'string' ? raw.characters : '';
     layer.fontFamily = typeof raw.fontFamily === 'string' && raw.fontFamily.trim() ? raw.fontFamily : layer.fontFamily;
     layer.fontSize = finite(raw.fontSize, layer.fontSize, 1, 2000);

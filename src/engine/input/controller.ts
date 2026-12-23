@@ -98,6 +98,7 @@ import {
   type SnapAxes,
   type SnapGuide,
   type SnapTargets,
+  themedText,
 } from '../../core';
 import type { EditorStore, PaintEdit, ToolId } from '../../state/editorStore';
 import { hitFrameLabel, hitMeasurement, hitStatusChip, type FrameLabel } from '../render/overlay';
@@ -1563,7 +1564,7 @@ export class InteractionController {
       const lineHeight = resolveLineHeight({ lineHeight: null, fontSize: 16 });
       props = { x: a.x, y: state.pixelSnap ? Math.round(a.y - lineHeight / 2) : clean(a.y - lineHeight / 2) };
     }
-    const added = addLayer(state.doc, 'TEXT', parentId, props);
+    const added = addLayer(state.doc, 'TEXT', parentId, { ...themedText(state.doc, parentId), ...props });
     const created = { id: added.id, doc: placeInFlow(added.doc, [added.id], mode.startWorld) };
     state.updateGesture(() => created.doc, [created.id]);
     state.setTool('move');

@@ -536,6 +536,17 @@ export interface Guide {
   color?: string;
 }
 
+/** What a text layer on a slide says for the deck: the slide's number, or the footer (slides/fields.ts). */
+export type SlideField = 'NUMBER' | 'FOOTER';
+export const SLIDE_FIELDS: readonly SlideField[] = ['NUMBER', 'FOOTER'];
+
+/** The themes a deck can have (slides/themes.ts). */
+export type SlideThemeId = 'PLAIN' | 'PAPER' | 'NIGHT' | 'SIGNAL' | 'MEADOW' | 'HARBOUR';
+export const SLIDE_THEME_IDS: readonly SlideThemeId[] = ['PLAIN', 'PAPER', 'NIGHT', 'SIGNAL', 'MEADOW', 'HARBOUR'];
+
+/** How a layer appears at its step in a slide show. */
+export type StepEffect = 'APPEAR' | 'FADE';
+
 /** Pages that are not for designs (see document/pageKind.ts). */
 export type PageKind = 'WHITEBOARD' | 'SLIDES';
 export const PAGE_KINDS: readonly PageKind[] = ['WHITEBOARD', 'SLIDES'];
@@ -545,6 +556,10 @@ export interface PageNode extends NodeBase {
   parentId: null;
   /** Optional: what the page is for. Absent: a design. */
   pageKind?: PageKind;
+  /** Optional, on a slides page (slides/fields.ts): every slide has its number, */
+  slideNumbers?: boolean;
+  /** and this text at its foot. */
+  slideFooter?: string;
   backgroundColor: RGB;
   /** Ruler guides. Like layout grids they help while designing and are never exported. */
   guides: Guide[];
@@ -634,6 +649,12 @@ interface LayerBase extends NodeBase {
   type: LayerType;
   /** Optional: live linear or radial copies of the layer (Draw tools). */
   repeat?: RepeatSettings | null;
+  /** Optional, on a slide: which part of the slide's layout it is, so that another theme can restyle it (slides/themes.ts). */
+  slidePart?: string;
+  /** Optional, on a slide: it appears in the slide show at this step, not with the slide (slides/steps.ts), */
+  slideStep?: number;
+  /** at once, or (absent) fading in. */
+  slideStepEffect?: StepEffect;
   parentId: NodeId;
   visible: boolean;
   locked: boolean;
@@ -1371,6 +1392,9 @@ export interface FrameNode extends LayerBase {
   slideTransition?: Transition;
   /** and whether the slide show passes over it. */
   slideSkipped?: boolean;
+  /** Optional, on a slide: its theme, and which of the layouts it began with (slides/themes.ts, SLIDE_LAYOUTS). */
+  slideTheme?: SlideThemeId;
+  slideLayout?: string;
   /** Whether this frame is a component, an instance of one, or neither. */
   kind: FrameKind;
   /** A component's description, shown where it is chosen. */
@@ -1659,6 +1683,8 @@ export interface TextNode extends LayerBase, TextDetailStyle {
   type: 'TEXT';
   /** Optional: the text runs along a vector layer's path (Draw tools). */
   textPath?: TextPathSettings | null;
+  /** Optional, on a slide: this text is the slide's number or the deck's footer. */
+  slideField?: SlideField;
   characters: string;
   fontFamily: string;
   fontSize: number;
@@ -1916,6 +1942,8 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   slideNotes?: string;
   slideTransition?: Transition;
   slideSkipped?: boolean;
+  slideTheme?: SlideThemeId;
+  slideLayout?: string;
   code?: LayerCode;
   clipsContent?: boolean;
   overflow?: Overflow;
@@ -1974,6 +2002,6 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   regionFills?: RegionFill[];
 } & Partial<Omit<TextNode, keyof LayerBase>>;
 
-export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'website' | 'exportSettings' | 'measurements' | 'annotationCategories'>>;
+export type PagePatch = Partial<Pick<PageNode, 'name' | 'order' | 'backgroundColor' | 'guides' | 'variableModes' | 'flows' | 'prototypeDevice' | 'prototypeSettings' | 'website' | 'exportSettings' | 'measurements' | 'annotationCategories' | 'slideNumbers' | 'slideFooter'>>;
 
 export type NodePatch = LayerPatch | PagePatch;

@@ -136,6 +136,8 @@ export class Player {
   /** What the pointer was over when it last moved, innermost first, for knowing what it has left. */
   private under: NodeId[] = [];
   private staged: Document | null = null;
+  /** Layers that are not (fully) there yet, with how much of them is: a slide show's steps. */
+  private veil: ReadonlyMap<NodeId, number> = new Map();
   /** When a click last found nothing to do, for showing what can be clicked. */
   missedAt = -Infinity;
   /** Keyframe animations of frames (1.1), by frame: when each started (it may be in the future, for "after delay"). */
@@ -213,6 +215,23 @@ export class Player {
       overrides = { ...(overrides ?? {}), ...motionOverrides(part.doc, frameId, frame.motion, time, overrides ?? {}) };
     }
     return overrides === part.overrides ? part : { ...part, overrides };
+  }
+
+  /** Says which layers are not there (0) or only partly (up to 1): what is not there cannot be clicked either. A layout does not close up around them. */
+  setVeil(veil: ReadonlyMap<NodeId, number>): void {
+    if (veil === this.veil || (veil.size === 0 && this.veil.size === 0)) return;
+    this.veil = veil;
+    this.staged = null;
+  }
+
+  private veiled(part: StagePart): StagePart {
+    if (this.veil.size === 0) return part;
+    const overrides = { ...(part.overrides ?? {}) };
+    for (const [id, there] of this.veil) {
+      const node = overrides[id] ?? part.doc.nodes[id];
+      if (isLayer(node)) overrides[id] = there <= 0 ? { ...node, visible: false } : { ...node, opacity: node.opacity * there };
+    }
+    return { ...part, overrides };
   }
 
   /** Whether there is a screen to go back to. */
@@ -320,7 +339,7 @@ export class Player {
       const part = overlay(running.from, running.overlayId, 1 - p, running.transition);
       if (part) parts.push(part);
     }
-    const staged = buildStage(this.doc, parts.map((part) => this.animated(part)), size, this.background());
+    const staged = buildStage(this.doc, parts.map((part) => this.veiled(this.animated(part))), size, this.background());
     if (!this.busy) this.staged = staged;
     return staged;
   }
@@ -1016,7 +1035,9 @@ export class Player {
     const roots = this.roots();
     const top = roots[roots.length - 1] as NodeId;
     const out: Rect[] = [];
+    const waiting = (id: NodeId): boolean => this.veil.size > 0 && [id, ...getAncestorIds(stage, id)].some((each) => this.veil.get(each) === 0);
     for (const id of [top, ...getDescendantIds(stage, top)]) {
+      if (waiting(id)) continue;
       if (this.reactionsOf(id).some((reaction) => reaction.trigger.type === 'ON_CLICK' || reaction.trigger.type === 'MOUSE_UP' || reaction.trigger.type === 'MOUSE_DOWN')) out.push(getWorldBounds(stage, id));
     }
     return out;

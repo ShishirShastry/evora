@@ -2,7 +2,7 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { DiskFile, DiskLink, RecoveryEntry, SavedFile, SaveRequest } from '../src/persistence/desktopContract.js';
-import { DESIGN_FILE_EXTENSIONS, diskFileKind } from '../src/persistence/desktopContract.js';
+import { DESIGN_FILE_EXTENSIONS, diskFileKind, POWERPOINT_EXTENSIONS } from '../src/persistence/desktopContract.js';
 import { readJson, writeJson } from './jsonStore.js';
 import { inWords, say } from './words.js';
 
@@ -69,10 +69,11 @@ export async function showOpenDialog(window: BrowserWindow | null): Promise<stri
     title: 'Open',
     properties: ['openFile'],
     filters: [
-      { name: 'All design files', extensions: ['evora', 'opendesign', 'fig', 'jam', 'sketch', 'svg', 'pdf', ...DESIGN_FILE_EXTENSIONS] },
+      { name: 'All design files', extensions: ['evora', 'opendesign', 'fig', 'jam', 'sketch', 'svg', 'pdf', ...POWERPOINT_EXTENSIONS, ...DESIGN_FILE_EXTENSIONS] },
       { name: 'Evora files', extensions: ['evora', 'opendesign'] },
       { name: 'Figma files', extensions: ['fig', 'jam'] },
       { name: 'Sketch files', extensions: ['sketch'] },
+      { name: 'PowerPoint files', extensions: [...POWERPOINT_EXTENSIONS] },
       { name: 'SVG files', extensions: ['svg'] },
       { name: 'PDF files', extensions: ['pdf'] },
       { name: 'Photoshop files', extensions: ['psd', 'psb'] },

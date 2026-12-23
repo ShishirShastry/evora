@@ -297,7 +297,7 @@ const MENU_ORDER: Record<Exclude<CommandGroup, 'Tools'>, string[]> = {
     'arrange.distribute.vertical',
     'arrange.tidyUp',
   ],
-  Slides: ['slides.new', 'slides.skip', '-', 'slides.present', 'slides.exportPdf'],
+  Slides: ['slides.new', 'slides.skip', 'slides.numbers', '-', 'slides.present', 'slides.exportPdf', 'slides.exportPptx'],
   Help: ['help.actions', 'help.shortcuts'],
 };
 

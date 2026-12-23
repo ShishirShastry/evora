@@ -24,6 +24,7 @@ import {
   detachInstances,
   detachNested,
   getPageIdOf,
+  setSlideNumbers,
   slideOf,
   instanceOf,
   libraryOf,
@@ -73,6 +74,7 @@ import {
   isFrame,
   isConnector,
   isLayer,
+  isPage,
   moveNodesBy,
   pasteNodes,
   patchNodes,
@@ -95,6 +97,7 @@ import {
   type FlipAxis,
   type LayerPatch,
   type NodeId,
+  type PageNode,
   type RangeStylePatch,
   type Rect,
   type ReorderMode,
@@ -995,6 +998,8 @@ export interface AppActions {
   openExport?(): void;
   /** Saves the slides page as a PDF, a page for each slide. */
   exportSlides?(): void;
+  /** Saves the slides page as a PowerPoint file. */
+  exportPowerPoint?(): void;
   /** Copies the selection to the system clipboard as a picture, as SVG text or as CSS. */
   copyAs?(kind: 'PNG' | 'SVG' | 'CSS'): void;
   /** Copies a link that opens this file with the selected layers selected. */
@@ -1476,8 +1481,21 @@ export const COMMANDS: readonly Command[] = [
     },
     run: ({ store }) => toggleSkipSlides(store),
   },
+  {
+    id: 'slides.numbers',
+    label: 'Slide numbers',
+    group: 'Slides',
+    enabled: (s) => onSlidesPage(s) && !s.readOnly,
+    checked: (s) => isPage(s.doc.nodes[s.pageId]) && (s.doc.nodes[s.pageId] as PageNode).slideNumbers === true,
+    run: ({ store }) => {
+      const { doc, pageId, apply } = store.getState();
+      const page = doc.nodes[pageId];
+      if (isPage(page)) apply('Slide numbers', (d) => setSlideNumbers(d, pageId, !page.slideNumbers));
+    },
+  },
   { id: 'slides.present', label: 'Present from the beginning', group: 'Slides', enabled: (s) => firstShownSlide(s) !== null, run: ({ store, app }) => app.present?.(firstShownSlide(store.getState()) ?? undefined) },
   { id: 'slides.exportPdf', label: 'Export slides as PDF', group: 'Slides', enabled: (s) => firstShownSlide(s) !== null, run: ({ app }) => app.exportSlides?.() },
+  { id: 'slides.exportPptx', label: 'Save as PowerPoint', group: 'Slides', enabled: (s) => firstShownSlide(s) !== null, run: ({ app }) => app.exportPowerPoint?.() },
   {
     id: 'view.present',
     label: 'Present prototype',
