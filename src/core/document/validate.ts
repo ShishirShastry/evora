@@ -1,4 +1,5 @@
 import { layerCode } from '../code/codeLayer';
+import { layerCodeProps } from '../code/reactLayer';
 import { extensionOf } from '../tokens/extendedValidate';
 import { readLayerExtras, readRangeExtras } from '../text/details';
 import { fontAssetExtras } from '../text/fontAsset';
@@ -1158,7 +1159,9 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);
     const code = layerCode(raw.code);
+    const codeProps = code?.react && layerCodeProps(raw.codeProps);
     if (code) layer.code = code;
+    if (codeProps) layer.codeProps = codeProps;
   } else if (layer.type === 'ELLIPSE') {
     layer.arcStart = finite(raw.arcStart, 0, -360, 360);
     layer.arcSweep = finite(raw.arcSweep, 360, 1, 360);

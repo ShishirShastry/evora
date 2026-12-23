@@ -1,3 +1,4 @@
+import { CODE_PROPS_MAX, codePropValue } from '../code/reactLayer';
 import type { EasingValue, LayerNode, LayerPatch, RGB, VariableType, VariableValue } from '../document/schema';
 
 /**
@@ -7,7 +8,7 @@ import type { EasingValue, LayerNode, LayerPatch, RGB, VariableType, VariableVal
  * "effects.0.color" / "offsetX" / "offsetY" / "radius" / "spread",
  * "layoutGrids.0.count" / "sectionSize" / "offset" / "gutter" / "size",
  * "cornerRadii.0".."3", "strokeSides.top" ..., the min/max sizes,
- * "counterAxisSpacing", "fontWeight", "italic", "paragraphSpacing" and the
+ * "counterAxisSpacing", "fontWeight", "italic", "paragraphSpacing" "codeProps.label" (what a React component is given) and the
  * plain properties bound before.
  *
  * A colour may carry an alpha (`a`, 0..1): bound to a paint, a stop or a
@@ -44,6 +45,8 @@ export function typesFor(key: string): VariableType[] {
   if (prop === 'italic') return ['BOOLEAN', 'STRING'];
   if (prop === 'characters') return ['STRING', 'FLOAT'];
   if (prop === 'fontFamily') return ['STRING'];
+  // Which of them depends on the component (`variablesFor`).
+  if (prop === 'codeProps') return parts.length === 2 ? ['STRING', 'FLOAT', 'BOOLEAN', 'COLOR'] : [];
   return ['FLOAT'];
 }
 
@@ -153,6 +156,14 @@ export function writePath(node: LayerNode, key: string, value: Resolved): LayerP
     const w = node.strokeWeight;
     const sides = { ...(node.strokeSides ?? { top: w, right: w, bottom: w, left: w }), [indexText as string]: Math.max(0, v) };
     return { strokeSides: sides } as LayerPatch;
+  }
+  if (prop === 'codeProps') {
+    if (node.type !== 'RECTANGLE' || !node.code?.react || parts.length !== 2 || !indexText) return null;
+    const color = colorOf(value);
+    const hex = (v: number): string => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0');
+    const plain = codePropValue(color ? `#${hex(color.r)}${hex(color.g)}${hex(color.b)}${color.a !== undefined && color.a < 1 ? hex(color.a) : ''}` : value);
+    if (plain === undefined || (!node.codeProps?.[indexText] && Object.keys(node.codeProps ?? {}).length >= CODE_PROPS_MAX)) return null;
+    return { codeProps: { ...node.codeProps, [indexText]: plain } };
   }
   if (parts.length > 1) return null;
   const k = key;

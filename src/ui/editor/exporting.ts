@@ -1,4 +1,4 @@
-import { deckForExport, isLayer, newExportSetting, safeFileName, shownSlides, writeZip, type Document, type ExportTarget, type NodeId, approximateMeasurer } from '../../core';
+import { deckForExport, isLayer, newExportSetting, safeFileName, shownSlides, writeZip, type Document, type ExportTarget, type CodeOptions, type NodeId, type ReactStyling, approximateMeasurer } from '../../core';
 import { ExportError, exportAll, type ExportCanvas, type ExportedFile, type ExportEnvironment } from '../../engine/export/export';
 import type { ImageCache } from '../../engine/images/imageCache';
 import { getBrowserMeasurer } from '../../engine/text/measure';
@@ -64,6 +64,20 @@ export async function runExport(doc: Document, targets: readonly ExportTarget[],
     downloadBytes(`${archiveName}.zip`, 'application/zip', writeZip(out.files.map((file) => ({ name: file.name, bytes: file.bytes }))));
   }
   return out;
+}
+
+/** Saves a layer as a React component: its `.tsx` as it is, or a ZIP archive when there is more than that. Returns what was saved and what the code leaves out. */
+export async function saveReact(doc: Document, id: NodeId, styling: ReactStyling, code: Partial<CodeOptions>, env: ExportEnvironment): Promise<{ message: string; notes: string[] }> {
+  // Only fetched when somebody saves one.
+  const { exportReactFiles } = await import('../../engine/export/react');
+  const { name, files, notes } = await exportReactFiles(doc, id, { styling, code }, env);
+  const [first] = files;
+  if (files.length === 1 && first) {
+    downloadBytes(first.path, first.mimeType, first.bytes);
+    return { message: `Saved ${name}.tsx.`, notes };
+  }
+  downloadBytes(`${name}.zip`, 'application/zip', writeZip(files.map((file) => ({ name: file.path, bytes: file.bytes }))));
+  return { message: `Saved ${files.length} files in ${name}.zip.`, notes };
 }
 
 const PPTX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';

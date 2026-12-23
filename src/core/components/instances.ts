@@ -36,6 +36,8 @@ export const OVERRIDABLE: readonly string[] = [
   'fills',
   // The code of a code layer, with its picture (an image fill).
   'code',
+  // What its React component is given, each prop for itself.
+  'codeProps',
   'strokes',
   'strokeWeight',
   'strokeSides',
@@ -427,6 +429,11 @@ function captureOverrides(previous: Document, doc: Document): Document {
     const props: Props = {};
     for (const key of OVERRIDABLE) {
       if ((own && (ROOT_OVERRIDABLE.includes(key) || key === 'styleRefs' || key === 'boundVariables')) || viaProperty.has(key) || controlled.has(key)) continue;
+      if (key === 'codeProps') {
+        const kept = codePropsBeyond(owner.overrides[node.sourceId]?.codeProps as Props | undefined, current.codeProps as Props | undefined, was.codeProps as Props | undefined, node.boundVariables);
+        if (kept) props[key] = kept;
+        continue;
+      }
       if (!(key in current) || same(current[key], was[key])) continue;
       if (key === 'overrides') {
         const source = doc.nodes[node.sourceId];
@@ -436,6 +443,31 @@ function captureOverrides(previous: Document, doc: Document): Document {
     if (Object.keys(props).length > 0) record(owner.id, node.sourceId, props);
   }
   return setNodes(doc, nodes);
+}
+
+/**
+ * What an instance keeps about the props of a React component after an edit:
+ * those that changed, but not what a variable wrote, beside those it kept
+ * already. A prop that was taken away follows the component again. Undefined
+ * when nothing changed.
+ */
+function codePropsBeyond(kept: Props | undefined, now: Props = {}, was: Props = {}, bound: Readonly<Record<string, string>>): Props | undefined {
+  const out: Props = { ...kept };
+  let changed = false;
+  for (const name of new Set([...Object.keys(now), ...Object.keys(was)])) {
+    if (now[name] === was[name] || `codeProps.${name}` in bound) continue;
+    changed = true;
+    if (now[name] === undefined) delete out[name];
+    else out[name] = now[name];
+  }
+  return changed ? out : undefined;
+}
+
+/** The props of a React component in an instance: the component's, with the instance's own over them, and those a variable decides as they are. */
+function mirroredCodeProps(from: Props | undefined, override: Props | undefined, existing: Props | undefined, bound: Readonly<Record<string, string>>): Props | undefined {
+  const out: Props = { ...from, ...override };
+  for (const name in existing) if (`codeProps.${name}` in bound) out[name] = existing[name];
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** For a layer of a component, what every new mirror of it that differs in nothing has in common. */
@@ -684,6 +716,11 @@ function mirror(doc: Document, since: Document, instanceId: NodeId): { changes: 
     }
     // Where the instance has its own value, the component's style or variable for it does not apply.
     Object.assign(next, refsBeside(next.styleRefs as LayerNode['styleRefs'], next.boundVariables as LayerNode['boundVariables'], override));
+    if ('codeProps' in from || 'codeProps' in override) {
+      const given = mirroredCodeProps(from.codeProps as Props | undefined, override.codeProps as Props | undefined, made ? undefined : ((existing as unknown as Props).codeProps as Props | undefined), next.boundVariables as LayerNode['boundVariables']);
+      if (given) next.codeProps = given;
+      else delete next.codeProps;
+    }
     // What a style or a variable decides here is theirs to write: the mode that applies in this instance may be another.
     if (isLayer(existing) && !made) {
       for (const key of tokenControlled(next.styleRefs as LayerNode['styleRefs'], next.boundVariables as LayerNode['boundVariables'])) {

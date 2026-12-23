@@ -187,6 +187,11 @@ export function pushOverridesToMain(doc: Document, instanceId: NodeId, sourceIds
     }
     const patch: Record<string, unknown> = {};
     for (const key in props) {
+      if (key === 'codeProps' && source?.type === 'RECTANGLE') {
+        // Only the props that differ are kept.
+        patch.codeProps = { ...source.codeProps, ...(props[key] as Props) };
+        continue;
+      }
       if (key === 'overrides' && isFrame(source)) {
         const merged: Record<NodeId, Props> = { ...source.overrides };
         const extra = props[key] as InstanceOverrides;

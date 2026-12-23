@@ -1,3 +1,5 @@
+import { codeOf } from '../code/codeLayer';
+import { componentProps } from '../code/reactLayer';
 import { idsOf, inOrderOf, inRuns, settle, touchedSince } from '../document/changes';
 import { withInside } from '../scene/facts';
 import { modeFitsCollection, variableValueIn } from './extended';
@@ -192,6 +194,12 @@ export function bindableKeys(node: LayerNode): Bindable[] {
     }
     if ('radius' in effect || 'blur' in effect) push(`effects.${index}.radius`, `${name} blur`, 'FLOAT', 'EFFECT', 'EFFECT_FLOAT');
   });
+  if (node.type === 'RECTANGLE' && node.code?.react) {
+    const types = { string: 'STRING', choice: 'STRING', number: 'FLOAT', boolean: 'BOOLEAN', color: 'COLOR' } as const;
+    const scopes = { string: 'TEXT', choice: 'TEXT', number: 'SIZE', boolean: 'VISIBILITY', color: 'FILL' } as const;
+    const figma = { TEXT: 'TEXT_CONTENT', SIZE: 'WIDTH_HEIGHT', VISIBILITY: 'VISIBILITY', FILL: 'SHAPE_FILL' } as const;
+    for (const prop of componentProps(codeOf(node))) push(`codeProps.${prop.name}`, `Prop ${prop.name}`, types[prop.kind], scopes[prop.kind], figma[scopes[prop.kind]]);
+  }
   if (node.type === 'FRAME') {
     node.layoutGrids.forEach((grid, index) => {
       const name = node.layoutGrids.length > 1 ? `Grid ${index + 1}` : 'Grid';
@@ -231,7 +239,8 @@ function propOf(key: string): string {
 export function tokenControlled(styleRefs: StyleRefs | undefined, boundVariables: Readonly<Record<string, string>> | undefined): Set<string> {
   const out = new Set<string>();
   for (const ref in styleRefs ?? {}) for (const key of STYLE_TARGETS[ref as keyof StyleRefs]?.keys ?? []) out.add(key);
-  for (const key in boundVariables ?? {}) out.add(propOf(key));
+  // (Of what a React component is given, each prop is for itself: see `mirroredCodeProps`.)
+  for (const key in boundVariables ?? {}) if (propOf(key) !== 'codeProps') out.add(propOf(key));
   return out;
 }
 
@@ -251,7 +260,8 @@ export function refsBeside(
     for (const ref of Object.keys(refs) as (keyof StyleRefs)[]) if (STYLE_TARGETS[ref]?.keys.some((key) => key in override)) delete refs[ref];
   }
   if (!('boundVariables' in override)) {
-    for (const key in bound) if (propOf(key) in override) delete bound[key];
+    const own = (override.codeProps ?? {}) as Readonly<Record<string, unknown>>;
+    for (const key in bound) if (propOf(key) === 'codeProps' ? Object.hasOwn(own, key.slice(10)) : propOf(key) in override) delete bound[key];
   }
   return { styleRefs: refs, boundVariables: bound };
 }

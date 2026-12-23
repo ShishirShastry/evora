@@ -336,7 +336,7 @@ export function variablesFor(doc: Document, node: LayerNode, key: string): Varia
   const bindable = bindableKeys(node).find((entry) => entry.key === key);
   if (!bindable) return [];
   const types = typesFor(key);
-  return listVariables(doc).filter((variable) => types.includes(variable.type) && scopeAllows(variable.scopes, bindable));
+  return listVariables(doc).filter((variable) => types.includes(variable.type) && (!key.startsWith('codeProps.') || variable.type === bindable.type) && scopeAllows(variable.scopes, bindable));
 }
 
 /**

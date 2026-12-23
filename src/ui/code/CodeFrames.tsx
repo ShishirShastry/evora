@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { CODE_SANDBOX, codeDocument, getWorldBounds, getWorldMatrix, isLayer, type Document, type LayerCode, type NodeId, type Rect } from '../../core';
+import { loadReactScript, reactScriptNow } from '../../engine/code/reactRuntime';
+import { CODE_SANDBOX, codeDocument, getWorldBounds, getWorldMatrix, isLayer, sameCodeProps, type Document, type CodePropValue, type LayerCode, type NodeId, type Rect } from '../../core';
 import { CODE_MESSAGE, codeClicks } from './helper';
 
 /** A matrix with named parts, as CSS has it. */
@@ -64,7 +65,7 @@ export function middleOf(place: CodePlace): { x: number; y: number } {
 }
 
 /** A code layer running where it is on the screen: in a frame of its own origin, with no network (src/core/code/codeLayer.ts). */
-export function CodeFrame({ place, code }: { place: CodePlace; code: LayerCode }) {
+export function CodeFrame({ place, code, props }: { place: CodePlace; code: LayerCode; props?: CodeProps }) {
   const { clip, matrix: m } = place;
   const [left, top] = clip ? [clip.x, clip.y] : [0, 0];
   return (
@@ -72,12 +73,17 @@ export function CodeFrame({ place, code }: { place: CodePlace; code: LayerCode }
       <CodeDocument
         title={place.name}
         code={code}
+        props={props}
         className="pointer-events-auto absolute left-0 top-0 border-0 bg-white"
         style={{ width: place.width, height: place.height, opacity: place.opacity, transformOrigin: '0 0', transform: `matrix(${m.a}, ${m.b}, ${m.c}, ${m.d}, ${m.e - left}, ${m.f - top})` }}
       />
     </div>
   );
 }
+
+/** What a React component is given. */
+export type CodeProps = Readonly<Record<string, CodePropValue>>;
+const NO_PROPS: CodeProps = {};
 
 /**
  * A frame that runs code. Until the browser has drawn a new frame, which runs
@@ -88,10 +94,36 @@ export function CodeFrame({ place, code }: { place: CodePlace; code: LayerCode }
  * one through. Such a click is handed on to the page in the frame, once that
  * has loaded.
  */
-export function CodeDocument({ title, code, helper, className, style, onMessage }: { title: string; code: LayerCode; helper?: string; className?: string; style?: React.CSSProperties; onMessage?: (data: unknown) => void }) {
+export function CodeDocument({ title, code, props = NO_PROPS, helper, className, style, onMessage }: { title: string; code: LayerCode; props?: CodeProps; helper?: string; className?: string; style?: React.CSSProperties; onMessage?: (data: unknown) => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  const [source] = useState(() => codeDocument(code, codeClicks() + (helper ?? '')));
   const loaded = useRef(false);
+  const [first] = useState(props);
+  const [script, setScript] = useState(() => (code.react ? reactScriptNow() : ''));
+  // Made once: a change of it would start the code again.
+  const written = useRef<string | null>(null);
+  if (written.current === null && script !== null) written.current = codeDocument(code, codeClicks() + (helper ?? ''), code.react ? { script, props: first } : undefined);
+  const source = written.current;
+  useEffect(() => {
+    if (script !== null) return;
+    let open = true;
+    void loadReactScript().then(
+      (text) => open && setScript(text),
+      () => open && onMessage?.({ tag: CODE_MESSAGE, type: 'error', message: 'React could not be loaded. Try again.' }),
+    );
+    return () => {
+      open = false;
+    };
+  }, [script, onMessage]);
+  // Other props reach the running component, which keeps its state.
+  const given = useRef(first);
+  const latest = useRef(props);
+  latest.current = props;
+  const give = (): void => {
+    if (!loaded.current || !code.react || sameCodeProps(given.current, latest.current)) return;
+    given.current = latest.current;
+    ref.current?.contentWindow?.postMessage({ tag: CODE_MESSAGE, type: 'props', props: latest.current }, '*');
+  };
+  useEffect(give);
   const early = useRef<{ x: number; y: number }[]>([]);
   const handOn = (at: { x: number; y: number }): void => {
     // The frame has an origin of its own that no address names.
@@ -106,6 +138,7 @@ export function CodeDocument({ title, code, helper, className, style, onMessage 
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
   }, [onMessage]);
+  if (source === null) return <div className={className} style={style} />;
   return (
     <iframe
       ref={ref}
@@ -117,6 +150,7 @@ export function CodeDocument({ title, code, helper, className, style, onMessage 
       style={style}
       onLoad={() => {
         loaded.current = true;
+        give();
         for (const at of early.current.splice(0)) handOn(at);
       }}
       // Not for what is under the frame, a canvas or a prototype.

@@ -1,4 +1,6 @@
 import { base64ToBytes, CODE_SANDBOX, codeDocument, type LayerCode } from '../../core';
+import type { CodeProps } from './CodeFrames';
+import { scriptFor } from '../../engine/code/reactRuntime';
 import { CODE_MESSAGE, codeHelper } from './helper';
 
 /**
@@ -22,7 +24,9 @@ export function pictureBytes(data: unknown, width: number, height: number): Uint
 }
 
 /** Runs the code and draws it. Null when it did not work (an endless loop, a browser that cannot). */
-export function captureCode(code: LayerCode, size: { width: number; height: number }, options: { delay?: number; timeout?: number } = {}): Promise<Uint8Array | null> {
+export async function captureCode(code: LayerCode, size: { width: number; height: number }, options: { delay?: number; timeout?: number; props?: CodeProps } = {}): Promise<Uint8Array | null> {
+  const script = await scriptFor(code).catch(() => null);
+  if (script === null) return null;
   const width = Math.max(1, Math.round(size.width));
   const height = Math.max(1, Math.round(size.height));
   const scale = Math.min(2, Math.sqrt(MOST_PIXELS / (width * height)));
@@ -46,7 +50,7 @@ export function captureCode(code: LayerCode, size: { width: number; height: numb
     };
     const timer = setTimeout(() => finish(null), options.timeout ?? 8000);
     window.addEventListener('message', onMessage);
-    frame.srcdoc = codeDocument(code, codeHelper({ width, height, scale, delay: options.delay ?? 400 }));
+    frame.srcdoc = codeDocument(code, codeHelper({ width, height, scale, delay: options.delay ?? 400 }), script === undefined ? undefined : { script, props: options.props ?? {} });
     document.body.appendChild(frame);
   });
 }

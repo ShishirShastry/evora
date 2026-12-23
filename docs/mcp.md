@@ -97,7 +97,7 @@ When the app is closed, the agent works on `.evora` files in the workspace folde
 | `update_layers`, `delete_layers`, `add_page` | Changes, deletions, pages. |
 | `edit_design` | Many operations as one undoable step: move, reorder, duplicate, group, booleans, flatten, outline stroke, align, distribute, flip, wrap in auto layout, import SVG; components, component sets and variants, component properties, instances, swaps; variable collections, modes, variables (with aliases), binding and modes on layers; styles; prototype interactions, connections and flows; dev status, notes, links, Code Connect, export settings; pages. |
 | `render` | A PNG of a frame or page, for the agent to look at and correct. Drawn by the app itself when it is open (exact), otherwise by the server (GPU effects simplified). |
-| `export_svg`, `export_code` | SVG of a layer; CSS, SwiftUI or Jetpack Compose. |
+| `export_svg`, `export_code` | SVG of a layer; CSS, SwiftUI, Jetpack Compose, or React: `.tsx` files with typed props, styled with CSS or Tailwind, written to a folder with their pictures. |
 | `get_design_guide` | Spacing and type scales, colour, layout recipes and complete examples, so designs come out polished. |
 | `get_capabilities` | Every layer property with its default, every paint and effect, every operation with its arguments. |
 
@@ -106,6 +106,6 @@ When the app is closed, the agent works on `.evora` files in the workspace folde
 - Text is measured with Inter's own metrics (the font is inside `evora-mcp.mjs`), so text and auto layout come out at the sizes Evora draws.
 - Every change is checked the way Evora checks a file it opens; a change that would leave the design invalid is refused with what was wrong, and nothing is changed.
 - If you edit the design while the agent works, its change is made again on top of yours.
-- The server only touches `.evora`, `.svg` and image files inside the folder you gave it, and the app's open design.
+- The server only touches `.evora`, `.svg`, image files and the React code you ask for inside the folder you gave it, and the app's open design.
 
 The server's code is in [`mcp/`](../mcp); the app's side is `electron/mcpBridge.ts` and `src/ui/desktop/mcpHandler.ts`.

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { translateTexts } from './i18n/plugin.ts';
 import { embedBase64 } from './mcp/embed';
+import { reactSandbox } from './scripts/reactSandbox.ts';
 
 /**
  * The collaboration server (Phase 8, `server/`): the app asks it on the same
@@ -12,7 +13,7 @@ import { embedBase64 } from './mcp/embed';
 const COLLAB = process.env.EVORA_SERVER ?? 'http://localhost:8787';
 
 export default defineConfig({
-  plugins: [translateTexts(), react(), tailwindcss(), embedBase64()],
+  plugins: [translateTexts(), react(), tailwindcss(), embedBase64(), reactSandbox()],
   server: {
     port: 5173,
     strictPort: true,

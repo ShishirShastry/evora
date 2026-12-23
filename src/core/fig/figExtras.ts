@@ -1,4 +1,5 @@
 import { codeOf, layerCode } from '../code/codeLayer';
+import { layerCodeProps } from '../code/reactLayer';
 import { measurementPlace } from '../dev/measurements';
 import { isFrame, isLayer, isPage, type ComponentProp, type DesignNode, type Document, type Measurement, type MeasurementSide, type NodeId, type PageNode, type Variable, type VariableCollection, type VariableValue } from '../document/schema';
 import { evoraData, evoraEntry } from './figEvoraData';
@@ -127,7 +128,7 @@ export function figExtrasOut(doc: Document, changes: KiwiObject[], ctx: FigExtra
     const code = codeOf(node);
     if (code) {
       const change = changeOf(id);
-      if (change) change.pluginData = [...list(change.pluginData), evoraEntry('code', code)];
+      if (change) change.pluginData = [...list(change.pluginData), evoraEntry('code', code), ...(code.react && node?.type === 'RECTANGLE' && node.codeProps ? [evoraEntry('codeProps', node.codeProps)] : [])];
     }
   }
 
@@ -270,7 +271,8 @@ export function figExtrasIn(changes: readonly KiwiObject[], ctx: FigExtrasInCont
     if (code) {
       const id = idOf(guidKey(change.guid));
       const node = nodes[id];
-      if (node?.type === 'RECTANGLE') nodes[id] = { ...node, code };
+      const codeProps = code.react && layerCodeProps(data.codeProps);
+      if (node?.type === 'RECTANGLE') nodes[id] = { ...node, code, ...(codeProps ? { codeProps } : {}) };
     }
 
     // Slot limits, from Evora's plugin data, on the SLOT property of the same name.

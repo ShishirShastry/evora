@@ -71,7 +71,7 @@ export interface Picture {
 }
 
 /** Draws a layer or a page as a PNG, at most `maxSide` pixels on its longer side. */
-export async function renderPng(doc: Document, nodeId: NodeId, options: { measurer: TextMeasurer; assets: Record<string, string> | undefined; scale?: number; maxSide?: number }): Promise<Picture> {
+export async function renderPng(doc: Document, nodeId: NodeId, options: { measurer: TextMeasurer; assets: Record<string, string> | undefined; scale?: number; maxSide?: number; transparent?: boolean }): Promise<Picture> {
   const fonts = await start();
   const env = {
     measurer: options.measurer,
@@ -101,7 +101,7 @@ export async function renderPng(doc: Document, nodeId: NodeId, options: { measur
   }
   const area = exportArea(doc, nodeId);
   const node = getNode(doc, nodeId);
-  const background = area && (node?.type === 'PAGE' || !(getLayer(doc, nodeId)?.fills.some((p) => p.visible))) ? hexOf(area.background) : undefined;
+  const background = !options.transparent && area && (node?.type === 'PAGE' || !(getLayer(doc, nodeId)?.fills.some((p) => p.visible))) ? hexOf(area.background) : undefined;
   const width = area?.bounds.width ?? 1;
   const height = area?.bounds.height ?? 1;
   const maxSide = options.maxSide ?? 1600;
