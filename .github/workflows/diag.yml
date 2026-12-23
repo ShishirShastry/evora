@@ -17,4 +17,4 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright test e2e/text-split.spec.ts
+      - run: npx playwright test e2e/text-split.spec.ts e2e/motion-depth.spec.ts

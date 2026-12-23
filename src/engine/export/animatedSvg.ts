@@ -1,7 +1,7 @@
 import { approximateMeasurer, getWorldBounds, hasSound, isLayer, motionTime, partKeyTimes, poseDocument, type Document, type FrameNode, type Matrix, type Motion, type NodeId } from '../../core';
 import { ExportError, prepareSvgExport, type ExportedFile, type ExportEnvironment } from './export';
 import { exportSvg } from './svg';
-import { exportShaper, svgFontFaces } from './fontExport';
+import { exportShaper } from './fontExport';
 import { buildVectorScene, type VectorGroup, type VectorItem } from './vector';
 
 /**
@@ -205,7 +205,8 @@ export async function exportAnimatedSvg(doc: Document, options: AnimatedSvgOptio
     }
   }
   const { scene, css } = mergeScenes(scenes, samples.map((sample) => sample.at), duration, options.loop);
-  const out = exportSvg(scene, { width: bounds.width, height: bounds.height, scale: options.scale, images, css, shape: exportShaper, fontFaces: svgFontFaces });
+  // Text as outlines: a computer without the font would show another one, with the letters elsewhere than on the canvas.
+  const out = exportSvg(scene, { width: bounds.width, height: bounds.height, scale: options.scale, images, css, textMode: 'OUTLINE', shape: exportShaper });
   for (const warning of out.warnings) warnings.add(warning);
   return {
     file: { name: `${options.name}.svg`, mimeType: 'image/svg+xml', bytes: new TextEncoder().encode(out.svg), width: bounds.width * options.scale, height: bounds.height * options.scale },
