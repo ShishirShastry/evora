@@ -14,6 +14,7 @@ import { askPdfPassword } from '../components/PdfPasswordPrompt';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
 import { currentDesktopEditor, currentMcpHandler, placeWhenOpened, setDesktopNotifier } from './useDesktopEditor';
 import { menuTabs, sendDocState } from './docState';
+import { copiesSaved, onCopiesChange } from '../../state/saveCopy';
 import { restoreSavedTabs, tabs, tabsStore } from '../../state/tabs';
 import { activateTab, runTabCommand } from '../tabs/TabBar';
 
@@ -219,9 +220,12 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       () => window.removeEventListener(OPEN_COLLABORATION, openSettings),
       bridge.onOpenFile((file) => void open(file)),
       bridge.onMenu(onMenu),
+      onCopiesChange(() => sendDocState(bridge)),
       bridge.onPrepareClose(async (action) => {
         const editor = currentDesktopEditor();
-        return editor ? editor.prepareClose(action) : true;
+        const ready = editor ? await editor.prepareClose(action) : true;
+        await copiesSaved();
+        return ready;
       }),
       // An AI agent (Evora's MCP server) working on the open design.
       bridge.onMcpRequest(async (request) => {

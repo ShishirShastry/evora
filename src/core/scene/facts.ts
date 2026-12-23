@@ -52,6 +52,20 @@ export class DocumentFacts {
     }
   }
 
+  /** `bringTo` for facts that know nothing yet, pausing now and then. They answer nothing until it is done. */
+  *readAll(nodes: NodeMap): Generator<void, void> {
+    let read = 0;
+    for (const id of idsOf(nodes)) {
+      this.count(id, nodes[id], 1);
+      if (++read % STEP === 0) yield;
+    }
+    this.nodes = nodes;
+    for (const id of idsOf(nodes)) {
+      this.checkDetached(id);
+      if (++read % STEP === 0) yield;
+    }
+  }
+
   private checkDetached(id: NodeId): void {
     const node = this.nodes[id];
     if (isInstance(node) && (node.componentId === null || !this.nodes[node.componentId])) this.detached.add(id);
@@ -116,9 +130,21 @@ export function factsOf(nodes: NodeMap): DocumentFacts {
   return facts;
 }
 
-/** What changed, and everything inside a node whose change can matter to what is in it (`Touched.deep`). */
+/** How many nodes are looked at between two pauses of what is done ahead of the first edit (layout/ahead.ts). */
+const STEP = 1000;
+
+/** Works out the facts about a document that nobody asked about yet, pausing now and then. */
+export function* factsAhead(nodes: NodeMap): Generator<void, void> {
+  const family = familyOf(nodes);
+  if (family.facts) return;
+  const facts = new DocumentFacts();
+  yield* facts.readAll(nodes);
+  family.facts ??= facts;
+}
+
+/** What changed or was still to be changed, and everything inside a node whose change can matter to what is in it (`Touched.deep`). */
 export function withInside(doc: Document, touched: Touched): Set<NodeId> {
-  const out = new Set(touched.ids);
+  const out = new Set([...touched.ids, ...touched.owed]);
   const walked = new Set<NodeId>();
   const stack = [...touched.deep];
   while (stack.length > 0) {
@@ -129,6 +155,24 @@ export function withInside(doc: Document, touched: Touched): Set<NodeId> {
     for (const childId of getChildIds(doc, id)) stack.push(childId);
   }
   return out;
+}
+
+/** A question for `nodesThat`: the name its answer is kept under, and the test. */
+export type NodeTest = readonly [name: string, test: (node: DesignNode) => boolean];
+
+/** Finds what `nodesThat` will be asked for, pausing now and then. */
+export function* nodesThatAhead(nodes: NodeMap, tests: readonly NodeTest[]): Generator<void, void> {
+  const family = familyOf(nodes);
+  const wanted = tests.filter(([name]) => !found.get(family)?.has(name)).map(([name, test]) => ({ name, test, ids: new Set<NodeId>() }));
+  if (wanted.length === 0) return;
+  let read = 0;
+  for (const id of idsOf(nodes)) {
+    for (const { test, ids } of wanted) if (test(nodes[id] as DesignNode)) ids.add(id);
+    if (++read % STEP === 0) yield;
+  }
+  let kept = found.get(family);
+  if (!kept) found.set(family, (kept = new Map()));
+  for (const { name, ids } of wanted) if (!kept.has(name)) kept.set(name, { nodes, ids });
 }
 
 /** For each document, sets of layers that have something in common, by its name, each as of the version it was last asked about. */

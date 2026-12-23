@@ -24,6 +24,7 @@ import {
   getPages,
   groupNodes,
   isLayer,
+  knownInOrder,
   makeSlot,
   moveIntoSlot,
   patchNode,
@@ -31,6 +32,7 @@ import {
   resetInstances,
   setLayerBox,
   setVariableMode,
+  settleAhead,
   slotPropsOf,
   solidPaint,
   swapInstances,
@@ -306,6 +308,64 @@ describe('an edit gives what looking at the whole document gives', () => {
     clearTextLayoutCache();
     scale = 2;
     expect(applyAutoLayout(wider, measurer).nodes).toEqual(applyAutoLayout(forgotten(wider), measurer).nodes);
+  });
+});
+
+describe('what is found ahead of the first edit of a file just opened', () => {
+  let start: Document;
+  beforeAll(() => {
+    repeatable(0);
+    start = kit();
+  });
+  const run = (steps: Generator<void, void>, most = Infinity): boolean => {
+    for (let i = 0; i < most; i++) if (steps.next().done) return true;
+    return false;
+  };
+
+  /** A file as another program may leave it: changed here and there without anything having followed. */
+  const outOfStep = (random: () => number): Document => {
+    let doc = start;
+    for (let i = 0; i < 25; i++) doc = i > 12 || random() < 0.5 ? edit(doc, random) : restoreLayout(doc, edit(doc, random), approximateMeasurer);
+    return forgotten(doc);
+  };
+
+  it.each(Array.from({ length: 24 }, (_, i) => i))('the edits after it come out as they do without it (%i)', (seed) => {
+    repeatable(500 + seed);
+    const random = seeded(40 + seed);
+    const opened = outOfStep(random);
+    const before = JSON.stringify(opened);
+    const steps = settleAhead(opened, approximateMeasurer);
+    // Every third is edited before it is done, and goes on meanwhile.
+    const whole = seed % 3 > 0;
+    run(steps, whole ? Infinity : 1 + (seed % 7));
+    if (whole) expect(knownInOrder(opened, approximateMeasurer)).toBe(true);
+    expect(JSON.stringify(opened)).toBe(before);
+    // Something was left undone, so that there is something to find.
+    if (seed === 4) expect(changedIds(opened.nodes, restoreLayout({ ...opened, nodes: {} }, opened, approximateMeasurer).nodes).length).toBeGreaterThan(5);
+    // Steps of a drag, each from the document as it was opened.
+    let doc = opened;
+    for (let step = 0; step < 4; step++) doc = restoredBothWays(opened, edit(opened, random));
+    if (!whole) run(steps);
+    doc = restoredBothWays(opened, edit(opened, random));
+    for (let i = 0; i < 12; i++) doc = restoredBothWays(doc, edit(doc, random));
+  });
+
+  it('looks again when text comes to measure differently meanwhile', () => {
+    let scale = 1;
+    const measurer: TextMeasurer = { ...approximateMeasurer, width: (text, style) => approximateMeasurer.width(text, style) * scale };
+    const opened = forgotten(start);
+    let count = 1;
+    for (const steps = settleAhead(forgotten(start), measurer); !steps.next().done; ) count++;
+    const steps = settleAhead(opened, measurer);
+    // Up to the last pause, which is in the layout.
+    expect(run(steps, count - 1)).toBe(false);
+    expect(knownInOrder(opened, measurer)).toBe(false);
+    scale = 1.5;
+    clearTextLayoutCache();
+    run(steps);
+    expect(knownInOrder(opened, measurer)).toBe(true);
+    const random = seeded(3);
+    for (let i = 0; i < 5; i++) restoredBothWays(opened, edit(opened, random), measurer);
   });
 });
 

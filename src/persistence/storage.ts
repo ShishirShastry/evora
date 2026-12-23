@@ -1,4 +1,4 @@
-import { fileKind, type EvoraFile, type PageKind } from '../core';
+import { fileKind, getChildIds, getDescendantIds, idsOf, type EvoraFile, type PageKind } from '../core';
 
 /** What the file browser shows for one file, without loading its contents. */
 export interface FileSummary {
@@ -40,22 +40,10 @@ export interface DocumentStorage {
 }
 
 export function summarize(file: EvoraFile): FileSummary {
-  let layerCount = 0;
   // What a file holds of the libraries it uses is not counted: those are not its layers.
-  const nodes = file.document.nodes;
-  const known = new Map<string, boolean>();
-  const imported = (id: string): boolean => {
-    let node = nodes[id];
-    // Everything in one parent is where that is.
-    const parentId = node?.parentId ?? null;
-    let answer = parentId === null ? undefined : known.get(parentId);
-    if (answer !== undefined) return answer;
-    for (let step = 0; node && node.parentId !== null && step < 1000; step++) node = nodes[node.parentId];
-    answer = node?.type === 'PAGE' && Boolean(node.library);
-    if (parentId !== null) known.set(parentId, answer);
-    return answer;
-  };
-  for (const id in nodes) if (nodes[id]?.type !== 'PAGE' && !imported(id)) layerCount++;
+  const { nodes } = file.document;
+  let layerCount = idsOf(nodes).length;
+  for (const id of getChildIds(file.document, null)) if (nodes[id]?.type === 'PAGE') layerCount -= 1 + (nodes[id].library ? getDescendantIds(file.document, id).length : 0);
   const kind = fileKind(file.document);
   return {
     id: file.document.id,

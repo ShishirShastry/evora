@@ -1,6 +1,6 @@
-import { settle } from '../document/changes';
+import { idsOf, inRuns, settle, touchedSince } from '../document/changes';
 import { patchNodes } from '../document/mutate';
-import type { Document, LayerPatch, NodeId, TextNode, TextStyleRange, TextStyleValues, Variable } from '../document/schema';
+import type { DesignNode, Document, LayerPatch, NodeId, TextNode, TextStyleRange, TextStyleValues, Variable } from '../document/schema';
 import { resolveVariable, scopeAllows, styleValues, type Bindable, tokenUsers } from '../tokens/tokens';
 import { isEasing, type Resolved } from '../tokens/paths';
 import { normalizeRanges } from './ranges';
@@ -168,7 +168,7 @@ export function applyRangeTokens(previous: Document | null, doc: Document): Docu
   if (previous && previous.nodes === doc.nodes && previous.styles === doc.styles && previous.variables === doc.variables && previous.variableCollections === doc.variableCollections) return doc;
   const basis = [doc.styles, doc.variables, doc.variableCollections];
   const patches: Record<NodeId, LayerPatch> = {};
-  for (const id of tokenUsers(PASS, doc, basis, (node) => node.type === 'TEXT' && usesTokens(node))) {
+  for (const id of tokenUsers(PASS, doc, basis, isUser)) {
     const node = doc.nodes[id] as TextNode;
     const ranges = resolveRangeTokens(doc, node);
     if (ranges !== node.styleRanges) patches[id] = { styleRanges: ranges };
@@ -176,6 +176,23 @@ export function applyRangeTokens(previous: Document | null, doc: Document): Docu
   const next = Object.keys(patches).length > 0 ? patchNodes(doc, patches) : doc;
   settle(PASS, doc.nodes, next.nodes, basis);
   return next;
+}
+
+const isUser = (node: DesignNode): boolean => node.type === 'TEXT' && usesTokens(node);
+
+/** Finds out ahead of the first edit which texts have ranges without the values of their styles and variables, pausing now and then (layout/ahead.ts). */
+export function* rangeTokensAhead(doc: Document): Generator<void, void> {
+  const basis = [doc.styles, doc.variables, doc.variableCollections];
+  if (touchedSince(PASS, doc.nodes, basis)) return;
+  const owed: NodeId[] = [];
+  for (const ids of inRuns(idsOf(doc.nodes))) {
+    for (const id of ids) {
+      const node = doc.nodes[id] as DesignNode;
+      if (node.type === 'TEXT' && usesTokens(node) && resolveRangeTokens(doc, node) !== node.styleRanges) owed.push(id);
+    }
+    yield;
+  }
+  settle(PASS, doc.nodes, doc.nodes, basis, [], owed);
 }
 
 /** The part of a text between two positions, cut out of its ranges: each covered stretch, with the range there (or null). */

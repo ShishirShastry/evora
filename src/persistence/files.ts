@@ -9,12 +9,15 @@ import {
   parseFileInTurns,
   referencedAssetHashes,
   serializeFile,
+  serializeInPieces,
   sha256Hex,
   toFile,
   type Document,
+  type EvoraFile,
   type FileKind,
   type FileMeta,
 } from '../core';
+import { isLargeDocument } from './parts';
 import { readDeviceFolders } from './deviceFolders';
 import { summarize, type DocumentStorage, type FileSummary } from './storage';
 
@@ -104,13 +107,55 @@ export async function deleteFile(storage: DocumentStorage, id: string): Promise<
  * device is left out; the layer that uses it then shows as a placeholder.
  */
 export async function exportFileText(storage: DocumentStorage, doc: Document, meta: FileMeta): Promise<string> {
+  const file = await completeFile(storage, doc, meta);
+  if (!isLargeDocument(doc)) return serializeFile(file);
+  const pieces: string[] = [];
+  await inTurns(serializeInPieces(file), (piece) => void pieces.push(piece));
+  return pieces.join('');
+}
+
+/** `exportFileText` as the bytes of the file: what is written to disk. In one piece a very large file is more than a text can hold. */
+export async function exportFileBytes(storage: DocumentStorage, doc: Document, meta: FileMeta): Promise<Uint8Array<ArrayBuffer>> {
+  const file = await completeFile(storage, doc, meta);
+  const encoder = new TextEncoder();
+  if (!isLargeDocument(doc)) return encoder.encode(serializeFile(file));
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  await inTurns(serializeInPieces(file), (piece) => {
+    const part = encoder.encode(piece);
+    parts.push(part);
+    size += part.length;
+  });
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return bytes;
+}
+
+/** The longest the window is held up at a time, in milliseconds, while a large file is written. */
+const TURN = 15;
+
+async function inTurns<T>(steps: Iterable<T>, take: (step: T) => void): Promise<void> {
+  let began = performance.now();
+  for (const step of steps) {
+    take(step);
+    if (performance.now() - began < TURN) continue;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    began = performance.now();
+  }
+}
+
+async function completeFile(storage: DocumentStorage, doc: Document, meta: FileMeta): Promise<EvoraFile & { assetData?: Record<string, string> }> {
   const file = toFile(doc, meta);
   const assetData: Record<string, string> = {};
   for (const hash of referencedAssetHashes(doc)) {
     const asset = await storage.loadAsset(hash);
     if (asset) assetData[hash] = bytesToBase64(new Uint8Array(asset.bytes));
   }
-  return serializeFile(Object.keys(assetData).length > 0 ? { ...file, assetData } : file);
+  return Object.keys(assetData).length > 0 ? { ...file, assetData } : file;
 }
 
 /**

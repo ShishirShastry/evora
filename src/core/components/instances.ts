@@ -1,5 +1,5 @@
 import { Draft } from '../document/draft';
-import { changedIds, changedIdsInOrder, idsOf, settle, touchedSince } from '../document/changes';
+import { changedIds, changedIdsInOrder, idsOf, inRuns, settle, touchedSince } from '../document/changes';
 import { factsOf, withInside } from '../scene/facts';
 import { applyConstraints } from '../ops/transform';
 import { textLayoutSizing } from '../document/factory';
@@ -790,6 +790,20 @@ function mirroredParent(doc: Document, instanceId: NodeId, parentId: NodeId): No
 
 /** The name under which it is remembered that every layer that mirrors another is in an instance. */
 const LOOSE_PASS = 'mirrorsInInstances';
+
+/** Finds out ahead of the first edit which layers mirror another without being in an instance, pausing now and then (layout/ahead.ts). */
+export function* mirrorsAhead(doc: Document): Generator<void, void> {
+  if (touchedSince(LOOSE_PASS, doc.nodes)) return;
+  const owed: NodeId[] = [];
+  for (const ids of inRuns(idsOf(doc.nodes))) {
+    for (const id of ids) {
+      const node = doc.nodes[id];
+      if (isLayer(node) && node.sourceId !== null && !instanceOf(doc, id)) owed.push(id);
+    }
+    yield;
+  }
+  settle(LOOSE_PASS, doc.nodes, doc.nodes, [], [], owed);
+}
 
 /**
  * Keeps every instance in step with its component. With `capture`, what the

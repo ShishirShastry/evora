@@ -65,7 +65,10 @@ export function nodesOfPart({ nodes, members }: Partition, index: number): NodeM
 /** The parts of a later version of the same document, and which of them have to be written again. */
 export function movedTo(held: Partition, nodes: NodeMap, size = PART_NODES): { next: Partition; dirty: number[] } {
   const members = [...held.members];
-  const partOf = new Map(held.partOf);
+  /** Where each node is: a copy only once one is added or removed, since it is as large as the document. */
+  let partOf = held.partOf;
+  let own: Map<NodeId, number> | null = null;
+  const partsChanged = (): Map<NodeId, number> => (partOf = own ??= new Map(held.partOf)) as Map<NodeId, number>;
   const dirty = new Set<number>();
   /** A part's nodes, to change: a copy the first time. */
   const open = new Map<number, Set<NodeId>>();
@@ -86,7 +89,7 @@ export function movedTo(held: Partition, nodes: NodeMap, size = PART_NODES): { n
       if (index === undefined) added.add(id);
     } else if (index !== undefined) {
       opened(index).delete(id);
-      partOf.delete(id);
+      partsChanged().delete(id);
     }
   }
   if (added.size > 0) {
@@ -101,7 +104,7 @@ export function movedTo(held: Partition, nodes: NodeMap, size = PART_NODES): { n
         open.set(last, members[last] as Set<NodeId>);
       }
       opened(last).add(id);
-      partOf.set(id, last);
+      partsChanged().set(id, last);
       dirty.add(last);
     }
   }

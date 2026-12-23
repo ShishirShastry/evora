@@ -87,7 +87,7 @@ async function pictureOf(id: string): Promise<Uint8Array | undefined> {
 }
 
 /** Writes a local document as a `.fig` file, with the images on this device and the shapes of its icons. */
-export async function exportFigBytes(storage: DocumentStorage, doc: Document): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
+export async function exportFigBytes(storage: Pick<DocumentStorage, 'loadAsset'>, doc: Document): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
   const images: Record<string, { bytes: Uint8Array }> = {};
   for (const hash of referencedAssetHashes(doc)) {
     const asset = await storage.loadAsset(hash);

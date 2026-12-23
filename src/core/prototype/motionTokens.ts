@@ -2,7 +2,7 @@ import { DEFAULT_MOTION, MOTION_MAX_DURATION, type AppliedMotionStyle, type Keyf
 import { patchNodes, setTable } from '../document/mutate';
 import { isLayer, type DesignNode, type Document, type EasingValue, type FrameNode, type LayerNode, type LayerPatch, type NodeId, type RGB, type Style } from '../document/schema';
 import { createId } from '../ids';
-import { nodesThat } from '../scene/facts';
+import { nodesThat, type NodeTest } from '../scene/facts';
 import { getDescendantIds } from '../scene/tree';
 import { isEasing } from '../tokens/paths';
 import { resolveVariable } from '../tokens/tokens';
@@ -238,6 +238,8 @@ const usesTokens = (motion: Motion): boolean =>
 
 const followsTokens = (node: DesignNode): boolean => isLayer(node) && node.type === 'FRAME' && !!node.motion && node.sourceId === null && node.componentId === null && usesTokens(node.motion);
 
+export const FOLLOWING_TIMELINES: NodeTest = ['followTimelineTokens', followsTokens];
+
 /**
  * Writes the variables and animation styles of every timeline into it.
  * `previous` is the document before the last change. Copies of a component's
@@ -246,7 +248,7 @@ const followsTokens = (node: DesignNode): boolean => isLayer(node) && node.type 
  */
 export function applyMotionTokens(previous: Document, doc: Document): Document {
   const patches: Record<NodeId, LayerPatch> = {};
-  for (const id of nodesThat(doc.nodes, 'followTimelineTokens', followsTokens)) {
+  for (const id of nodesThat(doc.nodes, ...FOLLOWING_TIMELINES)) {
     const node = doc.nodes[id] as FrameNode & { motion: Motion };
     const motion = resolvedMotion(previous, doc, node);
     if (motion !== node.motion) patches[id] = { motion } as LayerPatch;
