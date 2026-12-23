@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { reactDesigns } from '../e2e/react-designs';
-import { approximateMeasurer, exportReact, type ReactExport, type ReactStyling } from './core';
+import { approximateMeasurer, bindVariable, createCollection, createVariable, exportReact, type ReactExport, type ReactStyling } from './core';
 
 const { doc, ids } = reactDesigns(approximateMeasurer, { hash: 'f'.repeat(64), info: { mimeType: 'image/png', width: 120, height: 80, name: 'photo.png' } });
 const make = (name: string, styling: ReactStyling = 'CSS'): ReactExport => exportReact(doc, ids[name] as string, { styling });
@@ -84,6 +84,19 @@ describe('React export', () => {
       expect(css).toMatch(/\.loader__ball \{[^}]*animation/);
       expect(file(made, 'Loader.tsx')).toContain('loader__ball');
     }
+  });
+
+  it('lets no font name put rules of its own into the stylesheet', () => {
+    const nodes = Object.fromEntries(Object.entries(doc.nodes).map(([id, node]) => [id, node.type === 'TEXT' ? { ...node, fontFamily: 'A"; } body { background: url(//evil.test) } x { y: "\n@import "//evil.test";' } : node]));
+    for (const styling of ['CSS', 'TAILWIND'] as const) for (const { text } of exportReact({ ...doc, nodes } as typeof doc, ids.screen as string, { styling }).files) expect(text).not.toContain('evil');
+  });
+
+  it('gives what a variable decides its value too, for a project that does not have the variable', () => {
+    const out = createCollection(doc, 'Colours');
+    const made = createVariable(out.doc, out.id, 'COLOR', 'Brand');
+    const bound = bindVariable(made?.doc as typeof doc, [ids.screen as string], 'fills', made?.id as string);
+    const css = file(exportReact(bound, ids.screen as string), 'PlanScreen.css');
+    expect(css).toMatch(/background: (?:var\(--[\w-]+, #[\dA-F]{6}\)|#[\dA-F]{6});/);
   });
 
   it('keeps names and texts from a file harmless', () => {

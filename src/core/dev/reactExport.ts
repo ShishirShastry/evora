@@ -81,7 +81,10 @@ type Declaration = [property: string, value: string];
 const parse = (lines: readonly string[]): Declaration[] =>
   lines.flatMap((line): Declaration[] => {
     const colon = line.indexOf(':');
-    return colon < 0 || line.startsWith('/*') ? [] : [[line.slice(0, colon).trim(), line.slice(colon + 1).replace(/;\s*$/, '').trim()]];
+    if (colon < 0) return [];
+    const [property, value] = [line.slice(0, colon).trim(), line.slice(colon + 1).replace(/;\s*$/, '').trim()];
+    // The name of a font or a variable in somebody's file must not end the rule and begin another.
+    return /^-?[a-z][a-z-]*$/.test(property) && !/[{};\n\r]|\/\*|\*\//.test(value) && (value.match(/"/g)?.length ?? 0) % 2 === 0 ? [[property, value]] : [];
   });
 
 /** Declarations as an object for `style`. */
