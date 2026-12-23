@@ -52,6 +52,7 @@ them together with Phase 10.
 
 ### Fixed
 
+- Animated SVG files look the same on every computer: text is written as outlines. Before, a computer without the font showed Arial instead.
 - Submenu items could not be chosen with Enter; popup menus never gave the focus back; Share did not close on Escape after its focused button became disabled.
 - The timeline of a copied or duplicated frame now follows the copied layers.
 - "Compare changes" was cut off in the Inspect tab. Version compare no longer lists settings that are the same on both sides.
