@@ -16,7 +16,7 @@ import {
 } from '../core';
 import { MemoryStorage } from '../persistence/storage';
 import { createEditorStore, type EditorStore } from '../state/editorStore';
-import { cloudAssetLoader, LiveError, loadSharedDocument, openLiveDocument, ownerKey, type LiveDocument, type LiveStatus } from './live';
+import { cloudAssetLoader, LiveError, loadSharedDocument, openLiveDocument, ownerKey, releaseHandOver, type LiveDocument, type LiveStatus } from './live';
 import { OfflineStore } from './offline';
 import {
   canEdit,
@@ -737,6 +737,26 @@ describe('editing a shared document live', () => {
 });
 
 describe('opening the connection again', () => {
+  it('lets the registers of a closed connection go, but not while changes made here have not reached the server', async () => {
+    const { doc, rect } = base();
+    const server = new FakeServer(doc);
+    server.roles.set('alice', 'editor');
+    const alice = await join(server, 'alice');
+    await settle();
+    alice.store.getState().apply('Move', (d) => moveNodesBy(d, [rect], 5, 5));
+    alice.live.close();
+    expect(releaseHandOver(DOC_ID)).toBeNull();
+
+    const again = await join(server, 'alice');
+    await settle();
+    again.store.getState().apply('Move', (d) => moveNodesBy(d, [rect], 7, 0));
+    await settle();
+    again.live.close();
+    // The number a fresh reading of the unchanged document has: then the undo steps still belong to it.
+    expect(releaseHandOver(DOC_ID)).toBe(server.seq);
+    expect(releaseHandOver(DOC_ID)).toBeNull();
+  });
+
   it('carries on from where a closed connection of the same editor was, without reading the whole document again', async () => {
     const { doc, rect } = base();
     const server = new FakeServer(doc);
