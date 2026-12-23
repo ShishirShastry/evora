@@ -11,7 +11,7 @@ import { safeUrl } from '../../core';
  * longest length: a text of a million brackets takes no longer than another.
  */
 
-const INLINE = /(\*\*[^*\n]{1,1000}\*\*|__[^_\n]{1,1000}__|\*[^*\s][^*\n]{0,1000}\*|(?<![\p{L}\p{N}_])_[^_\s][^_\n]{0,1000}_(?![\p{L}\p{N}_])|`[^`\n]{1,1000}`|\[[^[\]\n]{1,500}\]\([^()\s]{1,2000}\))/gu;
+const INLINE = /(\*\*[^*\n]{1,1000}\*\*|__[^_\n]{1,1000}__|\*[^*\s][^*\n]{0,1000}\*|(?<![\p{L}\p{N}_])_[^_\s][^_\n]{0,1000}_(?![\p{L}\p{N}_])|`[^`\n]{1,1000}`|\[[^[\]\n]{1,500}\]\([^)\s]{1,2000}\))/gu;
 
 /** The most of a text that is read as Markdown and shown. */
 const LONGEST = 20_000;

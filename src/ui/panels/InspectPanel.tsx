@@ -201,7 +201,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
             )}
           </>
         )}
-        <Row>
+        <div className="flex flex-wrap items-center gap-2">
           {canFocus(doc, layer.id) && (
             <button type="button" className="ev-button !h-7 flex-1 !px-2" onClick={() => store.getState().setFocus(layer.id)}>
               Open in focus view
@@ -210,7 +210,7 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
           <button type="button" className="ev-button !h-7 flex-1 !px-2" title="Before and now, side by side or overlaid" onClick={() => versionsActions.openCompare(handoff?.snapshot ? HANDOFF : null, CURRENT, layer.id)}>
             Compare changes
           </button>
-        </Row>
+        </div>
         {playgroundComponent(doc, layer.id) && (
           <button type="button" className="ev-button !h-7 !px-2" title="Try its variants and properties; the file is not changed" onClick={() => setPlaying(true)}>
             Open in playground

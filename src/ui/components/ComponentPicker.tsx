@@ -60,7 +60,7 @@ export function pictureStale(parts: readonly unknown[], now: readonly unknown[])
  * drawn from its SVG export a moment after it last changed, and kept while
  * nothing in it changes, however much the rest of the file does.
  */
-export function ComponentListThumbnail({ doc, id, size = 20 }: { doc: Document; id: NodeId; size?: number }) {
+export function ComponentListThumbnail({ doc, id, size = 20, backdrop = 'bg-field' }: { doc: Document; id: NodeId; size?: number; backdrop?: string }) {
   const { storage, images } = useEditorContext();
   const [src, setSrc] = useState<string | null>(null);
   const parts = pictureParts(doc, id);
@@ -90,7 +90,7 @@ export function ComponentListThumbnail({ doc, id, size = 20 }: { doc: Document; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, stale, storage, images]);
   return (
-    <span aria-hidden="true" data-thumbnail={src ? 'ready' : 'pending'} className="flex flex-none items-center justify-center overflow-hidden rounded-[4px] bg-field" style={{ width: size, height: size }}>
+    <span aria-hidden="true" data-thumbnail={src ? 'ready' : 'pending'} className={`flex flex-none items-center justify-center overflow-hidden rounded-[4px] ${backdrop}`} style={{ width: size, height: size }}>
       {src ? <img alt="" src={src} className="max-h-full max-w-full object-contain" draggable={false} /> : <span className="flex text-accent"><Icon name="component" size={12} /></span>}
     </span>
   );

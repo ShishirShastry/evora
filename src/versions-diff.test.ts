@@ -33,6 +33,14 @@ function base(): { doc: Document; pageId: string; rect: string; text: string } {
 }
 
 describe('diffList', () => {
+  it('says nothing of a property that is missing on one side and undefined on the other', () => {
+    const { doc, rect } = base();
+    const empty = patchNode(doc, rect, { strokesIncludedInLayout: undefined, itemReverseZIndex: undefined } as never);
+    expect(diffList(doc, empty)).toEqual([]);
+    const moved = patchNode(empty, rect, { x: 40 });
+    expect(diffList(doc, moved).map((diff) => diff.props)).toEqual([[propertyLabel('x')]]);
+  });
+
   it('lists added, removed and changed layers with what changed, readably', () => {
     const { doc, pageId, rect, text } = base();
     let after = patchNode(doc, rect, { x: 40, fills: [] });

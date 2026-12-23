@@ -22,6 +22,8 @@ function useSaid(): [string, (text: string) => void] {
 }
 
 const ICON_ROW = 40;
+/** Mid grey: both a black and a white icon can be seen on it, in either theme. */
+const ICON_BACKDROP = 'bg-[#8c8c8c] p-0.5';
 const SMALL = 'ev-button !h-6 flex-none !px-1.5 text-[11px]';
 
 /** The icons in the selected frame: each different one once, to copy or save, or all of them together in a ZIP archive. */
@@ -64,12 +66,12 @@ export function IconsSection({ doc, layer }: { doc: Document; layer: LayerNode }
           const icon = icons[index] as FoundIcon;
           return (
             <div className="flex h-full items-center gap-1 rounded-[6px] px-1.5 hover:bg-hover">
-              <button type="button" className="flex h-full min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-ink" title={`${icon.name}: select it`} aria-label={`Select icon ${icon.name}`} onClick={() => select(icon)}>
-                <ComponentListThumbnail key={icon.ids[0]} doc={doc} id={icon.ids[0] as string} size={28} />
+              <button type="button" className="flex h-full min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-ink" title={`${icon.name} (${icon.sizes.slice(0, 3).join(', ')}): select it`} aria-label={`Select icon ${icon.name}`} onClick={() => select(icon)}>
+                <ComponentListThumbnail key={icon.ids[0]} doc={doc} id={icon.ids[0] as string} size={28} backdrop={ICON_BACKDROP} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{icon.name}</span>
                   <span className="block truncate text-[10.5px] text-dim">
-                    {icon.ids.length === 1 ? 'Used once' : `Used ${icon.ids.length} times`} · {icon.sizes.slice(0, 3).join(', ')}
+                    {icon.ids.length === 1 ? '1 use' : `${icon.ids.length} uses`}
                   </span>
                 </span>
               </button>
