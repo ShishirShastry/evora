@@ -113,6 +113,8 @@ function documentPath(apiBase: string, docId: string): string {
 /** What `loadSharedDocument` read, handed to `openLiveDocument` so the registers are not fetched or built twice. */
 interface HandOver {
   seq: number;
+  /** The server's number after the last change made here that it took in, when that is later than `seq`. */
+  acked?: number;
   map: RegisterMap;
   irregular: boolean;
   role: Role | null;
@@ -141,7 +143,7 @@ export function releaseHandOver(docId: string): number | null {
   const handed = handOvers.get(docId);
   if (!handed || handed.map.pendingCount > 0) return null;
   handOvers.delete(docId);
-  return handed.seq;
+  return Math.max(handed.seq, handed.acked ?? 0);
 }
 
 /**
@@ -397,6 +399,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   const handed = handOvers.get(docId);
   let map: RegisterMap;
   let lastSeq: number;
+  let ackedSeq = 0;
   let irregular: boolean;
   let role: Role | null = options.role ?? null;
   let handedOver = false;
@@ -870,6 +873,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
           sentTexts.delete(nodeId);
         }
         map.acknowledge(kept);
+        ackedSeq = Math.max(ackedSeq, message.seq);
         ackedSinceSnapshot.push(...kept);
         if (stale.length > 0) {
           // Someone else's change to a text came first: theirs is here by now, and the two are merged and sent again.
@@ -1084,7 +1088,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       socket = null;
       current?.close();
       // A connection opened again for this editor carries on from here (changes still waiting included).
-      if (status !== 'denied') handOver(docId, { seq: lastSeq, map, irregular, role: roleKnown ? role : null, doc: synced });
+      if (status !== 'denied') handOver(docId, { seq: lastSeq, acked: ackedSeq, map, irregular, role: roleKnown ? role : null, doc: synced });
       // What this device keeps of the document is brought up to date, so it opens as it was left, also offline.
       if (offline) void offline.save(docId, { seq: lastSeq, registers: map.confirmedRegisters(), role: roleKnown ? role : null, owner: ownerKey(auth) }, keptRegisters(map)).catch(() => undefined);
     },
