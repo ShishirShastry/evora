@@ -5,7 +5,7 @@ import { type Point, type Rect } from '../math/geometry';
 import { applyToPoint, applyToVector, invert, type Matrix } from '../math/matrix';
 import { addLayer } from '../ops/nodes';
 import { nodesThat } from '../scene/facts';
-import { getAncestorIds, getDescendantIds, getPageIdOf, getWorldBounds, getWorldMatrix } from '../scene/tree';
+import { getAncestorIds, getChildIds, getDescendantIds, getPageIdOf, getWorldBounds, getWorldMatrix } from '../scene/tree';
 import { layersAtPoint } from '../scene/select';
 import { fitVectorNode } from '../vector/fit';
 import { mapNetwork } from '../vector/network';
@@ -84,10 +84,57 @@ function sameNetwork(a: VectorNetwork, b: VectorNetwork): boolean {
   );
 }
 
+/** A layer that connectors go round, with the sections and groups it is in. */
+interface Obstacle {
+  id: NodeId;
+  box: Rect;
+  within: readonly NodeId[];
+}
+
+/** Whether a layer is something to go round. Lines and strokes drawn by hand are not: their boxes are mostly empty. */
+function isObstacle(node: LayerNode): boolean {
+  if (node.type === 'LINE' || node.type === 'SLICE' || node.isMask) return false;
+  return !isVector(node) || (node.connector === undefined && node.fills.some((fill) => fill.visible));
+}
+
+/** The layers of a page, or of the frame a connector is in, that connectors go round. A section and a group stand for what is in them. */
+class Obstacles {
+  private readonly found = new Map<NodeId, readonly Obstacle[]>();
+
+  constructor(private readonly doc: Document) {}
+
+  private listed(parentId: NodeId): readonly Obstacle[] {
+    let list = this.found.get(parentId);
+    if (!list) {
+      const out: Obstacle[] = [];
+      const look = (id: NodeId, within: readonly NodeId[]): void => {
+        for (const childId of getChildIds(this.doc, id)) {
+          const node = this.doc.nodes[childId];
+          if (!isLayer(node) || !node.visible) continue;
+          if (node.type === 'GROUP' || (isFrame(node) && node.kind === 'SECTION')) look(childId, [...within, childId]);
+          else if (isObstacle(node)) out.push({ id: childId, box: getWorldBounds(this.doc, childId), within });
+        }
+      };
+      look(parentId, []);
+      this.found.set(parentId, (list = out));
+    }
+    return list;
+  }
+
+  /** The boxes a connector goes round: not those of the layers it joins, nor of what they are in or hold. */
+  around(node: ConnectorNode, ends: readonly EndSpec[]): Rect[] {
+    let parentId = node.parentId;
+    for (let parent = this.doc.nodes[parentId]; isLayer(parent) && (parent.type === 'GROUP' || (isFrame(parent) && parent.kind === 'SECTION')); parent = this.doc.nodes[parentId]) parentId = parent.parentId;
+    const joined = new Set(ends.filter(isFastened).map((end) => end.nodeId));
+    const besides = new Set([...joined].flatMap((id) => [id, ...getAncestorIds(this.doc, id)]));
+    return this.listed(parentId).flatMap(({ id, box, within }) => (besides.has(id) || within.some((each) => joined.has(each)) ? [] : [box]));
+  }
+}
+
 /** The connector with its path drawn between two ends; the same object when it already is. */
-function drawn(doc: Document, node: ConnectorNode, start: EndSpec, end: EndSpec): ConnectorNode {
+function drawn(doc: Document, node: ConnectorNode, start: EndSpec, end: EndSpec, obstacles: Obstacles): ConnectorNode {
   const connector: Connector = { ...node.connector, start: isFastened(start) ? start : null, end: isFastened(end) ? end : null };
-  const path = routeNetwork(connector.route, routeEnd(doc, start, end), routeEnd(doc, end, start));
+  const path = routeNetwork(connector.route, routeEnd(doc, start, end), routeEnd(doc, end, start), connector.route === 'STRAIGHT' ? [] : obstacles.around(node, [start, end]));
   const toParent = invert(getWorldMatrix(doc, node.parentId));
   const network = mapNetwork(path, (p) => applyToPoint(toParent, p));
   const next = fitVectorNode({ ...node, connector, x: 0, y: 0, width: 0, height: 0, rotation: 0, network }) as ConnectorNode;
@@ -127,10 +174,29 @@ function detachedEnd(previous: Document, doc: Document, id: NodeId, end: Connect
 /** In an instance a connector is as its component has it. */
 const ownConnector = (node: DesignNode): boolean => isConnector(node) && node.sourceId === null;
 
-/** Draws every connector to the layers it joins. An end whose layer is gone stays where it was. */
-export function settleConnectors(previous: Document, doc: Document): Document {
+/** Whether a layer is where it was, as big and turned as it was. */
+function inPlace(previous: Document, doc: Document, id: NodeId): boolean {
+  const [was, node] = [previous.nodes[id], doc.nodes[id]];
+  if (!isLayer(was) || !isLayer(node) || was.width !== node.width || was.height !== node.height) return false;
+  const before = getWorldMatrix(previous, id);
+  return getWorldMatrix(doc, id).every((value, i) => value === before[i]);
+}
+
+/**
+ * Draws every connector to the layers it joins and round those in between.
+ * An end whose layer is gone stays where it was. The path follows from the
+ * layers as they are now, not from how they came there, so that everyone's
+ * copy of a file has the same one.
+ *
+ * With `underWay`, while something is being dragged or written, only the
+ * connectors that are changed or whose layers move are drawn. The others keep
+ * their path until the end of it, rather than jump aside for whatever is
+ * dragged over them; `settleConnectors` without it must follow.
+ */
+export function settleConnectors(previous: Document, doc: Document, underWay = false): Document {
   if (previous.nodes === doc.nodes) return doc;
   const changes: Record<NodeId, DesignNode> = {};
+  const obstacles = new Obstacles(doc);
   for (const id of nodesThat(doc.nodes, 'connectors', ownConnector)) {
     const node = doc.nodes[id];
     if (!isConnector(node)) continue;
@@ -143,7 +209,8 @@ export function settleConnectors(previous: Document, doc: Document): Document {
     const end = held(node.connector.end);
     // Loose at both ends and not touched: nothing to follow.
     if (!start && !end && !node.connector.start && !node.connector.end && previous.nodes[id] === node) continue;
-    const next = drawn(doc, node, start ?? points[0], end ?? points[1]);
+    if (underWay && previous.nodes[id] === node && [node.connector.start, node.connector.end].every((each) => !each || inPlace(previous, doc, each.nodeId))) continue;
+    const next = drawn(doc, node, start ?? points[0], end ?? points[1], obstacles);
     if (next !== node) changes[id] = next;
   }
   return setNodes(doc, changes);
@@ -158,7 +225,7 @@ export function addConnector(doc: Document, parentId: NodeId, start: EndSpec, en
 /** Moves the ends of a connector. */
 export function placeConnector(doc: Document, id: NodeId, start: EndSpec, end: EndSpec): Document {
   const node = doc.nodes[id];
-  return isConnector(node) ? setNodes(doc, { [id]: drawn(doc, node, start, end) }) : doc;
+  return isConnector(node) ? setNodes(doc, { [id]: drawn(doc, node, start, end, new Obstacles(doc)) }) : doc;
 }
 
 /** The two ends of a connector as they are now: what they are fastened to, or where they are. */

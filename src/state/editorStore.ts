@@ -14,6 +14,7 @@ import {
   pageKindOf,
   patchNode,
   refitDocument,
+  restoreAtEnd,
   restoreLayout,
   settleSlides,
   type AssetInfo,
@@ -377,7 +378,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
   const measurer = options.measurer ?? approximateMeasurer;
   /** Restores what follows from content: text sizes, vector boxes, group bounds and every Auto Layout frame. */
   // After layout, a layer that was handed to developers and has been edited since is marked as changed.
-  const normalize = (previous: Document, next: Document): Document => markChanged(previous, restoreLayout(previous, next, measurer));
+  const normalize = (previous: Document, next: Document, underWay = false): Document => markChanged(previous, restoreLayout(previous, next, measurer, false, underWay));
   /** As `normalize`, for a finished edit: the slides of a slides page also lie where the deck's order puts them. */
   const settle = (previous: Document, next: Document): Document => arrangeSlides(normalize(previous, next));
 
@@ -489,7 +490,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         if (!state.gesture) return;
         // Tools often work a step out from the document as the gesture found it: what others changed since is carried into it.
         const worked = editPosed(state.gesture.doc, state.selection, fn);
-        const next = normalize(state.gesture.doc, state.gesture.remote ? carryPatches(worked, state.gesture.remote, state.editingTextId) : worked);
+        const next = normalize(state.gesture.doc, state.gesture.remote ? carryPatches(worked, state.gesture.remote, state.editingTextId) : worked, true);
         const selection = select ? sanitizeSelection(next, state.pageId, select) : sanitizeSelection(next, state.pageId, state.selection);
         if (next === state.doc && sameIds(selection, state.selection)) return;
         set({ doc: next, selection, ...keepEdits(next, selection, state) });
@@ -499,7 +500,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         const state = get();
         if (!state.gesture) return;
         // A slide dragged on the canvas takes the place in the deck it was dropped at.
-        const next = settleSlides(state.gesture.doc, state.doc);
+        const next = settleSlides(state.gesture.doc, restoreAtEnd(state.gesture.doc, state.doc));
         const patch = diffDocuments(state.gesture.doc, next);
         if (!patch) {
           set({ gesture: null, doc: next });
