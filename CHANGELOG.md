@@ -11,6 +11,51 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+### Added
+
+- Section tool (Shift+S): drag or click to draw a section. Layers wholly inside go into it, also when a section is made larger. With layers selected Shift+S wraps them, as before.
+- Layers dragged wholly into a section go in, and out when dragged off. Sections are not dropped into frames, on the canvas or in the layers panel.
+- A section's name stands on a tag, readable at every zoom. Double-click the name of a section or a frame on the canvas to rename it. Frames in sections show their names too, and what is in a section is picked as though it were on the page.
+- "+" buttons beside a selected frame or component add a copy at the usual gap; for a component set or a variant, a new variant.
+- Hold Ctrl (Cmd) while moving, resizing or drawing to pause snapping.
+- Pixel grid from 400% zoom (View > Show pixel grid, Shift+').
+- Create multiple components, and Create component set from any layers.
+- Evenly spaced layers show a bar in each gap that changes all gaps, and a dot on each layer to swap places.
+- The arrow keys in number fields step by the nudge amounts.
+- Screen reader support for the canvas: layers are read with name, kind, position, state and text. View > Screen reader support, or Ctrl+Alt+Z. The desktop app is meant to switch it on by itself when it detects a screen reader.
+- With it on, Tab, Shift+Tab, Enter, Shift+Enter and the tree move the focus on the canvas; the canvas scrolls to the layer and shows a ring. Evora says what was selected, moved, resized, deleted, undone, zoomed, and who joined or left.
+- Prototypes and slide shows can be read in order and used from the keyboard; overlays take and return the focus.
+- Published websites have a main landmark, headings and names on links that are only a drawing.
+- Dialogs keep and return the focus, menus and tabs follow the arrow keys, comment pins are reachable from the keyboard, small grey text has more contrast.
+- Text can animate by letter, word or line on the timeline, with a delay between the parts and an order: forward, backward, from the centre, or random (always the same). Emoji, accents, Arabic, Devanagari and right-to-left text stay whole, and kerning and line breaks stay as in the still text. It shows in prototypes, slide shows, videos, GIFs, animated SVG, Lottie, code and published websites.
+- Blur can be animated on the timeline.
+- Sound on the timeline: MP3, WAV, OGG, M4A and FLAC files with a waveform, moved and trimmed by dragging, with volume, mute, fades and loop. It plays in the Timeline, while dragging the playhead, in prototypes and in slide shows (with a mute button), and is in exported MP4 and WebM videos. Formats without sound say that it was left out.
+- Code layers can hold a React component: written in TSX with hooks, run on the canvas, in prototypes and on published websites. Mistakes are shown with their line. Nothing is loaded from the internet, and the sandbox is as strict as before.
+- A React component's props (text, number, switch, colour, choice) are fields in the Design tab. They can differ in each instance, come from a variable, and change the component while it runs.
+- Save as React: a frame or component becomes `.tsx` files with typed props for its variants and component properties, a file for each component in it, a CSS file or Tailwind classes, and its pictures as files. In the Export section, in Inspect under Assets, and through the MCP server (`export_code` with `language: "react"`).
+- Inspect has a search across the whole file: layers, components, styles, variables, annotations and frames marked ready. Choosing a result goes to it; a style or variable shows its values and the layers that use it.
+- Inspect lists the icons in a frame or component, one row per different icon with how often it is used. Copy one as SVG, save it as SVG or PNG, or save all as a ZIP.
+- The picture behind an image fill can be downloaded as it was put in, in its own size and format.
+- Compare an instance with its main component: a list of what was changed (text, colour, size, visibility, swapped parts, properties), and both side by side.
+- Component playground: try a component's variants and properties with a live preview and code, without changing the file.
+- Component descriptions show Markdown: bold, italic, code, lists, headings and safe links. Component sets can have a description too.
+- Version history: copy a link to a version, and copy layers out of an old version.
+- Comments on an area: drag with the comment tool. The area shows when its pin is pointed at or open. Its author and editors can move and resize it, also with the arrow keys (Shift for bigger steps).
+- Comments in prototypes and slide shows: the comment button, or C, shows the pins of the screen, also in scrolled content and overlays. Click or drag to add one, then answer and resolve as on the canvas. Clicks don't run interactions meanwhile.
+- Any emoji as a reaction, from a list with a search by name.
+- "Notify me about" in the comments panel, for each shared file: every comment, only mentions and answers, or nothing. For the list in the app and for emails.
+- People with a link to the prototype only: comments are now limited to what the prototype can reach, and an address in a name is cut off.
+- **Audio calls in shared files.** Start a call beside the avatars at the top of the right sidebar; the others see it and join with one click, guests too. See who is in the call, who is speaking and who is muted; mute with a button or Ctrl+Shift+M (also while typing); choose the microphone and speaker; join muted if you like. Up to 8 people. Free, with no account at any other service: sound goes straight between the people, encrypted, not through the server.
+- The microphone is asked for only when you start or join, and let go when you leave, close the file or close the window. Before your first call Evora says that the people in a call can find out each other's network address.
+- An owner can switch calls off for a file in the Share dialog.
+- For whoever runs a server: `EVORA_STUN_PORT` (the server itself helps people behind home routers to connect), `EVORA_CALL_SERVERS` and `EVORA_TURN_SECRET` (a free coturn relay for strict networks). Without them the app contacts no other server for calls.
+
+### Fixed
+
+- Submenu items could not be chosen with Enter; popup menus never gave the focus back; Share did not close on Escape after its focused button became disabled.
+- The timeline of a copied or duplicated frame now follows the copied layers.
+- "Compare changes" was cut off in the Inspect tab. Version compare no longer lists settings that are the same on both sides.
+
 ## [2.1.0] - 2026-12-23
 
 ### Added

@@ -71,6 +71,7 @@ Checked by hand in Microsoft Edge 157 (Phase 10): the served app runs under its 
 
 ## Known limits
 
+- **Audio calls.** People in one call can find out each other's network address, the one inside their own network too, since the sound goes straight between them. The app says so before a person's first call. The server passes an address only to the one person it is for, while both are in the same file's call, and neither keeps nor logs it. People who are only in the file never get it.
 - A running code layer can show anything in its own box, such as a false sign-in form. It has no way to send what is typed on the served app, whose policy also covers where the frame may go. The development server and the desktop app do not restrict that, so there a frame could move itself to another site, carrying what was typed in it.
 - An endless loop in a code layer leaves the app working in Chrome and Edge, which give such frames a process of their own. In a browser that does not, it can freeze the tab until it is closed; the code does not run again when the file is reopened.
 - A published website is at the server's own address, so a page made to look like Evora's sign-in could mislead someone, although it cannot send what is typed anywhere by itself (a link it leads to could). Turn websites off (`EVORA_SITES=off`) on a server open to people you do not know.

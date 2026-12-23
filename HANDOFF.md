@@ -20,7 +20,149 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
-## Version 2.1 (unreleased, optional fields, no schema bump)
+## Version 2.2 (unreleased, optional fields, no schema bump)
+
+What was added to the sections below since 2.1. Where they say "not built" for something listed here, this counts.
+
+### Canvas tools
+
+- Sections: ops in `core/ops/sections.ts` (`dropContainer`, `sectionHolder`, `takeIntoSection`), used by the controller's draw, move and resize. `tool.section` owns the keys Shift+S; `Command.runByKey` is what a command's keys do when that differs from choosing it (wrap the selection if possible). A new section goes to the bottom of its parent's stack. Labels: `labelledFrames` in `overlay.ts`, cached per document. `ControllerHost.renameLabel` opens `ui/editor/LabelEditor.tsx`. `defaultTargetIndex`, `nodesInRect` and `marqueeReach` look through sections.
+- Quick-add: `core/ops/quickAdd.ts` (gap, free place, growing the section or set), `engine/input/quickAddButtons.ts` (where the buttons are). Not in the Prototype or Inspect tab, on slides or whiteboards, below 64 px on screen, or where a sibling lies under the button.
+- Snapping pause: `snapPaused` in the controller, from `ctrlKey` of the last event; `setCtrlDown` applies it without a pointer move. Whole-pixel rounding stays on.
+- Pixel grid: `engine/render/pixelGrid.ts`, drawn on the overlay. `showPixelGrid` is a device preference (default on).
+- Components: `createComponents` (components.ts), `createSetFromLayers` (variants.ts); commands `object.createComponents` and `object.createSet`. `createComponent` refuses sections and takes a name.
+- Even spacing: `core/ops/evenSpacing.ts`, `engine/input/evenHandles.ts`, `engine/render/evenOverlay.ts`. 3 to 300 layers; the last answer is kept.
+- Tests: `section-tool`, `quick-add`, `even-spacing` (.test.ts), `canvas-tools.test.tsx`, `e2e/canvas-tools.spec.ts`.
+
+**Limits**
+
+- Pasting, grouping or adding Auto Layout can still put a section inside another container; only dragging, drawing and Create component refuse it.
+- Making a section smaller does not put layers out of it.
+- Quick-add is not offered for frames nested in ordinary frames, nor for rotated ones.
+- Ctrl never made a drag ignore Auto Layout, and still does not.
+- The gap of evenly spaced layers cannot be typed, and it does not go below 0.
+- Measured with 300,000 layers (no browser, no painting): a drag step takes about 0.6 s and creating a frame or section about 2.3 s. Version 2.1.0 is the same.
+
+### Screen readers and keyboard
+
+- src/state/reader.ts (setting), src/ui/reader/ (tree, live region, stage), src/ui/components/useModalFocus.ts (focus in dialogs), src/core/scene/reading.ts (reading order, headings).
+- The tree is built only around the focus (6 either way). With the setting off none of it is in the page.
+- Later selection of a layer by keyboard scrolls the canvas to it with the setting off too.
+- --ev-faint and --ev-dim changed in both themes: may meet other branches in src/index.css.
+- e2e/accessibility.spec.ts is the automatic check (names, contrast, Tab in dialogs); add new dialogs to its list.
+- That spec's light-theme test failed once in 17 runs, cause not known (the message was not kept). If it fails again, read the "problems" list it prints.
+
+**Limits**
+
+- No real screen reader was tried. Electron detection was only type-checked and unit tested.
+- No alt-text field: layer names serve as alt text. Website headings are guessed from text size; only <main> as landmark.
+- Tab still skips locked and hidden layers. Layers panel rows cannot take keyboard focus. Annotations are read with their layer.
+- White on Evora's blue is 3.0 to 3.5:1, left as a brand choice and exempt in the check.
+- Viewers of a prototype in a browser must turn the setting on themselves.
+- 300,000 flat layers: Tab about 0.2 to 0.4 s; an arrow-key move 3 to 5 s, same before this work.
+
+### Animation: split text and sound
+
+- Text: `Motion.splits` (optional, checked in `motionOf`). `src/core/prototype/textSplit.ts` cuts text into parts and works out their order and delays; a posed text carries its parts' pose under the `TEXT_POSE` symbol, which is never saved. `src/core/site/splitText.ts` writes it for websites. Control: `src/ui/motion/SplitRow.tsx`.
+- Sound: `Motion.sounds` (optional, checked in `motionOf`, at most 50). The file is an ordinary asset (`audio/...`, width and height 1, `duration`); `referencedAssetHashes`, the clipboard and library publications include it, and the server needed no change.
+- What is heard when is worked out only in `src/core/media/sound.ts` (`soundClips`). `src/engine/media/sounds.ts` plays it (`SoundPlayback.sync`, called for each picture with the clocks from `player.sounds()`), `src/engine/video/soundtrack.ts` mixes and encodes it for a video.
+- Export: MP4 uses AAC if the browser can encode it, else Opus with a warning; WebM uses Opus. The AAC encoder's delay is measured by decoding the start again. MP4 has an edit list, WebM a CodecDelay.
+- When checking sound times with ffmpeg, do not use `aresample=first_pts=0` on WebM: ffmpeg then adds 7 ms, also to its own files.
+- Playwright's page queries count as a click for the autoplay rule: see the "waits for a click" test in `e2e/sound.spec.ts`.
+- Tests: `src/text-split.test.ts`, `src/sound.test.ts`, `src/video-export.test.ts`, `e2e/text-split.spec.ts`, `e2e/sound.spec.ts`. The timing tests need ffmpeg and are skipped without it.
+- New texts to translate: `SplitRow.tsx`, `SoundRows.tsx`, `SoundButton.tsx`, "Add sound" and its messages (`src/engine/media/sounds.ts`, `src/state/sounds.ts`), the sound texts in the animation export dialog, and the export notes about sound.
+
+**Limits**
+
+- Sound files: at most 25 MB and 10 minutes, 50 on a timeline. Which kinds play depends on the browser.
+- Published websites, GIF, SVG, Lottie, code and `.fig` have no sound; the export says so. An older Evora that opens and saves a file drops the splits and sounds.
+- MP4 sound is Opus where the browser cannot make AAC (Chrome on Linux here). QuickTime may not play that; the export says so.
+- Several loud sounds at once are cut off at full level, not turned down.
+- Latin ligatures come apart while their letters move. Browsers without canvas filters (older Safari) do not draw the blur of parts.
+- Animations inside a component instance do not play from the component (as before).
+
+### React layers and export
+
+- React kind: `code.react: true`, source in `code.js`, props in the optional `codeProps` of the layer, checked on reading (`codeOf`, `codePropsOf`). An older Evora shows the picture.
+- `src/core/code/jsx.ts`: own TSX transform (no package); keeps every line where it is. `scripts/reactSandbox.ts`: Vite plugin that builds React and `src/ui/code/reactSandbox.ts` into one script (221 KB file), fetched only when a React layer runs.
+- `src/core/dev/reactExport.ts` writes the code, `src/engine/export/react.ts` adds pictures. Drawing one layer alone moved from `website.ts` to `src/engine/export/layerPicture.ts`, shared by both, so the MCP server does not pull in the React script.
+- `motionCss` takes an optional class-name function, used by the export.
+- `e2e/react-designs.ts` holds the designs both `src/react-export.test.ts` and `e2e/react-export.spec.ts` use.
+- New texts are plain English and need translating: the React texts in the code layer dialog, the Props section, and "Save as React", "React styling", "CSS file" and its results.
+
+**Limits**
+
+- In React layers: no enum, namespace, decorator or parameter property; only `react` and `react-dom` can be imported. Common React errors only have readable texts. The React script (about 220 KB) is written into every React layer of a published page. The colour field has no opacity. Code and props changed inside instances are not written to `.fig` one by one.
+- An older Evora that opens and saves a file with a React layer drops the React mark and the props; the source and picture stay.
+- React export: free layers keep a fixed left and top (constraints are not written). Lists, space between paragraphs, prototype links and interactions, and hover states are left out. Cropped or adjusted pictures behind a frame, and noise, texture and glass on a frame, are only close; the export says so. Fonts are named, not included.
+- An instance changed beyond its properties, texts and shown or hidden layers is written out in place, and the export says so.
+- Pictures from the MCP server are drawn by its own renderer, which simplifies some effects.
+
+### Dev Mode
+
+- src/state/devSearch.ts, src/core/dev/{assets,instanceDiff,playground}.ts hold the logic; src/ui/panels/{DevSearch,DevAssets,InstanceChanges,Playground,RowsInView}.tsx the screens.
+- The playground is an editor store of its own on a copy of the document (EditorContext.Provider), so the Design tab's controls work in it.
+- CompareView has a third virtual side, MAIN (src/ui/versions/state.ts), next to CURRENT and HANDOFF.
+- Version links are #/(doc|file)/<id>/version/<vid>: followed once by VersionsMount, then taken out of the address.
+- Markdown.tsx was rewritten and is shared with annotations, which gained the same additions. Only safe links become links.
+- devStatusList and annotationsOn (src/core/ops/handoff.ts) use nodesThat instead of walking the file. layerSearch.ts builds a path only for matches.
+- diffList (src/collab/versions.ts) leaves out properties that are missing on one side and undefined on the other.
+- No schema or server change, no new package. e2e/dev-mode.spec.ts; DEV_MODE_SHOTS=<dir> saves pictures.
+- May meet other branches in InspectPanel.tsx, ComponentSections.tsx, HistoryPanel.tsx, App.tsx and core/index.ts.
+
+**Limits**
+
+- An icon is a guess by size: 5 to 64 px on its longest side. Hidden ones are left out.
+- An instance inside another is compared with the main component of the outermost one.
+- The compare list's lower part still says "Overrides, Prop values" beside the readable list above it.
+- The playground uses the file as it was when opened; slots begin with the component's default.
+- A version link for a file kept on this device opens on this device only; for a shared file the reader needs access.
+- Not tried in a browser: shared files on a server, and a real view-only account (read-only is unit tested). Real large .fig files were not opened by hand.
+- 300,000 layers: search 0.3 to 0.5 s warm, 1.4 s the first time, 2 s for one letter with 234,005 matches; icons 0.4 to 0.6 s. In a 242,501-node document with 40,000 components: instance compare 0.6 to 0.8 s, opening the playground about 0.8 to 1.7 s, a property change 0.1 to 0.2 s.
+- The first edit in that 242,501-node document took 38 to 59 s in the benchmark, on a busy machine, in the edit path that was there before. Not looked into.
+
+### Comments
+
+- Data: `threads.width/height` (added columns), table `notify_levels`. `Thread.width?/height?` in `src/collab/protocol.ts`. `GET|PUT /api/documents/:id/notify`, not open to prototype-only links.
+- `src/collab/emoji.ts` is the emoji list and the check of a reaction. The server imports it, so it is in `build.files` of package.json. The first ten keep their old short names; the others are stored as the emoji itself.
+- Prototype-only rights: `inPrototype`/`reachOf` in `server/api.ts`, `threadInPrototype` in `server/sharing.ts`, watchers in `server/hub.ts`. They still get only the threads they take part in; other threads answer 404. No new live message types.
+- Players: `src/ui/prototype/StageComments.tsx` (used by PrototypeScreen and SlideShow), places in `stagePins.ts`. StageReader has `instead`: pressing an item comments on it while comments are on.
+- Popovers and menus are now put into the full-screen element when there is one.
+- Tests: `server/comments-2.2.test.ts`, `src/comment-areas.test.ts`, `e2e/comments-more.spec.ts`.
+
+**Limits**
+
+- Files kept only on this device have no comments at all, before and after this work; areas exist for shared files only.
+- Players read comments every 10 seconds and on focus, not live. No comments in embeds, with the controls hidden, or in the offline copy. Areas are moved and resized on the canvas only.
+- The level covers comments, not invitations, reviews or access requests. Without a choice all is as before: mentions and answers in the app, only mentions by email. Answers and all comments are emailed only after a choice, at most 10 per file (`COMMENT_EMAILS_PER_DOC`; see server/email.ts for the period).
+- At most 50 different reactions on a comment.
+- An older server drops the area (a pin stays), refuses new emoji, and the notification choice is hidden.
+- The developer API neither gives nor takes areas.
+- An address someone writes in a comment's text is not removed.
+- In a narrow window the comment's card can lie over a part of a wide area.
+- `e2e/accessibility.spec.ts` ("Tab leaves" the website dialog) fails now and then, also without this work (2 of 12 runs at 97af98f).
+
+### Audio calls
+
+- `src/collab/protocol.ts` ("audio calls"): messages `call` (client), `call`, `call-joined`, `call-signal`, `call-ended` (server). Older apps ignore them; with an older server the app gets no `call` and shows no button. `call` (the state) now follows `board` and `polls` after `welcome`: tests that count messages take it into account (server/websocket.test.ts, e2e/collab.spec.ts).
+- `server/calls.ts`: who is in a file's call (memory only), all checks, TURN passwords, `PUT /api/documents/:id/calls {on}` (owners), table `calls_off`. The hub knows it only as `HubCalls` (`server/hub.ts`). `leave(client, lasting)`: lasting = access taken away or signed out, out of the call at once; otherwise the place is kept 20 s (`CALL_AWAY_MS`).
+- `server/stun.ts`: binding requests only, 50 answers a second for one address, listens on all addresses (UDP does not come through a web proxy).
+- `src/collab/call.ts`: the call on the device, owned by the collaboration session (`session.call`). One RTCPeerConnection for each pair; the smaller client ID makes all offers, so there are no offers at once. Offers are numbered; answers to older ones are ignored. Retries with an ICE restart after 15 s, then up to every 30 s.
+- A person is in a call once: joining in another window ends it in the first, and somebody who reloads takes the place of the one left behind.
+- Interface: `src/ui/collab/Call.tsx`. Command `view.callMute` (Ctrl+Shift+M); the bar has a listener of its own, since shortcuts are off while typing or with a dialog open.
+- Who may use the microphone: `Permissions-Policy` in `server/http.ts` (nobody), `server/static.ts` (the app; not `/embed/`), `electron/appProtocol.ts`; Electron's two permission handlers in `electron/main.ts` (audio only, main frame of the app only; on macOS `askForMediaAccess`). package.json `build.mac.extendInfo.NSMicrophoneUsageDescription`; entitlement `com.apple.security.device.audio-input`.
+- Privacy, for SECURITY.md: people in one call can find out each other's network address (WebRTC's candidates, the local ones too once the microphone is allowed). The server passes them only to the one person they are for, only while both are in the same file's call, checks that they are about one sound connection, and neither keeps nor logs them. Others in the file see only who is in the call. With a TURN server of the owner's, that server passes the encrypted sound on.
+- New interface texts need translating (`npm run i18n`).
+
+**Limits**
+
+- Not tried: real networks behind routers, a real coturn, macOS and Windows (the macOS question, a signed build), Firefox and Safari, real microphones and loudspeakers (echo).
+- Calls need a secure page in a browser: a team server opened at `http://192.168.…` has none there; the desktop app does on the same server.
+- Going to another tab (another file) in Evora closes the file's connection, and so ends the call for that person.
+- Joining needs a microphone; there is no listening only. No calls in embeds, prototypes or slide shows.
+- TURN passwords last 12 hours: a call longer than that through a relay may break off until one joins again.
+
+## Version 2.1 ( optional fields, no schema bump)
 
 What was added to the sections below since 2.0. Where they say "not built" for something listed here, this counts.
 
