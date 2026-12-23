@@ -57,6 +57,11 @@ async function heard(page: Page, ms = 2500): Promise<number[]> {
   await page.waitForTimeout(ms);
   return (await energies(page)).map((energy, i) => energy - (before[i] ?? 0));
 }
+/**
+ * What silence measures at most in that time. A decoder given silence may still move the last of its 16 bits: that is
+ * (1/32768)² for each second, 2.3e-9 in 2.5 seconds. The pretend microphone's beeps measure about 0.5.
+ */
+const SILENCE = 4 * 2.5 * (1 / 32768) ** 2;
 const microphones = (page: Page) => page.evaluate(() => (window as unknown as { __mics: MediaStreamTrack[] }).__mics.map((track) => track.readyState));
 const asked = (page: Page) => page.evaluate(() => (window as unknown as { __asked: number }).__asked);
 
@@ -92,7 +97,8 @@ async function person(name: string): Promise<Person> {
   return { ...made, page };
 }
 
-test.afterEach(() => checkErrors([ada, ben, cleo], new Map()));
+const expected = new Map<Person, RegExp[]>();
+test.afterEach(() => checkErrors([ada, ben, cleo], expected));
 test.afterAll(() => browser?.close());
 
 test('one starts a call after reading what it shows of them, another joins, and each hears the other', async () => {
@@ -125,7 +131,7 @@ test('mute really silences, by the button and by the shortcut while typing', asy
   await button(ben.page, 'Mute microphone').click();
   await expect(ada.page.locator('li[aria-label="Ben, muted"]')).toBeVisible();
   await ada.page.waitForTimeout(700);
-  expect((await heard(ada.page))[0]).toBeLessThan(1e-9);
+  expect((await heard(ada.page))[0]).toBeLessThan(SILENCE);
   expect((await heard(ben.page))[0]).toBeGreaterThan(1e-4);
   await canvas(ben.page).focus();
   await ben.page.keyboard.press('ControlOrMeta+Shift+m');
@@ -156,7 +162,7 @@ test('a third person joins muted, hears both, and can choose the devices', async
   for (const energy of await heard(cleo.page)) expect(energy).toBeGreaterThan(1e-4);
   const atAda = await heard(ada.page);
   expect(atAda.filter((energy) => energy > 1e-4)).toHaveLength(1);
-  expect(atAda.filter((energy) => energy < 1e-9)).toHaveLength(1);
+  expect(atAda.filter((energy) => energy < SILENCE)).toHaveLength(1);
   await ada.page.screenshot({ path: test.info().outputPath('three.png') });
 
   await button(ben.page, 'Call settings').click();
@@ -187,6 +193,8 @@ test('the call goes on while the live connection is lost for a moment', async ()
 
 test('somebody who reloads is gone, and joins again without a ghost', async () => {
   await cleo.page.reload();
+  // Opening a file again takes long on a busy computer.
+  await expect(status(cleo.page)).toHaveText('Synced', { timeout: 30_000 });
   await expect(inCall(ada.page)).toHaveCount(2);
   await expect(joinButton(cleo.page)).toBeVisible();
   expect(await asked(cleo.page)).toBe(0);
@@ -206,6 +214,24 @@ test('leaving, and closing the file, let go of the microphone', async () => {
   await cleo.page.evaluate(() => (window.location.hash = '#/'));
   await expect.poll(() => microphones(cleo.page)).toEqual(['ended']);
   await expect(inCall(ada.page)).toHaveCount(1);
+});
+
+test('a frame in the page, as code layers and plugins have, gets no microphone', async () => {
+  expected.set(ada, [/^Permissions policy violation: microphone is not allowed/]);
+  // The browser here says yes to every page that may ask, and Ada's page is using the microphone at this moment.
+  const answer = await ada.page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const frame = document.createElement('iframe');
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.srcdoc = `<script>Promise.resolve().then(() => navigator.mediaDevices.getUserMedia({ audio: true })).then(() => 'given', (error) => error.name).then((name) => parent.postMessage({ microphone: name }, '*'))</script>`;
+        window.addEventListener('message', (event) => {
+          if (event.data?.microphone) resolve(event.data.microphone as string);
+        });
+        document.body.append(frame);
+      }),
+  );
+  expect(answer).toMatch(/^(NotAllowed|Security)Error$/);
 });
 
 test('two people who cannot connect are told whom they cannot hear', async () => {

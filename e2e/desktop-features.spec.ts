@@ -27,7 +27,7 @@ test.beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'evora-desktop-features-'));
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name !== 'EVORA_DEV_URL' && name !== 'ELECTRON_RUN_AS_NODE') env[name] = value;
-  app = await electron.launch({ args: [MAIN], cwd: process.cwd(), env: { ...env, EVORA_USER_DATA: join(folder, 'data') }, timeout: 180_000 });
+  app = await electron.launch({ args: ['--use-fake-device-for-media-stream', MAIN], cwd: process.cwd(), env: { ...env, EVORA_USER_DATA: join(folder, 'data') }, timeout: 180_000 });
   // Nobody is there to answer the system's dialogs: closing never saves, and links are noted instead of opened.
   await app.evaluate(({ dialog, shell }) => {
     dialog.showMessageBox = (async () => ({ response: 1, checkboxChecked: false })) as typeof dialog.showMessageBox;
@@ -197,4 +197,38 @@ test('a whiteboard with notes and a connector is saved to a file that opens as a
   await expect(tool('Sticky note')).toBeVisible();
   await expect(tool('Frame')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('the microphone is for the app itself, never the camera nor a frame in the page', async () => {
+  test.skip(process.platform === 'darwin', 'macOS asks the person at the computer');
+  const ask = (wanted: MediaStreamConstraints): Promise<string> =>
+    page.evaluate(
+      (constraints) =>
+        navigator.mediaDevices.getUserMedia(constraints).then(
+          (stream) => {
+            for (const track of stream.getTracks()) track.stop();
+            return 'given';
+          },
+          (error: Error) => error.name,
+        ),
+      wanted,
+    );
+  expect(await ask({ audio: true })).toBe('given');
+  expect(await ask({ video: true })).toBe('NotAllowedError');
+  expect(await ask({ audio: true, video: true })).toBe('NotAllowedError');
+  // Code layers and plugins are shown in frames like the first; the second is of the app's own origin, and is refused all the same.
+  const inFrame = (sandbox: string): Promise<string> =>
+    page.evaluate(
+      (flags) =>
+        new Promise<string>((resolve) => {
+          const frame = document.createElement('iframe');
+          frame.setAttribute('sandbox', flags);
+          frame.srcdoc = `<script>Promise.resolve().then(() => navigator.mediaDevices.getUserMedia({ audio: true })).then(() => 'given', (error) => error.name).then((name) => parent.postMessage({ microphone: name }, '*'))</script>`;
+          window.addEventListener('message', (event) => event.source === frame.contentWindow && resolve((event.data as { microphone: string }).microphone));
+          document.body.append(frame);
+        }),
+      sandbox,
+    );
+  expect(await inFrame('allow-scripts')).toMatch(/^(NotAllowed|Security)Error$/);
+  expect(await inFrame('allow-scripts allow-same-origin')).toMatch(/^(NotAllowed|Security)Error$/);
 });

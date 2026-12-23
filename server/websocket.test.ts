@@ -241,11 +241,13 @@ describe('WebSocket frames', () => {
     const receiver = await RawClient.open(server);
     receiver.sendText(hello('bigreceiver'));
     expect((await receiver.nextMessage()).t).toBe('welcome');
-    // Each is told of the whiteboard's timer and voting right after the welcome.
+    // Each is told of the whiteboard's timer and voting, the polls and the call right after the welcome.
     expect((await receiver.nextMessage()).t).toBe('board');
     expect((await receiver.nextMessage()).t).toBe('polls');
+    expect((await receiver.nextMessage()).t).toBe('call');
     expect((await sender.nextMessage()).t).toBe('board');
     expect((await sender.nextMessage()).t).toBe('polls');
+    expect((await sender.nextMessage()).t).toBe('call');
     expect((await sender.nextMessage()).t).toBe('presence');
 
     // 16 bits: a message of a few hundred bytes.

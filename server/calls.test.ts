@@ -1,11 +1,13 @@
 import { createHmac } from 'node:crypto';
 import { createSocket } from 'node:dgram';
+import { rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CALL_CANDIDATE_MAX, CALL_DESCRIPTION_MAX, CALL_MAX } from '../src/collab/protocol.ts';
 import { SIGNALS_PER_WINDOW, TURN_LIFETIME_S, cleanSignal, parseCallServers, serversFor } from './calls.ts';
 import { readConfig } from './config.ts';
 import { ANSWERS_PER_SECOND, startStun, stunAnswer } from './stun.ts';
-import { TestSocket, call, newDoc, signUp, testServer, type TestServer } from './testing.ts';
+import { TestSocket, call, newDoc, signUp, tempDir, testServer, type TestServer } from './testing.ts';
 
 const SDP = 'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\n';
 const offer = { kind: 'offer', n: 1, sdp: SDP };
@@ -262,6 +264,22 @@ describe('a call in a shared file', () => {
     expect((await (await open({ token: editor.token }, 'zzz')).next('call')).on).toBe(false);
     await set({ token: owner.token }, true);
     await enter(a, 'aaa');
+  });
+});
+
+describe('who may use the microphone', () => {
+  it('is the app itself, and neither an embed of it, a website, nor anything else', async () => {
+    const dist = tempDir();
+    writeFileSync(join(dist, 'index.html'), '<!doctype html>');
+    const served = await testServer({ serveDir: dist });
+    try {
+      const policy = async (path: string): Promise<string | null> => (await fetch(`${served.url}${path}`)).headers.get('permissions-policy');
+      expect(await policy('/')).toBe('camera=(), microphone=(self), speaker-selection=(self)');
+      for (const path of ['/embed/abc?mode=file', '/site/name/', '/api/me']) expect(await policy(path), path).toBe('camera=(), microphone=()');
+    } finally {
+      await served.stop();
+      rmSync(dist, { recursive: true, force: true });
+    }
   });
 });
 
