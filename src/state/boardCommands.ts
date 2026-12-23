@@ -1,5 +1,5 @@
 /**
- * The tools of whiteboards (sticky note, shape with text, connector). They
+ * The tools of whiteboards (sticky note, shape with text, connector, stamp). They
  * share keys with tools of design files, so on a whiteboard page a key is
  * looked up here first (`boardCommandForKey`), and `keys` is left empty.
  */
@@ -51,9 +51,10 @@ export const BOARD_COMMANDS: readonly Command[] = [
   tool('boardShape', 'Shield with text', undefined, 'SHIELD'),
   tool('boardShape', 'Speech bubble with text', undefined, 'SPEECH'),
   tool('connector', 'Connector', 'X'),
+  tool('stamp', 'Stamp', 'E'),
 ];
 
-const KEYS: Readonly<Record<string, string>> = { KeyS: 'tool.sticky', KeyR: 'tool.boardShape.rectangle', KeyO: 'tool.boardShape.ellipse', KeyX: 'tool.connector' };
+const KEYS: Readonly<Record<string, string>> = { KeyS: 'tool.sticky', KeyR: 'tool.boardShape.rectangle', KeyO: 'tool.boardShape.ellipse', KeyX: 'tool.connector', KeyE: 'tool.stamp' };
 
 /** The whiteboard command a key stands for on the page that is shown, if it is a whiteboard. */
 export function boardCommandForKey(event: KeyLike, state: Pick<EditorState, 'doc' | 'pageId'>): Command | undefined {

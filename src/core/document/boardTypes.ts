@@ -33,10 +33,15 @@ export const BOARD_SHAPES = [
 ] as const;
 export type BoardShape = (typeof BOARD_SHAPES)[number];
 
+/** The marks that can be stamped on a board (drawn in board/stamps.ts). */
+export const BOARD_STAMPS = ['THUMBS_UP', 'THUMBS_DOWN', 'HEART', 'STAR', 'CHECK', 'CROSS', 'QUESTION', 'ATTENTION', 'PLUS_ONE', 'SMILE', 'LAUGH', 'SURPRISE', 'FIRE', 'IDEA'] as const;
+export type BoardStamp = (typeof BOARD_STAMPS)[number];
+
 /** On a frame: that it is a sticky note, or a shape with text in it. It is picked, moved and written in as one thing. */
 export type BoardItem =
   | { type: 'STICKY' }
   | { type: 'SHAPE'; shape: BoardShape }
+  | { type: 'STAMP'; stamp: BoardStamp }
   /** What is written on a connector: `at` is how far along its path, from 0 to 1. */
   | { type: 'LABEL'; of: string; at: number };
 
@@ -71,6 +76,7 @@ export function boardItemOf(value: unknown): BoardItem | null {
   if (!isObject(value)) return null;
   if (value.type === 'STICKY') return { type: 'STICKY' };
   if (value.type === 'SHAPE') return { type: 'SHAPE', shape: has(BOARD_SHAPES, value.shape) ? value.shape : 'RECTANGLE' };
+  if (value.type === 'STAMP') return { type: 'STAMP', stamp: has(BOARD_STAMPS, value.stamp) ? value.stamp : 'STAR' };
   if (value.type === 'LABEL' && typeof value.of === 'string' && value.of) {
     return { type: 'LABEL', of: value.of, at: typeof value.at === 'number' && Number.isFinite(value.at) ? Math.min(1, Math.max(0, value.at)) : 0.5 };
   }

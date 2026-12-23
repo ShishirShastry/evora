@@ -3,6 +3,7 @@ import { useId, type ReactNode } from 'react';
 export type IconName =
   | 'sticky'
   | 'connector'
+  | 'stamp'
   | 'routeStraight'
   | 'routeCurved'
   | 'roundedRectangle'
@@ -116,6 +117,7 @@ const PATHS: Record<IconName, ReactNode> = {
   rectangle: <rect {...s} x="2.5" y="3.5" width="11" height="9" rx="1" />,
   sticky: <path {...s} d="M3.5 2.5h9a1 1 0 0 1 1 1v6l-4 4h-6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM13.5 9.5h-4v4" />,
   connector: <path {...s} d="M2.5 12.5H8v-9h5M10.8 1.3L13 3.5l-2.2 2.2" />,
+  stamp: <path {...s} d="M6.2 9.5c.6-1.6-.2-2.5-.2-4a2 2 0 0 1 4 0c0 1.5-.8 2.4-.2 4H12a1.5 1.5 0 0 1 1.5 1.5v1h-11v-1A1.5 1.5 0 0 1 4 9.5zM3 14.3h10" />,
   routeStraight: <path {...s} d="M3 13L13 3M9 3h4v4" />,
   routeCurved: <path {...s} d="M2.5 12.5c6.5 0 4-9 10.5-9M10.8 1.3L13 3.5l-2.2 2.2" />,
   roundedRectangle: <rect {...s} x="2.5" y="3.5" width="11" height="9" rx="3" />,

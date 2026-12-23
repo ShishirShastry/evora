@@ -887,7 +887,7 @@ export class InteractionController {
     if (this.spaceDown || this.state.tool === 'hand') return 'grab';
     if (this.state.tool === 'text') return 'text';
     if (this.state.tool === 'pen' || this.state.tool === 'pencil' || this.state.tool === 'brush' || this.state.tool === 'shapeBuilder' || this.vector.shapes.active) return 'crosshair';
-    if (this.state.tool === 'sticky' || this.state.tool === 'boardShape' || this.state.tool === 'connector') return 'crosshair';
+    if (this.state.tool === 'sticky' || this.state.tool === 'boardShape' || this.state.tool === 'connector' || this.state.tool === 'stamp') return 'crosshair';
     return SHAPE_TOOLS[this.state.tool] ? 'crosshair' : 'default';
   }
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BOARD_COLORS, boardOutline, outlineShape, segmentCubic, type BoardShape, type ConnectorRoute, type VectorNetwork } from '../../core';
+import { BOARD_COLORS, boardOutline, outlineShape, segmentCubic, STAMP_SIZE, stampParts, type BoardShape, type BoardStamp, type ConnectorRoute, type VectorNetwork } from '../../core';
 import { Icon, type IconName } from './Icon';
 
 /** The choices a whiteboard's tools and its settings panel share: a colour, a shape, a connector's path. */
@@ -114,6 +114,37 @@ function IconChoice<T extends string>({ label, value, options, onChange }: { lab
 
 export function BoardShapes({ value, onChange }: { value: BoardShape | null; onChange: (value: BoardShape) => void }) {
   return <IconChoice label="Shape" value={value} options={SHAPES.map(([shape, , name]) => [shape, <ShapeIcon shape={shape} />, name] as const)} onChange={onChange} />;
+}
+
+const STAMPS: readonly (readonly [BoardStamp, string])[] = [
+  ['THUMBS_UP', 'Thumbs up'],
+  ['THUMBS_DOWN', 'Thumbs down'],
+  ['HEART', 'Heart'],
+  ['STAR', 'Gold star'],
+  ['CHECK', 'Done'],
+  ['CROSS', 'Cross'],
+  ['QUESTION', 'Question'],
+  ['ATTENTION', 'Attention'],
+  ['PLUS_ONE', 'Plus one'],
+  ['SMILE', 'Smile'],
+  ['LAUGH', 'Laugh'],
+  ['SURPRISE', 'Surprise'],
+  ['FIRE', 'Fire'],
+  ['IDEA', 'Idea'],
+];
+
+export function StampIcon({ stamp, size = 22 }: { stamp: BoardStamp; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${STAMP_SIZE} ${STAMP_SIZE}`} aria-hidden="true">
+      {stampParts(stamp).map(({ path, color, line }, index) => (
+        <path key={index} d={path} fill={line ? 'none' : color} stroke={line ? color : 'none'} strokeWidth={line} strokeLinecap="round" strokeLinejoin="round" />
+      ))}
+    </svg>
+  );
+}
+
+export function BoardStamps({ value, onChange }: { value: BoardStamp | null; onChange: (value: BoardStamp) => void }) {
+  return <IconChoice label="Stamp" value={value} options={STAMPS.map(([stamp, name]) => [stamp, <StampIcon stamp={stamp} />, name] as const)} onChange={onChange} />;
 }
 
 export function ConnectorRoutes({ value, onChange }: { value: ConnectorRoute | null; onChange: (value: ConnectorRoute) => void }) {

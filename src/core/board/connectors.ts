@@ -104,9 +104,12 @@ interface Obstacle {
   within: readonly NodeId[];
 }
 
-/** Whether a layer is something to go round. Lines and strokes drawn by hand are not: their boxes are mostly empty. Nor is what is written on a connector. */
+/** What lies on top of other things and is not one of them to a connector: what is written on one, and stamps. */
+const isMark = (node: DesignNode | undefined): boolean => isFrame(node) && (node.board?.type === 'LABEL' || node.board?.type === 'STAMP');
+
+/** Whether a layer is something to go round. Lines and strokes drawn by hand are not: their boxes are mostly empty. Nor are what is written on a connector and stamps. */
 function isObstacle(node: LayerNode): boolean {
-  if (isConnectorLabel(node)) return false;
+  if (isMark(node)) return false;
   if (node.type === 'LINE' || node.type === 'SLICE' || node.isMask) return false;
   return !isVector(node) || (node.connector === undefined && node.fills.some((fill) => fill.visible));
 }
@@ -332,14 +335,14 @@ export function relinkConnectors(doc: Document, copies: ReadonlyMap<NodeId, Node
 
 /**
  * The layer a connector's end would be fastened to at a point: the outermost
- * one there, looking through sections, past other connectors and what is
- * written on them, and past whatever holds the connector itself.
+ * one there, looking through sections, past other connectors, what is
+ * written on them and stamps, and past whatever holds the connector itself.
  */
 export function connectableAt(doc: Document, pageId: NodeId, point: Point, tolerance: number, connectorId: NodeId | null): NodeId | null {
   const around = new Set(connectorId ? [connectorId, ...getAncestorIds(doc, connectorId)] : []);
   for (const id of layersAtPoint(doc, pageId, point, tolerance)) {
     const node = doc.nodes[id];
-    if (isConnector(node) || [id, ...getAncestorIds(doc, id)].some((each) => isConnectorLabel(doc.nodes[each])) || (isFrame(node) && node.kind === 'SECTION') || around.has(id)) continue;
+    if (isConnector(node) || [id, ...getAncestorIds(doc, id)].some((each) => isMark(doc.nodes[each])) || (isFrame(node) && node.kind === 'SECTION') || around.has(id)) continue;
     return id;
   }
   return null;

@@ -3,6 +3,7 @@ import {
   addConnector,
   addConnectorLabel,
   addNextItem,
+  addStamp,
   BOARD_COLORS,
   BOARD_SIDES,
   boardTextOf,
@@ -16,8 +17,8 @@ import {
   getWorldBounds,
   isBoardItem,
   isConnector,
-  isConnectorLabel,
   isLayer,
+  isNote,
   pageKindById,
   placeConnector,
   rectFromPoints,
@@ -27,8 +28,8 @@ import {
   type BoardSide,
   type Document,
   type EndSpec,
-  type NewBoardItem,
   type NodeId,
+  type NoteItem,
   type Point,
 } from '../../core';
 import { boardSettings } from '../../state/boardSettings';
@@ -60,7 +61,8 @@ export interface BoardOverlay {
 }
 
 type Mode =
-  | { kind: 'item'; item: NewBoardItem; start: PointerInput }
+  | { kind: 'item'; item: NoteItem; start: PointerInput }
+  | { kind: 'stamp' }
   | { kind: 'dot'; id: NodeId; side: BoardSide; start: PointerInput }
   | { kind: 'connect'; id: NodeId; base: Document; fixed: EndSpec; moving: 'start' | 'end'; label: string };
 
@@ -75,7 +77,7 @@ export interface BoardToolHost {
 export function connectDots(doc: Document, pageId: NodeId, selection: readonly NodeId[], viewport: Viewport): { id: NodeId; points: ConnectDot[] } | null {
   const id = selection.length === 1 ? (selection[0] as NodeId) : null;
   const node = id ? doc.nodes[id] : undefined;
-  if (!id || !isLayer(node) || node.locked || isConnector(node) || isConnectorLabel(node) || pageKindById(doc, pageId) !== 'WHITEBOARD') return null;
+  if (!id || !isLayer(node) || node.locked || isConnector(node) || (isBoardItem(node) && !isNote(node)) || pageKindById(doc, pageId) !== 'WHITEBOARD') return null;
   if (Math.min(node.width, node.height) * viewport.zoom < DOT_MIN_SIZE) return null;
   const box = getWorldBounds(doc, id);
   const center = worldToScreen(viewport, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
@@ -88,7 +90,7 @@ export function connectDots(doc: Document, pageId: NodeId, selection: readonly N
 }
 
 /**
- * The whiteboard's own tools: sticky notes, shapes with text, and connectors,
+ * The whiteboard's own tools: sticky notes, shapes with text, stamps, and connectors,
  * with the dots round a selected layer that connectors are pulled from. The
  * interaction controller hands it the pointer when it `takes` it, and like the
  * controller it changes the document only through the store.
@@ -114,7 +116,7 @@ export class BoardTool {
 
   private get drawing(): boolean {
     const { tool } = this.state;
-    return tool === 'sticky' || tool === 'boardShape' || tool === 'connector';
+    return tool === 'sticky' || tool === 'boardShape' || tool === 'connector' || tool === 'stamp';
   }
 
   private toWorld(p: Point): Point {
@@ -154,6 +156,10 @@ export class BoardTool {
     state.setHovered(null);
     if (state.tool === 'sticky') {
       this.mode = { kind: 'item', item: { type: 'STICKY' }, start: e };
+      return;
+    }
+    if (state.tool === 'stamp') {
+      this.mode = { kind: 'stamp' };
       return;
     }
     if (state.tool === 'boardShape') {
@@ -240,6 +246,10 @@ export class BoardTool {
     this.target = null;
     if (!mode) return;
     const state = this.state;
+    if (mode.kind === 'stamp') {
+      this.stamp(e);
+      return;
+    }
     if (mode.kind === 'item') {
       this.createItem(mode, e);
     } else if (mode.kind === 'dot') {
@@ -271,6 +281,14 @@ export class BoardTool {
     const state = this.state;
     const made = addBoardItem(state.doc, containerAt(state.doc, state.pageId, from), item, rect, look);
     this.write(made.doc, made.id, made.textId);
+  }
+
+  /** Puts a stamp down. The tool stays in the hand for the next one, and nothing is selected, so that Escape or V is all that is needed after. */
+  private stamp(e: PointerInput): void {
+    const state = this.state;
+    const at = this.toWorld(e);
+    state.apply('Add stamp', (doc) => addStamp(doc, containerAt(doc, state.pageId, at), boardSettings.getState().stamp, this.host.whole(at)).doc, { select: [] });
+    this.host.requestRender();
   }
 
   /** A click on a dot: another of the same, on that side, joined to this one. */

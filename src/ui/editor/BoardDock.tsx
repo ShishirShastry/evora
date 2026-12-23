@@ -6,7 +6,7 @@ import type { ToolId } from '../../state/editorStore';
 import { CommentToolButton, useReadOnly } from '../collab/EditorChrome';
 import { BoardButtons } from '../board/BoardPanels';
 import { useCollab, useCollabState } from '../collab/CollabContext';
-import { BoardColors, BoardShapes, ConnectorRoutes, ShapeIcon } from '../components/BoardOptions';
+import { BoardColors, BoardShapes, BoardStamps, ConnectorRoutes, ShapeIcon } from '../components/BoardOptions';
 import { Icon, type IconName } from '../components/Icon';
 import { useEditor, useRunCommand } from './EditorContext';
 
@@ -31,6 +31,7 @@ export function BoardDock() {
       // One button for all shapes: it draws the one chosen last.
       { tool: 'boardShape', icon: <ShapeIcon shape={settings.shape} />, command: `tool.boardShape.${settings.shape.toLowerCase()}`, label: 'Shape with text' },
       { tool: 'connector', icon: 'connector' },
+      { tool: 'stamp', icon: 'stamp' },
     ],
     [
       { tool: 'pencil', icon: 'pencil' },
@@ -48,6 +49,8 @@ export function BoardDock() {
       </>
     ) : tool === 'connector' ? (
       <ConnectorRoutes value={settings.route} onChange={(route) => boardSettings.setState({ route })} />
+    ) : tool === 'stamp' ? (
+      <BoardStamps value={settings.stamp} onChange={(stamp) => boardSettings.setState({ stamp })} />
     ) : null;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2">

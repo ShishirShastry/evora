@@ -30,7 +30,7 @@ import type { Theme } from '../persistence/prefs';
 import { editPosed } from './motionPose';
 import { rebaseHistory, textContentOf } from './remoteHistory';
 
-export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder' | 'sticky' | 'boardShape' | 'connector' | 'arrow' | 'bucket' | 'eraser' | 'cut';
+export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder' | 'sticky' | 'boardShape' | 'connector' | 'stamp' | 'arrow' | 'bucket' | 'eraser' | 'cut';
 
 /** Point-level editing of one vector layer: which layer, and which of its points are selected. */
 /** A fill or stroke that is being edited on the canvas: which layer's, and which of its paints. */
@@ -606,7 +606,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         if (state.gesture) get().cancelGesture();
         // The whiteboard's tools stay with whiteboards.
         const tool = get().tool;
-        const boardOnly = tool === 'sticky' || tool === 'boardShape' || tool === 'connector';
+        const boardOnly = tool === 'sticky' || tool === 'boardShape' || tool === 'connector' || tool === 'stamp';
         set({ renamingId: null, ...(boardOnly && pageKindOf(target) !== 'WHITEBOARD' ? { tool: 'move' as const } : {}), ...withPage(get(), get().doc, pageId, []) });
       },
 
