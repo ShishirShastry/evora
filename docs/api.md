@@ -931,7 +931,8 @@ written as 64 lowercase hex characters.
 
 Versions are saved copies of a shared document. The server also makes
 automatic ones: before a change that arrives 10 minutes or more after the last
-version, or 1000 changes after it. Automatic versions are thinned out as they
+version, or 1000 changes after it (at most one every 10 seconds, and none while
+a new document's first content is still arriving). Automatic versions are thinned out as they
 age (all of the last day, one a day for 30 days, then one a week); named ones
 are kept. A document's versions stay after the document is deleted, as a
 backup.

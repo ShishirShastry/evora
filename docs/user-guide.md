@@ -228,7 +228,7 @@ Evora keeps versions of your files so you can look back, compare and restore.
 
 Open the history with the clock button in the file header, or **Main menu ▸ Version history ▸ Show version history**.
 
-**Automatic versions.** For files on this device, Evora saves a version when you open a file that changed since its last version, and every 10 minutes while it changes. For shared files, the server saves a version when changes arrive 10 minutes or 1,000 changes after the last one. Older automatic versions are thinned out: all of the last day are kept, then one a day for 30 days, then one a week.
+**Automatic versions.** For files on this device, Evora saves a version when you open a file that changed since its last version, and every 10 minutes while it changes. For shared files, the server saves a version when changes arrive 10 minutes or 1,000 changes after the last one. While a file is first being shared it saves none until the file has arrived, and many changes in a row make one at most every 10 seconds. Older automatic versions are thinned out: all of the last day are kept, then one a day for 30 days, then one a week.
 
 **Named versions.** Choose **Version history ▸ Save to version history…** (**Shift+Shift+S**) and give the version a title and a description. Named versions are always kept.
 

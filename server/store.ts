@@ -152,8 +152,8 @@ export interface BranchFields {
  * documents behave. Every hook is optional.
  */
 export interface DocHooks {
-  /** Runs inside the transaction of every change to a document, before the change is merged. */
-  beforeApply?(docId: string): void;
+  /** Runs inside the transaction of every change to a document, before the change (`ops`, as it was sent) is merged. */
+  beforeApply?(docId: string, ops: readonly Register[]): void;
   /** Runs inside the same transaction after changes were kept (only when some were): `kept` is the last change of each key. */
   afterApply?(docId: string, kept: readonly StoredRegister[]): void;
   /** Why the document may not be changed now, or null when it may. */
@@ -1048,7 +1048,7 @@ export class Store {
       if (!found) throw new Error(`No document ${docId}`);
       const locked = this.lockReason(docId);
       if (locked) throw new DocumentLockedError(locked);
-      for (const hook of this.hooks) hook.beforeApply?.(docId);
+      for (const hook of this.hooks) hook.beforeApply?.(docId, ops);
       // Read again: a hook may have changed the document (not its sequence number, but to be sure).
       const doc = this.one<{ seq: number }>(`SELECT seq FROM documents WHERE id = ?`, docId) as { seq: number };
       let seq = Number(doc.seq);
