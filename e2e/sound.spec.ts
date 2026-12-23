@@ -219,14 +219,15 @@ async function listen(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const taps: AnalyserNode[] = [];
     const connect = AudioNode.prototype.connect;
+    const join = connect as (this: AudioNode, to: AudioNode, ...rest: number[]) => AudioNode;
     AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode, ...rest: number[]) {
       if (to instanceof AudioDestinationNode && this.context instanceof AudioContext) {
         const tap = this.context.createAnalyser();
         tap.fftSize = 256;
-        connect.call(this, tap);
+        join.call(this, tap);
         taps.push(tap);
       }
-      return connect.call(this, to, ...rest);
+      return join.call(this, to, ...rest);
     } as typeof connect;
     (window as unknown as { level: () => number }).level = () =>
       Math.max(
