@@ -186,7 +186,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
       if (files.length === 0) return items.some((item) => item.kind === 'file');
       return files.some((file) => {
         const kind = diskFileKind(file.name);
-        return kind === 'evora' || kind === 'fig' || kind === 'sketch' || (kind === 'svg' && currentDesktopEditor() === null);
+        return kind === 'evora' || kind === 'fig' || kind === 'sketch' || kind === 'pptx' || (kind === 'svg' && currentDesktopEditor() === null);
       });
     };
     const onDragOver = (event: DragEvent): void => {
@@ -196,7 +196,7 @@ function DesktopShell({ bridge, storage }: { bridge: EvoraDesktop; storage: Docu
     const onDrop = (event: DragEvent): void => {
       const files = [...(event.dataTransfer?.files ?? [])].filter((file) => {
         const kind = diskFileKind(file.name);
-        return kind === 'evora' || kind === 'fig' || kind === 'sketch' || (kind === 'svg' && currentDesktopEditor() === null);
+        return kind === 'evora' || kind === 'fig' || kind === 'sketch' || kind === 'pptx' || (kind === 'svg' && currentDesktopEditor() === null);
       });
       if (files.length === 0) {
         // Nothing for the desktop app; outside the editor a drop must not navigate the window to the file.

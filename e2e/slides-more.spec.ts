@@ -93,8 +93,8 @@ test('parts of a slide appear one by one, forwards and back, and the presenter s
   await expect(steps).toHaveCount(2);
   await button(page, 'Step 2 earlier').click();
   await expect(steps.nth(0)).toHaveAttribute('aria-label', 'Step 1: Right column');
-  // The title too, chosen on the slide, as the last step.
-  await layer(page, 'Title').last().click();
+  // The title too, chosen in the layers (the last slide is the first in the list), as the last step.
+  await layer(page, 'Title').first().click();
   await button(page, 'Appear as the next step').click();
   await expect(steps).toHaveCount(3);
   await shot(page, 'steps');

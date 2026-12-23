@@ -32,10 +32,13 @@ export interface DiskLink {
   mtimeMs: number;
 }
 
-export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'pdf' | 'sketch' | 'design';
+export type DiskFileKind = 'evora' | 'fig' | 'svg' | 'pdf' | 'sketch' | 'pptx' | 'design';
 
 /** Other apps' files Evora opens as a new design (src/core/formats): Photoshop, Lottie / After Effects, web pages (Framer), Pencil. */
 export const DESIGN_FILE_EXTENSIONS: readonly string[] = ['psd', 'psb', 'lottie', 'json', 'aep', 'html', 'htm', 'pen', 'ep', 'epz', 'epgz'];
+
+/** PowerPoint's files, which open as a deck of slides. */
+export const POWERPOINT_EXTENSIONS: readonly string[] = ['pptx', 'ppsx', 'potx', 'pptm', 'ppsm', 'potm'];
 
 export interface SaveRequest {
   /** Where to write; null asks with the system's Save dialog. A path is written only if it was opened or chosen in this app. */
@@ -288,6 +291,7 @@ export function diskFileKind(name: string): DiskFileKind | null {
   if (lower.endsWith('.svg')) return 'svg';
   if (lower.endsWith('.pdf')) return 'pdf';
   if (lower.endsWith('.sketch')) return 'sketch';
+  if (POWERPOINT_EXTENSIONS.some((extension) => lower.endsWith(`.${extension}`))) return 'pptx';
   if (DESIGN_FILE_EXTENSIONS.some((extension) => lower.endsWith(`.${extension}`))) return 'design';
   return null;
 }

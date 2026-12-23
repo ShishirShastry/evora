@@ -46,7 +46,7 @@ import { ComponentPicker } from '../components/ComponentPicker';
 import { LibraryUpdatesContext, LibraryUpdatesNotice, useLibraryUpdateChecks } from './LibraryUpdates';
 import { ExportDialog } from '../panels/ExportSection';
 import { AnimationExportHost } from './AnimationExportDialog';
-import { downloadBytes, exportDeck, exportEnvironment } from './exporting';
+import { downloadBytes, exportDeck, exportPowerPoint, exportEnvironment } from './exporting';
 import { exportFigBytes } from '../../persistence/fig';
 import { exportOne, pngOfLayers, svgOf } from '../../engine/export/export';
 import { Logo } from '../components/Icon';
@@ -651,6 +651,13 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         void exportDeck(doc, pageId, exportEnvironment(storage, images)).then(
           (warnings) => warnings.length > 0 && setNotice({ title: 'The slides were exported. Some of them could not be written as designed:', lines: warnings }),
           (error: unknown) => setNotice({ title: 'The slides could not be exported.', lines: [error instanceof Error ? error.message : String(error)] }),
+        );
+      },
+      exportPowerPoint: () => {
+        const { doc, pageId } = store.getState();
+        void exportPowerPoint(doc, pageId, exportEnvironment(storage, images)).then(
+          (lines) => lines.length > 0 && setNotice({ title: 'The slides were saved as a PowerPoint file. Some of them are in it another way:', lines }),
+          (error: unknown) => setNotice({ title: 'The slides could not be saved as a PowerPoint file.', lines: [error instanceof Error ? error.message : String(error)] }),
         );
       },
       copyAs: (kind) => {

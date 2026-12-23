@@ -97,7 +97,7 @@ export function isZip(bytes: Uint8Array): boolean {
 /** The most bytes the entries of an archive may come to when read (1 GiB): a ZIP bomb is refused, not unpacked. */
 export const MAX_ZIP_BYTES = 2 ** 30;
 
-export async function readZip(bytes: Uint8Array, inflate: (bytes: Uint8Array, limit?: number) => Promise<Uint8Array>, maxTotal: number = MAX_ZIP_BYTES, maxEntries = Infinity): Promise<ZipEntry[]> {
+export async function readZip(bytes: Uint8Array, inflate: (bytes: Uint8Array, limit?: number) => Promise<Uint8Array>, maxTotal: number = MAX_ZIP_BYTES, maxEntries = Infinity, wanted?: (name: string) => boolean): Promise<ZipEntry[]> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = -1;
   for (let i = bytes.length - 22; i >= 0 && i >= bytes.length - 22 - 65535; i--) {
@@ -128,6 +128,8 @@ export async function readZip(bytes: Uint8Array, inflate: (bytes: Uint8Array, li
     const data = bytes.subarray(start, start + packed);
     // A name that ends in a slash is a folder, which holds nothing itself.
     if (name.endsWith('/')) continue;
+    // An entry nobody asked for is not unpacked, and does not count.
+    if (wanted && !wanted(name)) continue;
     let entry: Uint8Array;
     if (method === 0) entry = data;
     else if (method === 8) entry = await inflate(data, maxTotal - total);
