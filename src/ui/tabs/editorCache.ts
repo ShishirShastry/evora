@@ -123,7 +123,7 @@ export function makeRoom(limit = keptLayers()): void {
     total -= each.layers;
     gone = true;
   }
-  if (gone) setTimeout(collectLetGo, 1000);
+  if (gone) setTimeout(() => void collectLetGo(), 1000);
 }
 
 /**
@@ -160,7 +160,7 @@ export function forgetEditor(key: string): void {
   const entry = kept.get(key);
   kept.delete(key);
   // (The editor is unmounted, and its last change written, a moment after its tab is closed.)
-  if (entry && layersOf(entry) > KEPT_LAYERS) setTimeout(collectLetGo, 1000);
+  if (entry && layersOf(entry) > KEPT_LAYERS) setTimeout(() => void collectLetGo(), 1000);
   resting.delete(key);
 }
 
@@ -172,6 +172,20 @@ export function forgetClosedEditors(): void {
 /** Resolves once nothing an editor in the background had pending is still being written. */
 export async function editorsSettled(): Promise<void> {
   await Promise.all([...kept.values()].map((entry) => entry.settled));
+}
+
+/**
+ * Before a very large file is read: when the file in view is large too, the file list is shown (`goHome`) and the file
+ * let go, as there is not room for both.
+ */
+export async function leaveLargeFile(goHome: () => void): Promise<void> {
+  const { active } = tabsStore.getState();
+  const entry = active === null ? undefined : kept.get(active);
+  if (!entry || layersOf(entry) <= keptLayers()) return;
+  goHome();
+  // Until the editor is gone; not for ever, should something keep the window where it is.
+  for (let i = 0; i < 100 && tabsStore.getState().active === active; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  await editorsSettled();
 }
 
 /** How many editors are kept (for tests). */

@@ -28,7 +28,7 @@ export function useGoogleFontSync(store: EditorStore, storage: Pick<DocumentStor
       try {
         const state = store.getState();
         if (state.readOnly || !googleFontsEnabled()) return;
-        const assets = await googleFontAssetsFor(state.doc, { saveAsset: (hash, asset) => storage.saveAsset(hash, asset), installed: installedFonts() ?? [] });
+        const assets = await googleFontAssetsFor(state.doc, { saveAsset: (hash, asset) => storage.saveAsset(hash, asset), installed: installedFonts() ?? [], stopped: () => stopped });
         if (!stopped && Object.keys(assets).length > 0) store.getState().addAssets(assets);
       } finally {
         running = false;

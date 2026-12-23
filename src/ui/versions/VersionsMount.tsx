@@ -9,6 +9,7 @@ import { BranchListDialog, CreateBranchDialog, MergeDialog, UpdateFromMainDialog
 import { CompareView } from './CompareView';
 import { HistoryPanel, VersionInfoDialog, VersionViewer } from './HistoryPanel';
 import { BranchIcon } from './icons';
+import { holdsDocument } from '../../state/room';
 import { localSource, sharedSource, type VersionEntry } from './source';
 import { ReviewBannerControls, ReviewMount } from './ReviewMount';
 import type { ReviewsApi } from '../../collab/reviews';
@@ -82,7 +83,9 @@ export function VersionsMount({ api = versionsApi, local = localVersions(), revi
     const checkpoint = (): void => {
       const now = store.getState().doc;
       checked.current = now;
-      void local.checkpoint(fileId, now).then(
+      // Left before it is made and nothing changed since: it is what is stored, and made the next time the file is opened.
+      const abandoned = (): boolean => stopped && store.getState().doc === now;
+      void holdsDocument(local.checkpoint(fileId, now, undefined, abandoned)).then(
         (made) => {
           if (made && !stopped) versionsActions.changed();
         },

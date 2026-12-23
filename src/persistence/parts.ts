@@ -120,11 +120,12 @@ async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 }
 
-/** Packs a document a part at a time, so that the page can answer in between. */
-export async function pack(doc: Document): Promise<PackedDocument> {
+/** Packs a document a part at a time, so that the page can answer in between. Null when it is `abandoned` meanwhile. */
+export async function pack(doc: Document, abandoned: () => boolean = () => false): Promise<PackedDocument | null> {
   const cut = partition(doc.nodes);
   const packed: PackedDocument = { rest: { ...doc, nodes: {} }, sums: [], parts: [] };
   for (let i = 0; i < cut.members.length; i++) {
+    if (abandoned()) return null;
     const bytes = new TextEncoder().encode(JSON.stringify(nodesOfPart(cut, i)));
     packed.sums.push(await sha256Hex(bytes));
     packed.parts.push(await through(bytes, new CompressionStream('gzip')));

@@ -83,6 +83,8 @@ export function googleFontAsset(file: GoogleFontFile): AssetInfo {
 
 export interface SyncDeps extends FetchOptions {
   saveAsset(hash: string, asset: { mimeType: string; bytes: ArrayBuffer }): Promise<void>;
+  /** Whether the document was closed meanwhile: then the rest is not fetched, and the document not held for it. */
+  stopped?(): boolean;
   /** Families installed on this computer: these are left alone. */
   installed?: readonly string[];
 }
@@ -109,6 +111,7 @@ export async function googleFontAssetsFor(doc: Pick<Document, 'nodes' | 'assets'
   await loadGoogleFontList();
   const installed = new Set((deps.installed ?? []).map((family) => family.toLowerCase()));
   for (const use of uses) {
+    if (deps.stopped?.()) break;
     const family = googleFamily(use.family);
     if (!family || family.family.toLowerCase() === BUNDLED_FONT_FAMILY.toLowerCase() || installed.has(family.family.toLowerCase())) continue;
     const missing = uncovered(doc, use);

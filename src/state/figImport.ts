@@ -1,5 +1,4 @@
 import { FigError, type TextMeasurer } from '../core';
-import { collectLetGo } from '../engine/perf/collect';
 import { googleFontsEnabled } from '../engine/text/googleFonts';
 import { installedFonts } from '../engine/text/localFonts';
 import { importFigBytes } from '../persistence/fig';
@@ -7,9 +6,10 @@ import type { FigWorkerReply, FigWorkerRequest } from './fig.worker';
 import { IndexedDbStorage } from '../persistence/indexedDbStorage';
 import { hideLayoutGridsAtFirst } from '../persistence/session';
 import type { DocumentStorage } from '../persistence/storage';
+import { makeRoomToRead } from './room';
 
 /** From this size on, in bytes, a `.fig` file is read in a worker: it can take a minute, and the window would not answer meanwhile. */
-const LARGE_FIG = 1_000_000;
+export const LARGE_FIG = 1_000_000;
 
 /** Reads a `.fig` file in a worker, which stores it. Null when no worker could be started. */
 function importInWorker(database: string, bytes: Uint8Array, fileName: string): Promise<{ id: string; notConverted: string[] } | null> {
@@ -47,7 +47,7 @@ function importInWorker(database: string, bytes: Uint8Array, fileName: string): 
 /** `importFigBytes`, in a worker when the file is large and there can be one. */
 export async function importFigFile(storage: DocumentStorage, bytes: Uint8Array, fileName: string, measurer?: TextMeasurer): Promise<{ id: string; notConverted: string[] }> {
   if (bytes.length >= LARGE_FIG && storage instanceof IndexedDbStorage && typeof Worker !== 'undefined') {
-    collectLetGo();
+    await makeRoomToRead();
     const read = await importInWorker(storage.name, bytes, fileName);
     if (read) return read;
   }

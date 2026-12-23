@@ -24,6 +24,7 @@ import { IMPORT_ACCEPT, importDesignFile, opensAsFile, setImportReport, takeImpo
 import { exportSketchBytes } from '../../persistence/sketch';
 import { exportFileName, exportFileText, openFile } from '../../persistence/files';
 import { DEFAULT_PREFERENCES, loadPreferences, PANEL_WIDTH_MAX, PANEL_WIDTH_MIN, savePreferences } from '../../persistence/prefs';
+import { LARGE_FIG } from '../../state/figImport';
 import { loadSession, saveSession } from '../../persistence/session';
 import type { DocumentStorage } from '../../persistence/storage';
 import { clipboardText, commandForKey, getCommand, pasteClipboardText, pasteTokenClipText, runCommand, zoomToSelection, type AppActions } from '../../state/commands';
@@ -363,6 +364,24 @@ function SharedEditorScreen({ storage, docId, threadId, onExit }: { storage: Doc
   );
 }
 
+/** Opens a large Figma file as a new file. Outside the editor, so that nothing here holds the editor's document. */
+async function openLargeImport(storage: DocumentStorage, file: File, from: string): Promise<void> {
+  const back = window.location.hash;
+  try {
+    const { id, notConverted } = await importDesignFile(storage, { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, getBrowserMeasurer() ?? undefined);
+    if (notConverted.length > 0) setImportReport(id, { title: `${file.name} was opened as a new file. These parts of it could not be brought over, so they are missing or simplified:`, lines: notConverted });
+    window.location.hash = `#/file/${id}`;
+  } catch (error) {
+    // Said in the file it was dropped on, which is opened again when it had to be left.
+    const report = { title: `${file.name} could not be opened.`, lines: [error instanceof Error ? error.message : String(error)] };
+    if (window.location.hash === back) toast(`${report.title} ${report.lines[0]}`);
+    else {
+      setImportReport(from, report);
+      window.location.hash = back;
+    }
+  }
+}
+
 interface EditorProps {
   /** The editor's tab (src/state/tabs.ts). */
   tabKey: string;
@@ -499,6 +518,11 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   /** A design file (Sketch, Figma, PDF, Evora) opened as a new file of its own, with what it left out said there. */
   const openImported = useCallback(
     async (file: File): Promise<void> => {
+      if (file.size >= LARGE_FIG && /\.(fig|jam)$/i.test(file.name)) {
+        // Not waited for: this editor, with its document, may have to go first.
+        void openLargeImport(storage, file, store.getState().doc.id);
+        return;
+      }
       try {
         const { id, notConverted } = await importDesignFile(storage, { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, getBrowserMeasurer() ?? undefined, { askPassword: askPdfPassword(file.name) });
         if (notConverted.length > 0) setImportReport(id, { title: `${file.name} was opened as a new file. These parts of it could not be brought over, so they are missing or simplified:`, lines: notConverted });

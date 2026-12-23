@@ -147,7 +147,7 @@ export class LocalVersionStore {
   async add(fileId: string, doc: Document, details: { kind: VersionKind; name?: string; description?: string; at?: Date }, packed?: PackedDocument): Promise<LocalVersion> {
     const db = await this.open();
     // A large document is packed, in parts: it would be too much for one value, and several versions of it for the device.
-    if (!packed && isLargeDocument(doc)) packed = await pack(doc);
+    if (!packed && isLargeDocument(doc)) packed = (await pack(doc)) ?? undefined;
     const version: LocalVersion = {
       id: newVersionId(),
       fileId,
@@ -214,13 +214,14 @@ export class LocalVersionStore {
   /**
    * Makes an automatic version of a document when it differs from the
    * file's latest version (or there is none). Returns it, or null when
-   * nothing changed.
+   * nothing changed, or a large document's was `abandoned` before it was made.
    */
-  async checkpoint(fileId: string, doc: Document, at: Date = new Date()): Promise<LocalVersion | null> {
+  async checkpoint(fileId: string, doc: Document, at: Date = new Date(), abandoned?: () => boolean): Promise<LocalVersion | null> {
     const [latest] = await this.list(fileId);
     if (isLargeDocument(doc)) {
       // Compared by sums: reading the last version back would hold the page up for seconds.
-      const packed = await pack(doc);
+      const packed = await pack(doc, abandoned);
+      if (!packed) return null;
       const db = await this.open();
       const held = latest && (await request(db.transaction(CONTENT, 'readonly').objectStore(CONTENT).get(latest.id) as IDBRequest<Document | PackedRecord | undefined>));
       if (held && 'sums' in held && held.sums.join() === packed.sums.join() && JSON.stringify(held.rest) === JSON.stringify(packed.rest)) return null;

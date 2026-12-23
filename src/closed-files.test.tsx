@@ -9,10 +9,12 @@ import { addLayer, createDocument, documentHasSlots, getPages, idsOf, patchNode,
 import { createAutosaver, type Autosaver } from './persistence/autosave';
 import { openFile } from './persistence/files';
 import { IndexedDbStorage } from './persistence/indexedDbStorage';
+import { LocalVersionStore } from './persistence/versions';
 import { MemoryStorage, type DocumentStorage } from './persistence/storage';
 import { createEditorStore, type EditorStore } from './state/editorStore';
+import { holdsDocument, makeRoomToRead, setLeaveLargeFile } from './state/room';
 import { HOME_HASH, tabs, tabsStore } from './state/tabs';
-import { editorsSettled, forgetClosedEditors, KEPT_STEP_LAYERS, keepEditor, keptEditor, useKeepOnSuspend } from './ui/tabs/editorCache';
+import { editorsSettled, forgetClosedEditors, leaveLargeFile, KEPT_STEP_LAYERS, keepEditor, keptEditor, useKeepOnSuspend } from './ui/tabs/editorCache';
 
 /**
  * A file that is closed, or a large one that is not in view, must not stay in memory: a window has about 4 GB, and a
@@ -201,4 +203,43 @@ describe('large files in the background', () => {
     cleanup();
     expect(await collected(gone)).toBe(true);
   });
+});
+
+describe('before a very large file is read', () => {
+  it('the large file in view is left, let go, and what still holds a document is waited for', async () => {
+    localStorage.setItem('evora.keptLayers', '10');
+    const storage = new MemoryStorage();
+    let doc = createDocument('Big');
+    for (let i = 0; i < 20; i++) doc = addLayer(doc, 'RECTANGLE', pageOf(doc), { x: i }).doc;
+    tabs.open({ kind: 'file', id: 'big' });
+    const store = createEditorStore(doc);
+    keepEditor('file:big', { store, meta, seq: 0 });
+    const saver = { current: createAutosaver(store, storage, meta) as Autosaver | null };
+    const { unmount } = renderHook(() => useKeepOnSuspend('file:big', store, saver));
+    store.getState().apply('Move', (d) => patchNode(d, idsOf(doc.nodes)[5] as NodeId, { x: 500 }));
+    setLeaveLargeFile(() =>
+      leaveLargeFile(() => {
+        unmount();
+        tabs.showHome('#/');
+      }),
+    );
+    let packed = false;
+    void holdsDocument(new Promise<void>((resolve) => setTimeout(resolve, 80)).then(() => (packed = true)));
+    await makeRoomToRead();
+    setLeaveLargeFile(null);
+    expect(packed).toBe(true);
+    expect(tabsStore.getState().active).toBeNull();
+    expect(keptEditor('file:big')).toBeUndefined();
+    expect((await storage.load(doc.id))?.document.nodes[idsOf(doc.nodes)[5] as NodeId]).toMatchObject({ x: 500 });
+  });
+
+  it('an automatic version of a file closed unchanged is given up, not finished', async () => {
+    const versions = new LocalVersionStore(indexedDB, 'closed-files-versions');
+    const { doc } = flatKit(5_200);
+    let asked = 0;
+    expect(await versions.checkpoint(doc.id, doc, undefined, () => ++asked > 2)).toBeNull();
+    expect(asked).toBe(3);
+    expect(await versions.list(doc.id)).toEqual([]);
+    expect(await versions.checkpoint(doc.id, doc, undefined, () => false)).not.toBeNull();
+  }, 60_000);
 });

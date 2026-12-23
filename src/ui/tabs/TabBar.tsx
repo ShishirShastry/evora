@@ -7,7 +7,8 @@ import { cycleTab, tabByNumber, tabs, tabsStore, type Tab } from '../../state/ta
 import { Dialog } from '../components/Dialog';
 import { Icon, Logo } from '../components/Icon';
 import { currentDesktopEditor } from '../desktop/useDesktopEditor';
-import { forgetClosedEditors, forgetEditor } from './editorCache';
+import { setLeaveLargeFile } from '../../state/room';
+import { forgetClosedEditors, forgetEditor, leaveLargeFile } from './editorCache';
 
 /**
  * The tab bar above the editor (as in Figma): the home tab first, then a tab
@@ -104,6 +105,7 @@ export function TabsHost({ storage, showBar }: { storage: DocumentStorage; showB
 
   useEffect(() => {
     askToClose = setAsking;
+    setLeaveLargeFile(() => leaveLargeFile(() => activateTab(null)));
     const onKeyDown = (event: KeyboardEvent): void => {
       const id = tabCommandForKey(event);
       if (id === null) return;
@@ -117,6 +119,7 @@ export function TabsHost({ storage, showBar }: { storage: DocumentStorage; showB
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
       if (askToClose === setAsking) askToClose = null;
+      setLeaveLargeFile(null);
     };
   }, [storage]);
 
