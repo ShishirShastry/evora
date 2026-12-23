@@ -11,6 +11,8 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-23
+
 ### Added
 
 - **Whiteboards**: write on a connector (double-click it), nineteen more shapes, fourteen stamps (E), templates to start from (retrospective, brainstorm, flowchart, mind map, kanban, weekly plan), and the name of who wrote a sticky note, which can be hidden. FigJam boards (`.jam`) can be opened; this has not been tried with a file made by FigJam yet.
