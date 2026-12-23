@@ -242,6 +242,11 @@ const ACCESS: Record<string, Persona[] | 'public'> = {
   'GET /api/documents/:id/site': [A, O, G],
   'PUT /api/documents/:id/site': [A, O, G, V],
   'DELETE /api/documents/:id/site': [A, O, G, V],
+  // site-domains.ts (a proxy asks the last one before it gets a certificate: it says only what visiting the domain does)
+  'PUT /api/documents/:id/site/domain': [A, O, G, V],
+  'POST /api/documents/:id/site/domain/check': [A, O, G, V],
+  'DELETE /api/documents/:id/site/domain': [A, O, G, V],
+  'GET /api/site-domains/check': 'public',
 };
 
 interface World {
