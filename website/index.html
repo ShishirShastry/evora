@@ -118,7 +118,7 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container">
         <div class="hero-copy">
-          <a class="pill" href="#new"><b>Evora 2.0</b><span>A built-in Community, folders, and voting on whiteboards</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="pill" href="#new"><b>Evora 2.2</b><span>Audio calls, sound in animations, and React components</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <h1 id="hero-title">Design without limits.<br><span class="gradient-text">Free, open and yours.</span></h1>
           <p class="hero-lede">Evora is a real desktop app for Windows, macOS and Linux that works offline, with free real-time teamwork. Design, prototype, brainstorm, present and publish websites in one place. It opens your Figma files, and your AI agent can design in it too. <strong>Every feature is free for everyone</strong>, your files stay on your computer, and the code is open source.</p>
           <div class="cta-row">
@@ -206,12 +206,70 @@
       </div>
     </section>
 
-    <!-- ================= New in 2.0 ================= -->
+    <!-- ================= New in 2.2 ================= -->
     <section class="section" id="new" aria-labelledby="new-title">
       <div class="container">
         <div class="section-head reveal">
-          <div class="eyebrow">New in 2.0</div>
-          <h2 id="new-title">Never start from <span class="gradient-text">an empty page.</span></h2>
+          <div class="eyebrow">New in 2.2</div>
+          <h2 id="new-title">Talk it over. <span class="gradient-text">Hear it move.</span></h2>
+          <p>Call your team from the file you are working on, put sound under your animations, and take your designs to React.</p>
+        </div>
+
+        <div class="feature warm">
+          <div class="feature-copy reveal">
+            <div class="eyebrow">Motion</div>
+            <h3>Sound on the timeline</h3>
+            <p>Put music or an effect under your animation and line it up with what you see.</p>
+            <ul class="ticks">
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>MP3, WAV, OGG, M4A and FLAC, with a waveform, fades and loop</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Plays in prototypes and slide shows, and is in the videos you export</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Text that comes in letter by letter, word by word or line by line</li>
+            </ul>
+          </div>
+          <div class="feature-media reveal">
+            <div class="window">
+              <img src="assets/screenshots/sound.jpg" width="2880" height="1800" alt="Evora&rsquo;s Timeline under two app screens, with keyframes and the waveform of a sound" loading="lazy" decoding="async">
+            </div>
+          </div>
+        </div>
+
+        <div class="feature flip">
+          <div class="feature-copy reveal">
+            <div class="eyebrow">React</div>
+            <h3>React, both ways</h3>
+            <p>Save a design as React components, or put a React component of your own on the canvas and see it run.</p>
+            <ul class="ticks">
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Typed props for variants and component properties</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Plain CSS or Tailwind classes, with pictures as files</li>
+              <li><svg aria-hidden="true"><use href="#i-check"/></svg>Its props become fields that designers can change</li>
+            </ul>
+          </div>
+          <div class="feature-media reveal">
+            <div class="window">
+              <img src="assets/screenshots/react.jpg" width="2880" height="1800" alt="A React component in Evora: its code on the left, and the running component on the right" loading="lazy" decoding="async">
+            </div>
+          </div>
+        </div>
+
+        <div class="mini-grid">
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-users"/></svg><h4>Audio calls</h4><p>Start a call in a shared file and others join with a click, up to 8 people, with no account at any other service.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-comment"/></svg><h4>Comments anywhere</h4><p>Mark an area, or comment in a prototype or slide show. React with any emoji.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-check"/></svg><h4>Keyboard and screen readers</h4><p>Read and move through the canvas, prototypes and websites without a mouse.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-code"/></svg><h4>Search everything in Inspect</h4><p>Find layers, styles and icons across the whole file, and compare an instance with its main component.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-import"/></svg><h4>PowerPoint in and out</h4><p>Open a <code>.pptx</code> as a deck, or save a deck as one, with its text and shapes editable.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-grid"/></svg><h4>Live polls in slides</h4><p>Ask a question on a slide, and everyone watching the shared deck can answer.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-globe"/></svg><h4>Livelier websites</h4><p>Hover states, animations on scroll, and collections such as blog posts with a page for each.</p></div>
+          <div class="mini reveal"><svg aria-hidden="true"><use href="#i-history"/></svg><h4>And more</h4><p>Sections, a pixel grid, gaps you can drag, and several very large files open one after another. <a href="https://github.com/ShishirShastry/evora/blob/main/CHANGELOG.md">Read the changelog</a>.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Start faster ================= -->
+    <section class="section" id="start" aria-labelledby="start-title">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow">Start faster</div>
+          <h2 id="start-title">Never start from <span class="gradient-text">an empty page.</span></h2>
           <p>Templates and plugins come with the app, your files have a proper home, and a team can decide things right on the board.</p>
         </div>
 
@@ -572,7 +630,7 @@
               </tr>
               <tr>
                 <th scope="row">Developer handoff with code</th>
-                <td class="us"><span class="v yes"><svg aria-hidden="true"><use href="#i-check"/></svg>CSS, SwiftUI, Compose</span></td>
+                <td class="us"><span class="v yes"><svg aria-hidden="true"><use href="#i-check"/></svg>CSS, React, SwiftUI, Compose</span></td>
                 <td><span class="v part"><svg aria-hidden="true"><use href="#i-part"/></svg>Dev Mode needs a paid seat</span></td>
                 <td><span class="v part"><svg aria-hidden="true"><use href="#i-part"/></svg>For viewers, on paid plans</span></td>
                 <td><span class="v yes"><svg aria-hidden="true"><use href="#i-check"/></svg>CSS, HTML, SVG</span></td>
@@ -781,7 +839,7 @@
           </details>
           <details class="reveal">
             <summary>How does working together work?</summary>
-            <div class="answer"><p>Start Evora's collaboration server (or use one your team already runs), invite people to a workspace or share a file by link, and edit together live with cursors, selections, following and comments. If someone goes offline, their changes merge when they reconnect.</p></div>
+            <div class="answer"><p>Start Evora's collaboration server (or use one your team already runs), invite people to a workspace or share a file by link, and edit together live with cursors, selections, following, comments and audio calls. If someone goes offline, their changes merge when they reconnect.</p></div>
           </details>
           <details class="reveal">
             <summary>Which download do I need for my Mac or Linux PC?</summary>
