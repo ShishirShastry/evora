@@ -82,6 +82,8 @@ interface Client {
   helloTimer: ReturnType<typeof setTimeout> | null;
   /** The largest message this connection may send once it has said hello. */
   maxMessageBytes: number;
+  /** It hears only about the file's polls (a slide show), and is in no room. */
+  listening: boolean;
   /** Messages counted in the current window, against floods. */
   window: { start: number; count: number };
 }
@@ -134,6 +136,8 @@ export class Hub {
   private clients = new Set<Client>();
   /** The rooms: document ID → client ID → client. */
   private rooms = new Map<string, Map<string, Client>>();
+  /** Those that only listen, by document ID. */
+  private listeners = new Map<string, Set<Client>>();
   private heartbeat: ReturnType<typeof setInterval>;
   /** Documents with changes still to be told to those who watch only the prototype. */
   private feeds = new Map<string, ReturnType<typeof setTimeout>>();
@@ -144,6 +148,9 @@ export class Hub {
    * may open only the file's prototype.
    */
   readonly welcomes: ((docId: string, person: string) => ServerMessage)[] = [];
+
+  /** The same for what a slide show's audience is told as well (server/polls.ts), given what they may do too. */
+  readonly showWelcomes: ((docId: string, person: string, role: Role | null) => ServerMessage)[] = [];
 
   constructor(store: Store, options: HubOptions) {
     this.store = store;
@@ -166,6 +173,7 @@ export class Hub {
       watched: null,
       helloTimer: null,
       maxMessageBytes: conn.maxMessageBytes,
+      listening: false,
       window: { start: Date.now(), count: 0 },
     };
     // Until it says who it is, a connection may send only small messages: nobody unknown can make the server hold megabytes.
@@ -310,7 +318,8 @@ export class Hub {
       this.refuse(client, 'bad-request', 'The first message must be hello', CLOSE_BAD_REQUEST);
       return;
     }
-    if (message.t === 'ops') this.ops(client, message);
+    if (client.listening) this.send(client, { t: 'error', code: 'bad-request', message: 'This connection only listens' });
+    else if (message.t === 'ops') this.ops(client, message);
     else if (message.t === 'presence') this.presence(client, message.presence);
     else this.send(client, { t: 'error', code: 'bad-request', message: `Unknown message type ${(message as { t: string }).t}` });
   }
@@ -348,6 +357,10 @@ export class Hub {
     if (!role) {
       if (this.store.trashedFor(doc, identity)) this.refuse(client, 'not-found', IN_TRASH_MESSAGE, CLOSE_NOT_FOUND);
       else this.refuse(client, 'forbidden', 'You do not have access to this document', CLOSE_FORBIDDEN);
+      return;
+    }
+    if (message.only === 'polls') {
+      this.listen(client, doc, identity, role);
       return;
     }
     let room = this.rooms.get(doc.id);
@@ -401,7 +414,24 @@ export class Hub {
       ...(sent ? { arrived: this.store.arrivedTexts(doc.id, sent) } : {}),
     });
     if (!watches) for (const more of this.welcomes) this.send(client, more(doc.id, personId(identity) as string));
+    this.welcomeToShow(client, doc.id);
     this.tellOfPeer(doc.id, client);
+  }
+
+  /** Lets a slide show hear about the file's polls, and nothing else. */
+  private listen(client: Client, doc: DocRow, identity: Identity, role: Role): void {
+    if (client.helloTimer) clearTimeout(client.helloTimer);
+    client.helloTimer = null;
+    client.listening = true;
+    client.docId = doc.id;
+    client.identity = identity;
+    client.ref = this.store.identityRef(identity) as UserRef;
+    client.role = role;
+    client.linkAccess = doc.link_access;
+    let held = this.listeners.get(doc.id);
+    if (!held) this.listeners.set(doc.id, (held = new Set()));
+    held.add(client);
+    this.welcomeToShow(client, doc.id);
   }
 
   private ops(client: Client, message: Extract<ClientMessage, { t: 'ops' }>): void {
@@ -448,6 +478,12 @@ export class Hub {
     const docId = client.docId;
     if (!docId) return;
     client.docId = null;
+    if (client.listening) {
+      const held = this.listeners.get(docId);
+      held?.delete(client);
+      if (held?.size === 0) this.listeners.delete(docId);
+      return;
+    }
     const room = this.rooms.get(docId);
     if (!room || room.get(client.clientId) !== client) return;
     room.delete(client.clientId);
@@ -490,6 +526,19 @@ export class Hub {
     }
   }
 
+  /** As `tellEach`, for everyone who can open the file: also those who may open only its prototype, and those only listening. */
+  tellShow(docId: string, message: (person: string) => ServerMessage): void {
+    for (const client of this.everyone(docId)) this.send(client, message(personId(client.identity) as string));
+  }
+
+  private everyone(docId: string): Client[] {
+    return [...(this.rooms.get(docId)?.values() ?? []), ...(this.listeners.get(docId) ?? [])];
+  }
+
+  private welcomeToShow(client: Client, docId: string): void {
+    for (const more of this.showWelcomes) this.send(client, more(docId, personId(client.identity) as string, client.role));
+  }
+
   /**
    * Works out again what everyone connected to these documents may do, after
    * a change to members, roles or link access (or a document being removed):
@@ -498,13 +547,13 @@ export class Hub {
    */
   recheck(docIds: Iterable<string>): void {
     for (const docId of new Set(docIds)) {
-      const room = this.rooms.get(docId);
-      if (!room) continue;
+      const clients = this.everyone(docId);
+      if (clients.length === 0) continue;
       const doc: DocRow | undefined = this.store.docById(docId);
-      for (const client of [...room.values()]) {
+      for (const client of clients) {
         const role = doc ? this.effectiveRole(doc, client.identity) : null;
         const linkAccess: LinkAccess = doc ? doc.link_access : 'none';
-        if (doc && role !== null && this.prototypeOnly(doc, client.identity, role) !== (client.watched !== null)) {
+        if (doc && role !== null && !client.listening && this.prototypeOnly(doc, client.identity, role) !== (client.watched !== null)) {
           // The whole file instead of its prototype, or the other way round: they connect again and get what they may have now.
           this.leave(client);
           client.conn.close(CLOSE_CONNECT_AGAIN, 'What you may open has changed');
@@ -518,7 +567,10 @@ export class Hub {
         if (role === null) {
           this.leave(client);
           client.conn.close(CLOSE_FORBIDDEN, 'Access removed');
-        } else if (roleChanged) this.tellOfPeer(docId, client);
+        } else if (roleChanged) {
+          this.welcomeToShow(client, docId);
+          if (!client.listening) this.tellOfPeer(docId, client);
+        }
       }
     }
   }
@@ -540,7 +592,7 @@ export class Hub {
       if (client.identity.kind !== 'user' || client.identity.user.id !== user.id || !client.docId) continue;
       client.identity = { ...client.identity, user };
       client.ref = userRef(user);
-      this.tellOfPeer(client.docId, client);
+      if (!client.listening) this.tellOfPeer(client.docId, client);
     }
   }
 }

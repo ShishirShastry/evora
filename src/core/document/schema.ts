@@ -15,7 +15,9 @@ import type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes'
 export type { RepeatSettings, StrokeBrush, TextPathSettings } from './drawTypes';
 
 import type { BoardItem, Connector } from './boardTypes';
+import type { Poll, PollResults } from './pollTypes';
 export type * from './boardTypes';
+export type * from './pollTypes';
 
 import type { MotionStyleValues, Motion, PrototypeSettings } from './motionTypes';
 export type * from './motionTypes';
@@ -655,6 +657,8 @@ interface LayerBase extends NodeBase {
   slideStep?: number;
   /** at once, or (absent) fading in. */
   slideStepEffect?: StepEffect;
+  /** Optional: which part of the poll it lies in this layer draws (slides/polls.ts). */
+  pollPart?: string;
   parentId: NodeId;
   visible: boolean;
   locked: boolean;
@@ -1470,6 +1474,10 @@ export interface FrameNode extends LayerBase {
   widget: WidgetData | null;
   /** Optional: a sticky note or a shape with text, of a whiteboard (see board/items.ts). */
   board?: BoardItem;
+  /** Optional, on a slide (slides/polls.ts): this frame is a poll, */
+  poll?: Poll;
+  /** and these are its results from when it was last closed. */
+  pollResults?: PollResults;
 }
 
 /** A JSON value: what a widget's state may hold. */
@@ -1982,6 +1990,8 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   gridRowSizes?: GridTrackSize[];
   widget?: WidgetData | null;
   board?: BoardItem;
+  poll?: Poll;
+  pollResults?: PollResults;
   connector?: Connector;
   pointCount?: number;
   innerRadius?: number;

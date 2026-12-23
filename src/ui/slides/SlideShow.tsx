@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { linkOrigin } from '../../collab/endpoint';
-import { adjacentSlide, approximateMeasurer, createId, Player, settleSlideNumbers, shownSlides, slideNumber, slideOf, STAGE_ID, StepProgress, type Document, type NodeId, type Transition } from '../../core';
+import { pollsOn, settlePolls, adjacentSlide, approximateMeasurer, createId, Player, settleSlideNumbers, shownSlides, slideNumber, slideOf, STAGE_ID, StepProgress, type Document, type NodeId, type Transition } from '../../core';
 import { ImageCache } from '../../engine/images/imageCache';
 import { MediaPlayback, type VideoControlState } from '../../engine/media/playback';
 import { renderBudget } from '../../engine/perf/budget';
@@ -11,6 +11,7 @@ import { copyPrototypeLink, planPrototypeLink, presentOptions } from '../prototy
 import { codeOnStage, PrototypeCode, samePlaces, type StageCode } from '../prototype/PrototypeCode';
 import type { PresentationProps } from '../prototype/PrototypeScreen';
 import { sameControls, VideoControls } from '../prototype/VideoControls';
+import { changedLayers, pollsOnStage, PollRunButtons, PollStage, samePollPlaces, useLivePolls, useShowPolls, type PollPlace } from './PollViews';
 import { createShowKeys, keyIsForControl, presenterAddress, showChannelName, type ShowCommand, type ShowMessage, type ShowState } from './showControl';
 
 /** How long the controls and the pointer stay after the pointer last moved. */
@@ -27,7 +28,7 @@ const opensOutside = (url: string): boolean => /^(https?:\/\/|mailto:)/i.test(ur
  * click that finds nothing to do goes to the next slide.
  */
 export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exitLabel, target, offline = false }: PresentationProps & { pageId: NodeId }) {
-  const doc = useMemo(() => settleSlideNumbers(opened), [opened]);
+  const doc = useMemo(() => settlePolls(settleSlideNumbers(opened)), [opened]);
   const deck = useMemo(() => shownSlides(doc, pageId), [doc, pageId]);
   const start = slideOf(doc, startId)?.id ?? deck[0]?.id ?? null;
   const options = useMemo(() => presentOptions(window.location.hash), []);
@@ -51,6 +52,12 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
   }, [doc, start]);
   /** How many of the current slide's have come; `steps` is what counts, this is for drawing. */
   const [step, setStep] = useState(0);
+
+  // The polls: their results are laid over the slides as they come in, without starting the slide again.
+  const polls = useShowPolls(target.kind === 'shared' ? target.docId : null, doc);
+  const live = useLivePolls(doc, polls);
+  const [pollPlaces, setPollPlaces] = useState<PollPlace[]>([]);
+  useEffect(() => player?.setLook(changedLayers(doc, live)), [player, doc, live]);
 
   /** The slide showing. A link on a slide may lead to a frame that is no slide: the show goes on from the slide it was on. */
   const [slideId, setSlideId] = useState<NodeId | null>(start);
@@ -239,6 +246,8 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
       setVideoControls((current) => (sameControls(current, controls) ? current : controls));
       const shownCode = codeOnStage(stage);
       setCodeLayers((current) => (samePlaces(current, shownCode) ? current : shownCode));
+      const shownPolls = pollsOnStage(stage, doc, player.screenId);
+      setPollPlaces((current) => (samePollPlaces(current, shownPolls) ? current : shownPolls));
       const now = player.size;
       setSize((current) => (current.width === now.width && current.height === now.height ? current : now));
       const dpr = window.devicePixelRatio || 1;
@@ -377,6 +386,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
           onWheel={(event) => player.wheel(at(event), event.deltaX / scaleRef.current, event.deltaY / scaleRef.current)}
         />
         <PrototypeCode layers={codeLayers} scale={scale} />
+        <PollStage places={pollPlaces} doc={doc} polls={polls} scale={scale} onShare={target.kind === 'local' ? target.onShare : undefined} />
         <VideoControls controls={videoControls} scale={scale} onCommand={(command) => media.apply(command)} />
       </div>
       {blank && <div data-blank className="absolute inset-0 bg-black" onClick={() => run({ do: 'next' })} />}
@@ -410,6 +420,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
           <button type="button" className="ev-icon-button" aria-label="Next slide" title="Next slide (Right arrow)" onClick={() => run({ do: 'next' })}>
             <Icon name="chevronRight" />
           </button>
+          <PollRunButtons nodes={pollsOn(doc, slideId)} polls={polls} />
           {offline && (
             <span role="status" aria-label="Offline" title="The server cannot be reached, so this may not be the latest version of the file." className="rounded-[6px] bg-hover px-2 py-0.5 text-[11px] text-dim">
               Offline copy

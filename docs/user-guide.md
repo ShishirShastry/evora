@@ -861,6 +861,15 @@ Move the pointer to see the controls. **Presenter view** opens a second window w
 
 **Copy link** gives a link that opens the slide show, once the file is shared (see [Sharing and links](#sharing-and-links)).
 
+### Polls
+
+**Slides ▸ Add a poll** puts a question with two to six answers on a slide. Write them in the Design tab; **Several answers a person** lets people choose more than one.
+
+- **Open poll** is in the slide show's bar, in the presenter view and in the Design tab, for people who can edit the file. Everyone in the file and everyone watching the slide show can then answer, guests and people with a prototype-only link too, and change their answer until you choose **Close poll**.
+- **The results** grow as bars on the slide. Nobody is told who chose what. After the poll closes only the totals are kept: they stay on the slide, in PDFs and in thumbnails.
+- **Reset poll** deletes every answer. Opening a closed poll again starts from nothing.
+- **A poll needs a shared file.** In a file on this device it is shown, but nobody can answer it.
+
 ### Slides as a PDF
 
 **Slides ▸ Export slides as PDF** in the main menu saves a page for each slide of the slide show, in order. Skipped slides are left out.

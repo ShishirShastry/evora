@@ -9,6 +9,7 @@ import { fitVectorNode } from '../vector/fit';
 import { freshKeys } from '../order';
 import { createLayer, createPage, DEFAULT_PAGE_BACKGROUND, textLayoutSizing } from './factory';
 import { boardItemOf, connectorOf } from './boardTypes';
+import { pollOf, pollResultsOf } from './pollTypes';
 import { normalizeLayoutExtras } from './layoutExtras';
 import {
   PAGE_KINDS,
@@ -1094,6 +1095,7 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
   applyLayerExtras(layer, raw);
   applyDrawExtras(layer, raw);
   if (typeof raw.slidePart === 'string' && raw.slidePart) layer.slidePart = raw.slidePart.slice(0, 100);
+  if (typeof raw.pollPart === 'string' && raw.pollPart) layer.pollPart = raw.pollPart.slice(0, 60);
   if (typeof raw.slideStep === 'number' && Number.isInteger(raw.slideStep) && raw.slideStep >= 1 && raw.slideStep <= 100_000) {
     layer.slideStep = raw.slideStep;
     if (raw.slideStepEffect === 'APPEAR') layer.slideStepEffect = 'APPEAR';
@@ -1148,6 +1150,10 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
     layer.widget = widgetData(raw.widget);
     const board = boardItemOf(raw.board);
     if (board) layer.board = board;
+    const poll = pollOf(raw.poll);
+    const pollResults = poll && pollResultsOf(raw.pollResults);
+    if (poll) layer.poll = poll;
+    if (pollResults) layer.pollResults = pollResults;
   } else if (layer.type === 'RECTANGLE') {
     layer.cornerRadius = finite(raw.cornerRadius, 0, 0);
     layer.cornerRadii = cornerRadii(raw.cornerRadii);

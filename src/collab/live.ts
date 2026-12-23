@@ -302,6 +302,7 @@ export interface LiveOptions {
 }
 
 export type BoardMessage = Extract<ServerMessage, { t: 'board' }>;
+export type PollsMessage = Extract<ServerMessage, { t: 'polls' }>;
 
 export interface LiveDocument {
   readonly clientId: string;
@@ -321,6 +322,8 @@ export interface LiveDocument {
   onComment(callback: (event: CommentEvent) => void): () => void;
   /** The whiteboard's timer and voting, or what changed in them (servers before 2.0 never send any). */
   onBoard(callback: (message: BoardMessage) => void): () => void;
+  /** Polls on slides, or those that changed (servers before 2.1 never send any). */
+  onPolls(callback: (message: PollsMessage) => void): () => void;
   /** Changes made here that the server has not acknowledged yet. */
   pendingCount(): number;
   onPending(callback: (count: number) => void): () => void;
@@ -347,7 +350,7 @@ const SNAPSHOT_DELAY = 5000;
 const SILENCE_LIMIT = 60_000;
 const PENDING_DELAY = 100;
 
-function defaultSocketUrl(): string {
+export function defaultSocketUrl(): string {
   // The desktop app names its server (src/collab/endpoint.ts); a browser uses its own origin.
   const configured = configuredSocketUrl();
   if (configured !== null) return configured;
@@ -463,6 +466,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
   const accessListeners = listeners<[Role | null, LinkAccess]>();
   const commentListeners = listeners<[CommentEvent]>();
   const boardListeners = listeners<[BoardMessage]>();
+  const pollsListeners = listeners<[PollsMessage]>();
   const pendingListeners = listeners<[number]>();
   const droppedListeners = listeners<[number]>();
 
@@ -916,6 +920,9 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
       case 'board':
         boardListeners.emit(message);
         break;
+      case 'polls':
+        pollsListeners.emit(message);
+        break;
       case 'access':
         linkAccess = message.linkAccess;
         if (info) info = { ...info, role: message.role, linkAccess: message.linkAccess };
@@ -1070,6 +1077,7 @@ export function openLiveDocument(options: LiveOptions): LiveDocument {
     },
     onComment: (callback) => commentListeners.add(callback),
     onBoard: (callback) => boardListeners.add(callback),
+    onPolls: (callback) => pollsListeners.add(callback),
     pendingCount: () => map.pendingCount,
     onPending: (callback) => pendingListeners.add(callback),
     onDropped: (callback) => droppedListeners.add(callback),

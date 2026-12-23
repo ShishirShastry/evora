@@ -3,6 +3,7 @@ import { patchNodes, setNodes } from '../document/mutate';
 import { pageKindOf } from '../document/pageKind';
 import { isLayer, isPage, type DesignNode, type Document, type FrameNode, type LayerNode, type LayerPatch, type NodeId, type PageNode, type Paint, type RGB, type Transition } from '../document/schema';
 import { addDeckFields, settleSlideNumbers } from './fields';
+import { pollsOf, settlePolls } from './polls';
 import { addThemedSlide } from './themes';
 import type { Rect } from '../math/geometry';
 import { insertionKeys } from '../ops/ordering';
@@ -315,7 +316,7 @@ export function deckForExport(doc: Document, pageId: NodeId): Document {
   const patches: Record<NodeId, { visible: boolean }> = {};
   const shown = new Set(shownSlides(doc, pageId).map((slide) => slide.id));
   for (const id of getChildIds(doc, pageId)) if (!shown.has(id)) patches[id] = { visible: false };
-  return settleSlideNumbers(patchNodes(doc, patches));
+  return settlePolls(settleSlideNumbers(patchNodes(doc, patches)));
 }
 
 /**
@@ -360,5 +361,6 @@ export function slidesNotWritten(doc: Document): string[] {
   if (slides.some((slide) => slide.slideNotes || slide.slideTransition || slide.slideSkipped)) {
     out.push('Slides: they are written as frames, without their speaker notes, their transitions and which ones the slide show skips.');
   }
+  if (pollsOf(doc).length > 0) out.push('Polls: they are written as they look now, with their last results, and nobody can answer them there.');
   return out;
 }

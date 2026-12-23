@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { adjacentSlide, settleSlideNumbers, shownSlides, slideNumber, slideSteps, slideOf, type Document, type NodeId } from '../../core';
+import { settlePolls, adjacentSlide, settleSlideNumbers, shownSlides, slideNumber, slideSteps, slideOf, type Document, type NodeId } from '../../core';
 import { dateLocale } from '../../i18n/translate';
 import { ImageCache } from '../../engine/images/imageCache';
 import type { StoredAsset } from '../../persistence/storage';
 import { Icon } from '../components/Icon';
+import { PresenterPolls, useLivePolls, useShowPolls } from './PollViews';
 import { createShowKeys, keyIsForControl, showChannelName, type ShowCommand, type ShowMessage, type ShowState } from './showControl';
 import { SlidePicture } from './SlidePicture';
 
@@ -40,8 +41,10 @@ export function formatElapsed(ms: number): string {
  * one, the speaker notes, a timer and every slide to jump to. It follows the
  * show, and steers it: whatever is pressed here happens there.
  */
-export function PresenterView({ doc: opened, pageId, session, loadAsset }: { doc: Document; pageId: NodeId; session: string; loadAsset: (hash: string) => Promise<StoredAsset | null> }) {
-  const doc = useMemo(() => settleSlideNumbers(opened), [opened]);
+export function PresenterView({ doc: opened, pageId, session, loadAsset, sharedId }: { doc: Document; pageId: NodeId; session: string; /** The shared file, whose polls are live; null for a file on this device. */ sharedId: string | null; loadAsset: (hash: string) => Promise<StoredAsset | null> }) {
+  const still = useMemo(() => settlePolls(settleSlideNumbers(opened)), [opened]);
+  const polls = useShowPolls(sharedId, still);
+  const doc = useLivePolls(still, polls);
   const deck = useMemo(() => shownSlides(doc, pageId), [doc, pageId]);
   const images = useMemo(() => new ImageCache(loadAsset), [loadAsset]);
   const [show, setShow] = useState<ShowState | null>(null);
@@ -172,6 +175,7 @@ export function PresenterView({ doc: opened, pageId, session, loadAsset }: { doc
               Black screen
             </button>
           </div>
+          <PresenterPolls doc={doc} slideId={current} polls={polls} />
         </section>
         <div className="flex min-w-0 flex-[2] flex-col gap-3">
           <section aria-label="Next slide" className="flex min-h-0 flex-[2] flex-col gap-1">

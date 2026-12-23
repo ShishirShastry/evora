@@ -335,7 +335,7 @@ function Presentation(props: PresentationProps) {
   const deck = useMemo(() => deckToPresent(doc, startId), [doc, startId]);
   const presenter = useMemo(() => presenterSession(window.location.hash), []);
   if (deck === null) return <Viewer {...props} />;
-  if (presenter !== null) return <PresenterView doc={doc} pageId={deck} session={presenter} loadAsset={loadAsset} />;
+  if (presenter !== null) return <PresenterView doc={doc} pageId={deck} session={presenter} loadAsset={loadAsset} sharedId={props.target.kind === 'shared' ? props.target.docId : null} />;
   return <SlideShow {...props} pageId={deck} />;
 }
 

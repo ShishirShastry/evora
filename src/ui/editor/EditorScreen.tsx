@@ -80,6 +80,8 @@ import { useDesktopEditor } from '../desktop/useDesktopEditor';
 import { copyPrototypeLink, createPresentGate, planPrototypeLink, presentFrom, presentHash, SHARE_FIRST_REASON, unsentWarning } from '../prototype/links';
 import { linkOrigin } from '../../collab/endpoint';
 import { BoardDock } from './BoardDock';
+import { createPolls } from '../../collab/polls';
+import { PollCards, PollsContext } from '../slides/PollViews';
 import { createBoard } from '../board/board';
 import { BoardContext } from '../board/BoardContext';
 import { BoardPanels, TimerPill } from '../board/BoardPanels';
@@ -451,6 +453,8 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   // The whiteboard's timer and voting.
   const board = useMemo(() => createBoard({ session, editor: store }), [session, store]);
   useEffect(() => board.open(), [board]);
+  // The polls on its slides.
+  const polls = useMemo(() => createPolls({ docId: sharedId }), [sharedId]);
   const sharedSeq = shared?.seq ?? 0;
   useEffect(() => {
     if (sharedId === null) return;
@@ -459,14 +463,16 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
     liveRef.current = live;
     const detach = session.attach(live);
     const detachBoard = board.attach(live);
+    const detachPolls = polls.attach(live);
     void session.refresh();
     return () => {
       if (liveRef.current === live) liveRef.current = null;
       detach();
       detachBoard();
+      detachPolls();
       live.close();
     };
-  }, [sharedId, sharedSeq, store, session, board, storage]);
+  }, [sharedId, sharedSeq, store, session, board, polls, storage]);
   // Sent here from a prototype to be shared: the Share dialog opens, and the address goes back to the file's own.
   useEffect(() => {
     if (!openShare || sharedId !== null) return;
@@ -1035,6 +1041,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
     <EditorContext.Provider value={context}>
       <CollabContext.Provider value={session}>
       <BoardContext.Provider value={board}>
+      <PollsContext.Provider value={polls}>
       <LibraryUpdatesContext.Provider value={libraryUpdates}>
       {/* Figma's arrangement: the panels float beside the canvas, each a card of its own on the window's dark ground. */}
       <div className="flex h-full gap-1.5 bg-bg p-1.5">
@@ -1076,6 +1083,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
             <CanvasView />
             {!hideUI && (whiteboard ? <BoardDock /> : <ToolDock />)}
             <TimerPill />
+            <PollCards />
             {!hideUI && whiteboard && <BoardPanels />}
           </div>
           {!hideUI && <TimelineMount />}
@@ -1140,6 +1148,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
       <CollabDialogs storage={storage} />
       <AccessCover signedIn={currentAuth().token !== null} onExit={onExit} />
       </LibraryUpdatesContext.Provider>
+      </PollsContext.Provider>
       </BoardContext.Provider>
       </CollabContext.Provider>
     </EditorContext.Provider>

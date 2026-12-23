@@ -11,6 +11,7 @@ import {
   isConnector,
   isInFlow,
   isLayer,
+  isPoll,
   isPage,
   lockedSize,
   lineBox,
@@ -73,6 +74,7 @@ import { CodeSection } from '../code/CodeSection';
 import { ConstraintsSection, LayoutGridSection } from './LayoutSections';
 import { PaintList } from './PaintList';
 import { applyLive, Row, Section, SelectField, shared } from './panelParts';
+import { PollSection } from '../slides/PollViews';
 import { BoardSection, boardLabel, isBoardLayer } from './BoardSection';
 import { VectorSection } from './VectorSection';
 import { TextFitRow } from './TextFitRow';
@@ -675,6 +677,7 @@ export function DesignPanel() {
       </div>
 
       {layers.every(isBoardLayer) && <BoardSection layers={layers} />}
+      {layers.length === 1 && isPoll(first) && <PollSection key={first.id} node={first} />}
       {layers.length === 1 && codeOf(first) && <CodeSection id={first.id} />}
 
       <Section title="Position and size">
