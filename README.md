@@ -49,24 +49,29 @@ It is **free for everyone, for good**: no plans, no seats to count, no "upgrade 
 | **Made to be extended** | Sandboxed plugins and live widgets with a documented API, plus a community library of templates and UI kits. |
 | **Open source** | MIT licensed. Read the code, fork it, improve it. |
 
-## New in 2.0
+## New in 2.2
 
-- **🧰 A Community that comes with the app**: 13 files (templates, designs, UI kits, slides, a whiteboard and 265 icons) and 20 plugins and widgets. Search them, open your own copy, or install a plugin with a click. No account or server needed, and it works offline in the desktop app.
-- **🗂️ A home for your files**: folders, recent files and favourites, a trash that keeps deleted files for 30 days, and several files chosen at once. No account needed.
-- **🗳️ Timer and voting on whiteboards**: everyone sees the same time left, and votes stay hidden until the voting ends.
-- **⌨️ Type together**: two people can write in the same text at once, and both people's letters are kept.
-- **👥 Accounts and sharing**: profile pictures, change or reset your password, sign out everywhere, see who has access to a file, cancel invitations, and let invite links expire.
+- **📞 Audio calls in shared files**: start a call and others join with a click, up to 8 people. It runs through your own Evora server, with no account at any other service.
+- **🔊 Sound on the timeline**: put MP3, WAV, OGG, M4A or FLAC files under an animation, with a waveform, fades and loop. It plays in prototypes and slide shows and is in exported videos. Text can animate by letter, word or line.
+- **⚛️ React, both ways**: save a design as React components with typed props, in plain CSS or Tailwind, or put your own React component on the canvas and change its props like any other setting.
+- **💬 Comments where you need them**: mark an area, comment in prototypes and slide shows, and react with any emoji.
+- **⌨️ Keyboard and screen reader support** for the canvas, prototypes, slide shows and published websites.
+- **🔎 More in Inspect**: search the whole file, collect its icons, compare an instance with its main component, and try components in a playground.
+
+New in 2.1: PowerPoint files open and save as decks, slides can hold live polls, websites have hover states, scroll animations and collections, and several very large files can be open one after another.
 
 Everything that changed is in the [changelog](CHANGELOG.md).
 
 <p align="center">
-  <img src="website/assets/screenshots/community.jpg" width="32%" alt="Evora's Community, with templates, UI kits, an icon library and design files that come with the app" />
-  <img src="website/assets/screenshots/files.jpg" width="32%" alt="Evora's home screen with five files, folders and the trash" />
-  <img src="website/assets/screenshots/voting.jpg" width="32%" alt="An Evora whiteboard with a running timer, a voting panel and votes on two sticky notes" />
+  <img src="website/assets/screenshots/sound.jpg" width="49%" alt="Evora's Timeline under two app screens, with keyframes and the waveform of a sound" />
+  <img src="website/assets/screenshots/react.jpg" width="49%" alt="A React component in Evora: its code on the left, and the running component on the right" />
 </p>
 
 ## More than a design tool
 
+- **🧰 A Community that comes with the app**: 13 files (templates, designs, UI kits, slides, a whiteboard and 265 icons) and 20 plugins and widgets, with no account or server needed.
+- **🗂️ A home for your files**: folders, recent files and favourites, and a trash that keeps deleted files for 30 days.
+- **🗳️ Timer and voting on whiteboards**: everyone sees the same time left, and votes stay hidden until the voting ends.
 - **🗒️ Whiteboards** for ideas and diagrams: sticky notes, shapes with text, and connectors that follow what they join, alone or live with your team.
 - **📽️ Slides**: build a deck from eight layouts with the same tools you design with, then present it with speaker notes, the next slide and a timer in a second window. Export it as a PDF.
 - **🌍 Websites from your designs**: publish the frames of a page as a site with real text, links and pages that fit phones and computers. Download it as a ZIP for any web host, or publish it on your own Evora server.
@@ -77,6 +82,11 @@ Everything that changed is in the [changelog](CHANGELOG.md).
 - **↔️ Right-to-left text**: lines that mix Arabic or Hebrew with left-to-right text read in the right order, on the canvas and in SVG and PDF.
 - **📂 More of your Figma files**: instance changes at every depth, slots, links, video interactions and animations come in, icons from icon fonts you don't have still show, and large files open much faster. In our test, an icon library with 19,845 components opened in under 30 seconds.
 
+<p align="center">
+  <img src="website/assets/screenshots/community.jpg" width="32%" alt="Evora's Community, with templates, UI kits, an icon library and design files that come with the app" />
+  <img src="website/assets/screenshots/files.jpg" width="32%" alt="Evora's home screen with five files, folders and the trash" />
+  <img src="website/assets/screenshots/voting.jpg" width="32%" alt="An Evora whiteboard with a running timer, a voting panel and votes on two sticky notes" />
+</p>
 <p align="center">
   <img src="website/assets/screenshots/whiteboard.jpg" width="49%" alt="An Evora whiteboard with coloured sticky notes and a flow of shapes joined by connectors" />
   <img src="website/assets/screenshots/slides.jpg" width="49%" alt="A slide deck in Evora: the list of slides on the left, the title slide on the canvas and speaker notes under it" />
@@ -98,7 +108,7 @@ Everything that changed is in the [changelog](CHANGELOG.md).
 
 **▶️ Prototype interactions.** Link screens with clicks, hovers, key presses and timers; open overlays, scroll, switch component states, set variables and branch on conditions; animate between screens with smart transitions; present on phone, tablet or desktop frames.
 
-**👩‍💻 Hand off to developers.** Inspect any layer, copy CSS, SwiftUI or Jetpack Compose code, export assets as PNG, JPG, SVG or PDF, and mark what is ready to build.
+**👩‍💻 Hand off to developers.** Inspect any layer, copy CSS, React, SwiftUI or Jetpack Compose code, export assets as PNG, JPG, SVG or PDF, and mark what is ready to build.
 
 **🤝 Work as a team.** Workspaces, roles and share links (guests welcome), live co-editing that merges even offline changes, cursors, following, and comments pinned to the canvas.
 
