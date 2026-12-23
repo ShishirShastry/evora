@@ -4,8 +4,9 @@
  *
  * - **Prototype-only links.** A link that lets anyone view can open the
  *   prototype only (`linkScope: 'prototype'`): someone whose only access is
- *   that link may read what the prototype needs (the document's registers,
- *   its images, comments) and nothing else that goes through `docOf`
+ *   that link may read what the prototype needs (the registers of what it can
+ *   reach, see prototype-scope.ts, its images, and the comment threads they
+ *   wrote in themselves) and nothing else that goes through `docOf`
  *   (versions, branches, the developer API, exports, copies, the library);
  *   the app opens the file for them straight into presentation.
  * - **Passwords.** A link can need a password (kept as a scrypt hash, like
@@ -38,7 +39,7 @@
  * - POST   /documents/:id/transfer {userId}      -> DocInfo               (owner)
  * - GET    /embed/:id                            -> {embed: boolean}      (anyone)
  */
-import type { DocInfo, Role, UserRef } from '../src/collab/protocol.ts';
+import type { DocInfo, Role, Thread, UserRef } from '../src/collab/protocol.ts';
 import { RateLimiter, hashPassword, verifyPassword } from './auth.ts';
 import type { ApiExtension, Ctx } from './api.ts';
 import { newId, now, personId, TRASH_WORKSPACE, userRef, type DocRow, type Identity, type Store } from './store.ts';
@@ -226,12 +227,10 @@ export function scopeOf(store: Store, doc: DocRow, who: Identity, role: Role | n
   return 'prototype';
 }
 
-/** Whether a register holds the speaker notes of a slide. */
-export const isNotes = (register: { k: string }): boolean => register.k.endsWith(':slideNotes');
-
-/** A file's registers as someone who may open only its prototype (its slide show) gets them: without the speaker notes. */
-export function withoutNotes<R extends { k: string }>(registers: readonly R[]): R[] {
-  return registers.filter((register) => !isNotes(register));
+/** Whether someone wrote in a comment thread: those who may open only a file's prototype get no other threads. */
+export function takesPart(thread: Thread, who: Identity): boolean {
+  const id = personId(who);
+  return id !== null && thread.comments.some((comment) => comment.author.id === id && !!comment.author.guest === (who.kind === 'guest'));
 }
 
 function settingsDto(row: SettingsRow | undefined): SharingSettings {

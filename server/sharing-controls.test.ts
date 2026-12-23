@@ -73,6 +73,62 @@ describe('prototype-only links', () => {
   }, 30_000);
 });
 
+describe('what a prototype-only link downloads', () => {
+  const layer = (id: string, values: Record<string, unknown>, at = 1000) => Object.entries({ ...values, '@': true }).map(([prop, v]) => ({ k: `n:${id}:${prop}`, v, c: clock(at, 'editor') }));
+
+  it('is what the prototype can reach, also while watching: a page comes when a connection leads to it, comments of others never do', async () => {
+    const { owner, doc } = await sharedFile('Reach');
+    const editor = await TestSocket.join(server, doc.id, { token: owner.token }, 'editor');
+    let batch = 0;
+    const change = async (ops: unknown[]): Promise<void> => {
+      const id = `b${++batch}`;
+      editor.socket.send({ t: 'ops', id, ops });
+      await editor.socket.next('ack', (message) => message.id === id);
+    };
+    await change([
+      ...layer('open', { type: 'PAGE', name: 'Open', parentId: null, order: 'a0', flows: [{ id: 'f', name: 'Main', startId: 'home' }] }),
+      ...layer('home', { type: 'FRAME', name: 'Home', parentId: 'open', order: 'a0' }),
+      ...layer('closed', { type: 'PAGE', name: 'Closed page', parentId: null, order: 'a1' }),
+      ...layer('plan', { type: 'FRAME', name: 'Secret plan', parentId: 'closed', order: 'a0' }),
+    ]);
+    await call(server, 'PATCH', `/api/documents/${doc.id}/sharing`, { token: owner.token, body: { linkScope: 'prototype' } });
+    const g = await guest();
+    const read = async (query = ''): Promise<string> => JSON.stringify((await call(server, 'GET', `/api/documents/${doc.id}/registers${query}`, { guest: g })).body);
+    expect(await read()).toContain('Home');
+    expect(await read()).not.toMatch(/Secret|Closed|plan/);
+    expect(await read('?start=home')).not.toMatch(/Secret|Closed|plan/);
+    expect(await read('?start=plan')).toContain('Secret plan');
+
+    // Comments: only the threads the guest wrote in.
+    const thread = (who: { token?: string; guest?: string }, body: string) => call(server, 'POST', `/api/documents/${doc.id}/threads`, { ...who, body: { pageId: 'open', x: 1, y: 1, body } });
+    await thread({ token: owner.token }, 'Between us');
+    const mine = await thread({ guest: g }, 'Nice flow');
+    expect((await call(server, 'GET', `/api/documents/${doc.id}/threads`, { guest: g })).body.map((entry: { id: string }) => entry.id)).toEqual([mine.body.id]);
+    expect((await call(server, 'GET', `/api/documents/${doc.id}/threads`, { token: owner.token })).body).toHaveLength(2);
+
+    const watching = await TestSocket.join(server, doc.id, { guestToken: g }, 'watching');
+    expect(JSON.stringify(watching.welcome)).not.toMatch(/Secret|Closed|plan/);
+    await change([{ k: 'n:plan:name', v: 'Secret plan 2', c: clock(2000, 'editor') }]);
+    editor.socket.send({ t: 'presence', presence: { pageId: 'closed', cursor: { x: 1, y: 1 }, selection: ['plan'], viewport: null } });
+    await thread({ token: owner.token }, 'Still between us');
+    await call(server, 'POST', `/api/threads/${mine.body.id}/comments`, { token: owner.token, body: { body: 'Thanks' } });
+    await change([{ k: 'n:home:name', v: 'Start', c: clock(2001, 'editor') }]);
+    expect((await watching.socket.next('ops')).ops).toMatchObject([{ k: 'n:home:name', v: 'Start' }]);
+    await watching.socket.settle();
+    expect(watching.socket.held('presence')).toEqual([]);
+    expect(watching.socket.held('comment')).toMatchObject([{ event: { thread: { id: mine.body.id } } }]);
+
+    await change([{ k: 'n:home:reactions', v: [{ id: 'r', actions: [{ type: 'NAVIGATE', destinationId: 'plan' }] }], c: clock(2002, 'editor') }]);
+    const came = (await watching.socket.next('ops')).ops.map((op) => op.k);
+    expect(came).toEqual(expect.arrayContaining(['n:home:reactions', 'n:plan:name', 'n:closed:@']));
+
+    // The link opens the file again: the connection is made again, and has everything.
+    await call(server, 'PATCH', `/api/documents/${doc.id}/sharing`, { token: owner.token, body: { linkScope: 'file' } });
+    expect((await watching.socket.closed).code).toBe(1012);
+    editor.socket.ws.close();
+  }, 30_000);
+});
+
 describe('speaker notes', () => {
   const notes = (v: string, at: number) => ({ k: 'n:slide1:slideNotes', v, c: clock(at, 'editor') });
   const keys = (registers: readonly { k: string }[]): string[] => registers.map((register) => register.k);

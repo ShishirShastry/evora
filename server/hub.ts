@@ -14,11 +14,20 @@
  * and changes sent to it are rejected with the reason. Someone who could open
  * a file before it went to the trash is refused with "This file is in the
  * trash" (code `not-found`, close 4404); anyone else with "no access".
+ *
+ * Someone who may open only the file's prototype is told only what it can
+ * reach (server/prototype-scope.ts): that is worked out from the whole
+ * document, so changes reach them a moment later, together, and what others
+ * point at or select, and comment threads they have no part in, do not reach them at all.
+ * What they get is always as of sequence number 0, so that they ask for
+ * everything again when they connect again: which layers they were given is
+ * not known then, and they may be allowed the whole file by now.
  */
 import type { Store, Identity, DocRow, UserRow } from './store.ts';
 import { DocumentLockedError, IN_TRASH_MESSAGE, invalidRegisters, personId, userRef } from './store.ts';
 import { hashToken } from './auth.ts';
-import { isNotes, scopeOf, withoutNotes } from './sharing.ts';
+import { prototypeChanges, prototypeScope, watch, type Watched } from './prototype-scope.ts';
+import { scopeOf, takesPart } from './sharing.ts';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, prepareText, type WebSocketConnection } from './websocket.ts';
 import {
   SOCKET_CLOSE,
@@ -44,6 +53,11 @@ export const CLOSE_BAD_REQUEST = SOCKET_CLOSE.badRequest;
 /** The same client ID connected again to the same document: the older connection is closed. */
 export const CLOSE_REPLACED = SOCKET_CLOSE.replaced;
 
+/** Access changed in a way that needs the document read again: the app connects again on this (1012, "service restart"). */
+const CLOSE_CONNECT_AGAIN = 1012;
+/** How soon a change reaches those who watch only the prototype; longer for a file that takes long to work it out for. */
+const PROTOTYPE_FEED_MS = 300;
+
 /** How long a connection may stay without saying hello. */
 const HELLO_TIMEOUT_MS = 30_000;
 /** The largest message a connection may send before its hello is accepted (a hello is a few hundred bytes). */
@@ -63,6 +77,8 @@ interface Client {
   role: Role | null;
   linkAccess: LinkAccess;
   presence: Presence | null;
+  /** Set for someone who may open only the file's prototype: what of it they have. */
+  watched: Watched | null;
   helloTimer: ReturnType<typeof setTimeout> | null;
   /** The largest message this connection may send once it has said hello. */
   maxMessageBytes: number;
@@ -119,6 +135,10 @@ export class Hub {
   /** The rooms: document ID → client ID → client. */
   private rooms = new Map<string, Map<string, Client>>();
   private heartbeat: ReturnType<typeof setInterval>;
+  /** Documents with changes still to be told to those who watch only the prototype. */
+  private feeds = new Map<string, ReturnType<typeof setTimeout>>();
+  /** How long the last such telling took, in milliseconds. */
+  private feedCost = 0;
   /**
    * What else to tell someone right after `welcome` (server/board.ts), given their person ID. Not asked for those who
    * may open only the file's prototype.
@@ -143,6 +163,7 @@ export class Hub {
       role: null,
       linkAccess: 'none',
       presence: null,
+      watched: null,
       helloTimer: null,
       maxMessageBytes: conn.maxMessageBytes,
       window: { start: Date.now(), count: 0 },
@@ -165,6 +186,8 @@ export class Hub {
   /** Closes every connection (the server is stopping). */
   closeAll(): void {
     clearInterval(this.heartbeat);
+    for (const timer of this.feeds.values()) clearTimeout(timer);
+    this.feeds.clear();
     for (const client of [...this.clients]) client.conn.close(CLOSE_GOING_AWAY, 'The server is stopping');
   }
 
@@ -174,20 +197,52 @@ export class Hub {
     client.conn.send(JSON.stringify(message));
   }
 
-  /** Sends to everyone in a room, except one client when `except` is given. */
-  private broadcast(docId: string, message: ServerMessage, except?: Client): void {
+  /**
+   * Sends to everyone in a room, except one client when `except` is given.
+   * Those who may open only the prototype get `watching` instead, or nothing
+   * when it is null.
+   */
+  private broadcast(docId: string, message: ServerMessage, except?: Client, watching: ServerMessage | null = message): void {
     const room = this.rooms.get(docId);
     if (!room) return;
     const text = prepareText(JSON.stringify(message));
-    // Changed speaker notes do not go to those who may watch only the slide show.
-    const quiet = message.t === 'ops' && message.ops.some(isNotes) ? prepareText(JSON.stringify({ ...message, ops: withoutNotes(message.ops) })) : null;
-    for (const client of room.values()) if (client !== except) client.conn.sendPrepared(quiet !== null && this.audienceOnly(client) ? quiet : text);
+    const other = watching === message ? text : watching && prepareText(JSON.stringify(watching));
+    for (const client of room.values()) {
+      const what = client.watched ? other : text;
+      if (client !== except && what) client.conn.sendPrepared(what);
+    }
   }
 
-  /** Whether someone connected may open only the file's prototype (server/sharing.ts). */
-  private audienceOnly(client: Client): boolean {
-    const doc = client.docId ? this.store.docById(client.docId) : undefined;
-    return !!doc && client.role === 'viewer' && client.identity !== null && scopeOf(this.store, doc, client.identity) === 'prototype';
+  /** Passes changes on: at once to those who have the file open, soon to those who watch its prototype. */
+  private broadcastOps(docId: string, message: Extract<ServerMessage, { t: 'ops' }>, except?: Client): void {
+    this.broadcast(docId, message, except, null);
+    if (this.feeds.has(docId) || ![...(this.rooms.get(docId)?.values() ?? [])].some((client) => client.watched)) return;
+    const timer = setTimeout(() => {
+      this.feeds.delete(docId);
+      this.feed(docId);
+    }, Math.max(PROTOTYPE_FEED_MS, this.feedCost * 10));
+    this.feeds.set(docId, timer);
+  }
+
+  /** Tells those who watch only the prototype what changed in what it can reach. */
+  private feed(docId: string): void {
+    const doc = this.store.docById(docId);
+    const watching = [...(this.rooms.get(docId)?.values() ?? [])].filter((client) => client.watched);
+    if (!doc || watching.length === 0) return;
+    const started = performance.now();
+    const registers = this.store.registersSince(docId, 0);
+    const scope = prototypeScope(registers);
+    for (const client of watching) {
+      const ops = prototypeChanges(registers, client.watched as Watched, scope);
+      client.watched = watch(scope, doc.seq, client.watched);
+      if (ops.length > 0) this.send(client, { t: 'ops', seq: 0, ops, from: 'server' });
+    }
+    this.feedCost = performance.now() - started;
+  }
+
+  /** Whether someone may open only the file's prototype (server/sharing.ts). */
+  private prototypeOnly(doc: DocRow, identity: Identity, role: Role): boolean {
+    return role === 'viewer' && scopeOf(this.store, doc, identity) === 'prototype';
   }
 
   private refuse(client: Client, code: 'unauthorized' | 'forbidden' | 'not-found' | 'bad-request', message: string, closeCode: number): void {
@@ -207,6 +262,12 @@ export class Hub {
 
   private peer(client: Client): Peer {
     return { clientId: client.clientId, user: client.ref, role: client.role as Role, presence: client.presence };
+  }
+
+  /** Someone's arrival, or a change of who they are; those who watch only the prototype are not told where in the file they are. */
+  private tellOfPeer(docId: string, client: Client): void {
+    const peer = this.peer(client);
+    this.broadcast(docId, { t: 'presence', peer }, client, { t: 'presence', peer: { ...peer, presence: null } });
   }
 
   // -------------------------------------------------------------- receiving
@@ -317,18 +378,21 @@ export class Hub {
       this.clients.delete(previous);
       previous.conn.close(CLOSE_REPLACED, 'Connected again');
     }
-    const peers = [...room.values()].map((other) => this.peer(other));
+    const watches = this.prototypeOnly(doc, identity, role);
+    const peers = [...room.values()].map((other) => (watches ? { ...this.peer(other), presence: null } : this.peer(other)));
     room.set(clientId, client);
 
     // Everything after `since`; everything when the client has nothing, or a number this document never reached.
     const requested = typeof since === 'number' && Number.isFinite(since) ? Math.floor(since) : 0;
-    const full = requested <= 0 || requested > doc.seq;
+    const full = watches || requested <= 0 || requested > doc.seq;
     const held = this.store.registersSince(doc.id, full ? 0 : requested);
-    const registers = this.audienceOnly(client) ? withoutNotes(held) : held;
+    const scope = watches ? prototypeScope(held) : null;
+    client.watched = scope && watch(scope, doc.seq);
+    const registers = scope ? held.filter((register) => scope.has(register.k)) : held;
     const sent = Array.isArray(message.sent) ? message.sent.filter((clock) => typeof clock === 'string' && clock.length <= 100).slice(0, 1000) : null;
     this.send(client, {
       t: 'welcome',
-      seq: doc.seq,
+      seq: watches ? 0 : doc.seq,
       full,
       registers,
       you: this.peer(client),
@@ -336,8 +400,8 @@ export class Hub {
       doc: this.store.docDto(doc, role),
       ...(sent ? { arrived: this.store.arrivedTexts(doc.id, sent) } : {}),
     });
-    if (!this.audienceOnly(client)) for (const more of this.welcomes) this.send(client, more(doc.id, personId(identity) as string));
-    this.broadcast(doc.id, { t: 'presence', peer: this.peer(client) }, client);
+    if (!watches) for (const more of this.welcomes) this.send(client, more(doc.id, personId(identity) as string));
+    this.tellOfPeer(doc.id, client);
   }
 
   private ops(client: Client, message: Extract<ClientMessage, { t: 'ops' }>): void {
@@ -365,7 +429,7 @@ export class Hub {
       return;
     }
     this.send(client, { t: 'ack', id, seq: result.seq, ...(result.stale.length > 0 ? { stale: result.stale } : {}) });
-    if (result.kept.length > 0) this.broadcast(docId, { t: 'ops', seq: result.seq, ops: result.kept, from: client.clientId }, client);
+    if (result.kept.length > 0) this.broadcastOps(docId, { t: 'ops', seq: result.seq, ops: result.kept, from: client.clientId }, client);
   }
 
   private presence(client: Client, value: unknown): void {
@@ -375,7 +439,7 @@ export class Hub {
       return;
     }
     client.presence = presence;
-    this.broadcast(client.docId as string, { t: 'presence', peer: this.peer(client) }, client);
+    this.broadcast(client.docId as string, { t: 'presence', peer: this.peer(client) }, client, null);
   }
 
   private leave(client: Client): void {
@@ -404,12 +468,15 @@ export class Hub {
 
   /** Passes changes the server made itself (a document renamed over HTTP) to everyone in the room. */
   serverOps(docId: string, seq: number, ops: StoredRegister[]): void {
-    if (ops.length > 0) this.broadcast(docId, { t: 'ops', seq, ops, from: 'server' });
+    if (ops.length > 0) this.broadcastOps(docId, { t: 'ops', seq, ops, from: 'server' });
   }
 
   /** Passes a change to a document's comments to everyone in its room. */
   comment(docId: string, event: CommentEvent): void {
-    this.broadcast(docId, { t: 'comment', event });
+    const message: ServerMessage = { t: 'comment', event };
+    this.broadcast(docId, message, undefined, null);
+    for (const client of this.rooms.get(docId)?.values() ?? [])
+      if (client.watched && (event.kind === 'deleted' || takesPart(event.thread, client.identity))) this.send(client, message);
   }
 
   /**
@@ -419,7 +486,7 @@ export class Hub {
   tellEach(docId: string, message: (person: string) => ServerMessage, only?: string): void {
     for (const client of this.rooms.get(docId)?.values() ?? []) {
       const person = personId(client.identity) as string;
-      if ((only === undefined || only === person) && !this.audienceOnly(client)) this.send(client, message(person));
+      if ((only === undefined || only === person) && !client.watched) this.send(client, message(person));
     }
   }
 
@@ -437,6 +504,12 @@ export class Hub {
       for (const client of [...room.values()]) {
         const role = doc ? this.effectiveRole(doc, client.identity) : null;
         const linkAccess: LinkAccess = doc ? doc.link_access : 'none';
+        if (doc && role !== null && this.prototypeOnly(doc, client.identity, role) !== (client.watched !== null)) {
+          // The whole file instead of its prototype, or the other way round: they connect again and get what they may have now.
+          this.leave(client);
+          client.conn.close(CLOSE_CONNECT_AGAIN, 'What you may open has changed');
+          continue;
+        }
         if (role === client.role && linkAccess === client.linkAccess) continue;
         const roleChanged = role !== client.role;
         client.role = role;
@@ -445,7 +518,7 @@ export class Hub {
         if (role === null) {
           this.leave(client);
           client.conn.close(CLOSE_FORBIDDEN, 'Access removed');
-        } else if (roleChanged) this.broadcast(docId, { t: 'presence', peer: this.peer(client) }, client);
+        } else if (roleChanged) this.tellOfPeer(docId, client);
       }
     }
   }
@@ -467,7 +540,7 @@ export class Hub {
       if (client.identity.kind !== 'user' || client.identity.user.id !== user.id || !client.docId) continue;
       client.identity = { ...client.identity, user };
       client.ref = userRef(user);
-      this.broadcast(client.docId, { t: 'presence', peer: this.peer(client) }, client);
+      this.tellOfPeer(client.docId, client);
     }
   }
 }

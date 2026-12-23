@@ -247,7 +247,7 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
     }
     let cancelled = false;
     setLoad({ status: 'loading' });
-    const read = loadShared ?? ((id: string) => loadSharedDocument(id, currentAuth()));
+    const read = loadShared ?? ((id: string) => loadSharedDocument(id, currentAuth(), {}, startId));
     read(docId)
       .then(async ({ doc, fromCache }) => {
         if (cancelled) return;
@@ -278,7 +278,7 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
     return () => {
       cancelled = true;
     };
-  }, [docId, identity, attempt, loadShared, api, accountToken]);
+  }, [docId, startId, identity, attempt, loadShared, api, accountToken]);
 
   const loadAsset = useMemo(() => cloudAssetLoader({ docId, auth: currentAuth(), storage }), [docId, storage, identity]);
   const home = onHome ?? onExit;

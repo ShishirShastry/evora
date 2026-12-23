@@ -1056,7 +1056,7 @@ If your access is taken away while the file is open, a message covers it. Change
 
 **Sharing controls** (owners and editors, under the link in the Share dialog; free for every file):
 
-- **The link opens: The prototype only.** People who open the link see the prototype, not the file (they can still comment). People invited to the file are not limited.
+- **The link opens: The prototype only.** People who open the link see the prototype, not the file (they can still comment). Only the pages the prototype can reach, and what those use, are sent to them, without notes or other people’s comments. People invited to the file are not limited.
 - **Password.** Type one and choose **Set**: whoever opens the link gives it once. **Change** asks everyone again; **Remove** takes it away. Wrong passwords are limited (10 per person in 15 minutes).
 - **Link expires.** Pick a date and time; after it the link opens nothing (and people who had it open only through the link are disconnected). **Never** takes the date away.
 - **Viewers can't copy, export or use Dev Mode.** For viewers of the file, copying, **Copy as**, **Export**, the Export sections, saving a copy and the **Inspect** tab are off, and the server refuses them the developer API and duplicating.

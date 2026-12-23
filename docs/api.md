@@ -802,6 +802,12 @@ routes exist either way; `mail` in the answer says which.
   (read and start), `…/reads`, `…/branch`, `…/sharing`, favourites and
   recents; everything else on the file answers `403 "This link opens the
   prototype only"`. Members of the file or its workspace are not limited.
+  `…/registers` then holds only what the prototype can reach: whole pages with a
+  flow and those its interactions lead to, the components, images, styles and
+  variables they use, and the page of the frame named by `?start=<frame ID>`. Speaker notes,
+  notes for developers and the published library are left out, `seq` is `0`, and
+  `…/threads` holds only threads the person wrote in. The live connection gives
+  the same, with changes a moment later.
 - **Passwords and expiry** apply to the link only. Before the password is given
   (`unlock`) or after `expiresAt`, the link gives nothing (`403` as for no
   access); open live connections that held access only through it are closed.

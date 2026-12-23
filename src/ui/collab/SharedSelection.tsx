@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { errorMessage, type EvoraApi } from '../../collab/api';
 import type { FileInfo, FilesApi } from '../../collab/files';
 import { canEdit } from '../../collab/protocol';
@@ -75,7 +75,8 @@ export function useChosen(shown: readonly FileInfo[], onDelete: (chosen: FileInf
     else return;
     event.preventDefault();
   };
-  useEffect(() => {
+  // As soon as the list shows, so that no key pressed on it is lost.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent): void => keys.current(event);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
