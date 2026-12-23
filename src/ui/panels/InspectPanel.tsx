@@ -63,6 +63,7 @@ import { exportEnvironment, runExport } from '../editor/exporting';
 import { Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
 import { setDevSettings, useDevSettings, type CodeScope } from './devSettings';
+import { IconsSection, SourceFilesSection } from './DevAssets';
 import { DevSearch } from './DevSearch';
 import { Markdown } from './Markdown';
 import { MotionCodeSection } from './MotionCodeSection';
@@ -365,6 +366,8 @@ function LayerInspect({ layer }: { layer: LayerNode }) {
           </p>
         )}
       </Section>
+      <SourceFilesSection doc={doc} layer={layer} />
+      <IconsSection doc={doc} layer={layer} />
       <Section title="Annotations">
         {inherited.annotations.length > 0 && (
           <ul aria-label={`Annotations from ${inherited.from}`} className="m-0 flex list-none flex-col gap-1.5 p-0">
