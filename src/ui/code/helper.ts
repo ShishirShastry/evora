@@ -72,3 +72,30 @@ const SOURCE = `
 export function codeHelper(picture: PictureRequest | null = null): string {
   return `(function (picture) {${SOURCE}})(${JSON.stringify(picture)});`;
 }
+
+/**
+ * The other script of the app's own, in every frame that runs code: a click
+ * the browser gave to the frame's element instead of to what is in it (see
+ * `CodeDocument`) is done here again, at the same place.
+ */
+const CLICKS = `
+  addEventListener('message', function (event) {
+    var at = event.data;
+    if (event.source !== parent || !at || at.tag !== '${CODE_MESSAGE}' || at.type !== 'click') return;
+    var element = document.elementFromPoint(at.x, at.y);
+    if (!element) return;
+    var send = function (Kind, type, buttons) {
+      return element.dispatchEvent(new Kind(type, { bubbles: true, cancelable: true, composed: true, view: window, clientX: at.x, clientY: at.y, button: 0, buttons: buttons, detail: Kind === MouseEvent ? 1 : 0, isPrimary: true, pointerType: 'mouse' }));
+    };
+    send(PointerEvent, 'pointerdown', 1);
+    if (send(MouseEvent, 'mousedown', 1)) {
+      var focus = element.closest('a[href], button, input, select, textarea, [tabindex], [contenteditable]');
+      if (focus) focus.focus();
+    }
+    send(PointerEvent, 'pointerup', 0);
+    send(MouseEvent, 'mouseup', 0);
+    send(MouseEvent, 'click', 0);
+  });
+`;
+
+export const codeClicks = (): string => `(function () {${CLICKS}})();`;

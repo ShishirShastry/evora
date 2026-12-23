@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CODE_SANDBOX, codeDocument, getWorldBounds, getWorldMatrix, isLayer, type Document, type LayerCode, type NodeId, type Rect } from '../../core';
+import { CODE_MESSAGE, codeClicks } from './helper';
 
 /** A matrix with named parts, as CSS has it. */
 export interface ScreenMatrix {
@@ -78,9 +79,25 @@ export function CodeFrame({ place, code }: { place: CodePlace; code: LayerCode }
   );
 }
 
+/**
+ * A frame that runs code. Until the browser has drawn a new frame, which runs
+ * in a process of its own, for the first time, it does not know that there is
+ * a page to click on there (seen in Chrome 159 for
+ * clicks within about a tenth of a second): the click then lands on
+ * the frame's element in this page, where a frame that is known never lets
+ * one through. Such a click is handed on to the page in the frame, once that
+ * has loaded.
+ */
 export function CodeDocument({ title, code, helper, className, style, onMessage }: { title: string; code: LayerCode; helper?: string; className?: string; style?: React.CSSProperties; onMessage?: (data: unknown) => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  const [source] = useState(() => codeDocument(code, helper));
+  const [source] = useState(() => codeDocument(code, codeClicks() + (helper ?? '')));
+  const loaded = useRef(false);
+  const early = useRef<{ x: number; y: number }[]>([]);
+  const handOn = (at: { x: number; y: number }): void => {
+    // The frame has an origin of its own that no address names.
+    if (loaded.current) ref.current?.contentWindow?.postMessage({ tag: CODE_MESSAGE, type: 'click', ...at }, '*');
+    else early.current.push(at);
+  };
   useEffect(() => {
     if (!onMessage) return;
     const listen = (event: MessageEvent): void => {
@@ -89,7 +106,27 @@ export function CodeDocument({ title, code, helper, className, style, onMessage 
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
   }, [onMessage]);
-  return <iframe ref={ref} title={title} sandbox={CODE_SANDBOX} referrerPolicy="no-referrer" srcDoc={source} className={className} style={style} />;
+  return (
+    <iframe
+      ref={ref}
+      title={title}
+      sandbox={CODE_SANDBOX}
+      referrerPolicy="no-referrer"
+      srcDoc={source}
+      className={className}
+      style={style}
+      onLoad={() => {
+        loaded.current = true;
+        for (const at of early.current.splice(0)) handOn(at);
+      }}
+      // Not for what is under the frame, a canvas or a prototype.
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (event.nativeEvent.isTrusted) handOn({ x: event.nativeEvent.offsetX, y: event.nativeEvent.offsetY });
+      }}
+    />
+  );
 }
 
 /** Run or Stop, above the top right corner of a layer so that it hides none of it, or in its middle. */

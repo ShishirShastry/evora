@@ -101,6 +101,21 @@ test('a code layer is written, shows its picture, and runs when asked', async ({
   expect(errors).toEqual(['missing is not defined']);
 });
 
+test('a click the browser gives to a frame it does not know yet is handed on to the code', async ({ page }) => {
+  await newFile(page);
+  await add(page, { html: '<label><input type="checkbox"> On</label><button>Go</button>', css: 'body { margin: 0; } label, button { position: absolute; top: 20px; width: 80px; height: 40px; } button { left: 100px; }', js: "document.querySelector('button').addEventListener('click', (event) => { event.target.textContent = [event.clientX, document.activeElement === event.target].join(); });" });
+  await button(page, 'Run Code').click();
+  const live = page.frameLocator('iframe[title="Code"]');
+  await expect(live.getByRole('button')).toHaveText('Go');
+  // The browser only does this in the first moments of a frame, now and then: the app's part of it.
+  const send = (x: number, y: number) =>
+    page.locator('iframe[title="Code"]').evaluate((frame, at) => (frame as HTMLIFrameElement).contentWindow?.postMessage({ tag: 'evora-code', type: 'click', ...at }, '*'), { x, y });
+  await send(140, 40);
+  await expect(live.getByRole('button')).toHaveText('140,true');
+  await send(8, 32);
+  await expect(live.getByRole('checkbox')).toBeChecked();
+});
+
 const HOSTILE = `
   const out = {};
   const attempt = async (name, run) => { try { out[name] = String(await run()); } catch { out[name] = 'refused'; } };
