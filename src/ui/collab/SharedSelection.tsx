@@ -102,21 +102,36 @@ export interface BatchActions {
   /** Something changed: the lists read again. */
   onChanged: () => void;
   onError: (message: string | null) => void;
+  /** What was done, for `SharedNotice`. */
+  onDone: (notice: string) => void;
+}
+
+/** Says what was done to the chosen files. It is the page's and not the bar's: deleting the last files takes the list and its bar away. */
+export function SharedNotice({ notice, onGone }: { notice: string | null; onGone: () => void }) {
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => gone.current(), 8000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  if (!notice) return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-[72px] z-30 flex justify-center px-3">
+      <div role="status" className="ev-popover pointer-events-auto px-4 py-3 text-ink">
+        {notice}
+      </div>
+    </div>
+  );
 }
 
 const count = (n: number): string => `${n} ${n === 1 ? 'file' : 'files'}`;
 
 /** The bar for the chosen files: what a person may do to only some of them is done to those, and it says so before it happens. */
 export function SelectedSharedFiles({ actions, chosen, choose, deleting, setDeleting }: { actions: BatchActions; chosen: FileInfo[]; choose: (files: readonly FileInfo[]) => void; deleting: boolean; setDeleting: (on: boolean) => void }) {
-  const { api, files, duplicate, onChanged, onError } = actions;
+  const { api, files, duplicate, onChanged, onError, onDone } = actions;
   const [moving, setMoving] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  useEffect(() => {
-    if (!notice) return undefined;
-    const timer = setTimeout(() => setNotice(null), 8000);
-    return () => clearTimeout(timer);
-  }, [notice]);
 
   const movable = chosen.filter((file) => canEdit(file.role));
   const deletable = chosen.filter((file) => file.role === 'owner');
@@ -132,7 +147,7 @@ export function SelectedSharedFiles({ actions, chosen, choose, deleting, setDele
     choose(result.failed.map(({ file }) => file));
     if (result.done.length > 0) {
       onChanged();
-      setNotice(said(result.done.length));
+      onDone(said(result.done.length));
     }
     onError(failureText(result));
   };
@@ -151,52 +166,45 @@ export function SelectedSharedFiles({ actions, chosen, choose, deleting, setDele
 
   return (
     <>
-      {(notice || chosen.length > 0) && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex flex-col items-center gap-2 px-3">
-          {notice && (
-            <div role="status" className="ev-popover pointer-events-auto px-4 py-3 text-ink">
-              {notice}
-            </div>
-          )}
-          {chosen.length > 0 && (
-            <div role="toolbar" aria-label="Selected files" aria-busy={busy} className="ev-popover pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 p-1.5">
-              <span className="px-2.5 font-medium text-ink">{chosen.length} selected</span>
-              <button type="button" className="ev-button !h-7" disabled={busy} onClick={() => void run(chosen, (many) => (many === 1 ? 'File duplicated' : `${many} files duplicated`), duplicate)}>
-                Duplicate
-              </button>
-              <button
-                type="button"
-                className="ev-button !h-7"
-                disabled={busy}
-                onClick={() =>
-                  void run(
-                    chosen.filter((file) => file.favorite !== favorite),
-                    favorite
-                      ? (many) => (many === 1 ? 'File added to favorites' : `${many} files added to favorites`)
-                      : (many) => (many === 1 ? 'File removed from favorites' : `${many} files removed from favorites`),
-                    (file) => files.setFavorite(file.id, favorite),
-                  )
-                }
-              >
-                {favorite ? 'Add to favorites' : 'Remove from favorites'}
-              </button>
-              <button type="button" className="ev-button !h-7" disabled={busy || movable.length === 0} title={movable.length === 0 ? 'Only editors of a file can move it' : undefined} onClick={() => setMoving(true)}>
-                Move to…
-              </button>
-              <button
-                type="button"
-                className="ev-button ev-button-danger !h-7"
-                disabled={busy || deletable.length === 0}
-                title={deletable.length === 0 ? 'Only the owner of a file can delete it' : undefined}
-                onClick={() => setDeleting(true)}
-              >
-                Move to trash…
-              </button>
-              <button type="button" className="ev-icon-button" aria-label="Clear the selection" title="Clear the selection" onClick={() => choose([])}>
-                <Icon name="close" />
-              </button>
-            </div>
-          )}
+      {chosen.length > 0 && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-3">
+          <div role="toolbar" aria-label="Selected files" aria-busy={busy} className="ev-popover pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 p-1.5">
+            <span className="px-2.5 font-medium text-ink">{chosen.length} selected</span>
+            <button type="button" className="ev-button !h-7" disabled={busy} onClick={() => void run(chosen, (many) => (many === 1 ? 'File duplicated' : `${many} files duplicated`), duplicate)}>
+              Duplicate
+            </button>
+            <button
+              type="button"
+              className="ev-button !h-7"
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  chosen.filter((file) => file.favorite !== favorite),
+                  favorite
+                    ? (many) => (many === 1 ? 'File added to favorites' : `${many} files added to favorites`)
+                    : (many) => (many === 1 ? 'File removed from favorites' : `${many} files removed from favorites`),
+                  (file) => files.setFavorite(file.id, favorite),
+                )
+              }
+            >
+              {favorite ? 'Add to favorites' : 'Remove from favorites'}
+            </button>
+            <button type="button" className="ev-button !h-7" disabled={busy || movable.length === 0} title={movable.length === 0 ? 'Only editors of a file can move it' : undefined} onClick={() => setMoving(true)}>
+              Move to…
+            </button>
+            <button
+              type="button"
+              className="ev-button ev-button-danger !h-7"
+              disabled={busy || deletable.length === 0}
+              title={deletable.length === 0 ? 'Only the owner of a file can delete it' : undefined}
+              onClick={() => setDeleting(true)}
+            >
+              Move to trash…
+            </button>
+            <button type="button" className="ev-icon-button" aria-label="Clear the selection" title="Clear the selection" onClick={() => choose([])}>
+              <Icon name="close" />
+            </button>
+          </div>
         </div>
       )}
       {moving && movable.length > 0 && (

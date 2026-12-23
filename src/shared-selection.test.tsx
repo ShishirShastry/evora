@@ -75,6 +75,19 @@ describe('choosing several shared files', () => {
     expect(opened).toEqual(['b']);
   });
 
+  it('says that the files are in the trash also when none is left to list', async () => {
+    const list = [shared('a', 'Alpha', 'owner'), shared('b', 'Beta', 'owner')];
+    const { sent } = show(list);
+    await screen.findByRole('list', { name: 'Shared files' });
+    fireEvent.keyDown(window, { code: 'KeyA', key: 'a', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'Delete' });
+    list.length = 0;
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete 2 files' }));
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Shared files' })).toBeNull());
+    expect(sent).toHaveLength(2);
+    expect(screen.getByRole('status').textContent).toBe('2 files moved to the trash');
+  });
+
   it('moves only what one may edit and deletes only what one owns, and says what is left out', async () => {
     const { sent } = show(four);
     await screen.findByRole('list', { name: 'Shared files' });

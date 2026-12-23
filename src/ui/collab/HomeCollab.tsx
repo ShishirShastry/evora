@@ -17,7 +17,7 @@ import { useFocusSoon } from './AccountDialog';
 import { DocGrid } from './DocCard';
 import { copyThumbnail } from '../home/Thumbnail';
 import { copyText, FREE_NOTE, ROLE_LABELS } from './hooks';
-import { SelectedSharedFiles, useChosen, type BatchActions } from './SharedSelection';
+import { SelectedSharedFiles, SharedNotice, useChosen, type BatchActions } from './SharedSelection';
 import { InviteForm, MembersList, RoleSelect } from './Members';
 import { newSharedDocument } from './upload';
 import type { DeviceFolders } from '../../persistence/deviceFolders';
@@ -335,6 +335,7 @@ function useDocActions({ api, files, canAddHere, onOpen, onChanged, onError, onN
   const [moving, setMoving] = useState<FileInfo | null>(null);
   const [publishing, setPublishing] = useState<DocInfo | null>(null);
   const [renaming, setRenaming] = useState<DocInfo | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const changed = (): void => {
     onChanged();
     bump();
@@ -377,6 +378,7 @@ function useDocActions({ api, files, canAddHere, onOpen, onChanged, onError, onN
 
   const dialogs = (
     <>
+      <SharedNotice notice={notice} onGone={() => setNotice(null)} />
       {deleting && (
         <ConfirmDialog
           title="Delete shared file"
@@ -407,7 +409,7 @@ function useDocActions({ api, files, canAddHere, onOpen, onChanged, onError, onN
     </>
   );
 
-  const batch: BatchActions = { api, files, duplicate, onChanged: changed, onError };
+  const batch: BatchActions = { api, files, duplicate, onChanged: changed, onError, onDone: setNotice };
   return { menuFor, dialogs, batch };
 }
 
