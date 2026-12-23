@@ -41,7 +41,11 @@ const loadAsset = (hash: string): Promise<StoredAsset | null> =>
 
 async function write(doc: Document): Promise<void> {
   try {
-    const out = await (format === 'fig' ? exportFigBytes : exportSketchBytes)({ loadAsset }, doc);
+    // This copy of the layers is given up as soon as it can be: putting the file together takes a great deal of memory too.
+    const release = (): void => {
+      for (const id in nodes) delete nodes[id];
+    };
+    const out = await (format === 'fig' ? exportFigBytes({ loadAsset }, doc, release) : exportSketchBytes({ loadAsset }, doc));
     // Handed over, not copied; a view of a larger buffer is cut out of it first.
     const whole = out.bytes.byteLength === out.bytes.buffer.byteLength && out.bytes.buffer instanceof ArrayBuffer;
     const bytes = (whole ? out.bytes : out.bytes.slice()) as Uint8Array<ArrayBuffer>;

@@ -1939,7 +1939,7 @@ const PLAIN_PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAZAAAAEsAQMAAADXeXeBAAAAA1BMVEX19
  * inside an instance are not written: an instance is written as its
  * component and what it changes, as Figma keeps it.
  */
-export async function writeFig(doc: Document, images: Readonly<Record<string, { bytes: Uint8Array }>>, env: Pick<FigEnvironment, 'deflateRaw'>, picture?: Uint8Array, iconFonts: readonly FigIconFont[] = []): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
+export async function writeFig(doc: Document, images: Readonly<Record<string, { bytes: Uint8Array }>>, env: Pick<FigEnvironment, 'deflateRaw'> & { gathered?: () => void }, picture?: Uint8Array, iconFonts: readonly FigIconFont[] = []): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
   const missed = new Map<string, number>();
   const miss = (what: string): void => {
     missed.set(what, (missed.get(what) ?? 0) + 1);
@@ -2270,7 +2270,7 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   if (Object.keys(doc.styles).length > 0 || Object.keys(doc.variableCollections).length > 0 || libraryRoots.length > 0 || slotContents.length > 0) {
     const hidden = hiddenPage();
     const tokens = figTokenNodes(hidden, { doc, guid: (key) => guid(key), paintsOut: (list) => paintsOut(list), effectsOut, position: positionKey, miss });
-    changes.push(...tokens);
+    for (const token of tokens) changes.push(token);
     libraryRoots.forEach((id, index) => layerOut(id, hidden, positionKey(tokens.length + index)));
     // What instances have in their slots, which may hold instances with slots of their own: the list grows as it is gone through.
     for (let index = 0; index < slotContents.length; index++) layerOut(slotContents[index] as NodeId, hidden, positionKey(tokens.length + libraryRoots.length + index), true);
@@ -2279,6 +2279,8 @@ export async function writeFig(doc: Document, images: Readonly<Record<string, { 
   // Measurements, slot limits and extended collections (figExtras.ts).
   figExtrasOut(doc, changes, { guid: (key) => guid(key), miss });
   figMotionOut(doc, changes, { guid: (key) => guid(key), hidden: hiddenPage, position: positionKey, miss });
+  // From here on only the document's name is read.
+  env.gathered?.();
   const message = codec.encode('Message', { type: 'NODE_CHANGES', sessionID: 0, ackID: 0, nodeChanges: changes, blobs });
   const schemaBytes = await env.deflateRaw(encodeBinarySchema(schema));
   const messageBytes = await env.deflateRaw(message);

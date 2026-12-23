@@ -86,8 +86,11 @@ async function pictureOf(id: string): Promise<Uint8Array | undefined> {
   }
 }
 
-/** Writes a local document as a `.fig` file, with the images on this device and the shapes of its icons. */
-export async function exportFigBytes(storage: Pick<DocumentStorage, 'loadAsset'>, doc: Document): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
+/**
+ * Writes a local document as a `.fig` file, with the images on this device and the shapes of its icons. `gathered` is
+ * called when the layers have been read for the last time, before the file is put together.
+ */
+export async function exportFigBytes(storage: Pick<DocumentStorage, 'loadAsset'>, doc: Document, gathered?: () => void): Promise<{ bytes: Uint8Array; notWritten: string[] }> {
   const images: Record<string, { bytes: Uint8Array }> = {};
   for (const hash of referencedAssetHashes(doc)) {
     const asset = await storage.loadAsset(hash);
@@ -95,6 +98,7 @@ export async function exportFigBytes(storage: Pick<DocumentStorage, 'loadAsset'>
     if (asset && !isVideoMimeType(asset.mimeType)) images[hash] = { bytes: new Uint8Array(asset.bytes) };
   }
   const iconFonts = await iconFontsOf(doc, async (hash) => images[hash]?.bytes ?? null);
-  const out = await writeFig(doc, images, environment(), await pictureOf(doc.id), iconFonts);
-  return { ...out, notWritten: [...out.notWritten, ...slidesNotWritten(doc)] };
+  const slides = slidesNotWritten(doc);
+  const out = await writeFig(doc, images, { ...environment(), gathered }, await pictureOf(doc.id), iconFonts);
+  return { ...out, notWritten: [...out.notWritten, ...slides] };
 }
