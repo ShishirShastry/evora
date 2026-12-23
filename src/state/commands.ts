@@ -1070,6 +1070,8 @@ export interface Command {
   /** For commands that switch something on and off: whether it is on. Shown as a tick in menus. */
   checked?: (state: EditorState) => boolean;
   run: (env: CommandEnv) => void;
+  /** What its keys do, when that is not what choosing it does. */
+  runByKey?: (env: CommandEnv) => void;
 }
 
 const hasSelection = (state: EditorState): boolean => state.selection.length > 0;
@@ -1151,6 +1153,20 @@ export const COMMANDS: readonly Command[] = [
   toolCommand('scale', 'Scale', 'KeyK'),
   toolCommand('hand', 'Hand', 'KeyH'),
   toolCommand('frame', 'Frame', 'KeyF'),
+  {
+    ...toolCommand('section', 'Section'),
+    shortcut: 'Shift+S',
+    keys: [{ code: 'KeyS', shift: true }],
+    // With layers selected that a section can go round, the keys wrap them; otherwise they pick up the tool.
+    runByKey: ({ store, app }) => {
+      const state = store.getState();
+      if (canWrapInSection(state.doc, state.selection)) void wrapSelectionInSection(store);
+      else {
+        app.cancelInteraction();
+        store.getState().setTool('section');
+      }
+    },
+  },
   toolCommand('slice', 'Slice', 'KeyS'),
   toolCommand('rectangle', 'Rectangle', 'KeyR'),
   toolCommand('ellipse', 'Ellipse', 'KeyO'),
@@ -1726,8 +1742,8 @@ export const COMMANDS: readonly Command[] = [
     id: 'object.wrapInSection',
     label: 'Wrap in section',
     group: 'Object',
+    // The keys themselves are the Section tool's, which wraps when it can.
     shortcut: 'Shift+S',
-    keys: [{ code: 'KeyS', shift: true }],
     enabled: (state) => canWrapInSection(state.doc, state.selection),
     run: ({ store }) => void wrapSelectionInSection(store),
   },
@@ -2177,7 +2193,7 @@ export function commandForKey(event: KeyLike): Command | undefined {
         (key.shift ?? false) === event.shiftKey &&
         (key.alt ?? false) === event.altKey
       ) {
-        return command;
+        return command.runByKey ? { ...command, run: command.runByKey } : command;
       }
     }
   }

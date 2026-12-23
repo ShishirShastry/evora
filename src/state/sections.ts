@@ -1,4 +1,4 @@
-import { addLayer, getWorldBounds, isFrame, isLayer, isPage, reparentNodes, SECTION_PADDING, solidPaint, topLevelIds, unionRects, type Document, type DesignNode, type NodeId } from '../core';
+import { addLayer, canHoldSection, getWorldBounds, isLayer, isPage, isSection, nodesThat, reparentNodes, SECTION_PADDING, solidPaint, topLevelIds, unionRects, type Document, type LayerPatch, type NodeId } from '../core';
 import type { EditorStore } from './editorStore';
 
 /**
@@ -9,17 +9,7 @@ import type { EditorStore } from './editorStore';
  * "Delete section only" is Ungroup (Ctrl+Shift+G), which releases a frame's children in place.
  */
 
-export { SECTION_PADDING };
-
-export function isSection(node: DesignNode | undefined): boolean {
-  return isFrame(node) && node.kind === 'SECTION';
-}
-
-/** Where a section may go: on a page, or in another section. */
-export function canHoldSection(doc: Document, id: NodeId | null | undefined): boolean {
-  const node = id ? doc.nodes[id] : undefined;
-  return isPage(node) || isSection(node);
-}
+export { canHoldSection, isSection, SECTION_PADDING };
 
 /** Whether the selection can be wrapped in a section: top-level layers that share a page or section. */
 export function canWrapInSection(doc: Document, selection: readonly NodeId[]): boolean {
@@ -31,11 +21,16 @@ export function canWrapInSection(doc: Document, selection: readonly NodeId[]): b
 
 function nextSectionName(doc: Document): string {
   let most = 0;
-  for (const node of Object.values(doc.nodes)) {
-    const match = isSection(node) ? /^Section (\d+)$/.exec(node.name) : null;
+  for (const id of nodesThat(doc.nodes, 'sections', isSection)) {
+    const match = /^Section (\d+)$/.exec(doc.nodes[id]?.name ?? '');
     if (match) most = Math.max(most, Number(match[1]));
   }
   return `Section ${most + 1}`;
+}
+
+/** What a new section is, apart from its place and size. */
+export function newSectionProps(doc: Document): LayerPatch {
+  return { kind: 'SECTION', name: nextSectionName(doc), clipsContent: false, cornerRadius: 0, fills: [solidPaint({ r: 0.96, g: 0.96, b: 0.96 })] };
 }
 
 /** Wraps layers in a new section round them; returns the new document and the section's ID. */
@@ -48,15 +43,11 @@ export function wrapInSection(doc: Document, selection: readonly NodeId[]): { do
   // A section's place is in its parent's space: a page's is the page's, a section's is offset by where the section is.
   const origin = isPage(doc.nodes[parentId]) ? { x: 0, y: 0 } : getWorldBounds(doc, parentId);
   const made = addLayer(doc, 'FRAME', parentId, {
-    kind: 'SECTION',
-    name: nextSectionName(doc),
+    ...newSectionProps(doc),
     x: bounds.x - SECTION_PADDING - origin.x,
     y: bounds.y - SECTION_PADDING - origin.y,
     width: bounds.width + SECTION_PADDING * 2,
     height: bounds.height + SECTION_PADDING * 2,
-    clipsContent: false,
-    cornerRadius: 0,
-    fills: [solidPaint({ r: 0.96, g: 0.96, b: 0.96 })],
   });
   return { doc: reparentNodes(made.doc, ids, made.id), id: made.id };
 }

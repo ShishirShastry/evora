@@ -256,6 +256,9 @@ export const clickReach: ReachOf = (doc, id) => {
   return unionRects(parts);
 };
 
-/** Where a plain marquee finds a layer on the page or one directly in it, clipped or not. */
-export const marqueeReach: ReachOf = (doc, id) =>
-  unionRects([id, ...getChildIds(doc, id)].map((part) => getWorldBounds(doc, part)));
+/** Where a plain marquee finds a layer on the page or one directly in it, clipped or not; in a section, as on the page. */
+export const marqueeReach: ReachOf = (doc, id) => {
+  const node = doc.nodes[id];
+  const section = node?.type === 'FRAME' && node.kind === 'SECTION';
+  return unionRects([getWorldBounds(doc, id), ...getChildIds(doc, id).map((part) => (section ? marqueeReach(doc, part) : null) ?? getWorldBounds(doc, part))]);
+};

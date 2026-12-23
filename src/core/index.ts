@@ -129,6 +129,8 @@ export * from './board/templates';
 export * from './ops/autoLayout';
 export * from './ops/autoLayoutTools';
 export * from './ops/layoutShortcuts';
+export * from './ops/sections';
+export * from './ops/quickAdd';
 export * from './vector/bezier';
 export * from './vector/network';
 export * from './vector/shapes';

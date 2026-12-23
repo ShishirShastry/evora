@@ -287,6 +287,7 @@ A branch's banner shows where its review stands: **Draft**, **In review**, **App
 | Move | V | Select, move and resize. |
 | Hand | H | Pan the canvas. |
 | Frame | F | Draw a frame: a screen, a card, a container. |
+| Section | Shift+S | Draw a section: a named area that keeps screens together. |
 | Slice | S | Draw a slice: a region of the canvas to export, whatever layers are in it. |
 | Rectangle | R | Draw a rectangle. |
 | Ellipse | O | Draw an ellipse. |
@@ -1008,7 +1009,7 @@ At the width a frame was designed at, the page looks as it does on the canvas. T
 - **Reorder pages** by dragging them in the Pages list (or **Move up**/**Move down** in the page menu).
 - **Dividers:** right-click a page ▸ **Add divider below**. A divider is an empty page named only with dashes (`---`), as in Figma.
 - **Move to page:** right-click layers ▸ **Move to page ▸ *page***, or right-click a page ▸ **Move selection to this page**. They keep their place on the canvas.
-- **Sections:** select layers on a page and choose **Object ▸ Wrap in section** (**Shift+S**). A section is a frame that organises the canvas: it never clips, and can hold other sections. **Ungroup** (**Ctrl+Shift+G**) deletes the section only, keeping what is in it. Sections in `.fig` files made by Figma open as sections, and Evora writes them to `.fig` as sections.
+- **Sections:** a section is a named area that organises the canvas: it never clips, can hold other sections, and is never inside a frame. Pick the **Section** tool (**Shift+S**) and drag, or click for one of a usual size: the layers that lie wholly inside it go into it. With layers selected on a page, **Shift+S** puts a section round them instead (also **Object ▸ Wrap in section**). Drag a layer wholly into a section to put it in, and off it to take it out; making a section larger takes in the layers it then covers. Its name stands on a tag at its top left; double-click it to rename the section (this works for the names of frames too). **Ungroup** (**Ctrl+Shift+G**) deletes the section only, keeping what is in it. Sections in `.fig` files made by Figma open as sections, and Evora writes them to `.fig` as sections.
 - **Thumbnails:** the file browser shows a picture of each file you have opened on this device: its first page, or the frame chosen with **Set as thumbnail** (layer menu or **File** menu; **Use first page as thumbnail** goes back).
 
 ## Working together

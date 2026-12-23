@@ -116,11 +116,12 @@ export function createComponentSet(doc: Document, ids: readonly NodeId[]): { doc
 /**
  * Adds a variant to a set: a copy of its last variant, placed under it, with
  * a new value for the set's first property. The set grows to hold it.
+ * `from` names another variant to copy.
  */
-export function addVariant(doc: Document, setId: NodeId): { doc: Document; id: NodeId } | null {
+export function addVariant(doc: Document, setId: NodeId, from?: NodeId): { doc: Document; id: NodeId } | null {
   const set = doc.nodes[setId];
   const variants = variantsOf(doc, setId);
-  const last = variants[variants.length - 1];
+  const last = variants.find((variant) => variant.id === from) ?? variants[variants.length - 1];
   if (!isSet(set) || !last) return null;
   const copied = duplicateNodes(doc, [last.id]);
   const id = copied.ids[0] as NodeId;

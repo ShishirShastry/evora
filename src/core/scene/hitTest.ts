@@ -221,13 +221,18 @@ function isWhole(node: DesignNode | undefined): boolean {
   return isFrame(node) && (node.widget != null || node.board !== undefined || node.poll !== undefined);
 }
 
+const isSectionNode = (node: DesignNode | undefined): boolean => isFrame(node) && node.kind === 'SECTION';
+
 function defaultTargetIndex(doc: Document, chain: readonly NodeId[], selection: readonly NodeId[]): number {
-  const first = chain[0] as NodeId;
-  let index = 0;
+  // Sections are passed through: what is in one is picked as though it were on the page.
+  let base = 0;
+  while (base < chain.length - 1 && isSectionNode(doc.nodes[chain[base] as NodeId])) base++;
+  const first = chain[base] as NodeId;
+  let index = base;
   const top = doc.nodes[first];
   // A frame on the page is passed through to what is in it; an instance is one thing, picked as a whole, and so is a widget.
   if (isFrame(top) && top.kind !== 'INSTANCE' && !isWhole(top)) {
-    if (chain.length > 1) index = 1;
+    if (chain.length > base + 1) index = base + 1;
     else if (getChildIds(doc, first).length > 0) index = -1;
   }
   // Stay at the level the user is already working on.
@@ -325,15 +330,20 @@ export function nodesInRect(doc: Document, pageId: NodeId, rect: Rect): NodeId[]
   // A marquee without a width or a height (one just begun) is taken by the test below to touch lines beyond it.
   const near = (parentId: NodeId): readonly NodeId[] =>
     rect.width === 0 || rect.height === 0 ? getChildIds(doc, parentId) : childIdsNear(doc, parentId, rect, marqueeReach);
-  for (const id of near(pageId)) {
-    if (!selectable(id)) continue;
-    const children = getChildIds(doc, id);
-    const frame = doc.nodes[id];
-    if (isFrame(frame) && !isWhole(frame) && children.length > 0) {
-      if (rectContainsRect(rect, getWorldBounds(doc, id))) out.push(id);
-      else for (const childId of near(id)) if (selectable(childId) && boxIntersectsRect(doc, childId, rect)) out.push(childId);
-    } else if (boxIntersectsRect(doc, id, rect)) out.push(id);
-  }
+  const look = (parentId: NodeId): void => {
+    for (const id of near(parentId)) {
+      if (!selectable(id)) continue;
+      const children = getChildIds(doc, id);
+      const frame = doc.nodes[id];
+      if (isFrame(frame) && !isWhole(frame) && children.length > 0) {
+        if (rectContainsRect(rect, getWorldBounds(doc, id))) out.push(id);
+        // What is in a section is picked as what is on the page is.
+        else if (isSectionNode(frame)) look(id);
+        else for (const childId of near(id)) if (selectable(childId) && boxIntersectsRect(doc, childId, rect)) out.push(childId);
+      } else if (boxIntersectsRect(doc, id, rect)) out.push(id);
+    }
+  };
+  look(pageId);
   return out;
 }
 

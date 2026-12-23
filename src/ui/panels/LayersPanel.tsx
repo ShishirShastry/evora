@@ -5,6 +5,8 @@ import {
   getChildIds,
   isContainer,
   isLayer,
+  canHoldSection,
+  isSection,
   reparentNodes,
   type Document,
   type LayerNode,
@@ -205,7 +207,7 @@ export function LayersPanel() {
   };
 
   const onDrop = (): void => {
-    const ids = dragging.current;
+    let ids = dragging.current;
     const target = drop;
     dragging.current = [];
     setDrop(null);
@@ -213,6 +215,9 @@ export function LayersPanel() {
     store.getState().apply('Move layers', (d) => {
       const node = d.nodes[target.id];
       if (!isLayer(node)) return d;
+      // A section goes on the page or in a section, never into a frame.
+      const into = target.position === 'inside' ? target.id : node.parentId;
+      if (!canHoldSection(d, into)) ids = ids.filter((id) => !isSection(d.nodes[id]));
       if (target.position === 'inside') return reparentNodes(d, ids, target.id);
       // The panel lists the top-most layer first, so "above" a row means a higher index.
       const siblings = getChildIds(d, node.parentId).filter((id) => !ids.includes(id));

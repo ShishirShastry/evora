@@ -32,7 +32,7 @@ import type { Theme } from '../persistence/prefs';
 import { editPosed } from './motionPose';
 import { rebaseHistory, textContentOf } from './remoteHistory';
 
-export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder' | 'sticky' | 'boardShape' | 'connector' | 'stamp' | 'arrow' | 'bucket' | 'eraser' | 'cut';
+export type ToolId = 'move' | 'hand' | 'frame' | 'section' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder' | 'sticky' | 'boardShape' | 'connector' | 'stamp' | 'arrow' | 'bucket' | 'eraser' | 'cut';
 
 /** Point-level editing of one vector layer: which layer, and which of its points are selected. */
 /** A fill or stroke that is being edited on the canvas: which layer's, and which of its paints. */

@@ -88,6 +88,7 @@ export type IconName =
   | 'device'
   | 'cloudOff'
   | 'slice'
+  | 'section'
   | 'crop'
   | 'blend';
 
@@ -106,6 +107,7 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   hand: <path {...s} d="M5.5 8V3.8a1 1 0 0 1 2 0V7m0-3.7a1 1 0 0 1 2 0V7m0-2.6a1 1 0 0 1 2 0V9.5c0 2.5-1.6 4-3.9 4-1.7 0-2.6-.7-3.5-2.1L3 9.6c-.5-.9.6-1.7 1.3-1l1.2 1.2" />,
   frame: <path {...s} d="M5 2v12M11 2v12M2 5h12M2 11h12" />,
+  section: <path {...s} d="M2.5 2.5h5v3h6v8h-11zM2.5 5.5h5" />,
   slice: <path {...s} d="M3 13L13 3M2.5 2.5h3M10.5 13.5h3M2.5 2.5v3M13.5 10.5v3" />,
   crop: <path {...s} d="M4.5 1.5v10h10M1.5 4.5h10v10" />,
   blend: (
