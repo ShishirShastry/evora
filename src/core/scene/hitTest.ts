@@ -216,9 +216,9 @@ function chainTo(doc: Document, id: NodeId): NodeId[] {
   return [...ancestors.reverse(), id];
 }
 
-/** A frame that is picked as one thing, whose layers are its own business: a widget, or a sticky note or shape of a whiteboard. */
+/** A frame that is picked as one thing, whose layers are its own business: a widget, a sticky note or shape of a whiteboard, or a poll. */
 function isWhole(node: DesignNode | undefined): boolean {
-  return isFrame(node) && (node.widget != null || node.board !== undefined);
+  return isFrame(node) && (node.widget != null || node.board !== undefined || node.poll !== undefined);
 }
 
 function defaultTargetIndex(doc: Document, chain: readonly NodeId[], selection: readonly NodeId[]): number {

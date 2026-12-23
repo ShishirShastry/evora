@@ -138,6 +138,8 @@ export class Player {
   private staged: Document | null = null;
   /** Layers that are not (fully) there yet, with how much of them is: a slide show's steps. */
   private veil: ReadonlyMap<NodeId, number> = new Map();
+  /** Layers shown another way than the document has them: a slide show's polls, whose results change. */
+  private look: ReadonlyMap<NodeId, LayerNode> = new Map();
   /** When a click last found nothing to do, for showing what can be clicked. */
   missedAt = -Infinity;
   /** Keyframe animations of frames (1.1), by frame: when each started (it may be in the future, for "after delay"). */
@@ -224,9 +226,18 @@ export class Player {
     this.staged = null;
   }
 
+  /** Shows some layers another way than the document has them; the others go back to how it has them. */
+  setLook(look: ReadonlyMap<NodeId, LayerNode>): void {
+    if (look === this.look) return;
+    this.look = look;
+    this.staged = null;
+  }
+
   private veiled(part: StagePart): StagePart {
-    if (this.veil.size === 0) return part;
+    if (this.veil.size === 0 && this.look.size === 0) return part;
     const overrides = { ...(part.overrides ?? {}) };
+    // One on its way between two screens is not held up.
+    for (const [id, node] of this.look) if (part.doc.nodes[id]) overrides[id] ??= node;
     for (const [id, there] of this.veil) {
       const node = overrides[id] ?? part.doc.nodes[id];
       if (isLayer(node)) overrides[id] = there <= 0 ? { ...node, visible: false } : { ...node, opacity: node.opacity * there };

@@ -155,7 +155,7 @@ export const ACCESS_REQUESTS_PER_WINDOW = 30;
 
 /**
  * What a prototype-only viewer may reach through `docOf`: reading the file to
- * play it, its images, and its comments. Everything else is refused.
+ * play it, its images, its comments, and answering its polls. Everything else is refused.
  */
 export const PROTOTYPE_ROUTES: ReadonlySet<string> = new Set([
   'GET /api/documents/:id',
@@ -166,6 +166,8 @@ export const PROTOTYPE_ROUTES: ReadonlySet<string> = new Set([
   'GET /api/documents/:id/reads',
   'GET /api/documents/:id/branch',
   'GET /api/documents/:id/sharing',
+  // Someone watching a slide show answers its polls (server/polls.ts); they are told the totals and their own answer.
+  'PUT /api/documents/:id/polls/:layerId/answer',
   'PUT /api/favorites/:docId',
   'POST /api/recents/:docId',
 ]);

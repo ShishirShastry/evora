@@ -2,7 +2,7 @@
  * Evora collaboration (Phase 8): the contract between the app and the
  * collaboration server. Both import this file — the server directly with
  * Node's type stripping (`server/` imports `../src/collab/protocol.ts`) — so it
- * imports nothing and uses only syntax that types can be stripped from (no
+ * imports nothing but types and uses only syntax that types can be stripped from (no
  * enums, namespaces or parameter properties).
  *
  * Everything here is free and unlimited: there are no plans, no seat limits
@@ -27,6 +27,7 @@
  *
  * IDs never contain ":", so a key splits unambiguously on its first two colons.
  */
+import type { Poll } from '../core/document/pollTypes.ts';
 
 // ------------------------------------------------------------------ clocks
 
@@ -362,9 +363,11 @@ export interface Notification {
 export type ClientMessage =
   /**
    * The first message: which document, and the last server sequence number already held (0 for none). `sent`: the
-   * clocks of changes to texts sent before the connection was lost, whose answers never came.
+   * clocks of changes to texts sent before the connection was lost, whose answers never came. `only`: a slide show wants
+   * to hear only about the file's polls. It is told `polls` in place of `welcome`, is no one the others see, and may send
+   * nothing but `ping`. (A server without polls answers `welcome`.)
    */
-  | { t: 'hello'; docId: string; since: number; clientId: string; token?: string; guestToken?: string; sent?: string[] }
+  | { t: 'hello'; docId: string; since: number; clientId: string; token?: string; guestToken?: string; sent?: string[]; only?: 'polls' }
   /** Changes made here, with an ID the server acknowledges. */
   | { t: 'ops'; id: string; ops: Register[] }
   | { t: 'presence'; presence: Presence }
@@ -393,10 +396,37 @@ export type ServerMessage =
    * changed. `now` is the server's clock, which the timer counts by. Votes in an open voting are the receiver's own only.
    */
   | { t: 'board'; now: number; timer?: BoardTimer | null; voting?: BoardVoting | null; results?: VotingResult[] }
+  /**
+   * Polls on slides (server/polls.ts): every poll that was ever opened when `all`, or else those that changed, and the
+   * layers whose poll was reset. `run`, with `all`: whether the receiver may open and close them.
+   */
+  | { t: 'polls'; polls: PollState[]; all?: boolean; run?: boolean; gone?: string[] }
   /** What you may do changed; null means you may no longer open the document, and the connection closes. */
   | { t: 'access'; role: Role | null; linkAccess: LinkAccess }
   | { t: 'error'; code: 'unauthorized' | 'forbidden' | 'not-found' | 'bad-request'; message: string }
   | { t: 'pong' };
+
+// ------------------------------------------------------------------ polls on slides
+
+/** The most polls of one file the server keeps, open or closed. */
+export const POLLS_MAX = 100;
+
+/** A poll that is open, or was. Who chose what is not in it. */
+export interface PollState {
+  /** The layer that is the poll. */
+  layerId: string;
+  /** This opening of it. */
+  id: string;
+  open: boolean;
+  /** What was asked when it was opened: the slide may have been edited since. */
+  poll: Poll;
+  /** How many people have answered, */
+  voters: number;
+  /** and how many of them chose each answer. */
+  votes: Record<string, number>;
+  /** What the person this is sent to chose. Always empty once it has closed. */
+  mine: string[];
+}
 
 // ------------------------------------------------------------------ the whiteboard's timer and voting
 
