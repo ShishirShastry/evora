@@ -19,7 +19,7 @@ import type { Store, Identity, DocRow, UserRow } from './store.ts';
 import { DocumentLockedError, IN_TRASH_MESSAGE, invalidRegisters, personId, userRef } from './store.ts';
 import { hashToken } from './auth.ts';
 import { isNotes, scopeOf, withoutNotes } from './sharing.ts';
-import { CLOSE_GOING_AWAY, CLOSE_POLICY, type WebSocketConnection } from './websocket.ts';
+import { CLOSE_GOING_AWAY, CLOSE_POLICY, prepareText, type WebSocketConnection } from './websocket.ts';
 import {
   SOCKET_CLOSE,
   CURSOR_CHAT_MAX,
@@ -178,10 +178,10 @@ export class Hub {
   private broadcast(docId: string, message: ServerMessage, except?: Client): void {
     const room = this.rooms.get(docId);
     if (!room) return;
-    const text = JSON.stringify(message);
+    const text = prepareText(JSON.stringify(message));
     // Changed speaker notes do not go to those who may watch only the slide show.
-    const quiet = message.t === 'ops' && message.ops.some(isNotes) ? JSON.stringify({ ...message, ops: withoutNotes(message.ops) }) : null;
-    for (const client of room.values()) if (client !== except) client.conn.send(quiet !== null && this.audienceOnly(client) ? quiet : text);
+    const quiet = message.t === 'ops' && message.ops.some(isNotes) ? prepareText(JSON.stringify({ ...message, ops: withoutNotes(message.ops) })) : null;
+    for (const client of room.values()) if (client !== except) client.conn.sendPrepared(quiet !== null && this.audienceOnly(client) ? quiet : text);
   }
 
   /** Whether someone connected may open only the file's prototype (server/sharing.ts). */
