@@ -37,6 +37,7 @@ import {
   toFile,
   trimSoundStart,
   writeFig,
+  type AssetInfo,
   type Document,
   type FigEnvironment,
   type FrameNode,
@@ -50,6 +51,7 @@ import type { ExportEnvironment } from './engine/export/export';
 import { decodeSound, SoundBank, SoundError, SoundPlayback, soundPeaks } from './engine/media/sounds';
 import { frameAnimates, frameStepper } from './engine/video/frameSources';
 import { delayBetween, SoundSchedule } from './engine/video/soundtrack';
+import { exportFileText, importFileText } from './persistence/files';
 import { MemoryStorage } from './persistence/storage';
 import { importSound } from './state/sounds';
 
@@ -368,6 +370,20 @@ describe('adding a file', () => {
     expect(made).toMatchObject({ seconds: 1.5, info: { mimeType: 'audio/wav', width: 1, height: 1, name: 'Beep.wav', duration: 1.5 } });
     expect((await storage.loadAsset(made.hash))?.mimeType).toBe('audio/wav');
     expect(bank.get(made.hash)?.duration).toBe(1.5);
+  });
+
+  it('is in a saved .evora file, and comes back out of it', async () => {
+    const storage = new MemoryStorage();
+    const bytes = wav.slice().buffer as ArrayBuffer;
+    const hash = await sha256Hex(bytes);
+    await storage.saveAsset(hash, { mimeType: 'audio/wav', bytes });
+    const { doc, frameId } = scene(timeline([sound({ hash })]));
+    const text = await exportFileText(storage, { ...doc, assets: { [hash]: { ...(doc.assets[HASH] as AssetInfo) } } }, { createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' } as never);
+    const other = new MemoryStorage();
+    const { id, repairs } = await importFileText(other, text);
+    expect(repairs).toEqual([]);
+    expect(new Uint8Array((await other.loadAsset(hash))?.bytes as ArrayBuffer)).toEqual(wav);
+    expect(((await other.load(id))?.document.nodes[frameId] as FrameNode).motion?.sounds?.[0]?.hash).toBe(hash);
   });
 
   it('says what is wrong: too large (before it is read), or not a sound file', async () => {

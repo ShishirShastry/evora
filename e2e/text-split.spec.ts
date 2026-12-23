@@ -1,3 +1,4 @@
+import { execFileSync, spawnSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 import { difference, hostSite, makeSite, SITE } from './website-helpers';
 import { canvas, click, draw, layer, menu, newFile, select, set } from './v11-helpers';
@@ -56,9 +57,9 @@ function frame(split: Split | null, moves: { property: string; from: number; to:
 }
 
 /** The frame at some moments as pictures, and its animated SVG. */
-async function shots(page: Page, spec: ReturnType<typeof frame>, times: number[]): Promise<{ still: string; at: string[]; svg: string }> {
+async function shots(page: Page, spec: ReturnType<typeof frame>, times: number[], video = false): Promise<{ still: string; at: string[]; svg: string; webm: string }> {
   return page.evaluate(
-    async ({ spec, times }) => {
+    async ({ spec, times, video }) => {
       const load = (path: string): Promise<Record<string, any>> => import(/* @vite-ignore */ path); // eslint-disable-line @typescript-eslint/no-explicit-any
       const core = await load('/src/core/index.ts');
       const { draw } = await load('/src/engine/export/export.ts');
@@ -81,9 +82,17 @@ async function shots(page: Page, spec: ReturnType<typeof frame>, times: number[]
       const env = exportEnvironment({ loadAsset: async () => null }, { get: () => null });
       const picture = (d: unknown): string => draw(d, { pageId, bounds: { x: 0, y: 0, width: 600, height: 600 }, roots: ['screen'] }, 1, { r: 1, g: 1, b: 1 }, env).toDataURL();
       const { file } = await exportAnimatedSvg(doc, { frameId: 'screen', duration: 1000, fps: 30, loop: spec.props.motion.loop, scale: 1, name: 'Screen' }, env);
-      return { still: picture(doc), at: times.map((time) => picture(core.documentAt(doc, 'screen', time))), svg: new TextDecoder().decode(file.bytes) };
+      let webm = '';
+      if (video) {
+        const { exportAnimation } = await load('/src/engine/video/exportAnimation.ts');
+        const createCanvas = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height });
+        const made = await exportAnimation(doc, { source: { kind: 'FRAME', frameId: 'screen' }, format: 'WEBM', fps: 20, duration: 1000, scale: 1, quality: 'HIGH', name: 'Screen' }, { measurer: getBrowserMeasurer(), images: { get: () => null }, load: async () => null, createCanvas });
+        for (const byte of made.bytes as Uint8Array) webm += String.fromCharCode(byte);
+        webm = btoa(webm);
+      }
+      return { webm, still: picture(doc), at: times.map((time) => picture(core.documentAt(doc, 'screen', time))), svg: new TextDecoder().decode(file.bytes) };
     },
-    { spec, times } as never,
+    { spec, times, video } as never,
   );
 }
 
@@ -147,6 +156,32 @@ for (const [by, order, loop, moves] of [['LETTER', 'FORWARD', false, FLY], ['WOR
     await web.close();
   });
 }
+
+test('an exported video shows the parts at their moments', async ({ page }) => {
+  test.skip(spawnSync('ffmpeg', ['-version']).status !== 0, 'ffmpeg decodes the video');
+  await page.goto('/');
+  const times = [100, 300, 500, 700, 900];
+  const moves = [{ property: 'opacity', from: 0, to: 1 }, { property: 'y', from: 30, to: 0 }];
+  const { at: moments, webm } = await shots(page, frame({ by: 'LETTER', order: 'FORWARD', delay: 20 }, moves), times, true);
+  const size = 600 * 600 * 3;
+  const raw = (input: Buffer): Buffer => execFileSync('ffmpeg', ['-v', 'error', '-i', '-', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { input, maxBuffer: 1 << 28 });
+  const film = raw(Buffer.from(webm, 'base64'));
+  expect(film.length / size).toBe(20);
+  const pictures = moments.map((url) => raw(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64')));
+  const apart = (a: Buffer, b: Buffer): number => {
+    let sum = 0;
+    for (let i = 0; i < size; i++) sum += Math.abs(a[i]! - b[i]!);
+    return sum / size;
+  };
+  times.forEach((time, i) => {
+    // Of all the video's pictures the one of that moment is the most alike (once everything has arrived they are all the same).
+    const rows = Array.from({ length: 20 }, (_, k) => apart(film.subarray(k * size, (k + 1) * size), pictures[i]!));
+    const own = rows[time / 50]!;
+    expect(own, rows.join(' ')).toBeLessThan(1);
+    if (time < 800) expect(rows.indexOf(Math.min(...rows)), rows.join(' ')).toBe(time / 50);
+    if (process.env.SHOTS) console.log(time, own.toFixed(3), rows[time / 50 - 1]!.toFixed(3));
+  });
+});
 
 test('a text is split in the Timeline and plays by letter on the canvas and in the prototype', async ({ page }) => {
   const errors = await newFile(page);

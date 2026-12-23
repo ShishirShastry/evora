@@ -159,6 +159,9 @@ function partsCode({ parts, node }: AnimatedLayer, motion: Motion): string {
 
 const partDisplay = (layer: AnimatedLayer): string => (layer.parts?.code.split.by === 'LINE' ? 'block' : 'inline-block');
 
+/** What the page is called in the code that is written here; nothing here touches one. */
+const PAGE = 'document';
+
 /** Said in code of a timeline that has sound. */
 const soundNote = (motion: Motion): string[] => ((motion.sounds ?? []).length > 0 ? [`// ${NO_SOUND}.`] : []);
 
@@ -226,7 +229,7 @@ export function motionJavaScript(doc: Document, frameId: NodeId, motion: Motion,
       if (layer.parts) {
         const { target, transition } = targetAndTransition(layer, motion, true);
         out.push(
-          `document.querySelector(".${layer.className}").replaceChildren(\n  ...${layer.parts.name}Parts.map((line) => {\n    const row = document.createElement("div");\n    for (const [text, wait] of line) {\n      const part = document.createElement("span");\n      part.textContent = text;\n      part.style.cssText = "display: ${partDisplay(layer)}; white-space: pre";\n      row.append(part);\n      animate(part, ${indent(target, '      ')}, later(${indent(transition, '      ')}, wait));\n    }\n    return row;\n  }),\n);`,
+          `${PAGE}.querySelector(".${layer.className}").replaceChildren(\n  ...${layer.parts.name}Parts.map((line) => {\n    const row = ${PAGE}.createElement("div");\n    for (const [text, wait] of line) {\n      const part = ${PAGE}.createElement("span");\n      part.textContent = text;\n      part.style.cssText = "display: ${partDisplay(layer)}; white-space: pre";\n      row.append(part);\n      animate(part, ${indent(target, '      ')}, later(${indent(transition, '      ')}, wait));\n    }\n    return row;\n  }),\n);`,
         );
       }
       return out;
