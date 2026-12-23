@@ -12,6 +12,7 @@ import { applyMotionTokens } from '../prototype/motionTokens';
 import { applyTokens } from '../tokens/tokens';
 import { settleConnectors } from '../board/connectors';
 import { applyAutoLayout, knownInOrder, oweLayout, restAt } from './autoLayout';
+import { finishAhead } from './finishAhead';
 
 /** More rounds than any real nesting needs; a document that has not settled by then is left as it is. */
 const MAX_ROUNDS = 8;
@@ -26,6 +27,7 @@ const MAX_ROUNDS = 8;
  * what is typed, removed or resized in the same undo step.
  */
 export function restoreLayout(previous: Document, next: Document, measurer: TextMeasurer, all = false): Document {
+  if (!all && previous !== next) finishAhead(previous, measurer);
   return throughVersions(() => restore(previous, next, measurer, all));
 }
 

@@ -13,6 +13,7 @@ import { localSource, sharedSource, type VersionEntry } from './source';
 import { ReviewBannerControls, ReviewMount } from './ReviewMount';
 import type { ReviewsApi } from '../../collab/reviews';
 import { mergedBranchReason, useVersionsUi, versionsActions, versionsUi } from './state';
+import { readyForEdits } from '../../state/settleWhenIdle';
 
 /**
  * Phase 9: version history and branching in the editor (panels, dialogs). Mounted once by EditorScreen.
@@ -82,7 +83,8 @@ export function VersionsMount({ api = versionsApi, local = localVersions(), revi
     const checkpoint = (): void => {
       const now = store.getState().doc;
       checked.current = now;
-      void local.checkpoint(fileId, now).then(
+      // A large file is packed for this, which would hold up what makes its first edit quick.
+      void readyForEdits(store).then(() => local.checkpoint(fileId, now)).then(
         (made) => {
           if (made && !stopped) versionsActions.changed();
         },

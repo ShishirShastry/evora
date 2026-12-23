@@ -10,6 +10,7 @@ import type { TextMeasurer } from '../text/layout';
 import { rangeTokensAhead } from '../text/rangeTokens';
 import { tokensAhead } from '../tokens/tokens';
 import { layoutAhead } from './autoLayout';
+import { underWay } from './finishAhead';
 
 /** How many nodes a piece of a document has at least. One very large frame is a piece of its own. */
 const PIECE = 300;
@@ -50,9 +51,16 @@ function* piecesOf(doc: Document): Generator<void, NodeId[][]> {
  *
  * It pauses every few milliseconds, except in a single very large frame. The
  * document may be edited meanwhile: what is found holds for the document it
- * was begun with, and helps every version made from that.
+ * was begun with, and helps every version made from that. An edit made before
+ * it is done finishes it first (`finishAhead`), so that no time spent on it is lost.
  */
-export function* settleAhead(doc: Document, measurer: TextMeasurer, tests: readonly NodeTest[] = []): Generator<void, void> {
+export function settleAhead(doc: Document, measurer: TextMeasurer, tests: readonly NodeTest[] = []): Generator<void, void> {
+  const steps = passesAhead(doc, measurer, tests);
+  underWay.set(doc.nodes, { measurer, steps });
+  return steps;
+}
+
+function* passesAhead(doc: Document, measurer: TextMeasurer, tests: readonly NodeTest[]): Generator<void, void> {
   yield* factsAhead(doc.nodes);
   yield* nodesThatAhead(doc.nodes, [CONNECTORS, FOLLOWING_TIMELINES, LETTERED, ...tests]);
   yield* tokensAhead(doc);
@@ -61,4 +69,5 @@ export function* settleAhead(doc: Document, measurer: TextMeasurer, tests: reado
   const pieces = yield* piecesOf(doc);
   yield* groupsAhead(doc, pieces);
   yield* layoutAhead(doc, measurer, pieces);
+  underWay.delete(doc.nodes);
 }
