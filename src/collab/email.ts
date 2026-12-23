@@ -14,7 +14,7 @@ export interface EmailStatus {
   email: string;
   /** Whether the address is confirmed (by its link, or by Google). */
   verified: boolean;
-  /** Whether a mention in a comment is also sent by email. */
+  /** Whether a mention in a comment, a branch to review and the answer to a review are also sent by email. */
   mentionEmails: boolean;
   /** A new address the account asked for, which becomes its address once its link is followed (absent from older servers). */
   pendingEmail?: string | null;

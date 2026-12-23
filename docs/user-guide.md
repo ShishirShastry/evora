@@ -1036,7 +1036,7 @@ A workspace holds shared files and projects. Invite people by email, or with an 
 | **Can edit** | Change the design, and invite people (but not make owners). |
 | **Can view** | Look and comment, but not change the design. |
 
-**Email.** When the server's owner has given it a mail server (see the [self-hosting guide](self-hosting.md#sending-email)), Evora emails invitations and @mentions, and asks each person to confirm their address with a link (a notice with **Resend** shows until it is confirmed). An email invitation is then taken up only by an account that has confirmed that address. You can turn mention emails off from the account menu. Without a mail server, no email is sent: an email invitation waits until someone signs up with that address, and addresses are not confirmed, so it goes to whoever signs up with it first. Invite links work at once either way.
+**Email.** When the server's owner has given it a mail server (see the [self-hosting guide](self-hosting.md#sending-email)), Evora emails invitations, @mentions, branches you are asked to review and the answers to reviews you asked for, and asks each person to confirm their address with a link (a notice with **Resend** shows until it is confirmed). An email invitation is then taken up only by an account that has confirmed that address. You can turn the emails about mentions and reviews off from the account menu. Without a mail server, no email is sent: an email invitation waits until someone signs up with that address, and addresses are not confirmed, so it goes to whoever signs up with it first. Invite links work at once either way.
 
 ### Sharing and links
 

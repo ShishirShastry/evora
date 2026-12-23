@@ -5,7 +5,7 @@ import { rmSync } from 'node:fs';
 import { DEFAULT_LIMITS } from './api.ts';
 import { Mailer, parseSender } from './mail.ts';
 import { Store } from './store.ts';
-import { EmailService, INVITE_EMAILS_PER_ADDRESS, MENTION_EMAILS_PER_DOC, VERIFY_EMAILS_PER_ADDRESS, composeMessage, escapeHtml } from './email.ts';
+import { EmailService, INVITE_EMAILS_PER_ADDRESS, MENTION_EMAILS_PER_DOC, REVIEW_EMAILS_PER_DOC, VERIFY_EMAILS_PER_ADDRESS, composeMessage, escapeHtml } from './email.ts';
 import { call, newDoc, signUp, tempDir, testServer, type TestServer } from './testing.ts';
 import { fakeSmtp, header, plainText, type FakeSmtp, type ReceivedMail } from './smtp-testing.ts';
 
@@ -324,6 +324,68 @@ describe('mention emails', () => {
     // The notification in the app still comes.
     const notes = await call(server, 'GET', '/api/notifications', { token: bo.token });
     expect(notes.body.filter((n: { kind: string }) => n.kind === 'mention')).toHaveLength(2);
+  });
+});
+
+describe('review emails', () => {
+  let server: TestServer;
+  let relay: FakeSmtp;
+  let mailer: Mailer;
+  beforeAll(async () => {
+    ({ server, relay, mailer } = await mailServer());
+  });
+  afterAll(async () => {
+    await server.stop();
+    await relay.close();
+  });
+
+  it('go to the reviewers, then to who asked and who made the branch, never to who acted', async () => {
+    const [ana, bo, cy, di] = [await signUp(server, 'Ana', address('ana')), await signUp(server, 'Bo', address('bo')), await signUp(server, 'Cy', address('cy')), await signUp(server, 'Di', address('di'))];
+    for (const person of [ana, bo, cy]) await call(server, 'POST', '/api/auth/verify-email', { body: { token: await verifyToken(mailer, relay, person.user.email) } });
+    const doc = await newDoc(server, ana.token, 'Shop');
+    // Di's address is not confirmed.
+    for (const person of [bo, cy, di]) server.store.addDocMember(doc.id, person.user.id, 'editor');
+    const made = await call(server, 'POST', `/api/documents/${doc.id}/branches`, { token: bo.token, body: { name: 'Checkout' } });
+    expect(made.status).toBe(201);
+    const branch = made.body.id as string;
+    for (const person of [ana, cy, di]) server.store.addDocMember(branch, person.user.id, 'editor');
+    const about = async (person: { user: { email: string } }): Promise<ReceivedMail[]> => (await mailTo(mailer, relay, person.user.email)).filter((message) => subject(message).includes('“Checkout”'));
+    const ask = (body: Record<string, unknown>) => call(server, 'POST', `/api/documents/${branch}/review`, { token: ana.token, body });
+    const answer = (token: string, body: Record<string, unknown>) => call(server, 'POST', `/api/documents/${branch}/review/decision`, { token, body });
+
+    // Ana asks Cy and Di, about the branch Bo made.
+    expect((await ask({ reviewers: [cy.user.id, di.user.id], note: 'Is the total clear?', actionId: 'ask-once-1' })).status).toBe(200);
+    // Sent again by the app's offline queue: asked once.
+    await ask({ reviewers: [cy.user.id, di.user.id], note: 'Is the total clear?', actionId: 'ask-once-1' });
+    const asked = await about(cy);
+    expect(asked.map(subject)).toEqual(['Ana asked you to review the branch “Checkout”']);
+    const text = plainText(asked[0]!.data);
+    expect(text).toContain('Is the total clear?');
+    expect(text).toContain(`${PUBLIC_URL}/#/doc/${branch}`);
+    expect(text).toContain('Email settings');
+    expect([await about(ana), await about(bo), await about(di)]).toEqual([[], [], []]);
+
+    // Cy answers: Ana, who asked, and Bo, who made the branch, are told.
+    expect((await answer(cy.token, { decision: 'changes', comment: 'Bigger, please' })).status).toBe(200);
+    for (const person of [ana, bo]) {
+      const [message, ...more] = await about(person);
+      expect(more).toEqual([]);
+      expect(subject(message!)).toBe('Cy asked for changes to the branch “Checkout”');
+      expect(plainText(message!.data)).toContain('Bigger, please');
+    }
+    expect(await about(cy)).toHaveLength(1);
+
+    // Bo turned these emails off; the notification in the app still comes.
+    await call(server, 'PATCH', '/api/me/email', { token: bo.token, body: { mentionEmails: false } });
+    await answer(cy.token, { decision: 'approve' });
+    expect((await about(ana)).map(subject)).toEqual(['Cy asked for changes to the branch “Checkout”', 'Cy approved the branch “Checkout”']);
+    expect(await about(bo)).toHaveLength(1);
+    const notes = await call(server, 'GET', '/api/notifications', { token: bo.token });
+    expect(notes.body.filter((note: { kind: string }) => note.kind === 'review_approved')).toHaveLength(1);
+
+    // Asked and answered again and again: only so many emails.
+    for (let i = 0; i < REVIEW_EMAILS_PER_DOC + 2; i++) await ask({ reviewers: [cy.user.id] });
+    expect(await about(cy)).toHaveLength(REVIEW_EMAILS_PER_DOC);
   });
 });
 

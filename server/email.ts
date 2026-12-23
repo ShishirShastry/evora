@@ -25,8 +25,10 @@
  *   person's address and receiving their invitations.
  * - Invitations to a workspace or a file by email are sent to the address,
  *   and a mention in a comment is sent to the mentioned person's confirmed
- *   address, unless they turned that off (`mentionEmails`). Both are limited
- *   per recipient (invitations per address per day, mentions per person and
+ *   address, unless they turned that off (`mentionEmails`). So is being asked
+ *   to review a branch (to each reviewer), and each answer (to who asked, and
+ *   who made the branch): the same setting turns those off. All are limited
+ *   per recipient (invitations per address per day, mentions and reviews per person and
  *   file), so that nobody can use the server to flood one mailbox.
  * - With email off, invitations that were left waiting for an account (while
  *   email was on) are taken up when the server starts.
@@ -45,7 +47,7 @@ import { RateLimiter, hashToken, newToken, verifyPassword } from './auth.ts';
 import type { Route } from './http.ts';
 import type { ApiKit, Ctx } from './api.ts';
 import { isMailAddress, type Mailer, type MailMessage } from './mail.ts';
-import { normalizeEmail, type NotificationEvent, type Store, type UserRow } from './store.ts';
+import { normalizeEmail, type DocRow, type NotificationEvent, type Store, type UserRow } from './store.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -63,6 +65,9 @@ export const VERIFY_EMAILS_PER_ADDRESS = 5;
 
 /** Mention emails one person may be sent about one file in a window; the notifications in the app still come. */
 export const MENTION_EMAILS_PER_DOC = 10;
+
+/** Emails about its review one person may be sent about one branch in a window; the notifications in the app still come. */
+export const REVIEW_EMAILS_PER_DOC = 10;
 
 /** For an account without a password, how recent its sign-in must be to ask for a new address. */
 export const FRESH_SIGN_IN_MS = 10 * 60 * 1000;
@@ -129,6 +134,7 @@ export class EmailService {
   private readonly inviteRecipients: RateLimiter;
   private readonly verifyRecipients: RateLimiter;
   private readonly mentionMails: RateLimiter;
+  private readonly reviewMails: RateLimiter;
   private readonly unsubscribe: () => void;
 
   constructor(options: EmailServiceOptions) {
@@ -143,7 +149,8 @@ export class EmailService {
     this.inviteRecipients = new RateLimiter(INVITE_EMAILS_PER_ADDRESS, DAY_MS);
     this.verifyRecipients = new RateLimiter(VERIFY_EMAILS_PER_ADDRESS, DAY_MS);
     this.mentionMails = new RateLimiter(MENTION_EMAILS_PER_DOC, options.limits.windowMs);
-    this.unsubscribe = this.mailer ? this.store.onNotify((note) => this.mentioned(note)) : () => undefined;
+    this.reviewMails = new RateLimiter(REVIEW_EMAILS_PER_DOC, options.limits.windowMs);
+    this.unsubscribe = this.mailer ? this.store.onNotify((note) => (this.mentioned(note), this.reviewed(note))) : () => undefined;
     if (!this.mailer) this.takeUpWaiting();
   }
 
@@ -348,19 +355,29 @@ export class EmailService {
     );
   }
 
-  // -------------------------------------------------------------- mentions
+  // -------------------------------------------------------------- mentions and reviews
+
+  /**
+   * Who and what a notification may be emailed about: the person's address is
+   * confirmed, they did not turn these emails off, the file is there, and
+   * they were not sent too many about it lately (this one is counted).
+   */
+  private mailable(note: NotificationEvent, limiter: RateLimiter): { user: UserRow; doc: DocRow } | null {
+    const user = this.store.userById(note.recipientId);
+    const doc = note.where.docId ? this.store.docById(note.where.docId) : undefined;
+    if (!user || !doc || !this.isVerified(user) || user.mention_emails === 0) return null;
+    // Mentions made again and again (a comment edited to drop and add one, many comments) send only so many emails.
+    const key = `${user.id}|${doc.id}`;
+    if (!limiter.allowed(key, this.now())) return null;
+    limiter.hit(key, this.now());
+    return { user, doc };
+  }
 
   /** A mention in a comment, emailed to the person's confirmed address unless they turned it off. */
   private mentioned(note: NotificationEvent): void {
-    if (!this.mailer || note.kind !== 'mention' || !note.where.docId) return;
-    const user = this.store.userById(note.recipientId);
-    if (!user || !this.isVerified(user) || user.mention_emails === 0) return;
-    const doc = this.store.docById(note.where.docId);
-    if (!doc) return;
-    // Mentions made again and again (a comment edited to drop and add one, many comments) send only so many emails.
-    const key = `${user.id}|${doc.id}`;
-    if (!this.mentionMails.allowed(key, this.now())) return;
-    this.mentionMails.hit(key, this.now());
+    const target = this.mailer && note.kind === 'mention' ? this.mailable(note, this.mentionMails) : null;
+    if (!this.mailer || !target) return;
+    const { user, doc } = target;
     const author = this.store.ref(note.from.id, note.from.guest).name;
     const url = note.where.threadId
       ? `${this.origin}/#/doc/${encodeURIComponent(doc.id)}/comment/${encodeURIComponent(note.where.threadId)}`
@@ -372,6 +389,39 @@ export class EmailService {
         [`${author} mentioned you in a comment on “${doc.name}”:`, note.text],
         { label: 'Open the comment', url },
         'You get this because someone mentioned you in Evora. To stop these emails, choose Email settings in your account menu.',
+      ),
+    );
+  }
+
+  /**
+   * A branch someone was asked to review, or the answer to a review they
+   * asked for, emailed like a mention. server/reviews.ts notifies the
+   * reviewers and the author, and nobody of what they did themselves.
+   */
+  private reviewed(note: NotificationEvent): void {
+    const kind = note.kind;
+    if (!this.mailer || (kind !== 'review_request' && kind !== 'review_approved' && kind !== 'review_changes')) return;
+    if (note.recipientId === note.from.id) return;
+    const target = this.mailable(note, this.reviewMails);
+    if (!target) return;
+    const { user, doc } = target;
+    const who = this.store.ref(note.from.id, note.from.guest).name;
+    const what = {
+      review_request: `${who} asked you to review the branch “${doc.name}”`,
+      review_approved: `${who} approved the branch “${doc.name}”`,
+      review_changes: `${who} asked for changes to the branch “${doc.name}”`,
+    }[kind];
+    // The notification's text is the branch's name, then the note or comment if there is one.
+    const said = note.text.startsWith(`${doc.name}: `) ? note.text.slice(doc.name.length + 2) : '';
+    this.mailer.send(
+      composeMessage(
+        user.email,
+        what,
+        said ? [`${what}:`, said] : [`${what}.`],
+        { label: 'Open the branch', url: `${this.origin}/#/doc/${encodeURIComponent(doc.id)}` },
+        kind === 'review_request'
+          ? 'You get this because someone asked for your review in Evora. To stop these emails, choose Email settings in your account menu.'
+          : 'You get this because you made this branch or asked for its review in Evora. To stop these emails, choose Email settings in your account menu.',
       ),
     );
   }

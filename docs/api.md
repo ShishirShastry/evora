@@ -676,7 +676,7 @@ routes exist either way; `mail` in the answer says which.
 - **`resend`** makes a new link and sends it; older links stop working. `409`
   when email is off or the address is confirmed already; `429` beyond 5 in 15
   minutes.
-- **`PATCH`**: `mentionEmails` turns the emails about mentions off or on (the
+- **`PATCH`**: `mentionEmails` turns the emails about mentions and branch reviews off or on (the
   notification in the app is not affected). `email` changes the account's
   address (up to 254 characters, lower-cased); it needs the account's current
   `password` when it has one (`403` otherwise, `429` after 10 wrong ones), and
@@ -685,8 +685,10 @@ routes exist either way; `mail` in the answer says which.
   confirmed. With email off, changing the address takes up no invitations.
 - **What is sent.** Invitations to a workspace or a file by email (to the
   address, whether or not it has an account), mentions in comments (to the
-  mentioned person's confirmed address, unless `mentionEmails` is false), and
-  the links above. Sending happens in the background and never delays an
+  mentioned person's confirmed address, unless `mentionEmails` is false),
+  being asked to review a branch and the answers to a review (to the reviewers,
+  and to whoever asked or made the branch, under the same conditions), and the
+  links above. Sending happens in the background and never delays an
   answer.
 
 ### Workspaces and members
