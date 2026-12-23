@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { codeOf, getDescendantIds, sameCode, STAGE_ID, type Document, type LayerCode, type NodeId } from '../../core';
-import { CodeFrame, placeOf, RunButton, type CodePlace } from '../code/CodeFrames';
+import { codeOf, codePropsOf, getDescendantIds, sameCode, sameCodeProps, STAGE_ID, type Document, type LayerCode, type NodeId } from '../../core';
+import { CodeFrame, placeOf, RunButton, type CodePlace, type CodeProps } from '../code/CodeFrames';
 
 /** A code layer on the stage of a prototype, placed in the prototype's own pixels. */
 export interface StageCode {
   place: CodePlace;
   code: LayerCode;
+  /** What a React component is given, which may change while it runs. */
+  props: CodeProps;
 }
 
 const byStage = new WeakMap<Document, StageCode[]>();
@@ -19,7 +21,7 @@ export function codeOnStage(stage: Document): StageCode[] {
     for (const id of getDescendantIds(stage, STAGE_ID)) {
       const code = codeOf(stage.nodes[id]);
       const place = code && placeOf(stage, id, { scale: 1, x: 0, y: 0 });
-      if (code && place) out.push({ place, code });
+      if (code && place) out.push({ place, code, props: codePropsOf(stage.nodes[id], code) });
     }
     if (out.length === 0) out = NONE;
     byStage.set(stage, out);
@@ -30,7 +32,7 @@ export function codeOnStage(stage: Document): StageCode[] {
 /** Whether two lists would show the same. */
 export function samePlaces(a: readonly StageCode[], b: readonly StageCode[]): boolean {
   if (a === b) return true;
-  return a.length === b.length && a.every((x, i) => sameCode(x.code, (b[i] as StageCode).code) && JSON.stringify(x.place) === JSON.stringify((b[i] as StageCode).place));
+  return a.length === b.length && a.every((x, i) => sameCode(x.code, (b[i] as StageCode).code) && sameCodeProps(x.props, (b[i] as StageCode).props) && JSON.stringify(x.place) === JSON.stringify((b[i] as StageCode).place));
 }
 
 /** The code layers of a prototype: still until Run is pressed, since a prototype may be opened from anyone's link. */
@@ -45,7 +47,7 @@ export function PrototypeCode({ layers, scale }: { layers: readonly StageCode[];
   }, [layers]);
   return (
     <>
-      {layers.map(({ place, code }) => {
+      {layers.map(({ place, code, props }) => {
         const { matrix: m, clip } = place;
         const scaled: CodePlace = {
           ...place,
@@ -53,7 +55,7 @@ export function PrototypeCode({ layers, scale }: { layers: readonly StageCode[];
           clip: clip && { x: clip.x * scale, y: clip.y * scale, width: clip.width * scale, height: clip.height * scale },
         };
         const running = started.get(place.id);
-        if (running && sameCode(running, code)) return <CodeFrame key={place.id} place={scaled} code={running} />;
+        if (running && sameCode(running, code)) return <CodeFrame key={place.id} place={scaled} code={running} props={props} />;
         return <RunButton key={place.id} place={scaled} running={false} centred onClick={() => setStarted((current) => new Map(current).set(place.id, code))} />;
       })}
     </>

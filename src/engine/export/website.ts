@@ -1,5 +1,6 @@
-import { buildSite, bytesToBase64, getWorldRotation, getWorldBounds, isLayer, type Document, type Insets, type LayerNode, type NodeId, type Rect, type SiteAsset, type SiteFont, type SiteNote, type SitePage, type SitePicturePart, type SiteSettings } from '../../core';
+import { buildSite, bytesToBase64, codeOf, getDescendantIds, getWorldRotation, getWorldBounds, isLayer, type Document, type Insets, type LayerNode, type NodeId, type Rect, type SiteAsset, type SiteFont, type SiteNote, type SitePage, type SitePicturePart, type SiteSettings } from '../../core';
 import { fontFamilyCss } from '../../core/site/css';
+import { loadReactScript } from '../code/reactRuntime';
 import { getRenderBounds } from '../render/scene';
 import { BUNDLED_FONT_FAMILY } from '../text/fonts';
 import { draw, exportArea, ExportError, type ExportEnvironment } from './export';
@@ -203,7 +204,9 @@ const encoder = new TextEncoder();
 
 /** Makes the files of a website. `signal` stops it between one picture and the next. */
 export async function exportWebsite(doc: Document, pageId: NodeId, settings: SiteSettings, env: ExportEnvironment, control: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {}): Promise<Website> {
+  const usesReact = getDescendantIds(doc, pageId).some((id) => codeOf(doc.nodes[id])?.react);
   const source = buildSite(doc, pageId, settings, {
+    ...(usesReact ? { reactScript: await loadReactScript() } : {}),
     measurer: env.measurer,
     reach: (id, part, vector, from) => siteReach(from, id, part, vector),
     maskedBox: (id, layers, from) => maskedBox(from, id, layers),

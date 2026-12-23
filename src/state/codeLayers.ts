@@ -1,7 +1,7 @@
 import { createStore } from 'zustand/vanilla';
-import { addLayer, codeOf, containerAt, imagePaint, patchNodes, placeInFlow, placementInParent, type AssetInfo, type Document, type LayerCode, type LayerPatch, type NodeId, type Paint } from '../core';
+import { addLayer, codeOf, codePropsOf, componentProps, fitsProp, sameCode, sameCodeProps, type CodePropValue, containerAt, imagePaint, patchNodes, placeInFlow, placementInParent, type AssetInfo, type Document, type LayerCode, type LayerPatch, type NodeId, type Paint } from '../core';
 import { visibleRect } from '../engine/viewport';
-import type { EditorStore } from './editorStore';
+import type { EditorStore, HistoryMark } from './editorStore';
 
 /**
  * Code layers in the editor: which ones the person has started, and saving
@@ -17,6 +17,11 @@ export const NEW_CODE: LayerCode = {
   js: "const button = document.querySelector('#count');\nlet clicks = 0;\nbutton.addEventListener('click', () => {\n  clicks += 1;\n  button.textContent = `Clicked ${clicks} times`;\n});",
 };
 
+/** The code someone chose to run in this window, or wrote: its picture may be made again without asking. */
+const chosen = new Set<string>();
+const choose = (code: LayerCode): void => void chosen.add(`${code.css}\0${code.js}`);
+export const wasChosen = (code: LayerCode): boolean => chosen.has(`${code.css}\0${code.js}`);
+
 /** The layers that run, each with the code that was started. */
 export const codeRuns = createStore<{ running: ReadonlyMap<NodeId, LayerCode> }>()(() => ({ running: new Map() }));
 
@@ -26,6 +31,7 @@ export const MOST_RUNNING = 12;
 export function startCode(doc: Document, id: NodeId): void {
   const code = codeOf(doc.nodes[id]);
   if (!code) return;
+  choose(code);
   const running = new Map(codeRuns.getState().running);
   running.delete(id);
   running.set(id, code);
@@ -69,6 +75,7 @@ function withPicture(fills: readonly Paint[], hash: string): Paint[] {
 export function saveCode(store: EditorStore, id: NodeId, code: LayerCode, picture: CodePicture | null): boolean {
   if (picture) store.getState().addAssets({ [picture.hash]: picture.info });
   if (!codeOf(store.getState().doc.nodes[id])) return false;
+  choose(code);
   store.getState().apply('Edit code', (doc) => {
     const node = doc.nodes[id];
     if (node?.type !== 'RECTANGLE') return doc;
@@ -91,6 +98,28 @@ export function addCodeLayer(store: EditorStore, code: LayerCode, size: { width:
     id = out.id;
     return placeInFlow(out.doc, [out.id], middle);
   });
+  choose(code);
   if (id !== null) store.getState().setSelection([id]);
   return id;
+}
+
+/** A layer with one prop of its React component set, or with undefined left to the component (in an instance: to its main component). */
+export function withCodeProp(doc: Document, id: NodeId, name: string, value: CodePropValue | undefined): Document {
+  const node = doc.nodes[id];
+  const prop = componentProps(codeOf(node)).find((entry) => entry.name === name);
+  if (node?.type !== 'RECTANGLE' || !prop || (value !== undefined && !fitsProp(prop, value))) return doc;
+  const { [name]: _, ...others } = node.codeProps ?? {};
+  return patchNodes(doc, { [id]: { codeProps: value === undefined ? others : { ...others, [name]: value } } });
+}
+
+/** Gives a layer the picture of its code after a prop changed, as part of the step that changed it when that is the last one (`before` is the history ahead of it). Nothing when the layer has changed since. */
+export function savePropPicture(store: EditorStore, id: NodeId, made: { code: LayerCode; props: Readonly<Record<string, CodePropValue>> }, picture: CodePicture, before: HistoryMark): void {
+  const state = store.getState();
+  const node = state.doc.nodes[id];
+  const code = codeOf(node);
+  if (state.readOnly || state.gesture || !code || node?.type !== 'RECTANGLE' || !sameCode(code, made.code) || !sameCodeProps(codePropsOf(node, code), made.props)) return;
+  state.addAssets({ [picture.hash]: picture.info });
+  const last = store.getState().historyMark().length === before.length + 1;
+  store.getState().apply('Change prop', (doc) => patchNodes(doc, { [id]: { fills: withPicture(node.fills, picture.hash) } }));
+  if (last) store.getState().squashHistory(before, 'Change prop');
 }

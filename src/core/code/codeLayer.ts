@@ -1,4 +1,5 @@
-import type { DesignNode, LayerCode } from '../document/schema';
+import type { CodePropValue, DesignNode, LayerCode } from '../document/schema';
+import { readComponent } from './reactLayer';
 
 /**
  * Code layers: a rectangle that carries HTML, CSS and JavaScript of its own
@@ -28,8 +29,8 @@ const part = (value: unknown): string => (typeof value === 'string' ? value.slic
 /** Code from untrusted data; undefined when there is none. */
 export function layerCode(value: unknown): LayerCode | undefined {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const { html, css, js } = value as Record<string, unknown>;
-  return { html: part(html), css: part(css), js: part(js) };
+  const { html, css, js, react } = value as Record<string, unknown>;
+  return { html: part(html), css: part(css), js: part(js), ...(react === true ? { react } : {}) };
 }
 
 const checked = new WeakMap<object, LayerCode>();
@@ -48,13 +49,21 @@ export function codeOf(node: DesignNode | undefined): LayerCode | null {
   return code;
 }
 
-export const sameCode = (a: LayerCode, b: LayerCode): boolean => a.html === b.html && a.css === b.css && a.js === b.js;
+export const sameCode = (a: LayerCode, b: LayerCode): boolean => a.html === b.html && a.css === b.css && a.js === b.js && a.react === b.react;
 
 /** Text that is safe inside an inline script or style: its closing tag would end it early. */
 const inside = (source: string): string => source.replace(/<\/(script|style)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
 
+/** What a React layer needs besides its code. */
+export interface ReactRun {
+  /** The script of the app's own that has React in it (`src/ui/code/reactSandbox.ts`). The frame has no network, so it is written into it. */
+  script: string;
+  props: Readonly<Record<string, CodePropValue>>;
+}
+
 /** The document a code layer's frame holds. `helper` is a script of the app's own that runs before the layer's. */
-export function codeDocument(code: LayerCode, helper = ''): string {
+export function codeDocument(code: LayerCode, helper = '', react?: ReactRun): string {
+  if (code.react) return reactDocument(code, helper, react);
   return [
     '<!doctype html><html><head><meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${CODE_CSP}">`,
@@ -66,4 +75,25 @@ export function codeDocument(code: LayerCode, helper = ''): string {
     `<script>${inside(code.js)}</script>`,
     '</body></html>',
   ].join('\n');
+}
+
+/** The document of a React layer: the component, made into JavaScript, with React before it. Without React it is empty. */
+function reactDocument(code: LayerCode, helper: string, react: ReactRun | undefined): string {
+  const { code: body, error } = readComponent(code.js);
+  const start = [
+    '<!doctype html><html><head><meta charset="utf-8">',
+    `<meta http-equiv="Content-Security-Policy" content="${CODE_CSP}">`,
+    '<style>body{margin:0;font:14px/1.5 system-ui,sans-serif}</style>',
+    ...(helper ? [`<script>${inside(helper)}</script>`] : []),
+    `<style>${inside(code.css)}</style>`,
+    '</head><body>',
+    ...(react && !error ? [`<script>${inside(react.script)}</script>`] : []),
+    '',
+  ].join('\n');
+  if (error || !react) return `${start}</body></html>`;
+  const lines = body.split('\n').length;
+  // Errors tell lines of the page; the component starts on the one after `before`.
+  const run = { props: react.props, before: start.split('\n').length, lines };
+  const data = JSON.stringify(run).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return `${start}<script>var __evoraRun = __evoraReact(${data});</script><script>__evoraRun(function (__evora) { "use strict";\n${inside(body)}\n});</script>\n</body></html>`;
 }

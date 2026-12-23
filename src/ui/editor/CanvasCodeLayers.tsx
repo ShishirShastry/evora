@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useStore } from 'zustand';
-import { codeOf, getPageIdOf, sameCode } from '../../core';
+import { codeOf, codePropsOf, getPageIdOf, sameCode } from '../../core';
 import { worldToScreen } from '../../engine/viewport';
 import { codeRuns, startCode, stopCode } from '../../state/codeLayers';
 import { viewModes } from '../../state/viewModes';
@@ -35,7 +35,7 @@ export function CanvasCodeLayers() {
   const live = [...running].flatMap(([id, code]) => {
     const now = codeOf(doc.nodes[id]);
     const place = now && sameCode(now, code) && getPageIdOf(doc, id) === pageId ? placeOf(doc, id, view) : null;
-    return place ? [{ place, code }] : [];
+    return place ? [{ place, code, props: codePropsOf(doc.nodes[id], code) }] : [];
   });
   const still = selection
     .filter((id) => !running.has(id) && codeOf(doc.nodes[id]))
@@ -43,8 +43,8 @@ export function CanvasCodeLayers() {
     .flatMap((id) => placeOf(doc, id, view) ?? []);
   return (
     <>
-      {live.map(({ place, code }) => (
-        <CodeFrame key={place.id} place={place} code={code} />
+      {live.map(({ place, code, props }) => (
+        <CodeFrame key={place.id} place={place} code={code} props={props} />
       ))}
       {live.map(({ place }) => (
         <RunButton key={place.id} place={place} running onClick={() => stopCode(place.id)} />

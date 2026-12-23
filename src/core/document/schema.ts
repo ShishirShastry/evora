@@ -1526,13 +1526,19 @@ export interface RectangleNode extends LayerBase {
   cornerRadii: CornerRadii | null;
   /** Optional: what makes it a code layer. Its picture is an image fill. See `src/core/code/codeLayer.ts`. */
   code?: LayerCode;
+  /** Optional: what a React component in a code layer is given, by the name of the prop. A colour is `#rrggbb`. */
+  codeProps?: Readonly<Record<string, CodePropValue>>;
 }
+
+export type CodePropValue = string | number | boolean;
 
 /** The code of a code layer: a page's body, its styles and its script, each up to `CODE_MAX` characters. */
 export interface LayerCode {
   html: string;
   css: string;
   js: string;
+  /** The script is a React component in TSX (`src/core/code/reactLayer.ts`). */
+  react?: true;
 }
 
 /**
@@ -1953,6 +1959,7 @@ export type LayerPatch = Partial<Omit<LayerBase, 'id' | 'type'>> & {
   slideTheme?: SlideThemeId;
   slideLayout?: string;
   code?: LayerCode;
+  codeProps?: Readonly<Record<string, CodePropValue>>;
   clipsContent?: boolean;
   overflow?: Overflow;
   overlayPosition?: OverlayPosition;

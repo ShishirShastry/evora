@@ -2,6 +2,7 @@ import { isInstance, setOf } from '../components/instances';
 import { withCodeOptions } from '../dev/options';
 import { gridChildCss } from '../dev/gridCode';
 import { CODE_SANDBOX, codeDocument, codeOf } from '../code/codeLayer';
+import { codePropsOf } from '../code/reactLayer';
 import { videoFillOf } from '../dev/mediaCode';
 import { isFrame, isLayer, type Document, type FrameNode, type ImagePaint, type LayerCode, type LayerNode, type NodeId, type Paint, type Reaction, type ShadowEffect, type Transition } from '../document/schema';
 import type { Motion, MotionTrack } from '../document/motionTypes';
@@ -84,6 +85,8 @@ export interface SiteOptions {
   reach(nodeId: NodeId, part: SitePicturePart, vector: boolean, doc: Document): Insets;
   /** What a mask with the layers it covers can show, in the space of the layer they are in. */
   maskedBox(maskId: NodeId, layers: readonly NodeId[], doc: Document): Rect;
+  /** The script React layers run on (`ReactRun`), when there are any. */
+  reactScript?: string;
 }
 
 const NOTES = {
@@ -1176,7 +1179,7 @@ class SiteWriter {
   /** A code layer runs for visitors as it does in the editor: in a frame with an origin of its own and no network. */
   private codeTag(node: LayerNode, code: LayerCode): string {
     const cls = this.sheet.classFor([['position', 'absolute'], ['inset', '0'], ['width', '100%'], ['height', '100%'], ['border', '0'], ['border-radius', 'inherit'], ['background', '#ffffff']], 'code');
-    return `<iframe class="${cls}" title="${escapeHtml(altText(node) || node.name || 'Code')}" sandbox="${CODE_SANDBOX}" loading="lazy" srcdoc="${escapeHtml(codeDocument(code))}"></iframe>`;
+    return `<iframe class="${cls}" title="${escapeHtml(altText(node) || node.name || 'Code')}" sandbox="${CODE_SANDBOX}" loading="lazy" srcdoc="${escapeHtml(codeDocument(code, '', code.react ? { script: this.options.reactScript ?? '', props: codePropsOf(node, code) } : undefined))}"></iframe>`;
   }
 
   private videoTag(node: LayerNode, paint: NonNullable<ReturnType<typeof videoFillOf>>): string | null {

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { CODE_MAX, codeOf, isLayer, sameCode, type LayerCode, type NodeId } from '../../core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CODE_MAX, codeOf, codePropsOf, isLayer, readComponent, sameCode, type LayerCode, type NodeId } from '../../core';
 import { addCodeLayer, CODE_LAYER_EVENT, NEW_CODE, saveCode, type CodePicture } from '../../state/codeLayers';
 import { importImageFiles } from '../../state/images';
 import { captureCode } from '../code/capture';
 import { CodeDocument } from '../code/CodeFrames';
 import { CODE_MESSAGE, codeHelper } from '../code/helper';
+import { NEW_REACT_CODE } from '../code/newReact';
 import { useCopyRestricted } from '../collab/useSharing';
 import { Dialog } from '../components/Dialog';
 import { useEditor, useEditorContext } from './EditorContext';
@@ -32,9 +33,15 @@ const PARTS = [
   ['css', 'CSS'],
   ['js', 'JavaScript'],
 ] as const;
+const REACT_PARTS = [
+  ['js', 'Component'],
+  ['css', 'CSS'],
+] as const;
 
 const NEW_SIZE = { width: 400, height: 300 };
 const PREVIEW = { width: 420, height: 360 };
+
+const atLine = (message: string, line: unknown): string => (typeof line === 'number' && Number.isInteger(line) && line > 0 ? `Line ${line}: ${message}` : message);
 
 export function CodeLayerDialog({ id, onClose }: { id: NodeId | null; onClose: () => void }) {
   const { store, storage, images } = useEditorContext();
@@ -42,7 +49,11 @@ export function CodeLayerDialog({ id, onClose }: { id: NodeId | null; onClose: (
   const [layer] = useState(() => (id === null ? undefined : store.getState().doc.nodes[id]));
   const [saved] = useState<LayerCode>(() => codeOf(layer) ?? NEW_CODE);
   const [code, setCode] = useState<LayerCode>(saved);
-  const [part, setPart] = useState<keyof LayerCode>('html');
+  const [part, setPart] = useState<'html' | 'css' | 'js'>(saved.react ? 'js' : 'html');
+  /** What was written of the other kind of new layer, for when the person goes back to it. */
+  const [other, setOther] = useState<LayerCode>(NEW_REACT_CODE);
+  const parts = code.react ? REACT_PARTS : PARTS;
+  const props = useMemo(() => codePropsOf(isLayer(layer) && layer.type === 'RECTANGLE' ? { ...layer, code } : undefined, code), [layer, code]);
   /** What the preview runs, with a number of its own for each press of Run. */
   const [run, setRun] = useState<{ code: LayerCode; key: number } | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -58,17 +69,22 @@ export function CodeLayerDialog({ id, onClose }: { id: NodeId | null; onClose: (
   }, []);
 
   const size = isLayer(layer) ? { width: Math.max(1, Math.round(layer.width)), height: Math.max(1, Math.round(layer.height)) } : NEW_SIZE;
-  const changed = !sameCode(code, saved);
+  const changed = !sameCode(code, saved) && !(id === null && sameCode(code, NEW_REACT_CODE));
   const scale = Math.min(1, PREVIEW.width / size.width, PREVIEW.height / size.height);
 
   const start = (): void => {
-    setErrors([]);
+    const error = code.react ? readComponent(code.js).error : null;
+    setErrors(error ? [atLine(error.message, error.line)] : []);
+    if (error) {
+      setRun(null);
+      return;
+    }
     setRun({ code, key: (run?.key ?? 0) + 1 });
   };
   const onMessage = useCallback((data: unknown) => {
-    const message = data as { tag?: unknown; type?: unknown; message?: unknown } | null;
+    const message = data as { tag?: unknown; type?: unknown; message?: unknown; line?: unknown } | null;
     if (message?.tag !== CODE_MESSAGE || message.type !== 'error' || typeof message.message !== 'string') return;
-    const text = message.message.slice(0, 500);
+    const text = atLine(message.message.slice(0, 500), message.line);
     setErrors((current) => (current.includes(text) || current.length >= 5 ? current : [...current, text]));
   }, []);
 
@@ -78,7 +94,8 @@ export function CodeLayerDialog({ id, onClose }: { id: NodeId | null; onClose: (
     setProblem(null);
     // One at a time: a preview caught in a loop would hold up the picture.
     setRun(null);
-    const bytes = await captureCode(code, size);
+    // Code that cannot be read is kept as it is, with the picture there was.
+    const bytes = code.react && readComponent(code.js).error ? null : await captureCode(code, size, { props });
     let picture: CodePicture | null = null;
     if (bytes) {
       const { imported } = await importImageFiles(storage, images, [new File([bytes as unknown as BlobPart], 'Code.png', { type: 'image/png' })]);
@@ -136,8 +153,27 @@ export function CodeLayerDialog({ id, onClose }: { id: NodeId | null; onClose: (
     >
       <div className="flex gap-4 text-[12px]">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {id === null && (
+            <select
+              aria-label="Kind of code"
+              className="ev-field"
+              value={code.react ? 'react' : 'page'}
+              disabled={busy}
+              onChange={(event) => {
+                if ((event.currentTarget.value === 'react') === (code.react === true)) return;
+                setOther(code);
+                setCode(other);
+                setPart(other.react ? 'js' : 'html');
+                setRun(null);
+                setErrors([]);
+              }}
+            >
+              <option value="page">HTML, CSS and JavaScript</option>
+              <option value="react">React component</option>
+            </select>
+          )}
           <div role="tablist" aria-label="Parts of the code" className="flex gap-1">
-            {PARTS.map(([key, label]) => (
+            {parts.map(([key, label]) => (
               <button
                 key={key}
                 type="button"
@@ -156,9 +192,9 @@ export function CodeLayerDialog({ id, onClose }: { id: NodeId | null; onClose: (
             id="code-text"
             key={part}
             data-autofocus
-            aria-label={PARTS.find(([key]) => key === part)?.[1]}
+            aria-label={parts.find(([key]) => key === part)?.[1]}
             className="w-full resize-none rounded-[8px] border border-line bg-field p-3 text-[12px] leading-[1.5] text-ink outline-none focus:border-accent"
-            style={{ height: PREVIEW.height, tabSize: 2, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, Menlo, monospace' }}
+            style={{ height: PREVIEW.height - (id === null ? 36 : 0), tabSize: 2, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, Menlo, monospace' }}
             spellCheck={false}
             autoComplete="off"
             autoCapitalize="off"
@@ -199,6 +235,7 @@ export function CodeLayerDialog({ id, onClose }: { id: NodeId | null; onClose: (
                   key={run.key}
                   title="Code preview"
                   code={run.code}
+                  props={props}
                   helper={codeHelper()}
                   onMessage={onMessage}
                   className="absolute left-0 top-0 border-0 bg-white"

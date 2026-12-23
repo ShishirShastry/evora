@@ -17,8 +17,9 @@ export const CODE_MESSAGE = 'evora-code';
 
 const SOURCE = `
   var send = function (message) { message.tag = '${CODE_MESSAGE}'; parent.postMessage(message, '*'); };
-  addEventListener('error', function (event) { send({ type: 'error', message: String(event.message).slice(0, 500) }); });
-  addEventListener('unhandledrejection', function (event) { send({ type: 'error', message: String(event.reason).slice(0, 500) }); });
+  // (What a React component runs on tells of its errors itself, with their lines.)
+  addEventListener('error', function (event) { if (!window.__evoraReact) send({ type: 'error', message: String(event.message).slice(0, 500) }); });
+  addEventListener('unhandledrejection', function (event) { if (!window.__evoraReact) send({ type: 'error', message: String(event.reason).slice(0, 500) }); });
   if (picture) addEventListener('load', function () { setTimeout(draw, picture.delay); });
 
   function draw() {
