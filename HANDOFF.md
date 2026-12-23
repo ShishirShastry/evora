@@ -20,6 +20,151 @@ Last updated: 2026-11-18, after Phase 10 (desktop and production release). Phase
 
 How to run and check the project: [README.md](README.md).
 
+## Version 2.1 (unreleased, optional fields, no schema bump)
+
+What was added to the sections below since 2.0. Where they say "not built" for something listed here, this counts.
+
+### Whiteboards
+
+- **Paths** (`src/core/board/route.ts`, `connectors.ts`): a path depends only on the layers as they are, never on how they came there, so all copies agree. Elbowed paths: shortest way over a grid of the edges of the boxes near it, few turns preferred, ties broken in a fixed order; kept by what they were worked out from (4000 paths). While something is dragged (`underWay`) only connectors that are changed or whose layers move are drawn; `restoreAtEnd` (`layout/restore.ts`) settles all of them when the gesture is committed. Not obstacles: connector text, stamps, lines, masks, and what holds the ends.
+- **Text on a connector**: a frame beside the connector with `board: { type: 'LABEL', of, at }` (`at` 0 to 1 along the path), placed by `settleLabels`. The first one's ID is `<connector ID>-label`, so two people who start one at once get one text. It is deleted, copied and moved with its connector.
+- **Shapes**: `BOARD_SHAPES` in `document/boardTypes.ts`, outlines in `board/shapes.ts` as vectors (own drawings). An unknown shape in a file reads as a rectangle.
+- **Stamps**: `board/stamps.ts`, own drawings, `board: { type: 'STAMP', stamp }`.
+- **Authors**: `board.author` (`authorName()` cleans it and refuses anything with an e-mail address in it, on reading too), `board.authorHidden`.
+- **Templates**: `board/templates.ts`, built with the same functions as things made by hand.
+- **.jam** (`src/core/fig/figJam.ts`): each item is made in a document of its own and moved over, so a large board does not take the square of the time.
+  - Confirmed: the names of types, fields and values, from the schemas embedded in two Figma design files.
+  - NOT confirmed by any file made by FigJam: that a `.jam` is an archive with `canvas.fig` (any `.jam`/`.fig` entry in it is taken too) and has the header `fig-jam.`; that `fillPaints` is the note's colour (text is then black, or white on a dark fill); whether a loose end's `position` is in the parent or in the connector's box (the one nearer the box is taken); the scale of the text's `offset`; which arrow `connectorEndCap` shows; that a page without `pageType` in a file with that header is a board.
+  - Where a sticky note's author is kept is not known (no such field found): imported notes have no name.
+  - Kept as before as frames, boxes or outlines with their text, and listed after opening: tables, table cells, stamps, code blocks, widgets, media, highlighter and washi tape. Tables may be laid out wrong.
+  - PARALLELOGRAM_LEFT, ENG_QUEUE, ENG_FILE, DOCUMENT_MULTIPLE, SUMMING_JUNCTION, OR and INTERNAL_STORAGE show as the nearest shape, and are listed.
+  - The first real `.jam` file should be tried as soon as there is one.
+
+**Limits**
+
+- Straight connectors do not go round anything. A path goes round at most 40 layers; past that it stays as far as it got.
+- After two people edit at once, a path or text position made of both edits is put right at the next edit.
+- Two people who start text on one connector at once get one text, and the later writing wins.
+- Stamps do not stick to the note under them. The background of connector text is the page's colour when it was made (so it shows on a coloured section).
+- A copied note keeps its first author. An account whose display name was made from the start of an e-mail address shows that name.
+- Whiteboard fields are not written to .fig files: there, notes are frames and connectors vectors.
+
+### Slides
+
+- **Optional schema fields, no version bump.** Page: `slideNumbers`, `slideFooter` (500 characters at most). Slide frame: `slideTheme`, `slideLayout`. Any layer on a slide: `slidePart`, `slideStep` (1 to 100,000), `slideStepEffect: 'APPEAR'` (absent: fades). Text: `slideField: 'NUMBER' | 'FOOTER'`. All validated in `document/validate.ts`.
+- **Numbers and footer** (`src/core/slides/fields.ts`): ordinary text layers marked with `slideField`; deleting the layer switches it off on that slide. The store puts numbers right after every edit (`settleSlideFields`); the show and the exports do it again (`settleSlideNumbers`) for edits that arrived from others. Skipped slides are not counted.
+- **Themes** (`themes.ts`): colours and two fonts are variables in one collection, "Slide theme", with a mode for each theme in use. Sizes, weights and places are compared: what is still as the old theme made it is remade, the rest stays. Choosing a theme changes all slides that have the same theme as the current one, or only the selected ones.
+- **Steps** (`steps.ts`): the numbers only give an order. `StepProgress` counts for the show, `Player.setVeil` hides or fades the layers that are not there yet (they cannot be clicked, and layouts do not close up). Canvas, thumbnails and PDF show everything. Going back to a slide shows it complete.
+- **Saving PowerPoint** (`src/engine/export/pptx.ts`, `exportPptx`): no packages, own XML and `writeZip`. One master and one layout with places for title, footer and number. When all slides have one theme it becomes the presentation's theme, and unchanged theme colours are written as theme colours. A layer is drawn as a picture only for the cases in `REASONS` (mask, blend mode, blur, some paints, adjusted image, content cut off, some strokes, text on a path, several fills). A transition belongs to the arriving slide in PowerPoint and to the one before it here. A number is written as PowerPoint's own number field only where both count the same; after a skipped slide it is plain text.
+- **Opening PowerPoint** (`src/core/formats/pptx/`: `pptxRead.ts`, `shapes.ts` for the outlines, `theme.ts` for colours): what a slide takes from its master and layout is written into it; their decorations lie in locked groups "From the master" and "From the layout". Theme colours become variables in "Theme colours: <name>", one collection for equal themes (LibreOffice writes one theme for each master).
+- **Untrusted files**: parts are looked up only among the names in the archive, external links are never fetched, only http(s)-like links that `safeHyperlink` allows are kept, entities are not expanded. `readZip` got a `wanted` filter: only XML and pictures are unpacked. Limits: 1 GiB unpacked, 50,000 entries, 64 MiB for one XML part and 512 MiB for all, 2,000 slides, 60,000 layers, 30 levels of groups, 5,000 cells a table, 20 million characters and 3 million curves over all slides (a layout repeats on every slide), and no diagram inside a diagram. The document then goes through `repairDocument`.
+- **Where it opens**: Import file… (home and editor), files dropped there, the desktop app's Open dialog and drop. `slides.exportPptx` is on the list of commands a restricted share link does not have.
+- **Tests**: `src/slide-fields.test.ts`, `slide-themes.test.ts`, `slide-steps.test.ts`, `pptx-export.test.ts`, `pptx-import.test.ts`, `e2e/slides-more.spec.ts`, `e2e/slides-pptx.spec.ts`; sample files made for this in `fixtures/pptx`. `EVORA_PPTX_OUT=<file>` keeps the file the export test writes, `EVORA_SHOTS=<folder>` keeps screenshots and the saved deck of the browser tests.
+
+**Limits**
+
+- **Never opened in PowerPoint itself**, nor in Keynote or Google Slides. Checked with python-pptx and LibreOffice 24.2 only. Opening was tried with files from python-pptx and LibreOffice, not with one saved by PowerPoint.
+- Saving: fonts are not put in the file, so a computer without the theme's font shows another. A presentation has one slide size: slides of another shape are fitted in, without their steps. Parts inside a frame or group cannot appear by themselves. Opacity of a group goes to each layer. Videos become their first picture; code layers do not run; of prototype interactions only clicks to a slide, a web page or back are kept.
+- Opening: charts become an empty box; SmartArt becomes plain shapes; EMF, WMF and TIFF pictures, videos, sounds, macros, embedded fonts, formulas, 3-D looks, reflections and soft edges are left out; pattern fills become one colour; text in columns becomes one column; a text box has one alignment; animations other than appearing are dropped. All of it is listed after opening. Tables get their look only from their own cells or PowerPoint's usual table style (Medium Style 2, Accent 1).
+- A deck opened from a PowerPoint file made by Evora has its colours as variables but no Evora theme (`slideTheme`), so choosing a theme does not restyle its layout.
+
+### Live polls
+
+- **Model** (`src/core/slides/polls.ts`, types and reading in `src/core/document/pollTypes.ts`, which imports nothing because the server reads polls with it; it is listed in `build.files` of `package.json` for the desktop app). A poll is a plain frame with `poll` ({question, options: [{id, text}], multiple?}) and, after it was closed, `pollResults` ({layer, voters, votes}). Results count only when `layer` is the frame's own ID, so a copied poll starts without any. No schema bump.
+- Its layers (`pollPart`: `question`, `track:<id>`, `bar:<id>`, `text:<id>`, `count:<id>`) are ordinary ones made by `settlePolls`, which the store runs after every edit and the slide show, presenter view, `deckForExport` and `renderCover` run too. What somebody changes on them by hand is put back; the look follows the slide's theme or background and the frame's size. The frame is picked as one thing (`isWhole`).
+- **Server** (`server/polls.ts`, tables `slide_polls`, `slide_poll_answers`): open, answer, close, reset. Opening keeps a copy of the question. Answers reach others only as totals, at most every 200 ms a file, in `polls` messages made for each person. Closing deletes the answers and writes `pollResults` into the document as a change by the server.
+- **Audience**: `PUT …/polls/:layerId/answer` is in `PROTOTYPE_ROUTES`; open, close and reset are not. A slide show has no live document, so it opens a listening connection: `hello` with `only: 'polls'` (`Hub.listen`). It is in no room, is not seen as a person in the file, gets only `polls`, `access` and `error`, may send only `ping`, and is cut off with the link. An older server answers `welcome`, and the app then says the server is too old for polls.
+- **App**: `src/collab/polls.ts` (state, requests, listening connection), `src/ui/slides/PollViews.tsx` (buttons on the slide, run buttons, presenter view, cards over the canvas, Design tab). In the show the results go in through `Player.setLook`, so the slide does not start again.
+- After a poll closes, an editor's window draws the new bars (`useSettledPolls`, without an undo step).
+- `server/websocket.test.ts` now also expects the `polls` message right after `board`: every connection to a file gets it.
+- Tests: `src/slide-polls.test.ts`, `src/collab/polls.test.ts`, `server/polls.test.ts`, `e2e/slide-polls.spec.ts` (an owner, two guests, and a guest with a prototype-only link).
+
+**Limits**
+
+- A file on this device has no audience. The poll is shown, with a line saying that it needs a shared file.
+- One person is one account or one guest name. Someone who joins again as another guest (a private window) can answer again, as with whiteboard voting.
+- The totals are live, so in a room of two or three people they can give away who chose what. Whoever runs the server can read the answers while a poll is open.
+- A slide show shows the file as it was when it was opened. If the poll was edited after that and then opened, the show says so and offers to load it again.
+- On the canvas of someone who may only view, the bars of a poll that has just closed appear once an editor has the file open. The show, thumbnails and the slides' PDF have them at once. The developer API's rendered images are also only right after that.
+- Opening a closed poll again deletes its earlier totals.
+- At most 100 polls a file are kept on the server; closed ones make room first, oldest first.
+- `.fig`, Sketch and PowerPoint files: a poll is written as the layers it is drawn with. `slidesNotWritten` says so for the first two; the PowerPoint export could use the same line.
+- The new texts are not translated yet.
+
+### Websites and code layers
+
+- **Lost click, cause**: not Chrome's half second. The code frame runs in another process; until the browser has drawn it once, it gives a click there to the `<iframe>` element in the app's page. Logged: Run at 42993 ms, code ran at 43025, the click arrived in the app's page on IFRAME at 43102. `CodeDocument` (`src/ui/code/CodeFrames.tsx`) hands such a click on by `postMessage` to a small script in the frame (`codeClicks`, `helper.ts`), which does it again there. The handed-on click has `isTrusted: false`. The sentence "Chrome ignores clicks in a frame for half a second" in HANDOFF "Code layers" should go.
+- **Data**: optional `collections`, `lists`, `bindings` in `PageNode.website`, and `collection` on a site page. Validated by `collectionsOf` / `linksOf` (`src/core/site/collections.ts`) through `siteSettingsOf`. Pictures of items count in `referencedAssetHashes`.
+- **Writer** (`src/core/site/html.ts`): `withStates` writes an instance in each variant and compares the HTML. The same but for classes: rules on `:hover`, `:focus-visible`, `:active` (`sameBuild`). Otherwise the looks lie over each other and fade. `inDocument` writes from a changed design; pictures drawn from one carry it as `SiteAsset.doc`. Overlays are `<dialog>`s at the end of the page. `src/core/site/motion.ts` writes keyframes, one per property; springs are `linear()` points.
+- **Script and policy** (`src/core/site/script.ts`): one constant script. Each page has a `<meta>` policy naming it by hash, or `script-src 'none'`. A test keeps `SITE_SCRIPT_HASH` right. A page with a code layer has no such meta, since the layer's frame would inherit it. The server's own policy is unchanged.
+- **Domains** (`server/site-domains.ts`): table `site_domains`, unique index on proved domains. `siteAtHost` is asked first in `app.ts`, for requests and for `/ws`. Needs `EVORA_PUBLIC_URL`. `GET /api/site-domains/check?domain=` is for Caddy's on-demand TLS.
+- `defaultSite` no longer makes a page of a frame that is only opened as an overlay.
+- Changed test: `e2e/websites.spec.ts` "pages link to each other" used an overlay as its example of something left out. It now uses a variable change, since overlays work.
+- Tests: `src/website.test.ts`, `server/sites.test.ts`, `e2e/website-interactions.spec.ts`, `e2e/website-publish.spec.ts`.
+
+**Limits**
+
+- Only the instance itself can be hovered or pressed, not a layer in it that changes the instance around it. Variants changed by a click, a delay or a key are left out.
+- Variants with other pictures or texts are faded, not Smart-Animated.
+- An overlay closes at once, without its closing transition, and opens with the transition of the first layer that opens it. Overlays opened by hovering are left out.
+- An animation with trigger "None" is left out. Fill and corners of a layer drawn as a picture do not move.
+- Without its script (blocked by a host) a page's overlays do not open; animations then run at once.
+- Lists need a row or column with Auto Layout; no grid, sorting, filtering or limit. Collections: 20, with 500 items each; 20,000 characters of plain text an item. No rich text.
+- Collections are part of the page's website settings: two people editing them at the same moment, the later edit wins.
+- A list or binding is by layer, so a copied layer has to be set again.
+- Domains were tested with DNS and Host headers made up in tests, not with a real domain, Caddy or nginx. The dialog's domain part was tested against answers made up in the browser.
+- New interface texts are not translated yet.
+- Tried in Chrome only.
+
+### Collaboration server
+
+- **Grouped writes** (`server/websocket.ts`): a frame within 16 ms of the connection's last write waits for the rest of it; one after a quiet moment goes at once. Order is always kept. A large message (16 KB) and a close frame take what waits along. What waits counts towards `maxBufferedBytes`. `prepareText` encodes a message for a room once.
+- **Automatic versions** (`checkpointIfDue`, `filling` in `server/versions.ts`): the 1,000-change rule does not count while a file without a version only gets new things less than 5 s apart. This is told from the changes, there is no "sharing" mark that an interrupted share could leave behind: the first change after a pause, the first that replaces something, and any after 10 minutes make versions as before. After that, at most one every 10 s by number of changes.
+- **Several shared files** (`src/ui/collab/SharedSelection.tsx`): one request per file; what failed is named with the reason and stays chosen. `MoveDialog` takes `moving` (a list) and `onMove`.
+- **Review emails** (`reviewed` in `server/email.ts`): same setting and confirmed-address rule as mentions, own limit of 10 per person and branch in a window.
+- **Prototype-only links** (`server/prototype-scope.ts`, used by `GET .../registers` and `server/hub.ts`): whole pages with a flow, those an interaction leads to and the page of `?start=<frame>`; elsewhere only the top-level layers that something kept names by ID, found by looking for IDs in every value, so a new property that holds an ID needs nothing here. A new property that is private does: add it to `PRIVATE_PROPS`.
+  - `start` is ignored when the prototype holds that frame already: else a used component's ID would open the page it is on.
+  - Live: worked out again at most every 300 ms (less often for big files, at most a tenth of the time), whatever comes within reach is sent whole. A layer that leaves is told as deleted, or as "somewhere else" without the new parent's ID, with a clock just before the real one so that the real place wins when it comes back.
+  - `seq` is always 0 for them. When what someone may open changes between file and prototype, their connection is closed with 1012 and the app connects again.
+  - Comments: only threads the person wrote in. Presence of others is not sent, only who is there.
+
+**Limits**
+
+- All styles and variables are sent to prototype-only viewers, with their names, because expressions find variables by name. All fonts too.
+- Whoever knows the ID of a frame outside the prototype can ask for its page with `?start=`: the server cannot tell which links were made. No such ID is in what they are given. The same goes for images, which are asked for by the hash of their contents.
+- The live connection does not know a link's start frame, so it covers only what the flows reach. The app does not use it in presentation, which reads the file once, as before.
+- A prototype-only connection that was lost and made again is not told what was deleted meanwhile (its copy keeps it until opened anew). The app has no screen that stays connected this way.
+- Working out the reach takes about 40 ms for 2,000 layers and 1 s for 50,000 (1.45 million registers); the server does nothing else in that time, and it is done for every opening of such a link and while someone watches it live.
+- A layer whose parent is missing is not sent to them (the app does not show it either).
+- Several shared files are changed one after the other, not all or nothing.
+- Emails were tested with a stand-in mail server only.
+
+### Closed files and memory
+
+- **Tabs** (`src/ui/tabs/editorCache.ts`; replaces "Many tabs mean many documents in memory"). Background documents are kept up to `KEPT_LAYERS` (100,000) layers together; beyond that they are let go, longest out of view first, only once saved (`saveStatus` "saved"; a shared file: nothing pending). One larger than that alone always goes. Undo/redo steps, selection, page, view stay in `resting`. The steps are left out when the file was changed elsewhere meanwhile (`updatedAt`, or the server's number), and the oldest are dropped beyond 50,000 layers in them. `localStorage['evora.keptLayers']` sets another limit, for trying it.
+- **Storage**. `IndexedDbStorage.held` was a map that kept every large document ever read, listed for deletion or saved. Now a `WeakRef`, with the parts in a `WeakMap`: whoever has the document open (editor, autosave's `savedDoc`) decides how long it lives. `DocumentStorage.opened(raw, doc)` lets the parsed document take the place of the raw one; only when nothing was repaired and the schema version is the current one.
+- `slotsSeen` in `slots.ts` held the last document; a `WeakMap` now. **No module-level variable may hold a document or `doc.nodes`**; use WeakMap/WeakRef. `src/closed-files.test.tsx` checks with a forced collection.
+- **Before reading a large .fig** (`src/state/room.ts`): the file in view goes to the background when large (the file list is shown), work registered with `holdsDocument` is waited for (60 s at most), then memory is collected. A new long job that keeps a document after its editor closed should be registered there. An automatic version of a file closed unchanged is given up (`checkpoint(..., abandoned)`).
+- **`--expose-gc`** in the desktop app (`electron/main.ts`, `src/engine/perf/collect.ts`): the window and the import worker share about 4 GB of JavaScript memory, and the window does not collect by itself for the worker's sake. Browsers cannot do this.
+- Tests: `src/closed-files.test.tsx`, `e2e/large-tabs.spec.ts`, a script outside the repository.
+
+**Limits**
+
+- Coming back to a tab with a very large file means opening it again.
+- A browser decides itself when to collect; seven imports were only tried in the desktop app.
+- One file near the 4 GB by itself still cannot be read.
+
+### Saving and first edits in very large files
+
+- **Copies in a worker** (`src/state/saveCopy.ts`, `saveCopy.worker.ts`). From 5,000 layers on, `.fig` and `.sketch` are written by a worker. The document is handed over a few layers at a time (about 8 ms each, the number found on the way); layers never change, so edits made meanwhile are not in the copy, and the document need not be stored. Pictures and fonts are asked for one by one. The writers use no fonts, no text measuring and no `localStorage`; keep it so (`writeFig` must not call the text outliner or a layout, which only the page has). When no worker starts it is written in the window; one that fails on the way is an error. `savingCopy`/`copiesSaved` keep count, for closing the window (`DocState.copying`). The worker deletes its layers once `writeFig` says `gathered`: after that `writeFig` may read only `doc.name`.
+- **Ahead of the first edit** (`settleAhead` in `src/core/layout/ahead.ts`, run by `src/state/settleWhenIdle.ts`). Each pass has an `...Ahead` generator that looks at the whole document, changes nothing and remembers with `settle(…, owed)` what it would change. The first edit looks there and at what it touched. **A new pass that looks at everything once needs one too**, and must heed `touched.owed`. `src/edits.test.ts` compares edits after it with the full pass, also for documents left out of step. An edit made before it is done finishes the rest first (`finishAhead`), so no time spent is lost. The automatic version made on opening waits for it (`readyForEdits`).
+- **Evora files in pieces**: `serializeInPieces` gives the same text to the letter.
+
+**Limits**
+
+- A .fig copy of 333,635 layers takes about 33 s in the background (16 s before, frozen), and the app reaches 9.3 GB meanwhile (7.4 GB before, over the whole cycle): the worker holds a second set of layers.
+- An edit in the first seconds after opening still waits for what is left of the check.
+
 ## Slides (unreleased, optional schema additions, no version bump)
 
 - **Model** (`src/core/slides/slides.ts`). A page with `pageKind: 'SLIDES'` is a deck; every plain frame directly on it is a slide (not sections, components or instances). The order of the deck is the order of the page's layers. Optional frame fields: `slideNotes`, `slideTransition` (to the next slide, as in Figma Slides), `slideSkipped`. Layouts (`SLIDE_LAYOUTS`) only make ordinary layers.
@@ -58,7 +203,7 @@ How to run and check the project: [README.md](README.md).
 - **Picture**: `src/ui/code/capture.ts` runs the code in an unseen frame whose helper (`helper.ts`) draws the page through an SVG `foreignObject` into a PNG; the PNG becomes the layer's image fill. Eight seconds at most; without a picture the code is still saved.
 - **Running**: `src/state/codeLayers.ts` (`codeRuns`, per window, never in the document), `CanvasCodeLayers.tsx` over the canvas and `PrototypeCode.tsx` over a prototype, both placed by `placeOf` (`src/ui/code/CodeFrames.tsx`). The window is `CodeLayerDialog.tsx`.
 - Tests: `src/code-layers.test.ts`, `e2e/code-layers.spec.ts`, and a published one in `e2e/website-publish.spec.ts`.
-- Limits: no React or packages; running layers are above everything else and cut off only by frames' boxes, not by round corners or masks; not tried in Safari, where the picture may be refused. Chrome ignores clicks in a frame for half a second after it appears.
+- Limits: no React or packages; running layers are above everything else and cut off only by frames' boxes, not by round corners or masks; not tried in Safari, where the picture may be refused.
 
 ## Websites (unreleased, no schema change)
 

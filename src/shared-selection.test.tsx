@@ -115,14 +115,14 @@ describe('choosing several shared files', () => {
     for (const name of ['Alpha', 'Beta', 'Gamma']) fireEvent.click(box(name));
     fireEvent.click(within(bar()).getByRole('button', { name: 'Duplicate' }));
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('2 of 3 files duplicated. Not duplicated: “Beta”: Viewers may not copy this file');
+    expect(alert.textContent).toBe('Done for 2 of 3 files. Not done: “Beta”: Viewers may not copy this file');
     expect(sent).toHaveLength(3);
     await waitFor(() => expect(checked()).toEqual(['Beta']));
   });
 
   it('names at most five files that failed', () => {
     const failed = Array.from({ length: 7 }, (_, i) => ({ file: shared(`f${i}`, `F${i}`, 'owner'), reason: 'No.' }));
-    expect(failureText({ done: [], failed }, 'moved')).toMatch(/^0 of 7 files moved\. Not moved: “F0”: No\..*“F4”: No\. And 2 more\.$/);
-    expect(failureText({ done: [], failed: [] }, 'moved')).toBeNull();
+    expect(failureText({ done: [], failed })).toMatch(/^Done for 0 of 7 files\. Not done: “F0”: No\..*“F4”: No\. And 2 more\.$/);
+    expect(failureText({ done: [], failed: [] })).toBeNull();
   });
 });

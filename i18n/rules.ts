@@ -26,7 +26,7 @@ export const CODE_PROPERTIES = new Set([
  */
 export const TEXT_ARGUMENTS: Record<string, readonly number[]> = {
   setError: [0], setNotice: [0], setProblem: [0], setSaid: [0], setNote: [0], setHint: [0], setCopied: [0], setExported: [0], setMessage: [0],
-  toast: [0], say: [0], said: [0], notify: [0], act: [1], save: [1], onDone: [0], openShare: [0],
+  doing: [0], toast: [0], say: [0], said: [0], notify: [0], act: [1], save: [1], onDone: [0], openShare: [0],
   radio: [1, 2, 3], commandItem: [3], openBelow: [2], percent: [1, 2], limit: [1], ring: [0], value: [0], group: [0], push: [0], unshift: [0], booleanCommand: [1], nudgeCommand: [1], toolCommand: [1], tool: [1],
   alignCommand: [2], simulationCommand: [1], button: [1], item: [1], section: [0], shared: [0], command: [1], plain: [1], message: [0, 1], failed: [0],
 };
@@ -49,13 +49,13 @@ export const DESKTOP = /^electron\/(main|appProtocol|menu|menuSpec|files|auth|ho
 /** Library files whose texts are code or data, but for the constants below. */
 export const CONSTANTS_ONLY = /^src\/plugins\/|^src\/core\/(dev|tokens|math)\/(?!inspect\.ts)|^src\/core\/(prototype\/(motion|expression)|text\/rangeTokens|ops\/nodes)\.ts$|^src\/engine\/(input\/|video\/(mp4|webm|frameSources|gif\.worker|gifClient)\.ts$)|^src\/persistence\/(thumbnails|formats\/psd)\.ts$/;
 /** Tables of names in library files that the interface shows. */
-export const TEXT_CONSTANTS = /^(DEVICE_FAMILY_LABELS|MOTION_PROPERTY_LABELS|ANNOTATION_PROPERTY_LABELS|ANNOTATION_LABELS|STATUS_TEXT|PERMISSION_LABELS|KIND_LABELS|IN_TRASH_MESSAGE)$/;
+export const TEXT_CONSTANTS = /^(NOTES|REASONS|IMPORT_TITLES|DEVICE_FAMILY_LABELS|MOTION_PROPERTY_LABELS|ANNOTATION_PROPERTY_LABELS|ANNOTATION_LABELS|STATUS_TEXT|PERMISSION_LABELS|KIND_LABELS|IN_TRASH_MESSAGE)$/;
 /** Tables in the interface's own files whose every value is a name to show. */
 export const NAME_TABLES = /_(LABELS?|TITLES|NAMES|TEXT|TEXTS|HINTS|NOTES)$/;
 /** Names from tables that also go into documents: the interface looks them up as it shows them (`translateMessage`). */
 export const SHOWN_NAMES: readonly string[] = ['Frame', 'Group', 'Section', 'Rectangle', 'Ellipse', 'Polygon', 'Star', 'Line', 'Vector', 'Text', 'Slice', 'Component', 'Weight', 'Width', 'Slant', 'Italic', 'Optical size'];
 /** Files that hold no words for people using the app, or whose words are data (names saved in files, code). */
-export const SKIPPED = /\.test\.tsx?$|\.d\.ts$|^src\/i18n\/|^src\/state\/sections\.ts$|^src\/core\/document\/|^src\/ui\/code\/helper\.ts$/;
+export const SKIPPED = /^src\/core\/board\/templates\.ts$|\.test\.tsx?$|\.d\.ts$|^src\/i18n\/|^src\/state\/sections\.ts$|^src\/core\/document\/|^src\/ui\/code\/helper\.ts$/;
 
 /** Constants whose text becomes part of a document, or is compared with one. */
 export const CODE_CONSTANTS = /^(BOOLEAN_NAMES|GROUP_ORDER|KEYWORDS|MENU_ORDER|SAME_IDS|KEY|LEGACY_KEY)$/;

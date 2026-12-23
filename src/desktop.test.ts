@@ -130,7 +130,7 @@ describe('saving to disk', () => {
     const bridge = fakeBridge('/work/Poster.evora');
     expect(await saveToDisk(storage, bridge, target, 'save')).toBe('/work/Poster.evora');
     expect(bridge.saved[0]).toMatchObject({ path: null, suggestedName: 'Poster.evora', kind: 'evora' });
-    expect(JSON.parse(bridge.saved[0]?.data as string).document.name).toBe('Poster');
+    expect(JSON.parse(new TextDecoder().decode(bridge.saved[0]?.data as Uint8Array)).document.name).toBe('Poster');
     expect(bridge.links.get(target.fileId)).toMatchObject({ path: '/work/Poster.evora', savedUpdatedAt: target.meta.updatedAt, mtimeMs: 5001 });
     expect(bridge.cleared).toEqual([target.fileId]);
 

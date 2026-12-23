@@ -36,12 +36,12 @@ export async function forEachFile(files: readonly FileInfo[], action: (file: Fil
 const MAX_NAMED = 5;
 
 /** What to say when not everything worked: how many did, and each that did not, with why. Null when all did. */
-export function failureText(result: BatchResult, past: string): string | null {
+export function failureText(result: BatchResult): string | null {
   const { done, failed } = result;
   if (failed.length === 0) return null;
   const named = failed.slice(0, MAX_NAMED).map(({ file, reason }) => `“${file.name}”: ${reason}`);
   if (failed.length > MAX_NAMED) named.push(`And ${failed.length - MAX_NAMED} more.`);
-  return `${done.length} of ${done.length + failed.length} files ${past}. Not ${past}: ${named.join(' ')}`;
+  return `Done for ${done.length} of ${done.length + failed.length} files. Not done: ${named.join(' ')}`;
 }
 
 /**
@@ -122,7 +122,7 @@ export function SelectedSharedFiles({ actions, chosen, choose, deleting, setDele
   const deletable = chosen.filter((file) => file.role === 'owner');
   const favorite = chosen.some((file) => !file.favorite);
 
-  const run = async (targets: readonly FileInfo[], past: string, action: (file: FileInfo) => Promise<unknown>): Promise<void> => {
+  const run = async (targets: readonly FileInfo[], said: (many: number) => string, action: (file: FileInfo) => Promise<unknown>): Promise<void> => {
     if (busy) return;
     setBusy(true);
     onError(null);
@@ -132,13 +132,22 @@ export function SelectedSharedFiles({ actions, chosen, choose, deleting, setDele
     choose(result.failed.map(({ file }) => file));
     if (result.done.length > 0) {
       onChanged();
-      setNotice(`${count(result.done.length)} ${past}`);
+      setNotice(said(result.done.length));
     }
-    onError(failureText(result, past));
+    onError(failureText(result));
   };
 
-  const leftOut = (allowed: readonly FileInfo[], who: string): ReactNode =>
-    allowed.length < chosen.length && <span className="mt-2 block">{`${chosen.length - allowed.length} of the ${chosen.length} chosen stay where they are: only ${who} can do this.`}</span>;
+  const leftOut = (allowed: readonly FileInfo[], byOwners: boolean): ReactNode => {
+    const left = chosen.length - allowed.length;
+    if (left === 0) return null;
+    return (
+      <span className="mt-2 block">
+        {byOwners
+          ? `${left} of the ${chosen.length} chosen stay where they are: only the owner of a file can do this.`
+          : `${left} of the ${chosen.length} chosen stay where they are: only the editors of a file can do this.`}
+      </span>
+    );
+  };
 
   return (
     <>
@@ -152,7 +161,7 @@ export function SelectedSharedFiles({ actions, chosen, choose, deleting, setDele
           {chosen.length > 0 && (
             <div role="toolbar" aria-label="Selected files" aria-busy={busy} className="ev-popover pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 p-1.5">
               <span className="px-2.5 font-medium text-ink">{chosen.length} selected</span>
-              <button type="button" className="ev-button !h-7" disabled={busy} onClick={() => void run(chosen, 'duplicated', duplicate)}>
+              <button type="button" className="ev-button !h-7" disabled={busy} onClick={() => void run(chosen, (many) => (many === 1 ? 'File duplicated' : `${many} files duplicated`), duplicate)}>
                 Duplicate
               </button>
               <button
@@ -162,7 +171,9 @@ export function SelectedSharedFiles({ actions, chosen, choose, deleting, setDele
                 onClick={() =>
                   void run(
                     chosen.filter((file) => file.favorite !== favorite),
-                    favorite ? 'added to favorites' : 'removed from favorites',
+                    favorite
+                      ? (many) => (many === 1 ? 'File added to favorites' : `${many} files added to favorites`)
+                      : (many) => (many === 1 ? 'File removed from favorites' : `${many} files removed from favorites`),
                     (file) => files.setFavorite(file.id, favorite),
                   )
                 }
@@ -193,11 +204,11 @@ export function SelectedSharedFiles({ actions, chosen, choose, deleting, setDele
           api={api}
           files={files}
           moving={movable}
-          note={leftOut(movable, 'the editors of a file')}
+          note={leftOut(movable, false)}
           onClose={() => setMoving(false)}
           onMove={async (to) => {
             setMoving(false);
-            await run(movable, 'moved', (file) => files.moveFile(file.id, to));
+            await run(movable, (many) => (many === 1 ? 'File moved' : `${many} files moved`), (file) => files.moveFile(file.id, to));
           }}
         />
       )}
@@ -206,10 +217,10 @@ export function SelectedSharedFiles({ actions, chosen, choose, deleting, setDele
           title="Delete shared files"
           action={deletable.length === 1 ? 'Delete file' : `Delete ${count(deletable.length)}`}
           onClose={() => setDeleting(false)}
-          onConfirm={() => void run(deletable, 'moved to the trash', (file) => files.trashFile(file.id))}
+          onConfirm={() => void run(deletable, (many) => (many === 1 ? 'Moved to the trash' : `${many} files moved to the trash`), (file) => files.trashFile(file.id))}
         >
           Move <strong className="font-semibold text-ink">{deletable.length === 1 ? deletable[0]?.name : count(deletable.length)}</strong> to the trash of the workspace? Nobody can open them there; they can be restored for 30 days.
-          {leftOut(deletable, 'the owner of a file')}
+          {leftOut(deletable, true)}
         </Confirm>
       )}
     </>

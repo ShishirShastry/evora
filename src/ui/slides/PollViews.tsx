@@ -110,7 +110,7 @@ export function pollStatus(status: PollsState['status'], state: PollState | null
   if (status === 'connecting') return 'Connecting…';
   if (status === 'offline') return 'No connection to the server. Answers cannot be sent now.';
   if (!state) return 'This poll is not open yet';
-  return `${state.open ? 'Open' : 'Closed'} · ${people(state.voters)}`;
+  return state.open ? `Poll open · ${people(state.voters)}` : `Poll closed · ${people(state.voters)}`;
 }
 
 /** What someone who may answer is told beside it. */

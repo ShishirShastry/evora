@@ -11,6 +11,32 @@ them together with Phase 10.
 
 ## [Unreleased]
 
+### Added
+
+- **Whiteboards**: write on a connector (double-click it), nineteen more shapes, fourteen stamps (E), templates to start from (retrospective, brainstorm, flowchart, mind map, kanban, weekly plan), and the name of who wrote a sticky note, which can be hidden. FigJam boards (`.jam`) can be opened; this has not been tried with a file made by FigJam yet.
+- **Slides**: numbers and a footer, six themes, parts of a slide that appear one by one, and **live polls** that everyone in a shared file or watching its slide show can answer.
+- **PowerPoint files** open as decks, and a deck can be saved as one with its text, shapes, pictures and notes editable. Evora says what did not come over. Checked with LibreOffice, not with PowerPoint itself.
+- **Websites**: hover and pressed states, overlays, animations when a page opens or a frame scrolls into view, collections of items such as blog posts with a page for each, and a domain of its own for a website on your server.
+- Choose several shared files at once to duplicate, move, favorite or delete them.
+- Being asked to review a branch, and the answer to a review, are also sent by email (on servers that send email).
+
+### Changed
+
+- **Very large files can be opened one after another.** Files out of view no longer stay in memory: a large one is saved, let go, and read again when its tab is chosen, with its undo steps, selection and view.
+- Saving a large file as `.fig` or `.sketch` happens in the background while you go on editing. The copy is the file as it was when you pressed Save.
+- The first shape drawn in a very large file just opened comes much sooner.
+- Many more people can edit a file at once: with 100 people making 10 changes a second each, the server does half the work.
+- Sharing a large file is much faster: 2,000 layers in about one second instead of ten.
+- Whiteboard connectors go round the layers in between, not only the two they join.
+- People with a prototype-only link download only the pages the prototype can reach and what those use, without notes or other people's comments.
+
+### Fixed
+
+- Importing a second very large file crashed the window.
+- A copy that could not be saved said nothing. It says so now.
+- The first click on a running code layer could be lost.
+- Links and other interactions set on a main component were missing on published websites.
+
 ## [2.0.0] - 2026-12-22
 
 ### Added

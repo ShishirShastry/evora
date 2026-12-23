@@ -193,10 +193,11 @@ class DeckWriter {
   }
 
   notWritten(): string[] {
-    const out = [...this.pictures].map(([reason, names]) => {
+    const out: string[] = [];
+    for (const [reason, names] of this.pictures) {
       const named = names.slice(0, 5).map((name) => `“${name}”`).join(', ');
-      return `As a picture, because ${REASONS[reason]}: ${named}${names.length > 5 ? ` and ${names.length - 5} more` : ''}.`;
-    });
+      out.push(names.length > 5 ? `As a picture, because ${REASONS[reason]}: ${named} and ${names.length - 5} more.` : `As a picture, because ${REASONS[reason]}: ${named}.`);
+    }
     return [...out, ...this.notes];
   }
 

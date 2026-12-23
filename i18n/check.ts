@@ -24,7 +24,7 @@ export function checkTypes(): boolean {
   const folder = path.join(ROOT, 'node_modules/.cache/evora-i18n');
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
-  cpSync(path.join(ROOT, 'src'), path.join(folder, 'src'), { recursive: true, filter: (from) => !/\.test\.tsx?$/.test(from) });
+  cpSync(path.join(ROOT, 'src'), path.join(folder, 'src'), { recursive: true, filter: (from) => !/(\.test\.tsx?|fig-jam-shape\.ts)$/.test(from) });
   for (const found of globSync('src/**/*.{ts,tsx}', { cwd: folder })) {
     const file = found.split(path.sep).join('/');
     const runtime = path.posix.relative(path.posix.dirname(file), 'src/i18n');

@@ -95,12 +95,12 @@ function StepsSection({ slide, layers }: { slide: FrameNode; layers: readonly No
                 <button type="button" className="min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-ink" title={`Select ${name}`} onClick={() => store.getState().setSelection(ids)}>
                   {name}
                 </button>
-                <button type="button" className="ev-icon-button !w-5" aria-label={`Step ${number} earlier`} title="Earlier" disabled={index === 0} onClick={() => apply('Reorder steps', (d) => moveStep(d, slide.id, index, index - 1))}>
+                <button type="button" className="ev-icon-button !w-5" aria-label={`Step ${number} earlier`} title="Move earlier" disabled={index === 0} onClick={() => apply('Reorder steps', (d) => moveStep(d, slide.id, index, index - 1))}>
                   <span className="flex rotate-180">
                     <Icon name="chevronDown" size={10} />
                   </span>
                 </button>
-                <button type="button" className="ev-icon-button !w-5" aria-label={`Step ${number} later`} title="Later" disabled={index === steps.length - 1} onClick={() => apply('Reorder steps', (d) => moveStep(d, slide.id, index, index + 1))}>
+                <button type="button" className="ev-icon-button !w-5" aria-label={`Step ${number} later`} title="Move later" disabled={index === steps.length - 1} onClick={() => apply('Reorder steps', (d) => moveStep(d, slide.id, index, index + 1))}>
                   <Icon name="chevronDown" size={10} />
                 </button>
                 <button type="button" className="ev-icon-button !w-5" aria-label={`Remove step ${number}`} title="Show with the slide" onClick={() => apply('Remove step', (d) => removeStep(d, ids))}>

@@ -28,13 +28,13 @@ import { useEditor, useEditorContext } from '../editor/EditorContext';
 
 /** Whiteboards to start from: the button in the toolbar with its dialog, and the offer on an empty board. */
 
-const NAMES: Readonly<Record<BoardTemplate, { name: string; about: string }>> = {
-  RETROSPECTIVE: { name: 'Retrospective', about: 'Look back together, and agree on what to try' },
-  BRAINSTORM: { name: 'Brainstorm', about: 'Collect many ideas, then pick a few' },
-  FLOWCHART: { name: 'Flowchart', about: 'Steps, decisions and where they lead' },
-  MIND_MAP: { name: 'Mind map', about: 'One topic, and everything that hangs on it' },
-  KANBAN: { name: 'Kanban', about: 'Work on its way from idea to done' },
-  WEEKLY_PLAN: { name: 'Weekly plan', about: 'Goals, and a column for each day' },
+const TEMPLATE_NAMES: Readonly<Record<BoardTemplate, { label: string; about: string }>> = {
+  RETROSPECTIVE: { label: 'Retrospective', about: 'Look back together, and agree on what to try' },
+  BRAINSTORM: { label: 'Brainstorm', about: 'Collect many ideas, then pick a few' },
+  FLOWCHART: { label: 'Flowchart', about: 'Steps, decisions and where they lead' },
+  MIND_MAP: { label: 'Mind map', about: 'One topic, and everything that hangs on it' },
+  KANBAN: { label: 'Kanban', about: 'Work on its way from idea to done' },
+  WEEKLY_PLAN: { label: 'Weekly plan', about: 'Goals, and a column for each day' },
 };
 
 interface Mark {
@@ -105,7 +105,7 @@ function TemplatesDialog({ onClose }: { onClose: () => void }) {
           <button
             key={template}
             type="button"
-            aria-label={NAMES[template].name}
+            aria-label={TEMPLATE_NAMES[template].label}
             className="flex cursor-pointer flex-col gap-2 rounded-[10px] border border-line bg-transparent p-2 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
             onClick={() => {
               onClose();
@@ -113,8 +113,8 @@ function TemplatesDialog({ onClose }: { onClose: () => void }) {
             }}
           >
             <Preview template={template} />
-            <span className="text-[12px] font-semibold">{NAMES[template].name}</span>
-            <span className="text-[11px] leading-snug text-dim">{NAMES[template].about}</span>
+            <span className="text-[12px] font-semibold">{TEMPLATE_NAMES[template].label}</span>
+            <span className="text-[11px] leading-snug text-dim">{TEMPLATE_NAMES[template].about}</span>
           </button>
         ))}
       </div>
@@ -149,7 +149,7 @@ export function TemplateOffer() {
       <span className="pr-1 text-dim">Start with</span>
       {BOARD_TEMPLATES.map((template) => (
         <button key={template} type="button" className="ev-button !h-7 !px-2.5" onClick={() => putTemplate(store, template)}>
-          {NAMES[template].name}
+          {TEMPLATE_NAMES[template].label}
         </button>
       ))}
       <button type="button" className="ev-icon-button !h-7 !w-7" aria-label="Start empty" title="Start empty" onClick={() => setClosed(pageId)}>

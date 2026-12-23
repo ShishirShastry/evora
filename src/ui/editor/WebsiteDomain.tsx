@@ -5,7 +5,7 @@ import { copyText } from '../collab/hooks';
 import { Row } from './WebsiteFields';
 
 /** A domain of its own for a website on the collaboration server: which one, and the DNS record that proves it. */
-export function WebsiteDomain({ docId, domain, busy, act, onChange }: { docId: string; domain: SiteDomain | null; busy: boolean; act: (what: string, action: () => Promise<string | null>) => void; onChange: (domain: SiteDomain | null) => void }) {
+export function WebsiteDomain({ docId, domain, busy, act: doing, onChange }: { docId: string; domain: SiteDomain | null; busy: boolean; act: (what: string, action: () => Promise<string | null>) => void; onChange: (domain: SiteDomain | null) => void }) {
   const session = useCollab();
   const sites = useMemo(() => sitesApi(session.api), [session]);
   const [typed, setTyped] = useState(domain?.domain ?? '');
@@ -20,7 +20,7 @@ export function WebsiteDomain({ docId, domain, busy, act, onChange }: { docId: s
             className="ev-button"
             disabled={busy}
             onClick={() =>
-              act('Saving the domain…', async () => {
+              doing('Saving the domain…', async () => {
                 const next = await sites.chooseDomain(docId, typed);
                 onChange(next);
                 setTyped(next.domain);
@@ -37,7 +37,7 @@ export function WebsiteDomain({ docId, domain, busy, act, onChange }: { docId: s
             className="ev-button"
             disabled={busy}
             onClick={() =>
-              act('Removing the domain…', async () => {
+              doing('Removing the domain…', async () => {
                 await sites.dropDomain(docId);
                 onChange(null);
                 setTyped('');
@@ -75,7 +75,7 @@ export function WebsiteDomain({ docId, domain, busy, act, onChange }: { docId: s
               className="ev-button"
               disabled={busy}
               onClick={() =>
-                act('Looking up the domain…', async () => {
+                doing('Looking up the domain…', async () => {
                   const next = await sites.checkDomain(docId);
                   onChange(next);
                   return `The website now has the domain ${next.domain}.`;

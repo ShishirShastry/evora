@@ -63,7 +63,7 @@ test('an audience answers a poll while the owner presents', async ({ browser }) 
   await button(ada.page, 'Presenter view').click();
   const presenter = await opening;
   await button(presenter, 'Open poll').click();
-  await expect(state(ben.page)).toContainText('Open · 0 people answered. Choose an answer.');
+  await expect(state(ben.page)).toContainText('Poll open · 0 people answered. Choose an answer.');
   await onSlide(ben.page, 'Yes').click();
   await expect(onSlide(ben.page, 'Yes')).toHaveAttribute('aria-pressed', 'true');
   // Answering is not a click that goes on to the next slide.
@@ -71,7 +71,7 @@ test('an audience answers a poll while the owner presents', async ({ browser }) 
   const card = cy.page.getByRole('region', { name: 'Poll', exact: true });
   await expect(card).toContainText('Ship it on Friday?');
   await card.getByRole('button', { name: /^No/ }).click();
-  for (const page of [ada.page, ben.page, presenter]) await expect(state(page)).toContainText('Open · 2 people answered');
+  for (const page of [ada.page, ben.page, presenter]) await expect(state(page)).toContainText('Poll open · 2 people answered');
   await expect(card.getByRole('button', { name: /^Yes/ })).toContainText('1 (50%)');
   // Whose answer is whose stays with them.
   await expect(onSlide(ada.page, 'Yes')).toHaveAttribute('aria-pressed', 'false');
@@ -97,30 +97,30 @@ test('an audience answers a poll while the owner presents', async ({ browser }) 
   await expect(show(dot.page)).toBeVisible();
   await dot.page.keyboard.press('ArrowRight');
   await onSlide(dot.page, 'Yes').click();
-  await expect(state(presenter)).toContainText('Open · 3 people answered');
+  await expect(state(presenter)).toContainText('Poll open · 3 people answered');
   await expect(state(dot.page)).toContainText('You can change your answer until the poll closes.');
   await shot(presenter, 'presenter');
 
   // Closed: no more answers, and the results stay on the slide, for the file too.
   await button(presenter, 'Close poll').click();
-  for (const page of [ada.page, ben.page, dot.page, presenter]) await expect(state(page)).toHaveText('Closed · 3 people answered');
+  for (const page of [ada.page, ben.page, dot.page, presenter]) await expect(state(page)).toHaveText('Poll closed · 3 people answered');
   await expect(onSlide(ben.page, 'Yes')).toHaveCount(0);
   await presenter.close();
   await ada.page.goto(file);
   await expect(status(ada.page)).toHaveText('Synced');
   await layer(ada.page, 'Poll').click();
-  await expect(ada.page.getByText('Closed · 3 people answered')).toBeVisible();
+  await expect(ada.page.getByText('Poll closed · 3 people answered')).toBeVisible();
   await expect(layer(ada.page, 'Bar 2')).toBeVisible();
   await expect.poll(() => canvas(ada.page).evaluate((element) => (element as HTMLCanvasElement).width)).toBeGreaterThan(0);
   await shot(ada.page, 'editor-closed');
 
   // Opened again it starts from nothing, and it can be reset.
   await button(ada.page, 'Open poll').first().click();
-  await expect(state(ben.page)).toContainText('Open · 0 people answered');
+  await expect(state(ben.page)).toContainText('Poll open · 0 people answered');
   await onSlide(ben.page, 'Yes').click();
-  await expect(state(ben.page)).toContainText('Open · 1 person answered');
+  await expect(state(ben.page)).toContainText('Poll open · 1 person answered');
   await button(ada.page, 'Reset poll').first().click();
-  await expect(state(ben.page)).toContainText('Open · 0 people answered');
+  await expect(state(ben.page)).toContainText('Poll open · 0 people answered');
   await expect(onSlide(ben.page, 'Yes')).toHaveAttribute('aria-pressed', 'false');
   checkErrors([ada, ben, cy, dot], new Map([[cy, [/403/, /Forbidden/]]]));
   for (const person of [ada, ben, cy, dot]) await person.context.close();
