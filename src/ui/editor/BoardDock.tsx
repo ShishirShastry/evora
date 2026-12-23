@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { boardSettings } from '../../state/boardSettings';
 import { getCommand, type Command } from '../../state/commands';
 import type { ToolId } from '../../state/editorStore';
 import { CommentToolButton, useReadOnly } from '../collab/EditorChrome';
+import { useAccount, useGuest } from '../collab/hooks';
 import { BoardButtons } from '../board/BoardPanels';
 import { useCollab, useCollabState } from '../collab/CollabContext';
 import { BoardColors, BoardShapes, BoardStamps, ConnectorRoutes, ShapeIcon } from '../components/BoardOptions';
@@ -21,6 +22,11 @@ export function BoardDock() {
   const commentMode = useCollabState((s) => s.commentMode);
   const readOnly = useReadOnly();
   const settings = useStore(boardSettings);
+  const account = useAccount();
+  const guest = useGuest();
+  // A guest has a name in shared files only.
+  const author = account?.user.name ?? (session.docId ? guest?.guest.name : undefined) ?? null;
+  useEffect(() => boardSettings.setState({ author }), [author]);
   const groups: { tool: ToolId; icon: IconName | ReactNode; command?: string; label?: string }[][] = [
     [
       { tool: 'move', icon: 'move' },

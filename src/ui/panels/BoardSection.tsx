@@ -1,4 +1,4 @@
-import { BOARD_COLORS, boardFillOf, isBoardItem, isConnector, isNote, patchNodes, setBoardColor, setBoardShape, type LayerNode, type LayerPatch, type NodeId } from '../../core';
+import { BOARD_COLORS, boardFillOf, isBoardItem, isConnector, isNote, patchNodes, setBoardColor, setBoardShape, showAuthors, type LayerNode, type LayerPatch, type NodeId } from '../../core';
 import { BoardColors, BoardShapes, ConnectorRoutes, shapeName } from '../components/BoardOptions';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { Section } from './panelParts';
@@ -25,6 +25,7 @@ export function BoardSection({ layers }: { layers: LayerNode[] }) {
   const doc = useEditor((s) => s.doc);
   const items = layers.filter(isNote);
   const shapes = items.flatMap((item) => (item.board.type === 'SHAPE' ? [{ id: item.id, shape: item.board.shape }] : []));
+  const signed = items.flatMap(({ id, board }) => (board.type === 'STICKY' && board.author ? [{ id, shown: !board.authorHidden }] : []));
   const connectors = layers.filter(isConnector);
   const colorOf = (id: NodeId): number => {
     const fill = boardFillOf(doc, id);
@@ -44,6 +45,20 @@ export function BoardSection({ layers }: { layers: LayerNode[] }) {
             if (look) store.getState().apply('Change color', (d) => setBoardColor(d, items.map(({ id }) => id), look));
           }}
         />
+      )}
+      {signed.length > 0 && (
+        <label className="flex cursor-pointer items-center gap-2 text-[11px] text-dim">
+          <input
+            type="checkbox"
+            className="h-3.5 w-3.5 flex-none cursor-pointer accent-[var(--ev-accent)]"
+            checked={signed.every(({ shown }) => shown)}
+            onChange={(event) => {
+              const shown = event.currentTarget.checked;
+              store.getState().apply(shown ? 'Show author' : 'Hide author', (d) => showAuthors(d, signed.map(({ id }) => id), shown));
+            }}
+          />
+          Author name
+        </label>
       )}
       {connectors.length > 0 && (
         <ConnectorRoutes

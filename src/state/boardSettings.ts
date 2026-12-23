@@ -13,6 +13,8 @@ export interface BoardSettings {
   shape: BoardShape;
   route: ConnectorRoute;
   stamp: BoardStamp;
+  /** The name new sticky notes are signed with: the display name of whoever is signed in, or of a guest in a shared file. */
+  author: string | null;
 }
 
-export const boardSettings = createStore<BoardSettings>()(() => ({ stickyColor: 0, shapeColor: 9, shape: 'RECTANGLE', route: 'ELBOW', stamp: 'THUMBS_UP' }));
+export const boardSettings = createStore<BoardSettings>()(() => ({ stickyColor: 0, shapeColor: 9, shape: 'RECTANGLE', route: 'ELBOW', stamp: 'THUMBS_UP', author: null }));

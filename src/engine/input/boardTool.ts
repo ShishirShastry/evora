@@ -276,10 +276,10 @@ export class BoardTool {
     // A note is always its own size; a shape is as big as it is drawn.
     const asDrawn = item.type === 'SHAPE' && distance(e, start) > DRAG_THRESHOLD && dragged.width >= 20 && dragged.height >= 20;
     const rect = asDrawn ? dragged : { x: from.x - size.width / 2, y: from.y - size.height / 2, ...size };
-    const { stickyColor, shapeColor } = boardSettings.getState();
+    const { stickyColor, shapeColor, author } = boardSettings.getState();
     const look = BOARD_COLORS[item.type === 'STICKY' ? stickyColor : shapeColor] ?? BOARD_COLORS[0]!;
     const state = this.state;
-    const made = addBoardItem(state.doc, containerAt(state.doc, state.pageId, from), item, rect, look);
+    const made = addBoardItem(state.doc, containerAt(state.doc, state.pageId, from), item.type === 'STICKY' && author ? { type: 'STICKY', author } : item, rect, look);
     this.write(made.doc, made.id, made.textId);
   }
 
@@ -294,7 +294,7 @@ export class BoardTool {
   /** A click on a dot: another of the same, on that side, joined to this one. */
   private createNext(id: NodeId, side: BoardSide): void {
     const state = this.state;
-    const made = addNextItem(state.doc, state.pageId, id, side, boardSettings.getState().route);
+    const made = addNextItem(state.doc, state.pageId, id, side, boardSettings.getState().route, boardSettings.getState().author);
     if (made) this.write(made.doc, made.id, made.textId);
   }
 

@@ -1,4 +1,4 @@
-import type { BoardItem, BoardShape, BoardSide, Connector, ConnectorRoute } from '../document/boardTypes';
+import { authorName, type BoardItem, type BoardShape, type BoardSide, type Connector, type ConnectorRoute } from '../document/boardTypes';
 import { createLayer, solidPaint } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
 import { isFrame, isPage, isText, type DesignNode, type Document, type FrameNode, type LayerPatch, type LayerType, type NodeId, type RGB, type TextNode } from '../document/schema';
@@ -154,7 +154,8 @@ export function addBoardItem(doc: Document, parentId: NodeId, item: NoteItem, re
   const sticky = item.type === 'STICKY';
   const frame = addLayer(doc, 'FRAME', parentId, {
     name: boardItemLabel(item),
-    board: item,
+    // Who wrote it is put on below, once it has been looked at.
+    board: item.type === 'STICKY' ? { type: 'STICKY' } : item,
     x: at.x,
     y: at.y,
     width: rect.width,
@@ -187,7 +188,63 @@ export function addBoardItem(doc: Document, parentId: NodeId, item: NoteItem, re
     textAutoResize: 'HEIGHT',
     layoutSizingHorizontal: 'FILL',
   });
-  return { doc: text.doc, id: frame.id, textId: text.id };
+  const author = item.type === 'STICKY' ? authorName(item.author) : null;
+  return { doc: author ? setAuthor(text.doc, frame.id, author) : text.doc, id: frame.id, textId: text.id };
+}
+
+/** Room under the writing for the author's name. */
+const AUTHOR_ROOM = 20;
+
+/** The layer of a sticky note with its author's name: the text that does not take part in the note's layout. */
+function authorLayer(doc: Document, id: NodeId): TextNode | null {
+  for (const childId of getChildIds(doc, id)) {
+    const child = doc.nodes[childId];
+    if (isText(child) && child.layoutPositioning === 'ABSOLUTE') return child;
+  }
+  return null;
+}
+
+/** Says on a sticky note who wrote it, or, with null, says nothing of it. What is not a name to show (`authorName`) is not kept. */
+export function setAuthor(doc: Document, id: NodeId, name: string | null): Document {
+  const node = doc.nodes[id];
+  if (!isBoardItem(node) || node.board.type !== 'STICKY') return doc;
+  const author = authorName(name);
+  const old = authorLayer(doc, id);
+  const plain = paddingOf({ type: 'STICKY' }, node).paddingBottom ?? 0;
+  if (!author) return patchNodes(old ? setNodes(doc, { [old.id]: null }) : doc, { [id]: { board: { type: 'STICKY' }, paddingBottom: plain } });
+  let next = patchNodes(doc, { [id]: { board: { type: 'STICKY', author }, paddingBottom: plain + AUTHOR_ROOM } });
+  if (old) return patchNodes(next, { [old.id]: { characters: author, styleRanges: [], visible: true } });
+  next = addLayer(next, 'TEXT', id, {
+    name: 'Author',
+    characters: author,
+    x: 20,
+    y: node.height - 12 - 16,
+    width: Math.max(1, node.width - 40),
+    height: 16,
+    fontSize: 12,
+    opacity: 0.65,
+    fills: [solidPaint(BOARD_INK)],
+    textAutoResize: 'NONE',
+    textTruncation: 'ENDING',
+    maxLines: 1,
+    layoutPositioning: 'ABSOLUTE',
+    constraints: { horizontal: 'STRETCH', vertical: 'MAX' },
+  }).doc;
+  return next;
+}
+
+/** Shows or hides the author's name on sticky notes. The name is kept, to be shown again. */
+export function showAuthors(doc: Document, ids: readonly NodeId[], shown: boolean): Document {
+  const patches: Record<NodeId, LayerPatch> = {};
+  for (const id of ids) {
+    const node = doc.nodes[id];
+    if (!isBoardItem(node) || node.board.type !== 'STICKY' || !node.board.author || !node.board.authorHidden === shown) continue;
+    const layer = authorLayer(doc, id);
+    const { author } = node.board;
+    patches[id] = { board: { type: 'STICKY', author, ...(shown ? {} : { authorHidden: true as const }) }, paddingBottom: Math.max(0, node.paddingBottom + (shown ? AUTHOR_ROOM : -AUTHOR_ROOM)) };
+    if (layer) patches[layer.id] = { visible: shown };
+  }
+  return patchNodes(doc, patches);
 }
 
 function outlineProps(size: { width: number; height: number }, props: LayerPatch, look: BoardColor): LayerPatch {
@@ -256,7 +313,7 @@ export function addConnectorLabel(doc: Document, connectorId: NodeId, near?: Poi
 export function boardTextOf(doc: Document, id: NodeId): TextNode | null {
   for (const childId of getChildIds(doc, id)) {
     const child = doc.nodes[childId];
-    if (isText(child)) return child;
+    if (isText(child) && child.layoutPositioning !== 'ABSOLUTE') return child;
   }
   return null;
 }
@@ -327,7 +384,7 @@ export function setBoardShape(doc: Document, ids: readonly NodeId[], shape: Boar
 export const NEXT_GAP = 80;
 
 /** Another sticky note or shape like this one, with nothing written in it, on a side of it and joined to it. */
-export function addNextItem(doc: Document, pageId: NodeId, id: NodeId, side: BoardSide, route: ConnectorRoute): { doc: Document; id: NodeId; textId: NodeId } | null {
+export function addNextItem(doc: Document, pageId: NodeId, id: NodeId, side: BoardSide, route: ConnectorRoute, author: string | null = null): { doc: Document; id: NodeId; textId: NodeId } | null {
   const node = doc.nodes[id];
   if (!isNote(node)) return null;
   const copied = duplicateNodes(doc, [id]);
@@ -350,6 +407,8 @@ export function addNextItem(doc: Document, pageId: NodeId, id: NodeId, side: Boa
   }
   let next = patchNodes(copied.doc, { [madeId]: { height: node.height - box.height + height, reactions: [], annotations: [], name: boardItemLabel(node.board) }, [text.id]: { characters: '', styleRanges: [] } });
   next = moveNodesBy(next, [madeId], dx + (across ? 0 : aside), dy + (across ? aside : 0));
+  // It is whoever makes it who writes on it.
+  next = setAuthor(next, madeId, author);
   const opposite = { TOP: 'BOTTOM', BOTTOM: 'TOP', LEFT: 'RIGHT', RIGHT: 'LEFT' } as const;
   return { doc: addConnector(next, pageId, { nodeId: id, side }, { nodeId: madeId, side: opposite[side] }, connectorProps(route)).doc, id: madeId, textId: text.id };
 }

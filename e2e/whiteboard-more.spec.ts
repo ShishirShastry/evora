@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { button, canvas, click, drag, layer, layers } from './v11-helpers';
+import { arrive, checkErrors, inviteToWorkspace, signUp, status, type Person } from './v13-people';
+import { button, canvas, click, drag, layer, layers, section } from './v11-helpers';
 
 /** What whiteboards got after their first version: connectors that go round layers and are written on, and more to put on a board. */
 
@@ -69,4 +70,103 @@ test('a connector goes round a note in between, and is written on with a double-
   await expect(layers(page).getByRole('treeitem', { name: 'Connector text' })).toHaveCount(0);
   await expect(layer(page, 'Connector')).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+test('shapes and stamps: chosen above the toolbar, drawn, and kept after a reload', async ({ page }) => {
+  const errors = await newWhiteboard(page);
+  const options = page.getByRole('group', { name: 'Tool options' });
+  await tool(page, 'Shape with text').click();
+  await expect(options.getByRole('radiogroup', { name: 'Shape', exact: true }).getByRole('radio')).toHaveCount(23);
+  await options.getByRole('radio', { name: 'Database' }).click();
+  await options.getByRole('radio', { name: 'Teal' }).click();
+  await page.screenshot({ path: test.info().outputPath('shape-options.png') });
+  await drag(page, [120, 120], [300, 260]);
+  await page.keyboard.type('Orders');
+  await page.keyboard.press('Escape');
+  await layer(page, 'Orders').click();
+  await expect(section(page, 'Whiteboard').getByRole('radio', { name: 'Database' })).toHaveAttribute('aria-checked', 'true');
+  await section(page, 'Whiteboard').getByRole('radio', { name: 'Speech bubble' }).click();
+  await expect(section(page, 'Whiteboard').getByRole('radio', { name: 'Speech bubble' })).toHaveAttribute('aria-checked', 'true');
+
+  // Stamps: one after the other, until Escape.
+  await canvas(page).focus();
+  await page.keyboard.press('e');
+  await expect(tool(page, 'Stamp')).toHaveAttribute('aria-pressed', 'true');
+  await options.getByRole('radio', { name: 'Heart' }).click();
+  await click(page, [310, 120]);
+  await click(page, [380, 120]);
+  await options.getByRole('radio', { name: 'Laugh' }).click();
+  await click(page, [450, 120]);
+  await page.screenshot({ path: test.info().outputPath('stamps.png') });
+  await expect(layer(page, 'Heart')).toHaveCount(2);
+  await expect(layer(page, 'Laugh')).toHaveCount(1);
+  await canvas(page).focus();
+  await page.keyboard.press('Escape');
+  await expect(tool(page, 'Move')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Control+z');
+  await expect(layer(page, 'Laugh')).toHaveCount(0);
+
+  await expect(status(page)).toHaveText('Saved');
+  await page.reload();
+  await expect(layer(page, 'Heart')).toHaveCount(2);
+  await layer(page, 'Orders').click();
+  await expect(section(page, 'Whiteboard').getByRole('radio', { name: 'Speech bubble' })).toHaveAttribute('aria-checked', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('two people: notes are signed, names can be hidden, and a connector is written on while its layer moves', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const [ada, ben] = [await arrive(browser, 'Ada'), await arrive(browser, 'Ben')] as [Person, Person];
+  await signUp(ada);
+  await signUp(ben);
+  await inviteToWorkspace(ada, [ben]);
+  await button(ada.page, 'Shared file of another kind').click();
+  await ada.page.getByRole('menuitem', { name: 'Whiteboard' }).click();
+  await expect(status(ada.page)).toHaveText('Synced');
+  await expect(tool(ada.page, 'Sticky note')).toBeVisible();
+  await ben.page.goto(`/${new URL(ada.page.url()).hash}`);
+  await expect(tool(ben.page, 'Sticky note')).toBeVisible();
+  await expect(status(ben.page)).toHaveText('Synced');
+
+  await Promise.all([write(ada.page, 's', [140, 160], 'From Ada'), write(ben.page, 's', [600, 160], 'From Ben')]);
+  for (const { page } of [ada, ben]) {
+    await expect(layer(page, 'From Ada')).toBeVisible();
+    await expect(layer(page, 'From Ben')).toBeVisible();
+  }
+  // Each note says who wrote it, on both screens; Ben hides the name on Ada's.
+  const names = (page: Page) => section(page, 'Whiteboard').getByRole('checkbox', { name: 'Author name' });
+  await layer(ben.page, 'From Ada').click();
+  await expect(names(ben.page)).toBeChecked();
+  await ben.page.screenshot({ path: test.info().outputPath('signed.png') });
+  await names(ben.page).uncheck();
+  await layer(ada.page, 'From Ada').click();
+  await expect(names(ada.page)).not.toBeChecked();
+  await layer(ada.page, 'From Ben').click();
+  await expect(names(ada.page)).toBeChecked();
+
+  // Ada joins them, and moves her note while Ben writes on the connector.
+  await canvas(ada.page).focus();
+  await ada.page.keyboard.press('x');
+  await drag(ada.page, [80, 100], [660, 100]);
+  await expect(layer(ben.page, 'Connector')).toBeVisible();
+  await layer(ben.page, 'Connector').click();
+  await canvas(ben.page).focus();
+  await ben.page.keyboard.press('Enter');
+  await click(ada.page, [60, 560]);
+  await Promise.all([ben.page.keyboard.type('leads to', { delay: 60 }), drag(ada.page, [80, 100], [80, 360], 12)]);
+  await ben.page.keyboard.press('Escape');
+  for (const { page } of [ada, ben]) await expect(layer(page, 'leads to')).toHaveCount(1);
+  // The same path and the same place for the writing on both.
+  const place = async (page: Page, name: string): Promise<string[]> => {
+    await layer(page, name).click();
+    return Promise.all(['X position', 'Y position', 'Width', 'Height'].map((label) => page.getByRole('textbox', { name: label, exact: true }).inputValue()));
+  };
+  await expect(status(ada.page)).toHaveText('Synced');
+  await expect(status(ben.page)).toHaveText('Synced');
+  for (const name of ['Connector', 'leads to']) await expect.poll(async () => (await place(ada.page, name)).join() === (await place(ben.page, name)).join()).toBe(true);
+  await ada.page.screenshot({ path: test.info().outputPath('ada.png') });
+  await ben.page.screenshot({ path: test.info().outputPath('ben.png') });
+  checkErrors([ada, ben], new Map());
+  await ada.context.close();
+  await ben.context.close();
 });
