@@ -85,6 +85,7 @@
       "!server/**/*.test.ts",
       "!server/testing.ts",
       "src/collab/protocol.ts",
+      "src/collab/emoji.ts",
       "src/core/document/pollTypes.ts",
       "src/plugins/manifest.ts",
       "src/core/files/zip.ts",

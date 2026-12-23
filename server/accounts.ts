@@ -224,6 +224,7 @@ export function accountRoutes(kit: ApiKit, options: AccountRoutesOptions, check:
         store.run(`DELETE FROM notifications WHERE recipient_id = ?`, user.id);
         store.run(`DELETE FROM comment_reactions WHERE person_id = ? AND person_guest = 0`, user.id);
         store.run(`DELETE FROM thread_reads WHERE person_id = ?`, user.id);
+        store.run(`DELETE FROM notify_levels WHERE person_id = ?`, user.id);
       });
       options.endSessions(user.id, null);
       // Everything else of the account goes with it (the tables refer to it).

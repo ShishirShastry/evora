@@ -27,7 +27,7 @@ import type { Store, Identity, DocRow, UserRow } from './store.ts';
 import { DocumentLockedError, IN_TRASH_MESSAGE, invalidRegisters, personId, userRef } from './store.ts';
 import { hashToken } from './auth.ts';
 import { prototypeChanges, prototypeScope, watch, type Watched } from './prototype-scope.ts';
-import { scopeOf, takesPart } from './sharing.ts';
+import { isWithin, scopeOf, takesPart, threadInPrototype } from './sharing.ts';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, prepareText, type WebSocketConnection } from './websocket.ts';
 import {
   SOCKET_CLOSE,
@@ -511,8 +511,15 @@ export class Hub {
   comment(docId: string, event: CommentEvent): void {
     const message: ServerMessage = { t: 'comment', event };
     this.broadcast(docId, message, undefined, null);
-    for (const client of this.rooms.get(docId)?.values() ?? [])
-      if (client.watched && (event.kind === 'deleted' || takesPart(event.thread, client.identity))) this.send(client, message);
+    for (const client of this.rooms.get(docId)?.values() ?? []) {
+      if (!client.watched) continue;
+      if (event.kind === 'deleted') this.send(client, message);
+      else if (takesPart(event.thread, client.identity)) {
+        // Moved to where the prototype does not reach, it is gone for them.
+        const { scope } = client.watched;
+        this.send(client, { t: 'comment', event: isWithin(event.thread, scope) ? { kind: 'thread', thread: threadInPrototype(event.thread, scope) } : { kind: 'deleted', threadId: event.thread.id } });
+      }
+    }
   }
 
   /**

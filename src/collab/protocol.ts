@@ -294,17 +294,17 @@ export interface Comment {
   mentions: string[];
   createdAt: string;
   editedAt: string | null;
-  /** Emoji reactions, by shortcode (see COMMENT_REACTIONS), with who reacted. Missing from older servers. */
+  /** Emoji reactions, with who reacted. Missing from older servers. */
   reactions?: Reaction[];
 }
 
 export interface Reaction {
-  /** A shortcode from COMMENT_REACTIONS. */
+  /** A shortcode from COMMENT_REACTIONS, or an emoji from the list in src/collab/emoji.ts. */
   emoji: string;
   people: UserRef[];
 }
 
-/** The emoji a comment can be reacted with, by shortcode. A fixed set, so the server never stores arbitrary text here. */
+/** The first ten emoji a comment can be reacted with, by shortcode; the rest are in src/collab/emoji.ts. A fixed set, so the server never stores arbitrary text here. */
 export const COMMENT_REACTIONS: Readonly<Record<string, string>> = {
   '+1': '\u{1F44D}',
   '-1': '\u{1F44E}',
@@ -327,9 +327,28 @@ export interface Thread {
   y: number;
   /** The layer the comment is attached to, which it follows when the layer moves. */
   nodeId: string | null;
+  /**
+   * For a comment on an area: its size, right and down from the pin, in page units. Both or neither. An older app shows
+   * the pin alone, and an older server drops them.
+   */
+  width?: number;
+  height?: number;
   resolved: boolean;
   createdAt: string;
   comments: Comment[];
+}
+
+/** The largest side of a comment's area, in page units. */
+export const COMMENT_AREA_MAX = 1_000_000;
+
+/** What someone is told of a shared file's comments: every one, those that mention or answer them, or none. */
+export type NotifyLevel = 'all' | 'mentions' | 'none';
+export const NOTIFY_LEVELS: readonly NotifyLevel[] = ['all', 'mentions', 'none'];
+
+export interface NotifySetting {
+  level: NotifyLevel;
+  /** Whether they chose it: until then they get mentions and answers in the app, and only mentions by email. */
+  chosen: boolean;
 }
 
 export type CommentEvent = { kind: 'thread'; thread: Thread } | { kind: 'deleted'; threadId: string };
@@ -345,9 +364,10 @@ export interface Notification {
   id: string;
   /**
    * `review_*`: branch review (server/reviews.ts); `docId` is the branch.
+   * `comment`: a comment in a file whose every comment they asked to be told of.
    * `access-*` and `ownership`: sharing (server/sharing.ts): someone asks for access, access given or refused, a file handed over.
    */
-  kind: 'mention' | 'reply' | 'invite' | 'shared' | 'review_request' | 'review_approved' | 'review_changes' | 'review_merged' | 'access-request' | 'access-granted' | 'access-denied' | 'ownership';
+  kind: 'mention' | 'reply' | 'comment' | 'invite' | 'shared' | 'review_request' | 'review_approved' | 'review_changes' | 'review_merged' | 'access-request' | 'access-granted' | 'access-denied' | 'ownership';
   docId: string | null;
   threadId: string | null;
   workspaceId: string | null;
@@ -605,9 +625,12 @@ export function tallyVotes(votes: Iterable<VoteCounts>, nameOf: (id: string) => 
  * - PUT    /api/documents/:id/assets/:hash  (raw bytes, Content-Type) -> {}              (editors)
  * - GET    /api/documents/:id/assets/:hash                           -> the bytes
  * - GET    /api/documents/:id/threads                                -> Thread[]
- * - POST   /api/documents/:id/threads  {pageId, x, y, nodeId, body}  -> Thread (201)      (anyone who can open it, guests included)
+ * - POST   /api/documents/:id/threads  {pageId, x, y, nodeId, width?, height?, body} -> Thread (201) (anyone who can open it, guests included)
+ *                                      Both take ?start=<frame ID>, as /registers does, for someone who may open only the prototype.
+ * - GET    /api/documents/:id/notify                                 -> NotifySetting
+ * - PUT    /api/documents/:id/notify   {level}                       -> NotifySetting
  * - POST   /api/threads/:id/comments   {body}                        -> Thread
- * - PATCH  /api/threads/:id            {resolved?, x?, y?}           -> Thread
+ * - PATCH  /api/threads/:id            {resolved?, x?, y?, nodeId?, width?, height?} -> Thread (width and height null: a pin again)
  * - DELETE /api/threads/:id                                          -> {}                 (its author, or an owner/editor)
  * - PATCH  /api/comments/:id           {body}                        -> Thread             (its author)
  * - DELETE /api/comments/:id                                         -> Thread | {}        (its author; the last one removes the thread)

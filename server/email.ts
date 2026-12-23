@@ -66,6 +66,9 @@ export const VERIFY_EMAILS_PER_ADDRESS = 5;
 /** Mention emails one person may be sent about one file in a window; the notifications in the app still come. */
 export const MENTION_EMAILS_PER_DOC = 10;
 
+/** Emails about comments that do not mention them one person may be sent about one file in a window; the notifications in the app still come. */
+export const COMMENT_EMAILS_PER_DOC = 10;
+
 /** Emails about its review one person may be sent about one branch in a window; the notifications in the app still come. */
 export const REVIEW_EMAILS_PER_DOC = 10;
 
@@ -135,6 +138,7 @@ export class EmailService {
   private readonly verifyRecipients: RateLimiter;
   private readonly mentionMails: RateLimiter;
   private readonly reviewMails: RateLimiter;
+  private readonly commentMails: RateLimiter;
   private readonly unsubscribe: () => void;
 
   constructor(options: EmailServiceOptions) {
@@ -149,6 +153,7 @@ export class EmailService {
     this.inviteRecipients = new RateLimiter(INVITE_EMAILS_PER_ADDRESS, DAY_MS);
     this.verifyRecipients = new RateLimiter(VERIFY_EMAILS_PER_ADDRESS, DAY_MS);
     this.mentionMails = new RateLimiter(MENTION_EMAILS_PER_DOC, options.limits.windowMs);
+    this.commentMails = new RateLimiter(COMMENT_EMAILS_PER_DOC, options.limits.windowMs);
     this.reviewMails = new RateLimiter(REVIEW_EMAILS_PER_DOC, options.limits.windowMs);
     this.unsubscribe = this.mailer ? this.store.onNotify((note) => (this.mentioned(note), this.reviewed(note))) : () => undefined;
     if (!this.mailer) this.takeUpWaiting();
@@ -373,10 +378,14 @@ export class EmailService {
     return { user, doc };
   }
 
-  /** A mention in a comment, emailed to the person's confirmed address unless they turned it off. */
+  /** A comment someone is told of: a mention, or what they chose to be told of the file, emailed to the person's confirmed address unless they turned it off. */
   private mentioned(note: NotificationEvent): void {
-    const target = this.mailer && note.kind === 'mention' ? this.mailable(note, this.mentionMails) : null;
-    if (!this.mailer || !target) return;
+    if (!this.mailer || (note.kind !== 'mention' && note.kind !== 'reply' && note.kind !== 'comment')) return;
+    const mention = note.kind === 'mention';
+    // Answers and other comments are emailed only to those who chose what to be told of the file: everyone else goes on getting mentions alone.
+    if (!mention && !(note.where.docId && this.store.notifySetting(note.where.docId, note.recipientId).chosen)) return;
+    const target = this.mailable(note, mention ? this.mentionMails : this.commentMails);
+    if (!target) return;
     const { user, doc } = target;
     const author = this.store.ref(note.from.id, note.from.guest).name;
     const url = note.where.threadId
@@ -385,10 +394,12 @@ export class EmailService {
     this.mailer.send(
       composeMessage(
         user.email,
-        `${author} mentioned you in “${doc.name}”`,
-        [`${author} mentioned you in a comment on “${doc.name}”:`, note.text],
+        mention ? `${author} mentioned you in “${doc.name}”` : note.kind === 'reply' ? `${author} replied in “${doc.name}”` : `${author} commented on “${doc.name}”`,
+        [mention ? `${author} mentioned you in a comment on “${doc.name}”:` : note.kind === 'reply' ? `${author} replied to a comment thread you take part in on “${doc.name}”:` : `${author} commented on “${doc.name}”:`, note.text],
         { label: 'Open the comment', url },
-        'You get this because someone mentioned you in Evora. To stop these emails, choose Email settings in your account menu.',
+        mention
+          ? 'You get this because someone mentioned you in Evora. To stop these emails, choose Email settings in your account menu.'
+          : 'You get this because of what you chose under “Notify me about” in the file’s Comments tab. Change it there, or stop all these emails under Email settings in your account menu.',
       ),
     );
   }
