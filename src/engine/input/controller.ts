@@ -114,7 +114,7 @@ import { gridHandleAt, type GridOverlayState } from './gridHandles';
 import type { GridDrop } from '../render/gridOverlay';
 import { dragGradientHandle, gradientHandleAt, type GradientHandle } from './gradientHandles';
 import { getSelectionFrame, handleCursor, hitHandle, pointInSelectionFrame, type SelectionFrame } from './selectionFrame';
-import { BoardTool } from './boardTool';
+import { BoardTool, editConnectorText } from './boardTool';
 import { VectorTool, type VectorOverlay } from './vectorTool';
 import { grabsRotationOrigin, rotationOriginFor, setRotationOrigin } from './rotationOrigin';
 
@@ -191,7 +191,8 @@ type ClickAction =
    * release because the browser moves keyboard focus to the canvas on the
    * press, which would immediately close an editor opened any earlier.
    */
-  | { kind: 'edit-text'; id: NodeId };
+  | { kind: 'edit-text'; id: NodeId }
+  | { kind: 'edit-connector'; id: NodeId };
 
 type Mode =
   | { kind: 'idle' }
@@ -703,7 +704,8 @@ export class InteractionController {
         else if (action.kind === 'deselect') state.setSelection(state.selection.filter((id) => id !== action.id));
         else if (action.kind === 'clear') state.setSelection([]);
         else if (action.kind === 'edit-text') state.setEditingText(action.id);
-        if (action.kind !== 'edit-text') for (const listener of canvasClickListeners) listener(this.store, this.toWorld(e), e);
+        else if (action.kind === 'edit-connector') editConnectorText(this.store, action.id, mode.startWorld);
+        if (action.kind !== 'edit-text' && action.kind !== 'edit-connector') for (const listener of canvasClickListeners) listener(this.store, this.toWorld(e), e);
         break;
       }
       case 'move':
@@ -1259,6 +1261,12 @@ export class InteractionController {
       if (item && written) {
         state.setSelection([item]);
         this.mode = { kind: 'press', startScreen: { x: e.x, y: e.y }, startWorld: world, onClick: { kind: 'edit-text', id: written.id } };
+        return;
+      }
+      // Double-clicking a connector writes on it, once the button is up: the text field would lose the keyboard to the press.
+      if (deeper && isConnector(state.doc.nodes[deeper])) {
+        state.setSelection([deeper]);
+        this.mode = { kind: 'press', startScreen: { x: e.x, y: e.y }, startWorld: world, onClick: { kind: 'edit-connector', id: deeper } };
         return;
       }
       // Double-clicking a vector that a single click already reaches opens it for editing its points.

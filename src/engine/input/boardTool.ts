@@ -1,12 +1,14 @@
 import {
   addBoardItem,
   addConnector,
+  addConnectorLabel,
   addNextItem,
   BOARD_COLORS,
   BOARD_SIDES,
   boardTextOf,
   connectableAt,
   connectorEnds,
+  connectorLabelOf,
   connectorPoints,
   connectorProps,
   containerAt,
@@ -14,6 +16,7 @@ import {
   getWorldBounds,
   isBoardItem,
   isConnector,
+  isConnectorLabel,
   isLayer,
   pageKindById,
   placeConnector,
@@ -21,10 +24,10 @@ import {
   SHAPE_SIZE,
   sidePoint,
   STICKY_SIZE,
-  type BoardItem,
   type BoardSide,
   type Document,
   type EndSpec,
+  type NewBoardItem,
   type NodeId,
   type Point,
 } from '../../core';
@@ -57,7 +60,7 @@ export interface BoardOverlay {
 }
 
 type Mode =
-  | { kind: 'item'; item: BoardItem; start: PointerInput }
+  | { kind: 'item'; item: NewBoardItem; start: PointerInput }
   | { kind: 'dot'; id: NodeId; side: BoardSide; start: PointerInput }
   | { kind: 'connect'; id: NodeId; base: Document; fixed: EndSpec; moving: 'start' | 'end'; label: string };
 
@@ -72,7 +75,7 @@ export interface BoardToolHost {
 export function connectDots(doc: Document, pageId: NodeId, selection: readonly NodeId[], viewport: Viewport): { id: NodeId; points: ConnectDot[] } | null {
   const id = selection.length === 1 ? (selection[0] as NodeId) : null;
   const node = id ? doc.nodes[id] : undefined;
-  if (!id || !isLayer(node) || node.locked || isConnector(node) || pageKindById(doc, pageId) !== 'WHITEBOARD') return null;
+  if (!id || !isLayer(node) || node.locked || isConnector(node) || isConnectorLabel(node) || pageKindById(doc, pageId) !== 'WHITEBOARD') return null;
   if (Math.min(node.width, node.height) * viewport.zoom < DOT_MIN_SIZE) return null;
   const box = getWorldBounds(doc, id);
   const center = worldToScreen(viewport, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
@@ -342,9 +345,26 @@ export class BoardTool {
   }
 }
 
-/** Starts writing in a sticky note or shape. Returns false for any other layer. */
+/** Starts writing on a connector: in what is on it already, or in something new, near a point of the page or in the middle. */
+export function editConnectorText(store: EditorStore, id: NodeId, near?: Point): boolean {
+  const state = store.getState();
+  const node = state.doc.nodes[id];
+  if (!isConnector(node) || state.readOnly || node.locked || node.sourceId !== null) return false;
+  const label = connectorLabelOf(state.doc, id);
+  if (label) return editBoardText(store, label);
+  const made = addConnectorLabel(state.doc, id, near);
+  if (!made) return false;
+  // The gesture stays open until the writing ends, so that making it and writing are one step to undo.
+  state.beginGesture();
+  state.updateGesture(() => made.doc, [made.id]);
+  store.getState().setEditingText(made.textId);
+  return true;
+}
+
+/** Starts writing in a sticky note or shape, or on a connector. Returns false for any other layer. */
 export function editBoardText(store: EditorStore, id: NodeId): boolean {
   const state = store.getState();
+  if (isConnector(state.doc.nodes[id])) return editConnectorText(store, id);
   const text = isBoardItem(state.doc.nodes[id]) ? boardTextOf(state.doc, id) : null;
   if (!text || state.readOnly) return false;
   state.setSelection([id]);

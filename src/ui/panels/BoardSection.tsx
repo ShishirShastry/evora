@@ -3,12 +3,13 @@ import { BoardColors, BoardShapes, ConnectorRoutes, shapeName } from '../compone
 import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { Section } from './panelParts';
 
-export const isBoardLayer = (layer: LayerNode): boolean => isBoardItem(layer) || isConnector(layer);
+export const isBoardLayer = (layer: LayerNode): boolean => (isBoardItem(layer) && layer.board.type !== 'LABEL') || isConnector(layer);
 
 /** What a layer made with a whiteboard tool is called, or null for any other layer. */
 export function boardLabel(layer: LayerNode): string | null {
   if (isConnector(layer)) return 'Connector';
   if (!isBoardItem(layer)) return null;
+  if (layer.board.type === 'LABEL') return 'Connector text';
   return layer.board.type === 'STICKY' ? 'Sticky note' : shapeName(layer.board.shape);
 }
 
@@ -21,7 +22,7 @@ function same<T>(values: readonly T[]): T | null {
 export function BoardSection({ layers }: { layers: LayerNode[] }) {
   const { store } = useEditorContext();
   const doc = useEditor((s) => s.doc);
-  const items = layers.filter(isBoardItem);
+  const items = layers.filter(isBoardItem).filter((item) => item.board.type !== 'LABEL');
   const shapes = items.flatMap((item) => (item.board.type === 'SHAPE' ? [{ id: item.id, shape: item.board.shape }] : []));
   const connectors = layers.filter(isConnector);
   const colorOf = (id: NodeId): number => {

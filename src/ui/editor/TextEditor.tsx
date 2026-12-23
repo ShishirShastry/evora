@@ -319,6 +319,17 @@ export function TextEditor({ id, onDone }: TextEditorProps) {
       if (isBoardItem(item)) {
         const was = session.original?.characters ?? '';
         const usual = boardItemLabel(item.board);
+        // Nothing written on a connector: there is nothing on it.
+        if (item.board.type === 'LABEL' && edited.characters.trim() === '') {
+          if (isNew) state.cancelGesture();
+          else {
+            ensureGesture();
+            const now = store.getState().doc;
+            store.getState().updateGesture(() => deleteNodes(now, [item.id]), []);
+            store.getState().commitGesture('Delete text');
+          }
+          return;
+        }
         if (edited.characters !== was && (item.name === usual || item.name === textLayerName(was))) {
           ensureGesture();
           const now = store.getState().doc;

@@ -1,14 +1,14 @@
-import type { BoardSide, Connector, ConnectorEnd } from '../document/boardTypes';
+import type { BoardItem, BoardSide, Connector, ConnectorEnd } from '../document/boardTypes';
 import { patchNode, setNodes } from '../document/mutate';
-import { isFrame, isLayer, isVector, type DesignNode, type Document, type LayerNode, type LayerPatch, type NodeId, type VectorNetwork, type VectorNode } from '../document/schema';
+import { isFrame, isLayer, isVector, type DesignNode, type Document, type FrameNode, type LayerNode, type LayerPatch, type NodeId, type VectorNetwork, type VectorNode } from '../document/schema';
 import { type Point, type Rect } from '../math/geometry';
-import { applyToPoint, applyToVector, invert, type Matrix } from '../math/matrix';
+import { applyToPoint, applyToVector, invert, multiply, type Matrix } from '../math/matrix';
 import { addLayer } from '../ops/nodes';
 import { nodesThat } from '../scene/facts';
 import { getAncestorIds, getChildIds, getDescendantIds, getPageIdOf, getWorldBounds, getWorldMatrix } from '../scene/tree';
 import { layersAtPoint } from '../scene/select';
 import { fitVectorNode } from '../vector/fit';
-import { mapNetwork } from '../vector/network';
+import { fractionNear, mapNetwork, pointAlong } from '../vector/network';
 import { facingSide, routeNetwork, sideDirection, type RouteEnd } from './route';
 
 /**
@@ -26,6 +26,16 @@ export type ConnectorNode = VectorNode & { connector: Connector };
 export function isConnector(node: DesignNode | undefined): node is ConnectorNode {
   return isVector(node) && node.connector !== undefined;
 }
+
+/** What is written on a connector: a frame round a text, kept on the connector's path here. */
+export type ConnectorLabelNode = FrameNode & { board: Extract<BoardItem, { type: 'LABEL' }> };
+
+export function isConnectorLabel(node: DesignNode | undefined): node is ConnectorLabelNode {
+  return isFrame(node) && node.board?.type === 'LABEL';
+}
+
+/** The ID of the first thing written on a connector: the same for two people who start writing on it at the same moment, so that it is one text and not two. */
+export const connectorLabelId = (connectorId: NodeId): NodeId => `${connectorId}-label`;
 
 /** Where the middle of a side of a layer is on the page. */
 export function sidePoint(doc: Document, id: NodeId, side: BoardSide): Point {
@@ -91,8 +101,9 @@ interface Obstacle {
   within: readonly NodeId[];
 }
 
-/** Whether a layer is something to go round. Lines and strokes drawn by hand are not: their boxes are mostly empty. */
+/** Whether a layer is something to go round. Lines and strokes drawn by hand are not: their boxes are mostly empty. Nor is what is written on a connector. */
 function isObstacle(node: LayerNode): boolean {
+  if (isConnectorLabel(node)) return false;
   if (node.type === 'LINE' || node.type === 'SLICE' || node.isMask) return false;
   return !isVector(node) || (node.connector === undefined && node.fills.some((fill) => fill.visible));
 }
@@ -213,7 +224,61 @@ export function settleConnectors(previous: Document, doc: Document, underWay = f
     const next = drawn(doc, node, start ?? points[0], end ?? points[1], obstacles);
     if (next !== node) changes[id] = next;
   }
-  return setNodes(doc, changes);
+  return settleLabels(previous, doc, setNodes(doc, changes));
+}
+
+/** In an instance what is written on a connector is where its component has it. */
+const ownLabel = (node: DesignNode): boolean => isConnectorLabel(node) && node.sourceId === null;
+
+/**
+ * Puts what is written on connectors on their paths, after an edit took the
+ * document from `previous` to `edited` and the paths were drawn in `doc`. One
+ * that was moved itself stays as near as its path allows; one whose connector
+ * was deleted goes with it.
+ */
+function settleLabels(previous: Document, edited: Document, doc: Document): Document {
+  const changes: Record<NodeId, DesignNode | null> = {};
+  for (const id of nodesThat(doc.nodes, 'connector labels', ownLabel)) {
+    const node = doc.nodes[id];
+    if (!isConnectorLabel(node)) continue;
+    const was = previous.nodes[id];
+    let { of, at } = node.board;
+    if (isConnectorLabel(was) && was.sourceId !== null) of = detachedEnd(previous, doc, id, { nodeId: of, side: 'AUTO' })?.nodeId ?? of;
+    const connector = doc.nodes[of];
+    if (!isConnector(connector)) {
+      // Deleted here, or by someone else while this was being written. Any other without a connector is left as a text.
+      if (isConnector(previous.nodes[of]) || id === connectorLabelId(of)) for (const each of [id, ...getDescendantIds(doc, id)]) changes[each] = null;
+      continue;
+    }
+    const matrix = getWorldMatrix(doc, of);
+    const moved = isConnectorLabel(was) && was.parentId === node.parentId && (was.x !== node.x || was.y !== node.y) && previous.nodes[of] === edited.nodes[of];
+    if (moved) {
+      const center = applyToPoint(getWorldMatrix(doc, node.parentId), { x: node.x + node.width / 2, y: node.y + node.height / 2 });
+      at = Math.round(fractionNear(connector.network, applyToPoint(invert(matrix), center)) * 10000) / 10000;
+    }
+    const point = applyToPoint(multiply(invert(getWorldMatrix(doc, connector.parentId)), matrix), pointAlong(connector.network, at));
+    const x = point.x - node.width / 2;
+    const y = point.y - node.height / 2;
+    const placed = node.parentId === connector.parentId && node.rotation === 0 && Math.abs(x - node.x) < SAME && Math.abs(y - node.y) < SAME;
+    if (placed && at === node.board.at && of === node.board.of) continue;
+    changes[id] = { ...node, x, y, rotation: 0, parentId: connector.parentId, board: { type: 'LABEL', of, at } };
+  }
+  return Object.keys(changes).length > 0 ? setNodes(doc, changes) : doc;
+}
+
+/** The layer with what is written on a connector, if anything is. */
+export function connectorLabelOf(doc: Document, connectorId: NodeId): NodeId | null {
+  for (const id of nodesThat(doc.nodes, 'connector labels', ownLabel)) {
+    const node = doc.nodes[id];
+    if (isConnectorLabel(node) && node.board.of === connectorId) return id;
+  }
+  return null;
+}
+
+/** Layers, and with each connector among them what is written on it. */
+export function withLabels(doc: Document, ids: readonly NodeId[]): readonly NodeId[] {
+  const labels = ids.filter((id) => isConnector(doc.nodes[id])).flatMap((id) => connectorLabelOf(doc, id) ?? []).filter((id) => !ids.includes(id));
+  return labels.length > 0 ? [...ids, ...labels] : ids;
 }
 
 /** Adds a connector between two ends, on top of what is in `parentId`. */
@@ -238,13 +303,20 @@ export function connectorEnds(doc: Document, id: NodeId): [EndSpec, EndSpec] | n
 
 /**
  * After layers were copied: a copied connector joins the copies of the layers
- * it joined, and is loose where a layer was not copied with it. `copies` maps
- * each layer to its copy.
+ * it joined, and is loose where a layer was not copied with it. What was
+ * written on a connector is on its copy, or an ordinary text without one.
+ * `copies` maps each layer to its copy.
  */
 export function relinkConnectors(doc: Document, copies: ReadonlyMap<NodeId, NodeId>): Document {
   let next = doc;
   for (const id of copies.values()) {
     const node = next.nodes[id];
+    if (isConnectorLabel(node)) {
+      const of = copies.get(node.board.of);
+      const { board, ...plain } = node;
+      next = setNodes(next, { [id]: of ? { ...node, board: { ...board, of } } : plain });
+      continue;
+    }
     if (!isConnector(node)) continue;
     const linked = (end: ConnectorEnd | null): ConnectorEnd | null => {
       const nodeId = end ? copies.get(end.nodeId) : undefined;
@@ -257,14 +329,14 @@ export function relinkConnectors(doc: Document, copies: ReadonlyMap<NodeId, Node
 
 /**
  * The layer a connector's end would be fastened to at a point: the outermost
- * one there, looking through sections, past other connectors and past
- * whatever holds the connector itself.
+ * one there, looking through sections, past other connectors and what is
+ * written on them, and past whatever holds the connector itself.
  */
 export function connectableAt(doc: Document, pageId: NodeId, point: Point, tolerance: number, connectorId: NodeId | null): NodeId | null {
   const around = new Set(connectorId ? [connectorId, ...getAncestorIds(doc, connectorId)] : []);
   for (const id of layersAtPoint(doc, pageId, point, tolerance)) {
     const node = doc.nodes[id];
-    if (isConnector(node) || (isFrame(node) && node.kind === 'SECTION') || around.has(id)) continue;
+    if (isConnector(node) || [id, ...getAncestorIds(doc, id)].some((each) => isConnectorLabel(doc.nodes[each])) || (isFrame(node) && node.kind === 'SECTION') || around.has(id)) continue;
     return id;
   }
   return null;

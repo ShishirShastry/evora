@@ -10,7 +10,11 @@ export type BoardShape = 'RECTANGLE' | 'ROUNDED' | 'ELLIPSE' | 'DIAMOND';
 export const BOARD_SHAPES: readonly BoardShape[] = ['RECTANGLE', 'ROUNDED', 'ELLIPSE', 'DIAMOND'];
 
 /** On a frame: that it is a sticky note, or a shape with text in it. It is picked, moved and written in as one thing. */
-export type BoardItem = { type: 'STICKY' } | { type: 'SHAPE'; shape: BoardShape };
+export type BoardItem =
+  | { type: 'STICKY' }
+  | { type: 'SHAPE'; shape: BoardShape }
+  /** What is written on a connector: `at` is how far along its path, from 0 to 1. */
+  | { type: 'LABEL'; of: string; at: number };
 
 export type BoardSide = 'TOP' | 'RIGHT' | 'BOTTOM' | 'LEFT';
 export const BOARD_SIDES: readonly BoardSide[] = ['TOP', 'RIGHT', 'BOTTOM', 'LEFT'];
@@ -43,6 +47,9 @@ export function boardItemOf(value: unknown): BoardItem | null {
   if (!isObject(value)) return null;
   if (value.type === 'STICKY') return { type: 'STICKY' };
   if (value.type === 'SHAPE') return { type: 'SHAPE', shape: has(BOARD_SHAPES, value.shape) ? value.shape : 'RECTANGLE' };
+  if (value.type === 'LABEL' && typeof value.of === 'string' && value.of) {
+    return { type: 'LABEL', of: value.of, at: typeof value.at === 'number' && Number.isFinite(value.at) ? Math.min(1, Math.max(0, value.at)) : 0.5 };
+  }
   return null;
 }
 

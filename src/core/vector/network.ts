@@ -360,6 +360,54 @@ export function nearestSegment(network: VectorNetwork, p: Point): { segment: num
   return best;
 }
 
+/** Each segment as short straight stretches, with how long they are together. */
+function stretches(network: VectorNetwork): { points: Point[]; length: number } {
+  const points: Point[] = [];
+  let length = 0;
+  for (let index = 0; index < network.segments.length; index++) {
+    const curve = segmentCubic(network, index);
+    const steps = isStraight(curve) ? 1 : 32;
+    for (let i = points.length === 0 ? 0 : 1; i <= steps; i++) {
+      const p = i === steps ? curve.p3 : cubicAt(curve, i / steps);
+      const before = points[points.length - 1];
+      if (before) length += Math.hypot(p.x - before.x, p.y - before.y);
+      points.push(p);
+    }
+  }
+  return { points, length };
+}
+
+/** The point a fraction (0 to 1) of the way along a network that is one path, its segments in order. */
+export function pointAlong(network: VectorNetwork, fraction: number): Point {
+  const { points, length } = stretches(network);
+  let left = length * fraction;
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]] as [Point, Point];
+    const step = Math.hypot(b.x - a.x, b.y - a.y);
+    if (left <= step && step > 0) return { x: a.x + ((b.x - a.x) * left) / step, y: a.y + ((b.y - a.y) * left) / step };
+    left -= step;
+  }
+  const last = points[points.length - 1] ?? network.vertices[0];
+  return last ? { x: last.x, y: last.y } : { x: 0, y: 0 };
+}
+
+/** How far along such a network, from 0 to 1, the point of it nearest to `p` is. */
+export function fractionNear(network: VectorNetwork, p: Point): number {
+  const { points, length } = stretches(network);
+  if (length === 0) return 0;
+  let best = { away: Infinity, along: 0 };
+  let along = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]] as [Point, Point];
+    const step = Math.hypot(b.x - a.x, b.y - a.y);
+    const t = step === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (step * step)));
+    const away = Math.hypot(a.x + (b.x - a.x) * t - p.x, a.y + (b.y - a.y) * t - p.y);
+    if (away < best.away) best = { away, along: along + step * t };
+    along += step;
+  }
+  return best.along / length;
+}
+
 /** Applies a map to every point of a network. `map` must be affine (translate, scale, rotate, skew) for curves to stay exact. */
 export function mapNetwork(network: VectorNetwork, map: (p: Point) => Point): VectorNetwork {
   const vertices = network.vertices.map((vertex) => ({ ...vertex, ...map(vertex) }));

@@ -1,13 +1,17 @@
 import type { BoardItem, BoardShape, BoardSide, Connector, ConnectorRoute } from '../document/boardTypes';
 import { createLayer, solidPaint } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
-import { isFrame, isText, type DesignNode, type Document, type FrameNode, type LayerPatch, type LayerType, type NodeId, type RGB, type TextNode } from '../document/schema';
-import { rectsIntersect, type Rect } from '../math/geometry';
+import { isFrame, isPage, isText, type DesignNode, type Document, type FrameNode, type LayerPatch, type LayerType, type NodeId, type RGB, type TextNode } from '../document/schema';
+import { createId } from '../ids';
+import { rectsIntersect, type Point, type Rect } from '../math/geometry';
 import { applyToPoint, invert } from '../math/matrix';
 import { addLayer, duplicateNodes } from '../ops/nodes';
+import { insertionKeys } from '../ops/ordering';
+import { freshKeys } from '../order';
 import { moveNodesBy } from '../ops/transform';
-import { getAncestorIds, getChildIds, getWorldBounds, getWorldMatrix } from '../scene/tree';
-import { addConnector, isConnector } from './connectors';
+import { getAncestorIds, getChildIds, getPageIdOf, getWorldBounds, getWorldMatrix } from '../scene/tree';
+import { fractionNear } from '../vector/network';
+import { addConnector, connectorLabelId, isConnector } from './connectors';
 
 /**
  * Sticky notes and shapes with text. Each is a frame that lays out one text
@@ -23,7 +27,7 @@ export function isBoardItem(node: DesignNode | undefined): node is BoardItemNode
 
 /** What a sticky note or shape is called until something is written on it. */
 export function boardItemLabel(item: BoardItem): string {
-  return item.type === 'STICKY' ? 'Sticky note' : SHAPE_LABELS[item.shape];
+  return item.type === 'STICKY' ? 'Sticky note' : item.type === 'LABEL' ? 'Connector text' : SHAPE_LABELS[item.shape];
 }
 
 export interface BoardColor {
@@ -85,15 +89,18 @@ function outlineOf(shape: BoardShape): { type: LayerType; props: LayerPatch } {
   }
 }
 
+/** What is put on a board by itself. (What is written on a connector is made by `addConnectorLabel`.) */
+export type NewBoardItem = Exclude<BoardItem, { type: 'LABEL' }>;
+
 /** Room round the text: an ellipse and a diamond have less of it in their corners. */
-function paddingOf(item: BoardItem, width: number): LayerPatch {
+function paddingOf(item: NewBoardItem, width: number): LayerPatch {
   const side = item.type === 'STICKY' ? 20 : item.shape === 'DIAMOND' ? Math.round(width / 4) : item.shape === 'ELLIPSE' ? Math.round(width / 7) : 12;
   const top = item.type === 'STICKY' ? 20 : 8;
   return { paddingLeft: side, paddingRight: side, paddingTop: top, paddingBottom: top };
 }
 
 /** Adds a sticky note or a shape over `rect`, given on the page, on top of what is in `parentId`. */
-export function addBoardItem(doc: Document, parentId: NodeId, item: BoardItem, rect: Rect, look: BoardColor): { doc: Document; id: NodeId; textId: NodeId } {
+export function addBoardItem(doc: Document, parentId: NodeId, item: NewBoardItem, rect: Rect, look: BoardColor): { doc: Document; id: NodeId; textId: NodeId } {
   const at = applyToPoint(invert(getWorldMatrix(doc, parentId)), rect);
   const sticky = item.type === 'STICKY';
   const frame = addLayer(doc, 'FRAME', parentId, {
@@ -150,7 +157,53 @@ function outlineProps(size: { width: number; height: number }, props: LayerPatch
   };
 }
 
-/** The text of a sticky note or shape. */
+/** How near the middle of a connector writing is put right in the middle. */
+const MIDDLE = 0.12;
+
+/** Something to write on a connector, with nothing in it yet: at a point of the page, or in the middle of its path. */
+export function addConnectorLabel(doc: Document, connectorId: NodeId, near?: Point): { doc: Document; id: NodeId; textId: NodeId } | null {
+  const connector = doc.nodes[connectorId];
+  const pageId = getPageIdOf(doc, connectorId);
+  const page = doc.nodes[pageId ?? ''];
+  if (!isConnector(connector) || !isPage(page)) return null;
+  const clicked = near ? fractionNear(connector.network, applyToPoint(invert(getWorldMatrix(doc, connectorId)), near)) : 0.5;
+  const at = Math.abs(clicked - 0.5) < MIDDLE ? 0.5 : clicked;
+  const first = connectorLabelId(connectorId);
+  const id = doc.nodes[first] ? createId() : first;
+  const textId = `${id}-text`;
+  // Over the connector and everything it was put over.
+  const siblings = getChildIds(doc, connector.parentId);
+  const { keys, rekeyed } = insertionKeys(doc, connector.parentId, siblings.length, 1);
+  const frame = createLayer('FRAME', connector.parentId, keys[0] as string, {
+    name: 'Connector text',
+    board: { type: 'LABEL', of: connectorId, at },
+    // Of the page's colour, so that the line does not run through the writing.
+    fills: [solidPaint({ ...page.backgroundColor })],
+    clipsContent: false,
+    cornerRadius: 4,
+    layoutMode: 'VERTICAL',
+    primaryAxisAlignItems: 'CENTER',
+    counterAxisAlignItems: 'CENTER',
+    layoutSizingHorizontal: 'HUG',
+    layoutSizingVertical: 'HUG',
+    paddingLeft: 6,
+    paddingRight: 6,
+    paddingTop: 2,
+    paddingBottom: 2,
+  });
+  const text = createLayer('TEXT', id, freshKeys(1)[0] as string, {
+    name: 'Text',
+    characters: '',
+    fontSize: 14,
+    fills: [solidPaint(BOARD_INK)],
+    textAlign: 'CENTER',
+    textAutoResize: 'WIDTH_AND_HEIGHT',
+  });
+  const made = setNodes(patchNodes(doc, rekeyed), { [id]: { ...frame, id }, [textId]: { ...text, id: textId } });
+  return { doc: made, id, textId };
+}
+
+/** The text of a sticky note, a shape or a connector's writing. */
 export function boardTextOf(doc: Document, id: NodeId): TextNode | null {
   for (const childId of getChildIds(doc, id)) {
     const child = doc.nodes[childId];
@@ -172,7 +225,7 @@ function outlineId(doc: Document, id: NodeId): NodeId | null {
 /** The fill of a sticky note or shape, for showing which colour is chosen. */
 export function boardFillOf(doc: Document, id: NodeId): RGB | null {
   const node = doc.nodes[id];
-  if (!isBoardItem(node)) return null;
+  if (!isBoardItem(node) || node.board.type === 'LABEL') return null;
   const from = node.board.type === 'STICKY' ? node : doc.nodes[outlineId(doc, id) ?? ''];
   const paint = from && from.type !== 'PAGE' ? from.fills.find((fill) => fill.visible) : undefined;
   return paint?.type === 'SOLID' ? paint.color : null;
@@ -182,7 +235,7 @@ export function setBoardColor(doc: Document, ids: readonly NodeId[], look: Board
   const patches: Record<NodeId, LayerPatch> = {};
   for (const id of ids) {
     const node = doc.nodes[id];
-    if (!isBoardItem(node)) continue;
+    if (!isBoardItem(node) || node.board.type === 'LABEL') continue;
     if (node.board.type === 'STICKY') patches[id] = { fills: [solidPaint(look.fill)] };
     else {
       const outline = outlineId(doc, id);
@@ -199,7 +252,7 @@ export function setBoardShape(doc: Document, ids: readonly NodeId[], shape: Boar
     const node = next.nodes[id];
     if (!isBoardItem(node) || node.board.type !== 'SHAPE' || node.board.shape === shape) continue;
     const old = next.nodes[outlineId(next, id) ?? ''];
-    const item: BoardItem = { type: 'SHAPE', shape };
+    const item: NewBoardItem = { type: 'SHAPE', shape };
     // Still called after its old shape: called after the new one.
     const renamed = node.name === SHAPE_LABELS[node.board.shape] ? { name: SHAPE_LABELS[shape] } : {};
     next = patchNodes(next, { [id]: { board: item, ...paddingOf(item, node.width), ...renamed } });
@@ -227,7 +280,7 @@ export const NEXT_GAP = 80;
 /** Another sticky note or shape like this one, with nothing written in it, on a side of it and joined to it. */
 export function addNextItem(doc: Document, pageId: NodeId, id: NodeId, side: BoardSide, route: ConnectorRoute): { doc: Document; id: NodeId; textId: NodeId } | null {
   const node = doc.nodes[id];
-  if (!isBoardItem(node)) return null;
+  if (!isBoardItem(node) || node.board.type === 'LABEL') return null;
   const copied = duplicateNodes(doc, [id]);
   const madeId = copied.ids[0];
   const text = madeId ? boardTextOf(copied.doc, madeId) : null;
