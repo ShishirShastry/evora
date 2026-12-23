@@ -668,7 +668,6 @@ describe('reading files laid out as Figma’s', () => {
       [
         'Flipped components and instances (shown unflipped): 1',
         'Layers of the kind “CONNECTOR” (kept as vectors of their outline): 1',
-        'Layers of the kind “STICKY” (kept as frames): 1',
         'Video fills whose videos are not in the file (shown as their first frame): 1',
       ].sort(),
     );

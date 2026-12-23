@@ -1,4 +1,4 @@
-import { CONNECTORS } from '../board/connectors';
+import { CONNECTOR_LABELS, CONNECTORS } from '../board/connectors';
 import { mirrorsAhead } from '../components/instances';
 import { idsOf } from '../document/changes';
 import type { Document, NodeId } from '../document/schema';
@@ -62,7 +62,7 @@ export function settleAhead(doc: Document, measurer: TextMeasurer, tests: readon
 
 function* passesAhead(doc: Document, measurer: TextMeasurer, tests: readonly NodeTest[]): Generator<void, void> {
   yield* factsAhead(doc.nodes);
-  yield* nodesThatAhead(doc.nodes, [CONNECTORS, FOLLOWING_TIMELINES, LETTERED, ...tests]);
+  yield* nodesThatAhead(doc.nodes, [CONNECTORS, CONNECTOR_LABELS, FOLLOWING_TIMELINES, LETTERED, ...tests]);
   yield* tokensAhead(doc);
   yield* rangeTokensAhead(doc);
   yield* mirrorsAhead(doc);

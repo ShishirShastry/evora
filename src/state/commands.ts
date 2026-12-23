@@ -1923,7 +1923,7 @@ export const COMMANDS: readonly Command[] = [
     keys: [{ code: 'Enter' }, { code: 'NumpadEnter' }],
     enabled: (state) =>
       croppedPaint(state.doc, state.paintEdit) !== null ||
-      (state.selection.length === 1 && state.doc.nodes[state.selection[0] as NodeId]?.type === 'TEXT') ||
+      (state.selection.length === 1 && (state.doc.nodes[state.selection[0] as NodeId]?.type === 'TEXT' || isConnector(state.doc.nodes[state.selection[0] as NodeId]))) ||
       state.vectorEdit !== null ||
       editableVectors(state) !== null ||
       hasSelectableChildren(state.doc, state.selection),

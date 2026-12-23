@@ -19,7 +19,7 @@ import { DESIGN_IMPORT_ACCEPT } from '../core/formats';
 export type ImportedKind = 'evora' | 'sketch' | 'fig' | 'pdf' | 'design';
 
 /** What the file picker offers. */
-export const IMPORT_ACCEPT = [FILE_EXTENSION, ...LEGACY_FILE_EXTENSIONS, '.sketch', '.fig', '.pdf', 'application/pdf', 'application/json', ...DESIGN_IMPORT_ACCEPT].join(',');
+export const IMPORT_ACCEPT = [FILE_EXTENSION, ...LEGACY_FILE_EXTENSIONS, '.sketch', '.fig', '.jam', '.pdf', 'application/pdf', 'application/json', ...DESIGN_IMPORT_ACCEPT].join(',');
 
 /** The title of the dialog that lists what could not be brought over. */
 export const IMPORT_TITLES: Record<ImportedKind, string> = { evora: 'File opened', sketch: 'Sketch file opened', fig: 'Figma file opened', pdf: 'PDF opened', design: 'File opened' };

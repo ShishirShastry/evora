@@ -69,9 +69,9 @@ export async function showOpenDialog(window: BrowserWindow | null): Promise<stri
     title: 'Open',
     properties: ['openFile'],
     filters: [
-      { name: 'All design files', extensions: ['evora', 'opendesign', 'fig', 'sketch', 'svg', 'pdf', ...DESIGN_FILE_EXTENSIONS] },
+      { name: 'All design files', extensions: ['evora', 'opendesign', 'fig', 'jam', 'sketch', 'svg', 'pdf', ...DESIGN_FILE_EXTENSIONS] },
       { name: 'Evora files', extensions: ['evora', 'opendesign'] },
-      { name: 'Figma files', extensions: ['fig'] },
+      { name: 'Figma files', extensions: ['fig', 'jam'] },
       { name: 'Sketch files', extensions: ['sketch'] },
       { name: 'SVG files', extensions: ['svg'] },
       { name: 'PDF files', extensions: ['pdf'] },

@@ -12,7 +12,7 @@ import {
 } from '../document/schema';
 import { createId } from '../ids';
 import { getChildIds, getDescendantIds, sortByPaintOrder, topLevelIds } from '../scene/tree';
-import { relinkConnectors } from '../board/connectors';
+import { relinkConnectors, withLabels } from '../board/connectors';
 import { insertionKeys, topIndex } from './ordering';
 
 /**
@@ -85,7 +85,7 @@ export function duplicateNodes(doc: Document, ids: readonly NodeId[]): { doc: Do
   let next = doc;
   const created: NodeId[] = [];
   const copies = new Map<NodeId, NodeId>();
-  for (const id of sortByPaintOrder(doc, topLevelIds(doc, ids))) {
+  for (const id of sortByPaintOrder(doc, topLevelIds(doc, withLabels(doc, ids)))) {
     const original = next.nodes[id];
     if (!isLayer(original)) continue;
     const clones = cloneSubtree(next, id, copies);

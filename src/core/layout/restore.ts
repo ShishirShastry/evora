@@ -24,17 +24,24 @@ const MAX_ROUNDS = 8;
  * Auto Layout frame laid out. These depend on each other (a frame hugs a
  * group that holds a text), so they are repeated until nothing changes. The
  * editor store runs this after every change, which is why a layout follows
- * what is typed, removed or resized in the same undo step.
+ * what is typed, removed or resized in the same undo step. `underWay` says that
+ * more steps of the same edit follow, and `restoreAtEnd` after the last.
  */
-export function restoreLayout(previous: Document, next: Document, measurer: TextMeasurer, all = false): Document {
+export function restoreLayout(previous: Document, next: Document, measurer: TextMeasurer, all = false, underWay = false): Document {
   if (!all && previous !== next) finishAhead(previous, measurer);
-  return throughVersions(() => restore(previous, next, measurer, all));
+  return throughVersions(() => restore(previous, next, measurer, all, underWay));
+}
+
+/** The last of it, left for when a drag or other edit in steps (`underWay`) ends: connectors go round what was dropped between their layers. */
+export function restoreAtEnd(previous: Document, doc: Document): Document {
+  const joined = settleConnectors(previous, doc);
+  return joined === doc ? doc : normalizeGroups(joined);
 }
 
 /** From this many nodes, what a layout of all of a document finds is remembered for the document an edit was made to. */
 const LARGE = 2000;
 
-function restore(previous: Document, next: Document, measurer: TextMeasurer, all: boolean): Document {
+function restore(previous: Document, next: Document, measurer: TextMeasurer, all: boolean, underWay: boolean): Document {
   // Instances first: what was changed in one becomes its override, and every instance gets its component's layers.
   // Styles and variables before that: their values are written into the layers that use them, and a layer whose
   // styled or bound property the edit changed is taken off the style or variable.
@@ -66,7 +73,7 @@ function restore(previous: Document, next: Document, measurer: TextMeasurer, all
     doc = fitted;
   }
   // When every layer is where it stays: the connectors of whiteboards are drawn to the layers they join.
-  const joined = settleConnectors(previous, doc);
+  const joined = settleConnectors(previous, doc, underWay);
   if (joined !== doc) doc = normalizeGroups(joined);
   // Timelines last: an animation style moves a layer from where it now is.
   return applyMotionTokens(previous, doc);

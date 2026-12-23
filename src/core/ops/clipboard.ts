@@ -23,7 +23,7 @@ import {
   sortByPaintOrder,
   topLevelIds,
 } from '../scene/tree';
-import { relinkConnectors } from '../board/connectors';
+import { relinkConnectors, withLabels } from '../board/connectors';
 import { insertionKeys, topIndex } from './ordering';
 import { placementInParent, worldCenterOf } from './transform';
 
@@ -47,7 +47,7 @@ export interface ClipboardPayload {
 
 /** Captures layers (with their contents) so they can be pasted later, possibly into another file. */
 export function copyNodes(doc: Document, ids: readonly NodeId[]): ClipboardPayload | null {
-  const top = sortByPaintOrder(doc, topLevelIds(doc, ids)).filter((id) => isLayer(doc.nodes[id]));
+  const top = sortByPaintOrder(doc, topLevelIds(doc, withLabels(doc, ids))).filter((id) => isLayer(doc.nodes[id]));
   if (top.length === 0) return null;
   const roots: ClipboardRoot[] = top.map((id) => {
     const root = doc.nodes[id] as LayerNode;

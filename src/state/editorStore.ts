@@ -14,6 +14,7 @@ import {
   pageKindOf,
   patchNode,
   refitDocument,
+  restoreAtEnd,
   restoreLayout,
   settleSlides,
   type AssetInfo,
@@ -29,7 +30,7 @@ import type { Theme } from '../persistence/prefs';
 import { editPosed } from './motionPose';
 import { rebaseHistory, textContentOf } from './remoteHistory';
 
-export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder' | 'sticky' | 'boardShape' | 'connector' | 'arrow' | 'bucket' | 'eraser' | 'cut';
+export type ToolId = 'move' | 'hand' | 'frame' | 'slice' | 'rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'text' | 'pen' | 'pencil' | 'scale' | 'brush' | 'shapeBuilder' | 'sticky' | 'boardShape' | 'connector' | 'stamp' | 'arrow' | 'bucket' | 'eraser' | 'cut';
 
 /** Point-level editing of one vector layer: which layer, and which of its points are selected. */
 /** A fill or stroke that is being edited on the canvas: which layer's, and which of its paints. */
@@ -377,7 +378,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
   const measurer = options.measurer ?? approximateMeasurer;
   /** Restores what follows from content: text sizes, vector boxes, group bounds and every Auto Layout frame. */
   // After layout, a layer that was handed to developers and has been edited since is marked as changed.
-  const normalize = (previous: Document, next: Document): Document => markChanged(previous, restoreLayout(previous, next, measurer));
+  const normalize = (previous: Document, next: Document, underWay = false): Document => markChanged(previous, restoreLayout(previous, next, measurer, false, underWay));
   /** As `normalize`, for a finished edit: the slides of a slides page also lie where the deck's order puts them. */
   const settle = (previous: Document, next: Document): Document => arrangeSlides(normalize(previous, next));
 
@@ -489,7 +490,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         if (!state.gesture) return;
         // Tools often work a step out from the document as the gesture found it: what others changed since is carried into it.
         const worked = editPosed(state.gesture.doc, state.selection, fn);
-        const next = normalize(state.gesture.doc, state.gesture.remote ? carryPatches(worked, state.gesture.remote, state.editingTextId) : worked);
+        const next = normalize(state.gesture.doc, state.gesture.remote ? carryPatches(worked, state.gesture.remote, state.editingTextId) : worked, true);
         const selection = select ? sanitizeSelection(next, state.pageId, select) : sanitizeSelection(next, state.pageId, state.selection);
         if (next === state.doc && sameIds(selection, state.selection)) return;
         set({ doc: next, selection, ...keepEdits(next, selection, state) });
@@ -499,7 +500,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         const state = get();
         if (!state.gesture) return;
         // A slide dragged on the canvas takes the place in the deck it was dropped at.
-        const next = settleSlides(state.gesture.doc, state.doc);
+        const next = settleSlides(state.gesture.doc, restoreAtEnd(state.gesture.doc, state.doc));
         const patch = diffDocuments(state.gesture.doc, next);
         if (!patch) {
           set({ gesture: null, doc: next });
@@ -605,7 +606,7 @@ export function createEditorStore(doc: Document, session?: Partial<SessionState>
         if (state.gesture) get().cancelGesture();
         // The whiteboard's tools stay with whiteboards.
         const tool = get().tool;
-        const boardOnly = tool === 'sticky' || tool === 'boardShape' || tool === 'connector';
+        const boardOnly = tool === 'sticky' || tool === 'boardShape' || tool === 'connector' || tool === 'stamp';
         set({ renamingId: null, ...(boardOnly && pageKindOf(target) !== 'WHITEBOARD' ? { tool: 'move' as const } : {}), ...withPage(get(), get().doc, pageId, []) });
       },
 

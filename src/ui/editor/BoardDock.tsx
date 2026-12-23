@@ -1,11 +1,14 @@
+import { useEffect, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { boardSettings } from '../../state/boardSettings';
 import { getCommand, type Command } from '../../state/commands';
 import type { ToolId } from '../../state/editorStore';
 import { CommentToolButton, useReadOnly } from '../collab/EditorChrome';
+import { useAccount, useGuest } from '../collab/hooks';
 import { BoardButtons } from '../board/BoardPanels';
+import { TemplateOffer, TemplatesButton } from '../board/BoardTemplates';
 import { useCollab, useCollabState } from '../collab/CollabContext';
-import { BoardColors, BoardShapes, ConnectorRoutes, shapeIcon } from '../components/BoardOptions';
+import { BoardColors, BoardShapes, BoardStamps, ConnectorRoutes, ShapeIcon } from '../components/BoardOptions';
 import { Icon, type IconName } from '../components/Icon';
 import { useEditor, useRunCommand } from './EditorContext';
 
@@ -20,7 +23,12 @@ export function BoardDock() {
   const commentMode = useCollabState((s) => s.commentMode);
   const readOnly = useReadOnly();
   const settings = useStore(boardSettings);
-  const groups: { tool: ToolId; icon: IconName; command?: string; label?: string }[][] = [
+  const account = useAccount();
+  const guest = useGuest();
+  // A guest has a name in shared files only.
+  const author = account?.user.name ?? (session.docId ? guest?.guest.name : undefined) ?? null;
+  useEffect(() => boardSettings.setState({ author }), [author]);
+  const groups: { tool: ToolId; icon: IconName | ReactNode; command?: string; label?: string }[][] = [
     [
       { tool: 'move', icon: 'move' },
       { tool: 'hand', icon: 'hand' },
@@ -28,8 +36,9 @@ export function BoardDock() {
     [
       { tool: 'sticky', icon: 'sticky' },
       // One button for all shapes: it draws the one chosen last.
-      { tool: 'boardShape', icon: shapeIcon(settings.shape), command: `tool.boardShape.${settings.shape.toLowerCase()}`, label: 'Shape with text' },
+      { tool: 'boardShape', icon: <ShapeIcon shape={settings.shape} />, command: `tool.boardShape.${settings.shape.toLowerCase()}`, label: 'Shape with text' },
       { tool: 'connector', icon: 'connector' },
+      { tool: 'stamp', icon: 'stamp' },
     ],
     [
       { tool: 'pencil', icon: 'pencil' },
@@ -47,9 +56,12 @@ export function BoardDock() {
       </>
     ) : tool === 'connector' ? (
       <ConnectorRoutes value={settings.route} onChange={(route) => boardSettings.setState({ route })} />
+    ) : tool === 'stamp' ? (
+      <BoardStamps value={settings.stamp} onChange={(stamp) => boardSettings.setState({ stamp })} />
     ) : null;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2">
+      {!choices && !commentMode && tool === 'move' && <TemplateOffer />}
       {choices && (
         <div role="group" aria-label="Tool options" className="ev-dock pointer-events-auto flex items-center gap-1 !px-2.5">
           {choices}
@@ -79,13 +91,14 @@ export function BoardDock() {
                     run(command);
                   }}
                 >
-                  <Icon name={icon} />
+                  {typeof icon === 'string' ? <Icon name={icon as IconName} /> : icon}
                 </button>
               );
             })}
           </div>
         ))}
         <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
+        <TemplatesButton />
         <CommentToolButton />
         <BoardButtons />
       </div>

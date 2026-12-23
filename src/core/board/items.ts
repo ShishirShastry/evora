@@ -1,13 +1,19 @@
-import type { BoardItem, BoardShape, BoardSide, Connector, ConnectorRoute } from '../document/boardTypes';
+import { authorName, type BoardItem, type BoardShape, type BoardSide, type Connector, type ConnectorRoute } from '../document/boardTypes';
 import { createLayer, solidPaint } from '../document/factory';
 import { patchNodes, setNodes } from '../document/mutate';
-import { isFrame, isText, type DesignNode, type Document, type FrameNode, type LayerPatch, type LayerType, type NodeId, type RGB, type TextNode } from '../document/schema';
-import { rectsIntersect, type Rect } from '../math/geometry';
+import { isFrame, isPage, isText, type DesignNode, type Document, type FrameNode, type LayerPatch, type LayerType, type NodeId, type RGB, type TextNode } from '../document/schema';
+import { createId } from '../ids';
+import { rectsIntersect, type Point, type Rect } from '../math/geometry';
 import { applyToPoint, invert } from '../math/matrix';
 import { addLayer, duplicateNodes } from '../ops/nodes';
+import { insertionKeys } from '../ops/ordering';
+import { freshKeys } from '../order';
 import { moveNodesBy } from '../ops/transform';
-import { getAncestorIds, getChildIds, getWorldBounds, getWorldMatrix } from '../scene/tree';
-import { addConnector, isConnector } from './connectors';
+import { getAncestorIds, getChildIds, getPageIdOf, getWorldBounds, getWorldMatrix } from '../scene/tree';
+import { fractionNear } from '../vector/network';
+import { boardOutline, outlineShape } from './shapes';
+import { STAMP_LABELS } from './stamps';
+import { addConnector, connectorLabelId, isConnector } from './connectors';
 
 /**
  * Sticky notes and shapes with text. Each is a frame that lays out one text
@@ -23,7 +29,16 @@ export function isBoardItem(node: DesignNode | undefined): node is BoardItemNode
 
 /** What a sticky note or shape is called until something is written on it. */
 export function boardItemLabel(item: BoardItem): string {
-  return item.type === 'STICKY' ? 'Sticky note' : SHAPE_LABELS[item.shape];
+  switch (item.type) {
+    case 'STICKY':
+      return 'Sticky note';
+    case 'SHAPE':
+      return SHAPE_LABELS[item.shape];
+    case 'STAMP':
+      return STAMP_LABELS[item.stamp];
+    case 'LABEL':
+      return 'Connector text';
+  }
 }
 
 export interface BoardColor {
@@ -56,7 +71,31 @@ export const BOARD_COLORS: readonly BoardColor[] = [
 export const BOARD_INK: RGB = hexToRgb('#1e1e23');
 export const STICKY_SIZE = 200;
 export const SHAPE_SIZE = { width: 180, height: 110 };
-export const SHAPE_LABELS: Readonly<Record<BoardShape, string>> = { RECTANGLE: 'Rectangle', ROUNDED: 'Rounded rectangle', ELLIPSE: 'Ellipse', DIAMOND: 'Diamond' };
+export const SHAPE_LABELS: Readonly<Record<BoardShape, string>> = {
+  RECTANGLE: 'Rectangle',
+  ROUNDED: 'Rounded rectangle',
+  ELLIPSE: 'Ellipse',
+  DIAMOND: 'Diamond',
+  TRIANGLE: 'Triangle',
+  TRIANGLE_DOWN: 'Triangle pointing down',
+  PARALLELOGRAM: 'Parallelogram',
+  TRAPEZOID: 'Trapezoid',
+  PENTAGON: 'Pentagon',
+  HEXAGON: 'Hexagon',
+  OCTAGON: 'Octagon',
+  STAR: 'Star',
+  PLUS: 'Plus',
+  CHEVRON: 'Chevron',
+  ARROW_LEFT: 'Left arrow',
+  ARROW_RIGHT: 'Right arrow',
+  CYLINDER: 'Database',
+  DOCUMENT: 'Document',
+  FOLDER: 'Folder',
+  PROCESS: 'Predefined process',
+  MANUAL_INPUT: 'Manual input',
+  SHIELD: 'Shield',
+  SPEECH: 'Speech bubble',
+};
 
 /** What a new connector looks like. Its corners, where it has any, are a little round. */
 export function connectorProps(route: ConnectorRoute): LayerPatch & { connector: Connector } {
@@ -72,7 +111,7 @@ export function connectorProps(route: ConnectorRoute): LayerPatch & { connector:
 }
 
 /** The outline layer of a shape. */
-function outlineOf(shape: BoardShape): { type: LayerType; props: LayerPatch } {
+function outlineOf(shape: BoardShape, size: { width: number; height: number }): { type: LayerType; props: LayerPatch } {
   switch (shape) {
     case 'ELLIPSE':
       return { type: 'ELLIPSE', props: {} };
@@ -82,23 +121,41 @@ function outlineOf(shape: BoardShape): { type: LayerType; props: LayerPatch } {
       return { type: 'RECTANGLE', props: { cornerRadius: 16 } };
     case 'RECTANGLE':
       return { type: 'RECTANGLE', props: { cornerRadius: 0 } };
+    default: {
+      const outline = outlineShape(shape);
+      return { type: 'VECTOR', props: { network: boardOutline(outline?.path ?? '', size.width, size.height), strokeJoin: 'ROUND' } };
+    }
   }
 }
 
+/** What has a colour of its own and is written in: a sticky note or a shape. (Stamps are made by `addStamp`, what is written on a connector by `addConnectorLabel`.) */
+export type NoteItem = Extract<BoardItem, { type: 'STICKY' | 'SHAPE' }>;
+export type NoteNode = FrameNode & { board: NoteItem };
+
+export function isNote(node: DesignNode | undefined): node is NoteNode {
+  return isBoardItem(node) && (node.board.type === 'STICKY' || node.board.type === 'SHAPE');
+}
+
 /** Room round the text: an ellipse and a diamond have less of it in their corners. */
-function paddingOf(item: BoardItem, width: number): LayerPatch {
+function paddingOf(item: NoteItem, { width, height }: { width: number; height: number }): LayerPatch {
+  const outline = item.type === 'SHAPE' ? outlineShape(item.shape) : null;
+  if (outline) {
+    const { TOP, RIGHT, BOTTOM, LEFT } = outline.padding;
+    return { paddingTop: Math.round(TOP * height) + 6, paddingRight: Math.round(RIGHT * width) + 6, paddingBottom: Math.round(BOTTOM * height) + 6, paddingLeft: Math.round(LEFT * width) + 6 };
+  }
   const side = item.type === 'STICKY' ? 20 : item.shape === 'DIAMOND' ? Math.round(width / 4) : item.shape === 'ELLIPSE' ? Math.round(width / 7) : 12;
   const top = item.type === 'STICKY' ? 20 : 8;
   return { paddingLeft: side, paddingRight: side, paddingTop: top, paddingBottom: top };
 }
 
 /** Adds a sticky note or a shape over `rect`, given on the page, on top of what is in `parentId`. */
-export function addBoardItem(doc: Document, parentId: NodeId, item: BoardItem, rect: Rect, look: BoardColor): { doc: Document; id: NodeId; textId: NodeId } {
+export function addBoardItem(doc: Document, parentId: NodeId, item: NoteItem, rect: Rect, look: BoardColor): { doc: Document; id: NodeId; textId: NodeId } {
   const at = applyToPoint(invert(getWorldMatrix(doc, parentId)), rect);
   const sticky = item.type === 'STICKY';
   const frame = addLayer(doc, 'FRAME', parentId, {
     name: boardItemLabel(item),
-    board: item,
+    // Who wrote it is put on below, once it has been looked at.
+    board: item.type === 'STICKY' ? { type: 'STICKY' } : item,
     x: at.x,
     y: at.y,
     width: rect.width,
@@ -114,11 +171,11 @@ export function addBoardItem(doc: Document, parentId: NodeId, item: BoardItem, r
     // A note grows with what is written on it, and is never less than its first size.
     layoutSizingVertical: sticky ? 'HUG' : 'FIXED',
     minHeight: sticky ? rect.height : null,
-    ...paddingOf(item, rect.width),
+    ...paddingOf(item, rect),
   });
   let next = frame.doc;
   if (item.type === 'SHAPE') {
-    const { type, props } = outlineOf(item.shape);
+    const { type, props } = outlineOf(item.shape, rect);
     next = addLayer(next, type, frame.id, outlineProps({ width: rect.width, height: rect.height }, props, look)).doc;
   }
   const text = addLayer(next, 'TEXT', frame.id, {
@@ -131,7 +188,63 @@ export function addBoardItem(doc: Document, parentId: NodeId, item: BoardItem, r
     textAutoResize: 'HEIGHT',
     layoutSizingHorizontal: 'FILL',
   });
-  return { doc: text.doc, id: frame.id, textId: text.id };
+  const author = item.type === 'STICKY' ? authorName(item.author) : null;
+  return { doc: author ? setAuthor(text.doc, frame.id, author) : text.doc, id: frame.id, textId: text.id };
+}
+
+/** Room under the writing for the author's name. */
+const AUTHOR_ROOM = 20;
+
+/** The layer of a sticky note with its author's name: the text that does not take part in the note's layout. */
+function authorLayer(doc: Document, id: NodeId): TextNode | null {
+  for (const childId of getChildIds(doc, id)) {
+    const child = doc.nodes[childId];
+    if (isText(child) && child.layoutPositioning === 'ABSOLUTE') return child;
+  }
+  return null;
+}
+
+/** Says on a sticky note who wrote it, or, with null, says nothing of it. What is not a name to show (`authorName`) is not kept. */
+export function setAuthor(doc: Document, id: NodeId, name: string | null): Document {
+  const node = doc.nodes[id];
+  if (!isBoardItem(node) || node.board.type !== 'STICKY') return doc;
+  const author = authorName(name);
+  const old = authorLayer(doc, id);
+  const plain = paddingOf({ type: 'STICKY' }, node).paddingBottom ?? 0;
+  if (!author) return patchNodes(old ? setNodes(doc, { [old.id]: null }) : doc, { [id]: { board: { type: 'STICKY' }, paddingBottom: plain } });
+  let next = patchNodes(doc, { [id]: { board: { type: 'STICKY', author }, paddingBottom: plain + AUTHOR_ROOM } });
+  if (old) return patchNodes(next, { [old.id]: { characters: author, styleRanges: [], visible: true } });
+  next = addLayer(next, 'TEXT', id, {
+    name: 'Author',
+    characters: author,
+    x: 20,
+    y: node.height - 12 - 16,
+    width: Math.max(1, node.width - 40),
+    height: 16,
+    fontSize: 12,
+    opacity: 0.65,
+    fills: [solidPaint(BOARD_INK)],
+    textAutoResize: 'NONE',
+    textTruncation: 'ENDING',
+    maxLines: 1,
+    layoutPositioning: 'ABSOLUTE',
+    constraints: { horizontal: 'STRETCH', vertical: 'MAX' },
+  }).doc;
+  return next;
+}
+
+/** Shows or hides the author's name on sticky notes. The name is kept, to be shown again. */
+export function showAuthors(doc: Document, ids: readonly NodeId[], shown: boolean): Document {
+  const patches: Record<NodeId, LayerPatch> = {};
+  for (const id of ids) {
+    const node = doc.nodes[id];
+    if (!isBoardItem(node) || node.board.type !== 'STICKY' || !node.board.author || !node.board.authorHidden === shown) continue;
+    const layer = authorLayer(doc, id);
+    const { author } = node.board;
+    patches[id] = { board: { type: 'STICKY', author, ...(shown ? {} : { authorHidden: true as const }) }, paddingBottom: Math.max(0, node.paddingBottom + (shown ? AUTHOR_ROOM : -AUTHOR_ROOM)) };
+    if (layer) patches[layer.id] = { visible: shown };
+  }
+  return patchNodes(doc, patches);
 }
 
 function outlineProps(size: { width: number; height: number }, props: LayerPatch, look: BoardColor): LayerPatch {
@@ -150,11 +263,57 @@ function outlineProps(size: { width: number; height: number }, props: LayerPatch
   };
 }
 
-/** The text of a sticky note or shape. */
+/** How near the middle of a connector writing is put right in the middle. */
+const MIDDLE = 0.12;
+
+/** Something to write on a connector, with nothing in it yet: at a point of the page, or in the middle of its path. */
+export function addConnectorLabel(doc: Document, connectorId: NodeId, near?: Point): { doc: Document; id: NodeId; textId: NodeId } | null {
+  const connector = doc.nodes[connectorId];
+  const pageId = getPageIdOf(doc, connectorId);
+  const page = doc.nodes[pageId ?? ''];
+  if (!isConnector(connector) || !isPage(page)) return null;
+  const clicked = near ? fractionNear(connector.network, applyToPoint(invert(getWorldMatrix(doc, connectorId)), near)) : 0.5;
+  const at = Math.abs(clicked - 0.5) < MIDDLE ? 0.5 : clicked;
+  const first = connectorLabelId(connectorId);
+  const id = doc.nodes[first] ? createId() : first;
+  const textId = `${id}-text`;
+  // Over the connector and everything it was put over.
+  const siblings = getChildIds(doc, connector.parentId);
+  const { keys, rekeyed } = insertionKeys(doc, connector.parentId, siblings.length, 1);
+  const frame = createLayer('FRAME', connector.parentId, keys[0] as string, {
+    name: 'Connector text',
+    board: { type: 'LABEL', of: connectorId, at },
+    // Of the page's colour, so that the line does not run through the writing.
+    fills: [solidPaint({ ...page.backgroundColor })],
+    clipsContent: false,
+    cornerRadius: 4,
+    layoutMode: 'VERTICAL',
+    primaryAxisAlignItems: 'CENTER',
+    counterAxisAlignItems: 'CENTER',
+    layoutSizingHorizontal: 'HUG',
+    layoutSizingVertical: 'HUG',
+    paddingLeft: 6,
+    paddingRight: 6,
+    paddingTop: 2,
+    paddingBottom: 2,
+  });
+  const text = createLayer('TEXT', id, freshKeys(1)[0] as string, {
+    name: 'Text',
+    characters: '',
+    fontSize: 14,
+    fills: [solidPaint(BOARD_INK)],
+    textAlign: 'CENTER',
+    textAutoResize: 'WIDTH_AND_HEIGHT',
+  });
+  const made = setNodes(patchNodes(doc, rekeyed), { [id]: { ...frame, id }, [textId]: { ...text, id: textId } });
+  return { doc: made, id, textId };
+}
+
+/** The text of a sticky note, a shape or a connector's writing. */
 export function boardTextOf(doc: Document, id: NodeId): TextNode | null {
   for (const childId of getChildIds(doc, id)) {
     const child = doc.nodes[childId];
-    if (isText(child)) return child;
+    if (isText(child) && child.layoutPositioning !== 'ABSOLUTE') return child;
   }
   return null;
 }
@@ -172,7 +331,7 @@ function outlineId(doc: Document, id: NodeId): NodeId | null {
 /** The fill of a sticky note or shape, for showing which colour is chosen. */
 export function boardFillOf(doc: Document, id: NodeId): RGB | null {
   const node = doc.nodes[id];
-  if (!isBoardItem(node)) return null;
+  if (!isNote(node)) return null;
   const from = node.board.type === 'STICKY' ? node : doc.nodes[outlineId(doc, id) ?? ''];
   const paint = from && from.type !== 'PAGE' ? from.fills.find((fill) => fill.visible) : undefined;
   return paint?.type === 'SOLID' ? paint.color : null;
@@ -182,7 +341,7 @@ export function setBoardColor(doc: Document, ids: readonly NodeId[], look: Board
   const patches: Record<NodeId, LayerPatch> = {};
   for (const id of ids) {
     const node = doc.nodes[id];
-    if (!isBoardItem(node)) continue;
+    if (!isNote(node)) continue;
     if (node.board.type === 'STICKY') patches[id] = { fills: [solidPaint(look.fill)] };
     else {
       const outline = outlineId(doc, id);
@@ -199,12 +358,12 @@ export function setBoardShape(doc: Document, ids: readonly NodeId[], shape: Boar
     const node = next.nodes[id];
     if (!isBoardItem(node) || node.board.type !== 'SHAPE' || node.board.shape === shape) continue;
     const old = next.nodes[outlineId(next, id) ?? ''];
-    const item: BoardItem = { type: 'SHAPE', shape };
+    const item: NoteItem = { type: 'SHAPE', shape };
     // Still called after its old shape: called after the new one.
     const renamed = node.name === SHAPE_LABELS[node.board.shape] ? { name: SHAPE_LABELS[shape] } : {};
-    next = patchNodes(next, { [id]: { board: item, ...paddingOf(item, node.width), ...renamed } });
+    next = patchNodes(next, { [id]: { board: item, ...paddingOf(item, node), ...renamed } });
     if (!old || old.type === 'PAGE') continue;
-    const { type, props } = outlineOf(shape);
+    const { type, props } = outlineOf(shape, node);
     const made = createLayer(type, id, old.order, {
       ...outlineProps(node, props, BOARD_COLORS[0] as BoardColor),
       name: old.name,
@@ -225,9 +384,9 @@ export function setBoardShape(doc: Document, ids: readonly NodeId[], shape: Boar
 export const NEXT_GAP = 80;
 
 /** Another sticky note or shape like this one, with nothing written in it, on a side of it and joined to it. */
-export function addNextItem(doc: Document, pageId: NodeId, id: NodeId, side: BoardSide, route: ConnectorRoute): { doc: Document; id: NodeId; textId: NodeId } | null {
+export function addNextItem(doc: Document, pageId: NodeId, id: NodeId, side: BoardSide, route: ConnectorRoute, author: string | null = null): { doc: Document; id: NodeId; textId: NodeId } | null {
   const node = doc.nodes[id];
-  if (!isBoardItem(node)) return null;
+  if (!isNote(node)) return null;
   const copied = duplicateNodes(doc, [id]);
   const madeId = copied.ids[0];
   const text = madeId ? boardTextOf(copied.doc, madeId) : null;
@@ -248,6 +407,8 @@ export function addNextItem(doc: Document, pageId: NodeId, id: NodeId, side: Boa
   }
   let next = patchNodes(copied.doc, { [madeId]: { height: node.height - box.height + height, reactions: [], annotations: [], name: boardItemLabel(node.board) }, [text.id]: { characters: '', styleRanges: [] } });
   next = moveNodesBy(next, [madeId], dx + (across ? 0 : aside), dy + (across ? aside : 0));
+  // It is whoever makes it who writes on it.
+  next = setAuthor(next, madeId, author);
   const opposite = { TOP: 'BOTTOM', BOTTOM: 'TOP', LEFT: 'RIGHT', RIGHT: 'LEFT' } as const;
   return { doc: addConnector(next, pageId, { nodeId: id, side }, { nodeId: madeId, side: opposite[side] }, connectorProps(route)).doc, id: madeId, textId: text.id };
 }
