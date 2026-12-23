@@ -133,6 +133,8 @@ const ACCESS: Record<string, Persona[] | 'public'> = {
   'GET /api/documents/:id/reads': [A, O, G],
   'POST /api/threads/:id/read': [A, O, G],
   'DELETE /api/threads/:id/read': [A, O, G],
+  'GET /api/documents/:id/notify': [A, O, G],
+  'PUT /api/documents/:id/notify': [A, O, G],
   'GET /api/notifications': [A],
   'POST /api/notifications/read': [A],
   // versions.ts
@@ -421,6 +423,7 @@ function requestFor(route: string, w: World): { method: string; path: string; bo
     'POST /api/documents/:id/review': { reviewers: [w.viewer.id], note: 'Planted' },
     'POST /api/documents/:id/review/decision': { decision: 'approve' },
     'POST /api/comments/:id/reactions': { emoji: 'tada' },
+    'PUT /api/documents/:id/notify': { level: 'none' },
     'POST /api/plugins/directory': {
       bundle: makeBundle({ id: 'com.example.secure', name: 'Taken over', version: '9.0.0', author: 'Someone else', kind: 'plugin', api: 1, permissions: [] }, 'evora.closePlugin();', null),
     },

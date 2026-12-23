@@ -325,6 +325,29 @@ describe('mention emails', () => {
     const notes = await call(server, 'GET', '/api/notifications', { token: bo.token });
     expect(notes.body.filter((n: { kind: string }) => n.kind === 'mention')).toHaveLength(2);
   });
+
+  it('follow what the person chose to be told of the file: answers and every comment only when they asked, none when they want none', async () => {
+    const owner = await signUp(server, 'Dora', address('dora'));
+    const eli = await signUp(server, 'Eli', address('eli'));
+    for (const person of [owner, eli]) await call(server, 'POST', '/api/auth/verify-email', { body: { token: await verifyToken(mailer, relay, person.user.email) } });
+    const doc = await newDoc(server, owner.token, 'Flyer');
+    server.store.addDocMember(doc.id, eli.user.id, 'viewer');
+    const about = async (): Promise<string[]> => (await mailTo(mailer, relay, eli.user.email)).map(subject).filter((line) => line.includes('Flyer'));
+    const thread = (await call(server, 'POST', `/api/documents/${doc.id}/threads`, { token: eli.token, body: { pageId: 'p', x: 1, y: 1, body: 'Bigger?' } })).body;
+    const say = (body: string) => call(server, 'POST', `/api/threads/${thread.id}/comments`, { token: owner.token, body: { body } });
+    const choose = (level: string) => call(server, 'PUT', `/api/documents/${doc.id}/notify`, { token: eli.token, body: { level } });
+    await say('Yes');
+    expect(await about()).toEqual([]);
+    await choose('mentions');
+    await say('Done');
+    expect(await about()).toEqual(['Dora replied in “Flyer”']);
+    await choose('all');
+    await call(server, 'POST', `/api/documents/${doc.id}/threads`, { token: owner.token, body: { pageId: 'p', x: 1, y: 1, body: 'New' } });
+    expect(await about()).toEqual(['Dora replied in “Flyer”', 'Dora commented on “Flyer”']);
+    await choose('none');
+    await say(`@[Eli](${eli.user.id}) look`);
+    expect(await about()).toHaveLength(2);
+  });
 });
 
 describe('review emails', () => {

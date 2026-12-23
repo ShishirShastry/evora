@@ -53,7 +53,7 @@ export function stageAttributes(reading: boolean): { 'aria-hidden'?: true; tabIn
  * the ring of the one with the focus. While an overlay is open, that is all
  * there is, as a dialog; when it closes, the focus goes back.
  */
-export function StageReader({ player, scale, onPress }: { player: Player; scale: number; onPress?: (item: ReadItem) => void }) {
+export function StageReader({ player, scale, onPress, instead }: { player: Player; scale: number; onPress?: (item: ReadItem) => void; instead?: (item: ReadItem) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [reading, setReading] = useState<Reading>(() => read(player));
   /** What had the focus on the screen, and on each overlay, for coming back to it. */
@@ -135,6 +135,11 @@ export function StageReader({ player, scale, onPress }: { player: Player; scale:
             onClick={(event) => {
               event.stopPropagation();
               places.current.set(reading.rootId, item.id);
+              // Comments are on: it is commented on rather than pressed.
+              if (instead) {
+                instead(item);
+                return;
+              }
               onPress?.(item);
               player.activate(item.id);
             }}

@@ -55,6 +55,7 @@ import { openFile } from '../../persistence/files';
 import { Icon, Logo } from '../components/Icon';
 import { keyForStage, stageAttributes, StageReader, useReaderShortcut } from '../reader/StageReader';
 import { useSessionRecorder } from './sessionRecorder';
+import { useStageComments, type CommentsAccess } from './StageComments';
 
 /**
  * Presentation: plays the prototype of a file in the browser. The player
@@ -132,6 +133,8 @@ interface PrototypeScreenProps {
   api?: EvoraApi;
   /** What the way out says, when it is not back to the editor (an embed opens the file in Evora). */
   exitLabel?: string;
+  /** Whether comments can be switched on for a shared file (an embed has none). */
+  comments?: boolean;
 }
 
 /** Every flow of the document, with the page it is on. */
@@ -231,7 +234,7 @@ function statusOf(error: unknown): number {
  * lets anyone view. Someone with neither an account nor a guest name is
  * first asked for one; someone refused is told why and what to do.
  */
-function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome, loadShared, api = defaultApi, exitLabel }: PrototypeScreenProps) {
+function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome, loadShared, api = defaultApi, exitLabel, comments = true }: PrototypeScreenProps) {
   const account = useAccount();
   const guest = useGuest();
   const identity = account?.token ?? guest?.guestToken ?? null;
@@ -241,7 +244,10 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
   const [linkAccess, setLinkAccess] = useState<LinkAccess | null>(null);
   /** Someone who may open only the prototype (a prototype-only link) has no editor to go back to. */
   const [prototypeOnly, setPrototypeOnly] = useState(false);
+  /** Whether what the link opens is known, so that comments are asked for as this person may see them. */
+  const [scopeKnown, setScopeKnown] = useState(false);
   const accountToken = account?.token ?? null;
+  const access = useMemo<CommentsAccess | undefined>(() => (comments && scopeKnown ? { docId, api, prototypeOnly, start: startId } : undefined), [comments, scopeKnown, docId, api, prototypeOnly, startId]);
 
   useEffect(() => {
     if (identity === null) {
@@ -277,7 +283,8 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
     sharingApi(api)
       .info(docId)
       .then((info) => !cancelled && setPrototypeOnly(info.scope === 'prototype'))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => !cancelled && setScopeKnown(true));
     return () => {
       cancelled = true;
     };
@@ -287,7 +294,7 @@ function SharedPrototypeScreen({ storage, fileId: docId, startId, onExit, onHome
   const home = onHome ?? onExit;
 
   if (load.status === 'identify') return <GuestPrompt api={api} onReady={() => setAttempt((count) => count + 1)} onBack={home} />;
-  if (load.status === 'ready') return <Presentation loadAsset={loadAsset} doc={load.doc} startId={startId} onExit={prototypeOnly && !exitLabel ? home : onExit} exitLabel={exitLabel ?? (prototypeOnly ? 'Back to files' : undefined)} target={{ kind: 'shared', docId, linkAccess }} offline={load.fromCache} />;
+  if (load.status === 'ready') return <Presentation loadAsset={loadAsset} doc={load.doc} startId={startId} onExit={prototypeOnly && !exitLabel ? home : onExit} exitLabel={exitLabel ?? (prototypeOnly ? 'Back to files' : undefined)} target={{ kind: 'shared', docId, linkAccess }} offline={load.fromCache} comments={load.fromCache ? undefined : access} />;
   const notice = load.status === 'refused' ? refusalNotice(load.code, { signedIn: account !== null, name: account?.user.name ?? null }, load.code === 401 || load.code === 403 || load.code === 404 ? '' : load.message) : null;
   return (
     <Backdrop pulse={load.status === 'loading'}>
@@ -352,9 +359,11 @@ export interface PresentationProps {
   target: LinkTarget;
   /** The shared file is the copy kept on this device, as the server could not be reached: said in the bar. */
   offline?: boolean;
+  /** For a shared file: its comments can be switched on. */
+  comments?: CommentsAccess;
 }
 
-function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the editor', target, offline = false }: PresentationProps) {
+function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the editor', target, offline = false, comments: access }: PresentationProps) {
   const flows = useMemo(() => allFlows(doc), [doc]);
   // Where to start: the frame the link names, or the first flow, or the first frame of the first page that has one.
   const initial = useMemo<NodeId | null>(() => {
@@ -440,6 +449,9 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
   const scale = settings?.scaling === 'RESPONSIVE' ? 1 : scaleMode === 'ACTUAL' ? 1 : scaleMode === 'WIDTH' ? room.width / content.width : scaleMode === 'FILL' ? presentationScale('FILL', content, room) : art ? presentationScale('FIT', content, room) : Math.min(1, room.width / content.width, room.height / content.height);
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
+  const comments = useStageComments({ access: options.hideUi ? undefined : access, doc, player, canvas, root, viewport: area, scale: scaleRef });
+  const commentsRef = useRef(comments);
+  commentsRef.current = comments;
 
   // Painting: every frame the player is told the time; the stage is painted when it has changed.
   useEffect(() => {
@@ -539,13 +551,15 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
   useEffect(() => {
     if (!player) return;
     const onKey = (event: KeyboardEvent): void => {
+      if (commentsRef.current.onKey(event)) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'SELECT' || target.tagName === 'INPUT' || target.tagName === 'BUTTON') && event.key !== 'Escape' && !keyForStage(event, player)) return;
       // A modifier key on its own is not a key press yet: it waits for the key it is held with.
       if (event.key === 'Control' || event.key === 'Alt' || event.key === 'Shift' || event.key === 'Meta' || event.key === 'AltGraph') return;
       // With modifiers held a key goes to the prototype ("Ctrl+K"); one it has no use for is left to the browser.
-      recorder.record({ type: 'key', key: event.key, ctrlKey: event.ctrlKey, altKey: event.altKey, shiftKey: event.shiftKey, metaKey: event.metaKey });
-      if (player.key(event.key, event)) {
+      const commenting = commentsRef.current.on;
+      if (!commenting) recorder.record({ type: 'key', key: event.key, ctrlKey: event.ctrlKey, altKey: event.altKey, shiftKey: event.shiftKey, metaKey: event.metaKey });
+      if (!commenting && player.key(event.key, event)) {
         event.preventDefault();
         return;
       }
@@ -557,6 +571,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
         const next = adjacentFrame(player.doc, player.screenId, back ? -1 : 1);
         if (next && player.goTo(next)) event.preventDefault();
       }
+      else if (event.key === 'c' || event.key === 'C') commentsRef.current.toggle();
       // Z goes round the scales.
       else if (event.key === 'z' || event.key === 'Z') setScaleMode((mode) => (mode === 'FIT' ? 'WIDTH' : mode === 'WIDTH' ? 'ACTUAL' : 'FIT'));
     };
@@ -676,6 +691,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
             Restart
           </button>
           <SoundButton sound={sound} />
+          {comments.button}
           <button
             type="button"
             className="ev-button !h-7 flex-none !gap-1.5 !pl-2 !pr-2.5"
@@ -798,6 +814,7 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
                 <StageReader
                   player={player}
                   scale={scale}
+                  instead={comments.on ? comments.commentOn : undefined}
                   onPress={(item) => {
                     // In a recording, a click in the middle of it.
                     const middle = { x: item.box.x + item.box.width / 2, y: item.box.y + item.box.height / 2 };
@@ -825,10 +842,12 @@ function Viewer({ loadAsset, doc, startId, onExit, exitLabel = 'Back to the edit
                   style={{ left: hint.x * scale, top: hint.y * scale, width: hint.width * scale, height: hint.height * scale, background: 'color-mix(in srgb, var(--ev-accent) 28%, transparent)', outline: '1px solid var(--ev-accent)' }}
                 />
               ))}
+              {comments.surface}
           </Shell>
         )}
       </div>
       </div>
+      {comments.layer}
     </div>
   );
 }

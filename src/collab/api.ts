@@ -8,7 +8,7 @@ import {
   type GuestResult,
   type LinkAccess,
   type Member,
-  type Notification,
+  type Notification, type NotifyLevel, type NotifySetting,
   type PendingInvite,
   type Register,
   type Role,
@@ -225,12 +225,13 @@ export function createApi(options: ApiOptions = {}) {
     },
 
     // ------------------------------------------------------------ comments
-    listThreads: (docId: string) => json<Thread[]>('GET', `/documents/${id(docId)}/threads`),
+    /** `start`: the frame a prototype link names, for someone who may open only the prototype. */
+    listThreads: (docId: string, start?: string) => json<Thread[]>('GET', `/documents/${id(docId)}/threads${start ? `?start=${id(start)}` : ''}`),
     /** Starts a thread with its first comment, pinned at a place on a page (or on a layer). */
-    createThread: (docId: string, pin: { pageId: string; x: number; y: number; nodeId: string | null }, body: string) =>
-      json<Thread>('POST', `/documents/${id(docId)}/threads`, { ...pin, body }),
+    createThread: (docId: string, pin: { pageId: string; x: number; y: number; nodeId: string | null; width?: number; height?: number }, body: string, start?: string) =>
+      json<Thread>('POST', `/documents/${id(docId)}/threads${start ? `?start=${id(start)}` : ''}`, { ...pin, body }),
     reply: (threadId: string, body: string) => json<Thread>('POST', `/threads/${id(threadId)}/comments`, { body }),
-    updateThread: (threadId: string, changes: { resolved?: boolean; x?: number; y?: number; nodeId?: string | null }) => json<Thread>('PATCH', `/threads/${id(threadId)}`, changes),
+    updateThread: (threadId: string, changes: { resolved?: boolean; x?: number; y?: number; nodeId?: string | null; width?: number; height?: number }) => json<Thread>('PATCH', `/threads/${id(threadId)}`, changes),
     /** Adds an emoji reaction to a comment, or takes it away when this person already reacted with it. */
     react: (commentId: string, emoji: string) => json<Thread>('POST', `/comments/${id(commentId)}/reactions`, { emoji }),
     /** When this person last read each thread of a document: thread ID → time. */
@@ -246,6 +247,9 @@ export function createApi(options: ApiOptions = {}) {
 
     // ------------------------------------------------------------ notifications
     notifications: () => json<Notification[]>('GET', '/notifications'),
+    /** What this person is told of a file's comments, in the app and by email. */
+    notifySetting: (docId: string) => json<NotifySetting>('GET', `/documents/${id(docId)}/notify`),
+    setNotifyLevel: (docId: string, level: NotifyLevel) => json<NotifySetting>('PUT', `/documents/${id(docId)}/notify`, { level }),
     markNotificationsRead: (ids: string[]) => json<Record<string, never>>('POST', '/notifications/read', { ids }),
 
     health: () => json<{ ok: true; version: string; uptime: number; db: 'ok' }>('GET', '/health'),

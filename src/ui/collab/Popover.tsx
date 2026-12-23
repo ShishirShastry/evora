@@ -67,6 +67,6 @@ export function Popover({ anchor, label, onClose, children, width = 320, alignRi
       {children}
     </div>
   );
-  // In the body: a panel it is opened from neither cuts it off nor holds it under the canvas.
-  return typeof document === 'undefined' ? panel : createPortal(panel, document.body);
+  // In the body (or what fills the screen, which hides the rest): a panel it is opened from neither cuts it off nor holds it under the canvas.
+  return typeof document === 'undefined' ? panel : createPortal(panel, document.fullscreenElement ?? document.body);
 }

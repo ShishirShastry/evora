@@ -27,6 +27,8 @@ import {
   type LinkAccess,
   type Member,
   type Notification,
+  type NotifyLevel,
+  type NotifySetting,
   type PendingInvite,
   type Register,
   type Role,
@@ -92,6 +94,9 @@ export interface ThreadRow {
   x: number;
   y: number;
   node_id: string | null;
+  /** The size of the area it is about; null for a pin. */
+  width: number | null;
+  height: number | null;
   resolved: number;
   created_at: string;
 }
@@ -439,6 +444,15 @@ CREATE TABLE IF NOT EXISTS thread_reads (
   PRIMARY KEY (thread_id, person_id)
 );
 
+-- What someone chose to be told of a file's comments; without a row, mentions and answers.
+CREATE TABLE IF NOT EXISTS notify_levels (
+  doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL,
+  person_guest INTEGER NOT NULL DEFAULT 0,
+  level TEXT NOT NULL,
+  PRIMARY KEY (doc_id, person_id)
+);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id TEXT PRIMARY KEY,
   recipient_id TEXT NOT NULL,
@@ -510,6 +524,8 @@ export class Store {
    * nothing). Unset: every link works.
    */
   linkGate: ((doc: DocRow, who: Identity) => boolean) | null = null;
+  /** Whether someone who can open a document may see all of it, and so every comment (server/sharing.ts: not with a prototype-only link). */
+  seesAll: ((doc: DocRow, who: Identity) => boolean) | null = null;
 
   constructor(dataDir: string) {
     this.dataDir = dataDir;
@@ -585,6 +601,9 @@ export class Store {
     });
     if (!columns.includes('picture')) this.db.exec(`ALTER TABLE users ADD COLUMN picture TEXT`);
     if (!columns.includes('mention_emails')) this.db.exec(`ALTER TABLE users ADD COLUMN mention_emails INTEGER NOT NULL DEFAULT 1`);
+    // Comments on an area (2.2).
+    const threads = (this.db.prepare(`PRAGMA table_info(threads)`).all() as { name: string }[]).map((column) => column.name);
+    for (const side of ['width', 'height']) if (!threads.includes(side)) this.db.exec(`ALTER TABLE threads ADD COLUMN ${side} REAL`);
     // Links that confirm an address: only their hash is kept, with the address they were sent to.
     this.db.exec(`CREATE TABLE IF NOT EXISTS email_tokens (
       token_hash TEXT PRIMARY KEY,
@@ -853,14 +872,18 @@ export class Store {
     return role;
   }
 
-  /** The role of a person by ID (a user, or a guest when `guest`), for deciding whom to notify. */
+  /** Who a person is by ID (a user, or a guest when `guest`). */
+  private personById(id: string, guest: boolean): Identity | null {
+    const row = guest ? this.guestById(id) : undefined;
+    if (row) return { kind: 'guest', guest: row };
+    const user = guest ? undefined : this.userById(id);
+    return user ? { kind: 'user', user, sessionHash: '' } : null;
+  }
+
+  /** Their role in a document, for deciding whom to notify. */
   roleOfPerson(doc: DocRow, id: string, guest: boolean): Role | null {
-    if (guest) {
-      const row = this.guestById(id);
-      return row ? this.roleOn(doc, { kind: 'guest', guest: row }) : null;
-    }
-    const user = this.userById(id);
-    return user ? this.roleOn(doc, { kind: 'user', user, sessionHash: '' }) : null;
+    const who = this.personById(id, guest);
+    return who && this.roleOn(doc, who);
   }
 
   docDto(row: DocRow, role: Role | null): DocInfo {
@@ -1130,6 +1153,7 @@ export class Store {
       x: row.x,
       y: row.y,
       nodeId: row.node_id,
+      ...(row.width !== null && row.height !== null ? { width: row.width, height: row.height } : {}),
       resolved: row.resolved === 1,
       createdAt: row.created_at,
       comments: comments.map((comment) => this.commentDto(comment, reactions)),
@@ -1141,6 +1165,28 @@ export class Store {
     return this.all<ReactionRow>(
       `SELECT r.* FROM comment_reactions r JOIN comments c ON c.id = r.comment_id WHERE c.thread_id = ? ORDER BY r.created_at, r.rowid`,
       threadId,
+    );
+  }
+
+  /** Whether a comment has this many different emoji and not this one: one more would be too many. */
+  reactionsFull(commentId: string, emoji: string, max: number): boolean {
+    const held = this.all<{ emoji: string }>(`SELECT DISTINCT emoji FROM comment_reactions WHERE comment_id = ?`, commentId);
+    return held.length >= max && !held.some((row) => row.emoji === emoji);
+  }
+
+  /** What someone chose to be told of a file's comments. */
+  notifySetting(docId: string, personId: string): NotifySetting {
+    const row = this.one<{ level: NotifyLevel }>(`SELECT level FROM notify_levels WHERE doc_id = ? AND person_id = ?`, docId, personId);
+    return row ? { level: row.level, chosen: true } : { level: 'mentions', chosen: false };
+  }
+
+  setNotifyLevel(docId: string, person: { id: string; guest: boolean }, level: NotifyLevel): void {
+    this.run(
+      `INSERT INTO notify_levels (doc_id, person_id, person_guest, level) VALUES (?, ?, ?, ?) ON CONFLICT(doc_id, person_id) DO UPDATE SET level = excluded.level`,
+      docId,
+      person.id,
+      person.guest ? 1 : 0,
+      level,
     );
   }
 
@@ -1360,12 +1406,15 @@ export class Store {
 
   /**
    * Notifies whoever a comment mentions, and, for a reply, the thread's other
-   * participants; only people who can open the document, never the author.
+   * participants, and whoever asked to be told of every comment in the file;
+   * only people who can open the document, never the author, and nobody who
+   * asked to be told of none. `edited`: only those now mentioned are told.
    */
-  notifyForComment(doc: DocRow, threadId: string, comment: CommentRow, previousMentions: string[], isReply: boolean): void {
+  notifyForComment(doc: DocRow, threadId: string, comment: CommentRow, previousMentions: string[], isReply: boolean, edited = false): void {
     const author = { id: comment.author_id, guest: comment.author_guest === 1 };
     const text = excerpt(comment.body);
-    const told = new Set<string>([author.id]);
+    const levels = this.all<{ person_id: string; person_guest: number; level: NotifyLevel }>(`SELECT person_id, person_guest, level FROM notify_levels WHERE doc_id = ?`, doc.id);
+    const told = new Set<string>([author.id, ...levels.filter((row) => row.level === 'none').map((row) => row.person_id)]);
     for (const id of JSON.parse(comment.mentions) as string[]) {
       if (told.has(id) || previousMentions.includes(id)) continue;
       const guest = !this.userById(id) && !!this.guestById(id);
@@ -1373,17 +1422,22 @@ export class Store {
       this.notify(id, 'mention', author, text, { docId: doc.id, threadId, workspaceId: doc.workspace_id });
       told.add(id);
     }
-    if (!isReply) return;
-    const participants = this.all<{ author_id: string; author_guest: number }>(
-      `SELECT DISTINCT author_id, author_guest FROM comments WHERE thread_id = ? AND id != ?`,
-      threadId,
-      comment.id,
-    );
+    if (edited) return;
+    const participants = isReply
+      ? this.all<{ author_id: string; author_guest: number }>(`SELECT DISTINCT author_id, author_guest FROM comments WHERE thread_id = ? AND id != ?`, threadId, comment.id)
+      : [];
     for (const person of participants) {
       if (told.has(person.author_id)) continue;
       if (this.roleOfPerson(doc, person.author_id, person.author_guest === 1) === null) continue;
       this.notify(person.author_id, 'reply', author, text, { docId: doc.id, threadId, workspaceId: doc.workspace_id });
       told.add(person.author_id);
+    }
+    for (const row of levels) {
+      if (row.level !== 'all' || told.has(row.person_id)) continue;
+      const who = this.personById(row.person_id, row.person_guest === 1);
+      // Someone who may see only the prototype by now is not told what others write.
+      if (!who || this.roleOn(doc, who) === null || (this.seesAll && !this.seesAll(doc, who))) continue;
+      this.notify(row.person_id, 'comment', author, text, { docId: doc.id, threadId, workspaceId: doc.workspace_id });
     }
   }
 }

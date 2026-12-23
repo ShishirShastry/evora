@@ -16,14 +16,16 @@
  * (`ListedDoc`: `mainId` and `branches`).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { prototypeScope } from './prototype-scope.ts';
-import { scopeOf, takesPart } from './sharing.ts';
+import { prototypeScope, type PrototypeScope } from './prototype-scope.ts';
+import { isWithin, scopeOf, takesPart, threadInPrototype } from './sharing.ts';
+import { isReaction } from '../src/collab/emoji.ts';
 import { createHash } from 'node:crypto';
 import { createReadStream, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
   GOOGLE_RETURN_ROUTE,
-  COMMENT_REACTIONS,
+  COMMENT_AREA_MAX,
+  NOTIFY_LEVELS,
   canEdit,
   mentionsIn,
   type AuthResult,
@@ -264,6 +266,18 @@ function commentBody(body: Record<string, unknown>): string {
   return value.trim();
 }
 
+/** Different emoji one comment may have. */
+const REACTIONS_PER_COMMENT = 50;
+
+/** The size of a comment's area: undefined when none was sent, null for none (a pin). */
+function areaSize(body: Record<string, unknown>): { width: number; height: number } | null | undefined {
+  if (body.width === undefined && body.height === undefined) return undefined;
+  if (body.width === null && body.height === null) return null;
+  const size = { width: finite(body, 'width'), height: finite(body, 'height') };
+  for (const side of Object.values(size)) if (!(side > 0 && side <= COMMENT_AREA_MAX)) throw new HttpError(400, `The sides of an area must be more than 0 and at most ${COMMENT_AREA_MAX}`);
+  return size;
+}
+
 // ------------------------------------------------------------------ the API
 
 /** The API: a request handler, with its routes (which the security tests walk, every one of them). */
@@ -468,17 +482,38 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
     const thread = store.threadById(id);
     const doc = thread ? store.docById(thread.doc_id) : undefined;
     if (!thread || !doc) throw new HttpError(404, 'There is no such comment thread');
-    return { thread, doc, role: access(ctx, doc) };
+    const role = access(ctx, doc);
+    // With a prototype-only link the threads of others are not there, whoever told them the ID.
+    if (inPrototype(ctx, doc, role) && !takesPart(store.threadDto(thread), ctx.who)) throw new HttpError(404, 'There is no such comment thread');
+    return { thread, doc, role };
+  }
+
+  const inPrototype = (ctx: Ctx, doc: DocRow, role: Role): boolean => role === 'viewer' && scopeOf(store, doc, ctx.who, role) === 'prototype';
+
+  /** What the prototype reaches, from the frame the request names too (`?start=`); kept for the next request while the file stays as it is. */
+  const scopes = new Map<string, { seq: number; scope: PrototypeScope }>();
+  function reachOf(ctx: Ctx, doc: DocRow): PrototypeScope {
+    const start = new URL(ctx.req.url ?? '/', 'http://x').searchParams.get('start') ?? undefined;
+    const key = `${doc.id} ${start ?? ''}`;
+    const held = scopes.get(key);
+    scopes.delete(key);
+    const entry = held?.seq === doc.seq ? held : { seq: doc.seq, scope: prototypeScope(store.registersSince(doc.id, 0), start) };
+    scopes.set(key, entry);
+    for (const old of scopes.keys()) {
+      if (scopes.size <= 8) break;
+      scopes.delete(old);
+    }
+    return entry.scope;
   }
 
   function isAuthor(ctx: Ctx, author: { id: string; guest: boolean } | null): boolean {
     return !!author && author.id === personId(ctx.who) && author.guest === (ctx.who.kind === 'guest');
   }
 
-  function publishThread(docId: string, threadId: string): ReturnType<Store['threadDto']> {
+  function publishThread(ctx: Ctx, doc: DocRow, threadId: string): ReturnType<Store['threadDto']> {
     const thread = store.threadDto(store.threadById(threadId) as ThreadRow);
-    hub.comment(docId, { kind: 'thread', thread });
-    return thread;
+    hub.comment(doc.id, { kind: 'thread', thread });
+    return inPrototype(ctx, doc, access(ctx, doc)) ? threadInPrototype(thread, reachOf(ctx, doc)) : thread;
   }
 
   // -------------------------------------------------------------- routes
@@ -1095,7 +1130,9 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
     route('GET', '/api/documents/:id/threads', (ctx, params) => {
       const { doc, role } = docOf(ctx, params.id as string);
       const threads = store.threadsOf(doc.id);
-      return scopeOf(store, doc, ctx.who, role) === 'prototype' ? threads.filter((thread) => takesPart(thread, ctx.who)) : threads;
+      if (!inPrototype(ctx, doc, role)) return threads;
+      const reach = reachOf(ctx, doc);
+      return threads.filter((thread) => takesPart(thread, ctx.who) && isWithin(thread, reach)).map((thread) => threadInPrototype(thread, reach));
     }),
 
     route('POST', '/api/documents/:id/threads', async (ctx, params) => {
@@ -1107,14 +1144,15 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
       const x = finite(body, 'x');
       const y = finite(body, 'y');
       const nodeId = body.nodeId === undefined || body.nodeId === null ? null : text(body, 'nodeId', 200);
+      const area = areaSize(body) ?? null;
       const words = commentBody(body);
       const threadId = newId();
       store.tx(() => {
-        store.run(`INSERT INTO threads (id, doc_id, page_id, x, y, node_id, resolved, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)`, threadId, doc.id, pageId, x, y, nodeId, now());
+        store.run(`INSERT INTO threads (id, doc_id, page_id, x, y, node_id, width, height, resolved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`, threadId, doc.id, pageId, x, y, nodeId, area?.width ?? null, area?.height ?? null, now());
         const comment = store.addComment(threadId, author, words);
         store.notifyForComment(doc, threadId, comment, [], false);
       });
-      return new Reply(201, publishThread(doc.id, threadId));
+      return new Reply(201, publishThread(ctx, doc, threadId));
     }),
 
     route('POST', '/api/threads/:id/comments', async (ctx, params) => {
@@ -1126,7 +1164,7 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
         const comment = store.addComment(thread.id, author, words);
         store.notifyForComment(doc, thread.id, comment, [], true);
       });
-      return publishThread(doc.id, thread.id);
+      return publishThread(ctx, doc, thread.id);
     }),
 
     route('PATCH', '/api/threads/:id', async (ctx, params) => {
@@ -1134,7 +1172,8 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
       requirePerson(ctx);
       const body = await ctx.json();
       if (body.resolved !== undefined && typeof body.resolved !== 'boolean') throw new HttpError(400, 'resolved must be true or false');
-      const moving = body.x !== undefined || body.y !== undefined;
+      const area = areaSize(body);
+      const moving = body.x !== undefined || body.y !== undefined || area !== undefined;
       if (moving && !canEdit(held) && !isAuthor(ctx, store.threadAuthor(thread.id))) throw new HttpError(403, 'Only the comment’s author or an editor can move it');
       const x = body.x === undefined ? thread.x : finite(body, 'x');
       const y = body.y === undefined ? thread.y : finite(body, 'y');
@@ -1142,8 +1181,9 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
       // Dragging a pin may attach it to another layer, or to none (the page).
       const nodeId = body.nodeId === undefined ? thread.node_id : body.nodeId === null ? null : text(body, 'nodeId', 200);
       if (body.nodeId !== undefined && !moving) throw new HttpError(400, 'nodeId is changed only with x and y');
-      store.run(`UPDATE threads SET x = ?, y = ?, resolved = ?, node_id = ? WHERE id = ?`, x, y, resolved, nodeId, thread.id);
-      return publishThread(doc.id, thread.id);
+      const { width, height } = area === undefined ? thread : (area ?? { width: null, height: null });
+      store.run(`UPDATE threads SET x = ?, y = ?, resolved = ?, node_id = ?, width = ?, height = ? WHERE id = ?`, x, y, resolved, nodeId, width, height, thread.id);
+      return publishThread(ctx, doc, thread.id);
     }),
 
     route('DELETE', '/api/threads/:id', (ctx, params) => {
@@ -1164,9 +1204,10 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
       limited(commentLimit, person.id, 'Too many reactions: try again later');
       const body = await ctx.json();
       const emoji = typeof body.emoji === 'string' ? body.emoji : '';
-      if (!Object.hasOwn(COMMENT_REACTIONS, emoji)) throw new HttpError(400, 'That is not one of the reactions');
+      if (!isReaction(emoji)) throw new HttpError(400, 'That is not one of the reactions');
+      if (store.reactionsFull(comment.id, emoji, REACTIONS_PER_COMMENT)) throw new HttpError(409, `A comment can have at most ${REACTIONS_PER_COMMENT} different reactions`);
       store.toggleReaction(comment.id, person, emoji);
-      return publishThread(doc.id, thread.id);
+      return publishThread(ctx, doc, thread.id);
     }),
 
     // Read and unread, per person: when each thread was last read.
@@ -1197,9 +1238,9 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
       store.tx(() => {
         store.run(`UPDATE comments SET body = ?, mentions = ?, edited_at = ? WHERE id = ?`, words, JSON.stringify(mentionsIn(words)), now(), comment.id);
         // Only people mentioned for the first time are told.
-        store.notifyForComment(doc, thread.id, store.commentById(comment.id) as NonNullable<ReturnType<Store['commentById']>>, before, false);
+        store.notifyForComment(doc, thread.id, store.commentById(comment.id) as NonNullable<ReturnType<Store['commentById']>>, before, false, true);
       });
-      return publishThread(doc.id, thread.id);
+      return publishThread(ctx, doc, thread.id);
     }),
 
     route('DELETE', '/api/comments/:id', (ctx, params) => {
@@ -1215,10 +1256,26 @@ export function createApi(store: Store, hub: Hub, options: ApiOptions): ApiHandl
         hub.comment(doc.id, { kind: 'deleted', threadId: thread.id });
         return {};
       }
-      return publishThread(doc.id, thread.id);
+      return publishThread(ctx, doc, thread.id);
     }),
 
     // ---- notifications
+
+    // What someone is told of a file's comments, in the app and by email: their own setting, for a file they can open whole.
+    route('GET', '/api/documents/:id/notify', (ctx, params) => {
+      const { doc } = docOf(ctx, params.id as string);
+      return store.notifySetting(doc.id, requirePerson(ctx).id);
+    }),
+
+    route('PUT', '/api/documents/:id/notify', async (ctx, params) => {
+      const { doc } = docOf(ctx, params.id as string);
+      const person = requirePerson(ctx);
+      const { level } = await ctx.json();
+      const chosen = NOTIFY_LEVELS.find((known) => known === level);
+      if (!chosen) throw new HttpError(400, 'level must be all, mentions or none');
+      store.setNotifyLevel(doc.id, person, chosen);
+      return store.notifySetting(doc.id, person.id);
+    }),
 
     route('GET', '/api/notifications', (ctx) => store.notificationsOf(requirePerson(ctx).id)),
 

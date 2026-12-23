@@ -241,5 +241,5 @@ export function PopupMenu({ x, y, items, label, onClose }: PopupMenuProps) {
       </div>
     </div>
   );
-  return typeof document === 'undefined' ? menu : createPortal(menu, document.body);
+  return typeof document === 'undefined' ? menu : createPortal(menu, document.fullscreenElement ?? document.body);
 }

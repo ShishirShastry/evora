@@ -40,6 +40,7 @@
  * - GET    /embed/:id                            -> {embed: boolean}      (anyone)
  */
 import type { DocInfo, Role, Thread, UserRef } from '../src/collab/protocol.ts';
+import type { PrototypeScope } from './prototype-scope.ts';
 import { RateLimiter, hashPassword, verifyPassword } from './auth.ts';
 import type { ApiExtension, Ctx } from './api.ts';
 import { newId, now, personId, TRASH_WORKSPACE, userRef, type DocRow, type Identity, type Store } from './store.ts';
@@ -192,6 +193,7 @@ export function setup(store: Store): void {
   if (hooked.has(store)) return;
   hooked.add(store);
   store.linkGate = (doc, who) => linkWorks(store, doc, who);
+  store.seesAll = (doc, who) => scopeOf(store, doc, who) === 'file';
 }
 
 function settingsOf(store: Store, docId: string): SettingsRow | undefined {
@@ -233,6 +235,33 @@ export function scopeOf(store: Store, doc: DocRow, who: Identity, role: Role | n
 export function takesPart(thread: Thread, who: Identity): boolean {
   const id = personId(who);
   return id !== null && thread.comments.some((comment) => comment.author.id === id && !!comment.author.guest === (who.kind === 'guest'));
+}
+
+/** A name without the address in it, for those who may not see addresses. */
+const withoutAddress = (name: string): string => name.replace(/([^\s@]+)@[^\s@]+/g, '$1');
+
+/** Whether a thread is on something the prototype can reach. */
+export function isWithin(thread: Thread, scope: PrototypeScope): boolean {
+  return scope.pages.has(thread.pageId) || (thread.nodeId !== null && scope.nodes.has(thread.nodeId));
+}
+
+/**
+ * A thread as someone who may open only the prototype gets it: without the ID of a page or layer the prototype does not
+ * reach (which could be used to ask for it), and without addresses that people have as their names.
+ */
+export function threadInPrototype(thread: Thread, scope: PrototypeScope): Thread {
+  const person = (ref: UserRef): UserRef => ({ ...ref, name: withoutAddress(ref.name) });
+  return {
+    ...thread,
+    pageId: scope.nodes.has(thread.pageId) ? thread.pageId : '',
+    nodeId: thread.nodeId !== null && scope.nodes.has(thread.nodeId) ? thread.nodeId : null,
+    comments: thread.comments.map((comment) => ({
+      ...comment,
+      author: person(comment.author),
+      body: comment.body.replace(/@\[([^\]]*)\]\(/g, (_, name: string) => `@[${withoutAddress(name)}](`),
+      ...(comment.reactions ? { reactions: comment.reactions.map((reaction) => ({ ...reaction, people: reaction.people.map(person) })) } : {}),
+    })),
+  };
 }
 
 function settingsDto(row: SettingsRow | undefined): SharingSettings {

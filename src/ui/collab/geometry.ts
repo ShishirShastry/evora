@@ -1,5 +1,6 @@
-import { getPageIdOf, getWorldBounds, getWorldCorners, hitTestDeepest, isLayer, type Document, type NodeId, type Point } from '../../core';
-import type { Presence, Thread } from '../../collab/protocol';
+import { getAncestorIds, getPageIdOf, getWorldBounds, getWorldCorners, hitTestDeepest, isLayer, type Document, type NodeId, type Point, type Rect } from '../../core';
+import { COMMENT_AREA_MAX, type Presence, type Thread } from '../../collab/protocol';
+import type { DraftPin } from './session';
 import { clampZoom, screenToWorld, worldToScreen, type Size, type Viewport } from '../../engine/viewport';
 
 /**
@@ -57,6 +58,41 @@ export function pinAt(doc: Document, pageId: NodeId, viewport: Viewport, screen:
     return { pageId, nodeId: hit, x: round(page.x - bounds.x), y: round(page.y - bounds.y) };
   }
   return { pageId, nodeId: null, x: round(page.x), y: round(page.y) };
+}
+
+/** The size of a thread's area, or null for a pin (or a size that is none). */
+export function areaOf(thread: Pick<Thread, 'width' | 'height'>): Size | null {
+  const { width, height } = thread;
+  return typeof width === 'number' && typeof height === 'number' && width > 0 && height > 0 && width <= COMMENT_AREA_MAX && height <= COMMENT_AREA_MAX ? { width, height } : null;
+}
+
+/** The rectangle between two points. */
+export function rectOf(a: Point, b: Point): Rect {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
+}
+
+/**
+ * What a comment on an area of the page belongs to, so that it follows it:
+ * the smallest thing under its middle that holds all of it, or, when it
+ * reaches out of everything there, the outermost.
+ */
+export function layerUnder(doc: Document, pageId: NodeId, rect: Rect): NodeId | null {
+  const hit = hitTestDeepest(doc, pageId, { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  if (!hit) return null;
+  const chain = [hit, ...getAncestorIds(doc, hit)].filter((id) => isLayer(doc.nodes[id]));
+  const holds = (id: NodeId): boolean => {
+    const box = getWorldBounds(doc, id);
+    return rect.x >= box.x && rect.y >= box.y && rect.x + rect.width <= box.x + box.width && rect.y + rect.height <= box.y + box.height;
+  };
+  return chain.find(holds) ?? chain.at(-1) ?? null;
+}
+
+/** Where a comment on an area of the page (in page units) is kept: relative to what it belongs to. */
+export function pinArea(doc: Document, pageId: NodeId, rect: Rect): Required<DraftPin> {
+  const nodeId = layerUnder(doc, pageId, rect);
+  const from = nodeId ? getWorldBounds(doc, nodeId) : { x: 0, y: 0 };
+  const side = (value: number): number => Math.min(COMMENT_AREA_MAX, Math.max(0.01, round(value)));
+  return { pageId, nodeId, x: round(rect.x - from.x), y: round(rect.y - from.y), width: side(rect.width), height: side(rect.height) };
 }
 
 const round = (value: number): number => Math.round(value * 100) / 100;
