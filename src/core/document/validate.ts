@@ -1094,6 +1094,10 @@ function normalizeNode(id: NodeId, raw: Raw): DesignNode | null {
   applyLayerExtras(layer, raw);
   applyDrawExtras(layer, raw);
   if (typeof raw.slidePart === 'string' && raw.slidePart) layer.slidePart = raw.slidePart.slice(0, 100);
+  if (typeof raw.slideStep === 'number' && Number.isInteger(raw.slideStep) && raw.slideStep >= 1 && raw.slideStep <= 100_000) {
+    layer.slideStep = raw.slideStep;
+    if (raw.slideStepEffect === 'APPEAR') layer.slideStepEffect = 'APPEAR';
+  }
 
   if (layer.type === 'FRAME') {
     layer.clipsContent = raw.clipsContent !== false;

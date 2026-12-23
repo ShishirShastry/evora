@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { getChildIds, isLayer, type DesignNode, type Document, type NodeId } from '../../core';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { getChildIds, isLayer, slideAtStep, type DesignNode, type Document, type NodeId } from '../../core';
 import type { ImageCache } from '../../engine/images/imageCache';
 import { renderScene } from '../../engine/render/scene';
 import { onFontsLoaded } from '../../engine/text/fonts';
@@ -24,8 +24,10 @@ const same = (a: readonly DesignNode[], b: readonly DesignNode[]): boolean => a.
  * A still picture of a slide, `width` CSS pixels wide, drawn by the editor's
  * renderer. It is drawn when it is first scrolled into view, and again when
  * something on the slide (or an image or font it waits for) has changed.
+ * With `step`, the parts that appear later in the slide show are left out.
  */
-export function SlidePicture({ doc, id, width, images, label }: { doc: Document; id: NodeId; width: number; images: ImageCache; label?: string }) {
+export function SlidePicture({ doc: whole, id, width, images, label, step }: { doc: Document; id: NodeId; width: number; images: ImageCache; label?: string; step?: number }) {
+  const doc = useMemo(() => (step === undefined ? whole : slideAtStep(whole, id, step)), [whole, id, step]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
   const [arrived, setArrived] = useState(0);

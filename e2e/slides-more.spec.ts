@@ -82,3 +82,66 @@ test('a theme restyles the slides that use it, and leaves what was coloured by h
   await expect.poll(() => corner(4)).not.toEqual([13, 16, 23, 255]);
   expect(errors).toEqual([]);
 });
+
+test('parts of a slide appear one by one, forwards and back, and the presenter sees which come next', async ({ page, context }) => {
+  const errors = await newDeck(page);
+  await button(page, 'New slide with a layout').click();
+  await page.getByRole('menuitem', { name: 'Two columns', exact: true }).click();
+  await expect(slides(page)).toHaveCount(2);
+  await button(page, 'Step through this slide').click();
+  const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  await expect(steps).toHaveCount(2);
+  await button(page, 'Step 2 earlier').click();
+  await expect(steps.nth(0)).toHaveAttribute('aria-label', 'Step 1: Right column');
+  // The title too, chosen on the slide, as the last step.
+  await layer(page, 'Title').last().click();
+  await button(page, 'Appear as the next step').click();
+  await expect(steps).toHaveCount(3);
+  await shot(page, 'steps');
+
+  await menu(page, 'Slides', 'Present from the beginning');
+  const current = page.getByRole('status', { name: 'Current slide' });
+  const show = page.getByRole('application', { name: 'Slide show' });
+  await expect(current).toHaveText('Slide 1 of 2: Slide 1');
+  /** Whether something dark is drawn in a part of the slide (fractions of its box). */
+  const ink = (x: number, y: number, width: number, height: number): Promise<boolean> =>
+    show.evaluate((element, box) => {
+      const drawing = element as HTMLCanvasElement;
+      const data = drawing.getContext('2d')?.getImageData(box.x * drawing.width, box.y * drawing.height, box.width * drawing.width, box.height * drawing.height).data ?? [];
+      return data.some((value, i) => i % 4 === 0 && value < 60);
+    }, { x, y, width, height });
+  const title = (): Promise<boolean> => ink(0.05, 0.08, 0.5, 0.15);
+  const left = (): Promise<boolean> => ink(0.05, 0.27, 0.4, 0.2);
+  const right = (): Promise<boolean> => ink(0.51, 0.27, 0.4, 0.2);
+  await page.keyboard.press('ArrowRight');
+  await expect(current).toHaveText('Slide 2 of 2: Slide 2, step 0 of 3');
+  await expect.poll(async () => [await title(), await left(), await right()]).toEqual([false, false, false]);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => [await title(), await left(), await right()]).toEqual([false, false, true]);
+
+  await page.mouse.move(400, 300);
+  const opening = context.waitForEvent('page');
+  await button(page, 'Presenter view').click();
+  const presenter = await opening;
+  presenter.on('pageerror', (error) => errors.push(error.message));
+  await expect(presenter.getByRole('status', { name: 'Step' })).toHaveText('Step 1 of 3');
+  await expect(presenter.getByRole('region', { name: 'Next slide' }).getByRole('img', { name: 'Slide 2' })).toBeVisible();
+  await shot(presenter, 'presenter-steps');
+  await button(presenter, 'Next').click();
+  await expect(current).toHaveText('Slide 2 of 2: Slide 2, step 2 of 3');
+  await page.bringToFront();
+  await expect.poll(async () => [await title(), await left(), await right()]).toEqual([false, true, true]);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(title).toBe(true);
+  await page.keyboard.press('ArrowRight');
+  await expect(current).toHaveText('End of the slide show');
+  await page.keyboard.press('ArrowLeft');
+  await expect(current).toHaveText('Slide 2 of 2: Slide 2, step 3 of 3');
+  for (const step of [2, 1, 0]) {
+    await page.keyboard.press('ArrowLeft');
+    await expect(current).toHaveText(`Slide 2 of 2: Slide 2, step ${step} of 3`);
+  }
+  await page.keyboard.press('ArrowLeft');
+  await expect(current).toHaveText('Slide 1 of 2: Slide 1');
+  expect(errors).toEqual([]);
+});

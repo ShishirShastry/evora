@@ -176,6 +176,9 @@ const ROLES: readonly [ThemeColor | ThemeFont, string][] = [
   ['BODY', 'Body font'],
 ];
 
+/** What each variable of a slide theme is for, by its ID. */
+export const SLIDE_THEME_VARIABLES: Readonly<Record<string, ThemeColor | 'HEADING' | 'BODY' | undefined>> = Object.fromEntries(ROLES.map(([role]) => [variableId(role), role]));
+
 /** The document with the theme's variables in it. What somebody changed of them stays as it is. */
 function withThemeVariables(doc: Document, theme: SlideTheme): Document {
   const held = doc.variableCollections[COLLECTION];

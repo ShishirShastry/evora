@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { linkOrigin } from '../../collab/endpoint';
-import { adjacentSlide, approximateMeasurer, createId, Player, settleSlideNumbers, shownSlides, slideNumber, slideOf, STAGE_ID, type Document, type NodeId, type Transition } from '../../core';
+import { adjacentSlide, approximateMeasurer, createId, Player, settleSlideNumbers, shownSlides, slideNumber, slideOf, STAGE_ID, StepProgress, type Document, type NodeId, type Transition } from '../../core';
 import { ImageCache } from '../../engine/images/imageCache';
 import { MediaPlayback, type VideoControlState } from '../../engine/media/playback';
 import { renderBudget } from '../../engine/perf/budget';
@@ -43,6 +43,15 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
     return made;
   }, [doc, start, measurer]);
 
+  // The parts of the slides that appear one by one. A slide shown from its start has none of them yet.
+  const steps = useMemo(() => {
+    const made = new StepProgress(doc);
+    if (start !== null) made.set(start, 0);
+    return made;
+  }, [doc, start]);
+  /** How many of the current slide's have come; `steps` is what counts, this is for drawing. */
+  const [step, setStep] = useState(0);
+
   /** The slide showing. A link on a slide may lead to a frame that is no slide: the show goes on from the slide it was on. */
   const [slideId, setSlideId] = useState<NodeId | null>(start);
   const [ended, setEnded] = useState(false);
@@ -83,13 +92,15 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
   const run = useCallback(
     (command: ShowCommand): void => {
       const { slideId: current, ended: over, blank: black } = state.current;
-      const go = (id: NodeId | undefined, transition?: Transition): void => {
+      const go = (id: NodeId | undefined, transition?: Transition, complete = false): void => {
         if (id === undefined || !player) return;
         // Known at once, so that a second press before the screen is drawn again goes one further.
         state.current = { slideId: id, ended: false, blank: false };
         setEnded(false);
         setBlank(false);
         setSlideId(id);
+        steps.set(id, complete ? steps.total(id) : 0);
+        setStep(steps.at(id));
         player.goTo(id, transition);
       };
       if (command.do === 'leave') onExit();
@@ -100,19 +111,29 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
       else if (black && (command.do === 'next' || command.do === 'previous')) setBlank(false);
       else if (command.do === 'next') {
         if (over || current === null) return;
+        if (player?.screenId === current && steps.at(current) < steps.total(current)) {
+          steps.set(current, steps.at(current) + 1, performance.now());
+          setStep(steps.at(current));
+          return;
+        }
         const next = adjacentSlide(doc, pageId, current, 1);
         // The transition is that of the slide being left, as in the editor's panel.
         if (next) go(next.id, slideOf(doc, current)?.slideTransition);
         else setEnded(true);
       } else if (command.do === 'previous') {
         if (over) setEnded(false);
-        else if (current !== null) go(player?.screenId === current ? adjacentSlide(doc, pageId, current, -1)?.id : current);
+        else if (current !== null && player?.screenId === current && steps.at(current) > 0) {
+          steps.set(current, steps.at(current) - 1);
+          setStep(steps.at(current));
+        }
+        // Back on a slide, everything on it is there, as it was left.
+        else if (current !== null) go(player?.screenId === current ? adjacentSlide(doc, pageId, current, -1)?.id : current, undefined, true);
       } else if (command.do === 'first') go(deck[0]?.id);
       else if (command.do === 'last') go(deck[deck.length - 1]?.id);
       else if (command.do === 'number') go(deck[Math.min(command.number, deck.length) - 1]?.id);
       else if (command.do === 'slide') go(command.id);
     },
-    [player, doc, pageId, deck, onExit],
+    [player, doc, pageId, deck, steps, onExit],
   );
 
   // Keys go to what is on the slide first, then to the show.
@@ -141,9 +162,9 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
   const report = useCallback((): void => {
     const now = state.current;
     if (now.slideId === null) return;
-    const message: ShowMessage = { type: 'state', state: { slideId: now.slideId, ended: now.ended, blank: now.blank, startedAt } satisfies ShowState };
+    const message: ShowMessage = { type: 'state', state: { slideId: now.slideId, step: steps.at(now.slideId), ended: now.ended, blank: now.blank, startedAt } satisfies ShowState };
     channel.current?.postMessage(message);
-  }, [startedAt]);
+  }, [startedAt, steps]);
   const runRef = useRef(run);
   runRef.current = run;
   useEffect(() => {
@@ -164,7 +185,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
       channel.current = null;
     };
   }, [session, report]);
-  useEffect(report, [report, slideId, ended, blank]);
+  useEffect(report, [report, slideId, step, ended, blank]);
 
   // The notes are not sent to someone who may only watch the prototype, and an embed has no window of its own to open.
   const canPresent = exitLabel === undefined && typeof BroadcastChannel !== 'undefined';
@@ -203,8 +224,13 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
       // An interaction on a slide went somewhere.
       if (player.screenId !== screenId) {
         screenId = player.screenId;
-        if (slideOf(doc, screenId)?.id === screenId) setSlideId(screenId);
+        if (slideOf(doc, screenId)?.id === screenId && screenId !== state.current.slideId) {
+          setSlideId(screenId);
+          steps.set(screenId, 0);
+          setStep(0);
+        }
       }
+      player.setVeil(steps.veil(performance.now()));
       const stage = player.stage();
       media.sync(stage);
       for (const command of player.media.splice(0)) media.apply(command);
@@ -250,7 +276,7 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
       element.removeEventListener('contextrestored', repaint);
       unsubscribe();
     };
-  }, [player, images, media, measurer, doc]);
+  }, [player, images, media, measurer, doc, steps]);
 
   // -------------------------------------------------------------- controls
 
@@ -313,10 +339,11 @@ export function SlideShow({ loadAsset, doc: opened, pageId, startId, onExit, exi
 
   const number = slideNumber(doc, pageId, slideId);
   const name = doc.nodes[slideId]?.name ?? '';
+  const total = steps.total(slideId);
   return (
     <div ref={root} className={`relative flex h-full items-center justify-center overflow-hidden bg-black ${awake ? '' : 'cursor-none'}`} onClick={(event) => event.target === event.currentTarget && run({ do: 'next' })}>
       <p role="status" aria-label="Current slide" className="sr-only">
-        {ended ? 'End of the slide show' : `Slide ${number} of ${deck.length}: ${name}`}
+        {ended ? 'End of the slide show' : `Slide ${number} of ${deck.length}: ${name}${total > 0 ? `, step ${step} of ${total}` : ''}`}
       </p>
       <div className="relative flex-none">
         <canvas

@@ -544,6 +544,9 @@ export const SLIDE_FIELDS: readonly SlideField[] = ['NUMBER', 'FOOTER'];
 export type SlideThemeId = 'PLAIN' | 'PAPER' | 'NIGHT' | 'SIGNAL' | 'MEADOW' | 'HARBOUR';
 export const SLIDE_THEME_IDS: readonly SlideThemeId[] = ['PLAIN', 'PAPER', 'NIGHT', 'SIGNAL', 'MEADOW', 'HARBOUR'];
 
+/** How a layer appears at its step in a slide show. */
+export type StepEffect = 'APPEAR' | 'FADE';
+
 /** Pages that are not for designs (see document/pageKind.ts). */
 export type PageKind = 'WHITEBOARD' | 'SLIDES';
 export const PAGE_KINDS: readonly PageKind[] = ['WHITEBOARD', 'SLIDES'];
@@ -648,6 +651,10 @@ interface LayerBase extends NodeBase {
   repeat?: RepeatSettings | null;
   /** Optional, on a slide: which part of the slide's layout it is, so that another theme can restyle it (slides/themes.ts). */
   slidePart?: string;
+  /** Optional, on a slide: it appears in the slide show at this step, not with the slide (slides/steps.ts), */
+  slideStep?: number;
+  /** at once, or (absent) fading in. */
+  slideStepEffect?: StepEffect;
   parentId: NodeId;
   visible: boolean;
   locked: boolean;

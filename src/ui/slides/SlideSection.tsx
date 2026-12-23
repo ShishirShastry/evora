@@ -1,12 +1,19 @@
 import { useState } from 'react';
 import {
+  addStep,
   DEFAULT_TRANSITION,
   isPage,
   matchSlideFields,
+  moveStep,
+  removeStep,
   setSlideField,
   setSlideFooter,
   setSlideNumbers,
   setSlideTransition,
+  setStepEffect,
+  slideSteps,
+  steppable,
+  stepThrough,
   setSlideTheme,
   SLIDE_FOOTER_LIMIT,
   SLIDE_THEMES,
@@ -14,6 +21,7 @@ import {
   slideOf,
   slidesOf,
   type FrameNode,
+  type LayerNode,
   type NodeId,
   type RGB,
   type SlideField,
@@ -22,6 +30,7 @@ import {
 } from '../../core';
 import { currentSlideId, onSlidesPage, targetSlides, toggleSkipSlides } from '../../state/slides';
 import { useEditor, useEditorContext } from '../editor/EditorContext';
+import { Icon } from '../components/Icon';
 import { Section } from '../panels/panelParts';
 import { TransitionEditor } from '../panels/PrototypePanel';
 
@@ -57,6 +66,66 @@ function FooterField({ value, onCommit }: { value: string; onCommit: (text: stri
         event.stopPropagation();
       }}
     />
+  );
+}
+
+/** The parts of a slide that appear one by one in the slide show, in their order, and the way to add the selected layers to them. */
+function StepsSection({ slide, layers }: { slide: FrameNode; layers: readonly NodeId[] }) {
+  const { store } = useEditorContext();
+  const doc = useEditor((s) => s.doc);
+  const selection = useEditor((s) => s.selection);
+  const { apply } = store.getState();
+  const steps = slideSteps(doc, slide.id);
+  const addable = steppable(doc, layers);
+  const allIn = addable.length > 0 && addable.every((id) => (doc.nodes[id] as LayerNode).slideStep !== undefined);
+  return (
+    <Section title="Appear one by one">
+      {steps.length === 0 && <span className="text-[11px] leading-[1.4] text-dim">Everything is there from the start. Select layers on the slide to make them appear when you press Next.</span>}
+      {steps.length > 0 && (
+        <ol aria-label="Steps" className="m-0 flex list-none flex-col gap-1 p-0">
+          {steps.map((step, index) => {
+            const ids = step.map((layer) => layer.id);
+            const name = step.map((layer) => layer.name).join(', ');
+            const number = index + 1;
+            return (
+              <li key={ids[0]} aria-label={`Step ${number}: ${name}`} className={`flex h-7 items-center gap-0.5 rounded-[6px] pl-2 ${ids.some((id) => selection.includes(id)) ? 'bg-selected' : 'hover:bg-hover'}`}>
+                <span aria-hidden="true" className="w-4 flex-none text-[11px] tabular-nums text-dim">
+                  {number}
+                </span>
+                <button type="button" className="min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-ink" title={`Select ${name}`} onClick={() => store.getState().setSelection(ids)}>
+                  {name}
+                </button>
+                <button type="button" className="ev-icon-button !w-5" aria-label={`Step ${number} earlier`} title="Earlier" disabled={index === 0} onClick={() => apply('Reorder steps', (d) => moveStep(d, slide.id, index, index - 1))}>
+                  <span className="flex rotate-180">
+                    <Icon name="chevronDown" size={10} />
+                  </span>
+                </button>
+                <button type="button" className="ev-icon-button !w-5" aria-label={`Step ${number} later`} title="Later" disabled={index === steps.length - 1} onClick={() => apply('Reorder steps', (d) => moveStep(d, slide.id, index, index + 1))}>
+                  <Icon name="chevronDown" size={10} />
+                </button>
+                <button type="button" className="ev-icon-button !w-5" aria-label={`Remove step ${number}`} title="Show with the slide" onClick={() => apply('Remove step', (d) => removeStep(d, ids))}>
+                  <Icon name="close" size={10} />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {addable.length > 0 ? (
+        <>
+          <button type="button" className="ev-button" onClick={() => apply(allIn ? 'Remove step' : 'Add step', (d) => (allIn ? removeStep(d, addable) : addStep(d, addable)))}>
+            {allIn ? 'Show with the slide' : 'Appear as the next step'}
+          </button>
+          {allIn && <Tick label="Fade in" checked={addable.every((id) => (doc.nodes[id] as LayerNode).slideStepEffect !== 'APPEAR')} onChange={(on) => apply('Step effect', (d) => setStepEffect(d, addable, on ? 'FADE' : 'APPEAR'))} />}
+        </>
+      ) : (
+        steps.length === 0 && (
+          <button type="button" className="ev-button" title="Every layer on this slide but its title gets a step of its own, from top to bottom" onClick={() => apply('Add steps', (d) => stepThrough(d, slide.id))}>
+            Step through this slide
+          </button>
+        )
+      )}
+    </Section>
   );
 }
 
@@ -137,8 +206,15 @@ export function SlideSection() {
   const shown = useEditor(onSlidesPage);
   const current = useEditor(currentSlideId);
   const slide = current === null ? null : slideOf(doc, current);
-  // While a layer on a slide is selected, the panel is that layer's.
-  if (!shown || !slide || selection.some((id) => slideOf(doc, id)?.id !== id)) return null;
+  if (!shown || !slide) return null;
+  // While a layer on a slide is selected, the panel is that layer's, with only when it appears on top.
+  if (selection.some((id) => slideOf(doc, id)?.id !== id)) {
+    return steppable(doc, selection).length === 0 ? null : (
+      <fieldset disabled={readOnly} className="m-0 max-h-[40%] min-w-0 flex-none overflow-y-auto border-0 border-b border-solid border-line p-0">
+        <StepsSection slide={slide} layers={selection} />
+      </fieldset>
+    );
+  }
   const transition = slide.slideTransition ?? NONE;
   const set = (label: string, ids: readonly NodeId[], next: Transition): void => store.getState().apply(label, (d) => setSlideTransition(d, ids, next));
   return (
@@ -161,6 +237,7 @@ export function SlideSection() {
         </button>
         <Tick label="Skip in slide show" checked={slide.slideSkipped === true} onChange={() => toggleSkipSlides(store)} />
       </Section>
+      <StepsSection slide={slide} layers={[]} />
       <ThemeSection slide={slide} />
       <DeckSection slideId={slide.id} />
     </fieldset>
