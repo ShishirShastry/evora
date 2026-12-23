@@ -23,7 +23,8 @@ import {
 } from '../document/schema';
 import { repairNode } from '../document/validate';
 import { createId } from '../ids';
-import { getAncestorIds, getDescendantIds, getLibraryPages, getPages } from '../scene/tree';
+import { nodesThat, shownInPaintOrder } from '../scene/facts';
+import { getAncestorIds, getDescendantIds, getLibraryPages, getPageIdOf, getPages } from '../scene/tree';
 
 /**
  * Handing a design to developers: marking what is ready, leaving notes on
@@ -122,12 +123,18 @@ export type DevStatusSort = 'NAME' | 'PAGE' | 'RECENT';
 export function devStatusList(doc: Document, options: { statuses?: readonly DevStatus[]; sort?: DevStatusSort } = {}): { pageId: NodeId; layer: LayerNode }[] {
   const out: { pageId: NodeId; layer: LayerNode }[] = [];
   const wanted = options.statuses ? new Set(options.statuses) : null;
-  for (const page of getPages(doc)) {
-    const found: LayerNode[] = [];
-    for (const id of getDescendantIds(doc, page.id)) {
-      const node = doc.nodes[id];
-      if (isLayer(node) && node.devStatus !== 'NONE' && (!wanted || wanted.has(node.devStatus))) found.push(node);
-    }
+  // Drawn over the canvas on every frame: only the marked layers are looked at, never the whole file.
+  const byPage = new Map<NodeId, LayerNode[]>();
+  for (const id of nodesThat(doc.nodes, 'marked for development', (node) => isLayer(node) && node.devStatus !== 'NONE')) {
+    const node = doc.nodes[id];
+    const pageId = getPageIdOf(doc, id);
+    if (!isLayer(node) || pageId === null || (wanted && !wanted.has(node.devStatus))) continue;
+    const found = byPage.get(pageId);
+    if (found) found.push(node);
+    else byPage.set(pageId, [node]);
+  }
+  for (const page of byPage.size === 0 ? [] : getPages(doc)) {
+    const found = byPage.get(page.id) ?? [];
     found.sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
     for (const layer of found) out.push({ pageId: page.id, layer });
   }
@@ -300,7 +307,9 @@ export interface PlacedAnnotation {
 export function annotationsOn(doc: Document, pageId: NodeId, categories?: readonly AnnotationCategory[]): PlacedAnnotation[] {
   const out: PlacedAnnotation[] = [];
   const wanted = categories ? new Set(categories) : null;
-  for (const id of getDescendantIds(doc, pageId)) {
+  const annotated = nodesThat(doc.nodes, 'annotated', (node) => isLayer(node) && node.annotations.length > 0);
+  // In the order of the page, a layer before what is in it; hidden ones count too.
+  for (const id of annotated.size === 0 ? [] : shownInPaintOrder(doc, pageId, annotated, true)) {
     const node = doc.nodes[id];
     if (!isLayer(node)) continue;
     for (const annotation of node.annotations) if (!wanted || wanted.has(annotation.category ?? 'DEVELOPMENT')) out.push({ number: out.length + 1, layerId: id, annotation });

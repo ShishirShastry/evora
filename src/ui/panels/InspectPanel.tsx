@@ -63,6 +63,7 @@ import { exportEnvironment, runExport } from '../editor/exporting';
 import { Row, Section } from './panelParts';
 import { CommitInput } from './TokenSections';
 import { setDevSettings, useDevSettings, type CodeScope } from './devSettings';
+import { DevSearch } from './DevSearch';
 import { Markdown } from './Markdown';
 import { MotionCodeSection } from './MotionCodeSection';
 import { choosePluginLanguage, CodegenOutput, PluginLanguageOptions, useActivePluginLanguage, usePluginLanguages } from '../plugins/CodegenSection';
@@ -875,6 +876,7 @@ export function InspectPanel() {
   const layers = selection.map((id) => doc.nodes[id]).filter(isLayer);
   return (
     <aside aria-label="Inspect" className="h-full overflow-y-auto" data-text-tools>
+      <DevSearch />
       {selectedMeasurement && <SelectedMeasurement id={selectedMeasurement} />}
       {layers.length === 0 && <PageInspect />}
       {layers.length === 1 && <LayerInspect key={(layers[0] as LayerNode).id} layer={layers[0] as LayerNode} />}

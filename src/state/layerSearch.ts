@@ -92,23 +92,27 @@ export function searchLayers(doc: Document, query: string, options: LayerSearchO
   if (options.scope === 'PAGE' && pages.length === 0 && doc.nodes[options.pageId]) pages.push(doc.nodes[options.pageId] as (typeof pages)[number]);
   const out: LayerSearchResult[] = [];
   for (const page of pages) {
-    const walk = (parentId: NodeId, path: string[]): void => {
+    /** The names of the layers being walked in: copied for what is found only, since most of a large file is not. */
+    const path: string[] = [];
+    const walk = (parentId: NodeId): void => {
       const children = getChildIds(doc, parentId);
       for (let i = children.length - 1; i >= 0; i--) {
         const node = doc.nodes[children[i] as NodeId];
         if (!isLayer(node)) continue;
-        const nodeKinds = layerKinds(node);
-        if (!kinds || nodeKinds.some((kind) => kinds.has(kind))) {
-          let matchedIn: LayerSearchResult['matchedIn'] | null = null;
-          if (needle === '') matchedIn = 'filter';
-          else if (has(node.name)) matchedIn = 'name';
-          else if (options.textContent && node.type === 'TEXT' && has(node.characters)) matchedIn = 'text';
-          if (matchedIn) out.push({ id: node.id, name: node.name, pageId: page.id, pageName: page.name, path, kinds: nodeKinds, matchedIn });
+        let matchedIn: LayerSearchResult['matchedIn'] | null = null;
+        if (needle === '') matchedIn = 'filter';
+        else if (has(node.name)) matchedIn = 'name';
+        else if (options.textContent && node.type === 'TEXT' && has(node.characters)) matchedIn = 'text';
+        if (matchedIn) {
+          const nodeKinds = layerKinds(node);
+          if (!kinds || nodeKinds.some((kind) => kinds.has(kind))) out.push({ id: node.id, name: node.name, pageId: page.id, pageName: page.name, path: [...path], kinds: nodeKinds, matchedIn });
         }
-        walk(node.id, [...path, node.name]);
+        path.push(node.name);
+        walk(node.id);
+        path.pop();
       }
     };
-    walk(page.id, []);
+    walk(page.id);
   }
   return out;
 }
