@@ -61,6 +61,7 @@ describe('a comment on an area', () => {
     const size = { width: 1000, height: 600 };
     expect(besideComment({ x: 100, y: 100 }, { x: 100, y: 100, width: 300, height: 50 }, size, 300)).toEqual({ left: 412, top: 72 });
     expect(besideComment({ x: 500, y: 100 }, { x: 500, y: 100, width: 300, height: 50 }, size, 300).left).toBe(188);
+    expect(besideComment({ x: 300, y: 100 }, { x: 300, y: 100, width: 400, height: 50 }, size, 300).left).toBe(size.width - 308);
     expect(besideComment({ x: 100, y: 100 }, null, size, 300).left).toBe(122);
   });
 

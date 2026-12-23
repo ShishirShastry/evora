@@ -118,9 +118,8 @@ export function useStageComments({ access, doc, player, canvas, root, viewport, 
     onKey,
     commentOn: (item) => start({ x: item.box.x, y: item.box.y }),
     button: session && (
-      <button type="button" className="ev-button !h-7 flex-none !gap-1 !pl-2 !pr-2.5" aria-pressed={on} title={on ? 'Hide comments (C)' : 'Show comments and add them (C)'} onClick={toggle}>
-        <Icon name="comment" size={14} />
-        Comments
+      <button type="button" className="ev-icon-button flex-none" aria-label="Comments" aria-pressed={on} title={on ? 'Hide comments (C)' : 'Show comments and add them (C)'} onClick={toggle}>
+        <Icon name="comment" size={16} />
       </button>
     ),
     surface: shown && player ? <Surface player={player} scale={scale} onStart={start} /> : null,

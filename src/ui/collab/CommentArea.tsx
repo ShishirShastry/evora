@@ -131,6 +131,8 @@ export function besideComment(pin: { x: number; y: number }, area: Rect | null, 
   if (area) {
     if (area.x + area.width + 12 <= last) left = area.x + area.width + 12;
     else if (area.x - card - 12 >= 8) left = area.x - card - 12;
+    // No room on either side: as little over the area as can be.
+    else left = Math.max(left, last);
   }
   return { left: Math.max(8, Math.min(left, last)), top: Math.max(8, Math.min(pin.y - 28, size.height - 200)) };
 }

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { searchEmoji } from '../../collab/emoji';
 import { Popover } from './Popover';
 
@@ -17,6 +17,9 @@ export function EmojiPicker({ anchor, onPick, onClose }: { anchor: HTMLElement |
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+
+  // Before the popover looks whether it has the focus.
+  useEffect(() => search.current?.focus({ preventScroll: true }), []);
 
   const focusOn = (index: number): void => {
     setActive(index);
@@ -51,7 +54,6 @@ export function EmojiPicker({ anchor, onPick, onClose }: { anchor: HTMLElement |
           <input
             ref={search}
             type="search"
-            autoFocus
             className="ev-field w-full"
             aria-label="Search emoji"
             placeholder="Search emoji by name"
