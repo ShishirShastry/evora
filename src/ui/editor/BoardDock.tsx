@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { boardSettings } from '../../state/boardSettings';
 import { getCommand, type Command } from '../../state/commands';
@@ -5,7 +6,7 @@ import type { ToolId } from '../../state/editorStore';
 import { CommentToolButton, useReadOnly } from '../collab/EditorChrome';
 import { BoardButtons } from '../board/BoardPanels';
 import { useCollab, useCollabState } from '../collab/CollabContext';
-import { BoardColors, BoardShapes, ConnectorRoutes, shapeIcon } from '../components/BoardOptions';
+import { BoardColors, BoardShapes, ConnectorRoutes, ShapeIcon } from '../components/BoardOptions';
 import { Icon, type IconName } from '../components/Icon';
 import { useEditor, useRunCommand } from './EditorContext';
 
@@ -20,7 +21,7 @@ export function BoardDock() {
   const commentMode = useCollabState((s) => s.commentMode);
   const readOnly = useReadOnly();
   const settings = useStore(boardSettings);
-  const groups: { tool: ToolId; icon: IconName; command?: string; label?: string }[][] = [
+  const groups: { tool: ToolId; icon: IconName | ReactNode; command?: string; label?: string }[][] = [
     [
       { tool: 'move', icon: 'move' },
       { tool: 'hand', icon: 'hand' },
@@ -28,7 +29,7 @@ export function BoardDock() {
     [
       { tool: 'sticky', icon: 'sticky' },
       // One button for all shapes: it draws the one chosen last.
-      { tool: 'boardShape', icon: shapeIcon(settings.shape), command: `tool.boardShape.${settings.shape.toLowerCase()}`, label: 'Shape with text' },
+      { tool: 'boardShape', icon: <ShapeIcon shape={settings.shape} />, command: `tool.boardShape.${settings.shape.toLowerCase()}`, label: 'Shape with text' },
       { tool: 'connector', icon: 'connector' },
     ],
     [
@@ -79,7 +80,7 @@ export function BoardDock() {
                     run(command);
                   }}
                 >
-                  <Icon name={icon} />
+                  {typeof icon === 'string' ? <Icon name={icon as IconName} /> : icon}
                 </button>
               );
             })}

@@ -116,6 +116,7 @@ export * from './document/boardTypes';
 export * from './board/items';
 export * from './board/route';
 export * from './board/connectors';
+export * from './board/shapes';
 export * from './ops/autoLayout';
 export * from './ops/autoLayoutTools';
 export * from './ops/layoutShortcuts';

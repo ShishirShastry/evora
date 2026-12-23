@@ -11,6 +11,7 @@ import { freshKeys } from '../order';
 import { moveNodesBy } from '../ops/transform';
 import { getAncestorIds, getChildIds, getPageIdOf, getWorldBounds, getWorldMatrix } from '../scene/tree';
 import { fractionNear } from '../vector/network';
+import { boardOutline, outlineShape } from './shapes';
 import { addConnector, connectorLabelId, isConnector } from './connectors';
 
 /**
@@ -60,7 +61,31 @@ export const BOARD_COLORS: readonly BoardColor[] = [
 export const BOARD_INK: RGB = hexToRgb('#1e1e23');
 export const STICKY_SIZE = 200;
 export const SHAPE_SIZE = { width: 180, height: 110 };
-export const SHAPE_LABELS: Readonly<Record<BoardShape, string>> = { RECTANGLE: 'Rectangle', ROUNDED: 'Rounded rectangle', ELLIPSE: 'Ellipse', DIAMOND: 'Diamond' };
+export const SHAPE_LABELS: Readonly<Record<BoardShape, string>> = {
+  RECTANGLE: 'Rectangle',
+  ROUNDED: 'Rounded rectangle',
+  ELLIPSE: 'Ellipse',
+  DIAMOND: 'Diamond',
+  TRIANGLE: 'Triangle',
+  TRIANGLE_DOWN: 'Triangle pointing down',
+  PARALLELOGRAM: 'Parallelogram',
+  TRAPEZOID: 'Trapezoid',
+  PENTAGON: 'Pentagon',
+  HEXAGON: 'Hexagon',
+  OCTAGON: 'Octagon',
+  STAR: 'Star',
+  PLUS: 'Plus',
+  CHEVRON: 'Chevron',
+  ARROW_LEFT: 'Left arrow',
+  ARROW_RIGHT: 'Right arrow',
+  CYLINDER: 'Database',
+  DOCUMENT: 'Document',
+  FOLDER: 'Folder',
+  PROCESS: 'Predefined process',
+  MANUAL_INPUT: 'Manual input',
+  SHIELD: 'Shield',
+  SPEECH: 'Speech bubble',
+};
 
 /** What a new connector looks like. Its corners, where it has any, are a little round. */
 export function connectorProps(route: ConnectorRoute): LayerPatch & { connector: Connector } {
@@ -76,7 +101,7 @@ export function connectorProps(route: ConnectorRoute): LayerPatch & { connector:
 }
 
 /** The outline layer of a shape. */
-function outlineOf(shape: BoardShape): { type: LayerType; props: LayerPatch } {
+function outlineOf(shape: BoardShape, size: { width: number; height: number }): { type: LayerType; props: LayerPatch } {
   switch (shape) {
     case 'ELLIPSE':
       return { type: 'ELLIPSE', props: {} };
@@ -86,6 +111,10 @@ function outlineOf(shape: BoardShape): { type: LayerType; props: LayerPatch } {
       return { type: 'RECTANGLE', props: { cornerRadius: 16 } };
     case 'RECTANGLE':
       return { type: 'RECTANGLE', props: { cornerRadius: 0 } };
+    default: {
+      const outline = outlineShape(shape);
+      return { type: 'VECTOR', props: { network: boardOutline(outline?.path ?? '', size.width, size.height), strokeJoin: 'ROUND' } };
+    }
   }
 }
 
@@ -93,7 +122,12 @@ function outlineOf(shape: BoardShape): { type: LayerType; props: LayerPatch } {
 export type NewBoardItem = Exclude<BoardItem, { type: 'LABEL' }>;
 
 /** Room round the text: an ellipse and a diamond have less of it in their corners. */
-function paddingOf(item: NewBoardItem, width: number): LayerPatch {
+function paddingOf(item: NewBoardItem, { width, height }: { width: number; height: number }): LayerPatch {
+  const outline = item.type === 'SHAPE' ? outlineShape(item.shape) : null;
+  if (outline) {
+    const { TOP, RIGHT, BOTTOM, LEFT } = outline.padding;
+    return { paddingTop: Math.round(TOP * height) + 6, paddingRight: Math.round(RIGHT * width) + 6, paddingBottom: Math.round(BOTTOM * height) + 6, paddingLeft: Math.round(LEFT * width) + 6 };
+  }
   const side = item.type === 'STICKY' ? 20 : item.shape === 'DIAMOND' ? Math.round(width / 4) : item.shape === 'ELLIPSE' ? Math.round(width / 7) : 12;
   const top = item.type === 'STICKY' ? 20 : 8;
   return { paddingLeft: side, paddingRight: side, paddingTop: top, paddingBottom: top };
@@ -121,11 +155,11 @@ export function addBoardItem(doc: Document, parentId: NodeId, item: NewBoardItem
     // A note grows with what is written on it, and is never less than its first size.
     layoutSizingVertical: sticky ? 'HUG' : 'FIXED',
     minHeight: sticky ? rect.height : null,
-    ...paddingOf(item, rect.width),
+    ...paddingOf(item, rect),
   });
   let next = frame.doc;
   if (item.type === 'SHAPE') {
-    const { type, props } = outlineOf(item.shape);
+    const { type, props } = outlineOf(item.shape, rect);
     next = addLayer(next, type, frame.id, outlineProps({ width: rect.width, height: rect.height }, props, look)).doc;
   }
   const text = addLayer(next, 'TEXT', frame.id, {
@@ -255,9 +289,9 @@ export function setBoardShape(doc: Document, ids: readonly NodeId[], shape: Boar
     const item: NewBoardItem = { type: 'SHAPE', shape };
     // Still called after its old shape: called after the new one.
     const renamed = node.name === SHAPE_LABELS[node.board.shape] ? { name: SHAPE_LABELS[shape] } : {};
-    next = patchNodes(next, { [id]: { board: item, ...paddingOf(item, node.width), ...renamed } });
+    next = patchNodes(next, { [id]: { board: item, ...paddingOf(item, node), ...renamed } });
     if (!old || old.type === 'PAGE') continue;
-    const { type, props } = outlineOf(shape);
+    const { type, props } = outlineOf(shape, node);
     const made = createLayer(type, id, old.order, {
       ...outlineProps(node, props, BOARD_COLORS[0] as BoardColor),
       name: old.name,

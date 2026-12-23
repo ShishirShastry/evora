@@ -9,6 +9,7 @@ import { getAncestorIds, getChildIds, getDescendantIds, getPageIdOf, getWorldBou
 import { layersAtPoint } from '../scene/select';
 import { fitVectorNode } from '../vector/fit';
 import { fractionNear, mapNetwork, pointAlong } from '../vector/network';
+import { sideInset } from './shapes';
 import { facingSide, routeNetwork, sideDirection, type RouteEnd } from './route';
 
 /**
@@ -41,7 +42,9 @@ export const connectorLabelId = (connectorId: NodeId): NodeId => `${connectorId}
 export function sidePoint(doc: Document, id: NodeId, side: BoardSide): Point {
   const node = doc.nodes[id] as LayerNode;
   const d = sideDirection(side);
-  return applyToPoint(getWorldMatrix(doc, id), { x: (node.width * (1 + d.x)) / 2, y: (node.height * (1 + d.y)) / 2 });
+  // How far out from the middle of the box: all the way, or to the outline of a shape that does not reach the side there.
+  const out = isFrame(node) && node.board?.type === 'SHAPE' ? 1 - 2 * sideInset(node.board.shape, side) : 1;
+  return applyToPoint(getWorldMatrix(doc, id), { x: (node.width * (1 + d.x * out)) / 2, y: (node.height * (1 + d.y * out)) / 2 });
 }
 
 /** The side of the page that a side of a layer faces, which differs when the layer is turned. */

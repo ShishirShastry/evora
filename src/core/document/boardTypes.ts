@@ -6,8 +6,32 @@
  */
 
 /** The outline of a shape with text. */
-export type BoardShape = 'RECTANGLE' | 'ROUNDED' | 'ELLIPSE' | 'DIAMOND';
-export const BOARD_SHAPES: readonly BoardShape[] = ['RECTANGLE', 'ROUNDED', 'ELLIPSE', 'DIAMOND'];
+export const BOARD_SHAPES = [
+  'RECTANGLE',
+  'ROUNDED',
+  'ELLIPSE',
+  'DIAMOND',
+  'TRIANGLE',
+  'TRIANGLE_DOWN',
+  'PARALLELOGRAM',
+  'TRAPEZOID',
+  'PENTAGON',
+  'HEXAGON',
+  'OCTAGON',
+  'STAR',
+  'PLUS',
+  'CHEVRON',
+  'ARROW_LEFT',
+  'ARROW_RIGHT',
+  'CYLINDER',
+  'DOCUMENT',
+  'FOLDER',
+  'PROCESS',
+  'MANUAL_INPUT',
+  'SHIELD',
+  'SPEECH',
+] as const;
+export type BoardShape = (typeof BOARD_SHAPES)[number];
 
 /** On a frame: that it is a sticky note, or a shape with text in it. It is picked, moved and written in as one thing. */
 export type BoardItem =
