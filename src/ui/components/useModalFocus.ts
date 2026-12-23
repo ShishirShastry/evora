@@ -3,17 +3,18 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 /** The modal boxes that are open, the one on top last. */
 const open: RefObject<HTMLElement | null>[] = [];
 
-let menuOpener: HTMLElement | null = null;
+/** Held weakly: an element of an editor that was closed would keep its document in memory. */
+let menuOpener: WeakRef<HTMLElement> | null = null;
 
 /** Where the focus goes back to after the menu that is open now. */
 export function rememberOpener(element: HTMLElement | null): void {
-  menuOpener = element;
+  menuOpener = element && new WeakRef(element);
 }
 
 /** Where the focus is as a box is about to open: asked while rendering, before a field in the box takes it. */
 function focusBefore(): HTMLElement | null {
   const at = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null);
-  return at?.closest('[role="menu"]') ? menuOpener : at;
+  return at?.closest('[role="menu"]') ? (menuOpener?.deref() ?? null) : at;
 }
 
 const CONTROLS = 'button, [href], input, select, textarea, iframe, [contenteditable="true"], [tabindex]';
