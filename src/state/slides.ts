@@ -1,4 +1,4 @@
-import { addSlide, getWorldBounds, isSkipped, isSlidesPage, moveSlides, setSlideSkipped, slideOf, slidesOf, type NodeId, type SlideLayout } from '../core';
+import { addPoll, addSlide, getWorldBounds, isSkipped, isSlidesPage, moveSlides, setSlideSkipped, slideOf, slidesOf, type NodeId, type SlideLayout } from '../core';
 import { fitRect, visibleRect } from '../engine/viewport';
 import type { EditorState, EditorStore } from './editorStore';
 
@@ -64,6 +64,22 @@ export function newSlide(store: EditorStore, layout?: SlideLayout): void {
     return out?.doc ?? doc;
   });
   if (created !== null) goToSlide(store, created);
+}
+
+/** Adds a poll to the current slide when it is empty, or on a slide of its own after it, and selects it. */
+export function newPoll(store: EditorStore): void {
+  const state = store.getState();
+  if (state.readOnly) return;
+  let created: NodeId | null = null;
+  state.apply('Add a poll', (doc) => {
+    const out = addPoll(doc, state.pageId, currentSlideId(state));
+    created = out?.id ?? null;
+    return out?.doc ?? doc;
+  });
+  const slide = created === null ? null : slideOf(store.getState().doc, created);
+  if (created === null || !slide) return;
+  store.getState().setSelection([created]);
+  zoomToSlide(store, slide.id);
 }
 
 /** Skips the selected slides (or the current one) in the slide show, or shows them again when all are skipped. */

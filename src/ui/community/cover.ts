@@ -1,4 +1,4 @@
-import { approximateMeasurer, getPages, newExportSetting, shownSlides, type Document } from '../../core';
+import { approximateMeasurer, getPages, newExportSetting, settlePolls, shownSlides, type Document } from '../../core';
 import { exportOne, ExportError, type ExportCanvas } from '../../engine/export/export';
 import { ImageCache } from '../../engine/images/imageCache';
 import { getBrowserMeasurer } from '../../engine/text/measure';
@@ -13,11 +13,13 @@ export const COVER_WIDTH = 640;
  * (or the picture cannot be made here).
  */
 export async function renderCover(
-  doc: Document,
+  design: Document,
   loadAsset: (hash: string) => Promise<{ mimeType: string; bytes: ArrayBuffer } | null>,
   /** A layer to draw instead of the first page (a file's chosen thumbnail frame), and the width; the cover's by default. */
   options: { nodeId?: string | null; width?: number } = {},
 ): Promise<Uint8Array | null> {
+  // Results of a poll that have just come from the server are not on its layers yet.
+  const doc = settlePolls(design);
   const page = getPages(doc).find((candidate) => !candidate.library) ?? getPages(doc)[0];
   const target = options.nodeId && doc.nodes[options.nodeId] ? options.nodeId : ((page && shownSlides(doc, page.id)[0]?.id) ?? page?.id);
   if (!target) return null;

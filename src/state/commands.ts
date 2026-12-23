@@ -5,7 +5,7 @@ import { commandRestricted } from './shareRestrictions';
 import { openDesignExport, openDesignImport } from './designFormats';
 import { canOutlineText, outlineTextSelection } from './outlineText';
 import { getBrowserMeasurer } from '../engine/text/measure';
-import { currentSlideId, firstShownSlide, newSlide, onSlidesPage, targetSlides, toggleSkipSlides } from './slides';
+import { currentSlideId, firstShownSlide, newPoll, newSlide, onSlidesPage, targetSlides, toggleSkipSlides } from './slides';
 import { prepareExportFonts } from '../engine/export/fontExport';
 import {
   croppedPaint,
@@ -1468,6 +1468,7 @@ export const COMMANDS: readonly Command[] = [
   },
   // Slides (core/slides/slides.ts): in the menus while a slides page is open.
   { id: 'slides.new', label: 'New slide', group: 'Slides', enabled: (s) => onSlidesPage(s) && !s.readOnly, run: ({ store }) => newSlide(store) },
+  { id: 'slides.poll', label: 'Add a poll', group: 'Slides', enabled: (s) => onSlidesPage(s) && !s.readOnly, run: ({ store }) => newPoll(store) },
   {
     id: 'slides.skip',
     label: 'Skip in slide show',

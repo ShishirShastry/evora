@@ -146,10 +146,10 @@ describe('a poll', () => {
   });
 
   it('comes back from a file and from shared registers as it was', () => {
-    const { doc, pageId, id } = deck();
+    const { doc, id } = deck();
     const a = poll(doc, id).poll.options[0]?.id as string;
     const closed = settlePolls(patchNodes(setPoll(doc, id, { multiple: true }), { [id]: { pollResults: { layer: id, voters: 2, votes: { [a]: 1 } } } }));
-    const opened = parseFile(JSON.parse(JSON.stringify(toFile(closed, { pageId, viewports: {} })))).document;
+    const opened = parseFile(JSON.parse(JSON.stringify(toFile(closed, { createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' })))).file.document;
     expect(opened.nodes[id]).toEqual(closed.nodes[id]);
     const map = new RegisterMap();
     map.merge(registersFromDocument(closed, { last: makeClock(0, 0, 'test'), clientId: 'test' }));
