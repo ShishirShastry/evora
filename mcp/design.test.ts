@@ -140,6 +140,19 @@ describe('building whole designs', () => {
     if (process.env.EVORA_SAVE_RENDER) (await import('node:fs')).writeFileSync(process.env.EVORA_SAVE_RENDER, Buffer.from(image.data, 'base64'));
 
     expect(textOf(await call('export_code', { path: 'site.evora', id: added[0].children[2].id }))).toContain('border-radius');
+
+    // The same page as React: shown, and written to a folder with its pictures; never outside the workspace.
+    const shown = textOf(await call('export_code', { path: 'site.evora', id: pricing, language: 'react', styling: 'tailwind' }));
+    expect(shown).toContain("state?: 'Default' | 'Hover';");
+    expect(shown).toContain('<Button state="Hover"');
+    const written = textOf(await call('export_code', { path: 'site.evora', id: landing, language: 'react', saveTo: 'src/landing' }));
+    expect(written).toMatch(/^Landing: \d+ files written to src\/landing: Landing\.tsx, Landing\.css/);
+    expect(readFileSync(path.join(root, 'src/landing/Landing.tsx'), 'utf8')).toContain('export function Landing(');
+    for (const picture of written.match(/assets\/[\w.-]+/g) ?? []) {
+      const bytes = readFileSync(path.join(root, 'src/landing', picture));
+      expect(picture.endsWith('.svg') ? bytes.toString('utf8') : bytes.subarray(1, 4).toString()).toMatch(picture.endsWith('.svg') ? /^<svg|^<\?xml/ : /PNG/);
+    }
+    await expect(call('export_code', { path: 'site.evora', id: landing, language: 'react', saveTo: '../out' })).rejects.toThrow(/outside the workspace/);
     expect((await json('find_nodes', { path: 'site.evora', name: 'button' })).found.length).toBeGreaterThan(0);
     expect(textOf(await call('get_design_guide', { topic: 'type' }))).toContain('Type');
     // Loading the PNG renderer (WebAssembly) and fonts takes a while on a slow machine.

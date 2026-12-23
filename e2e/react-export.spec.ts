@@ -22,6 +22,8 @@ interface Made {
   name: string;
   width: number;
   height: number;
+  /** The size of the picture, in whole pixels. */
+  size: { width: number; height: number };
   picture: string;
   notes: string[];
   files: { path: string; base64: string }[];
@@ -58,7 +60,7 @@ const make = (page: Page, design: string, styling: 'CSS' | 'TAILWIND'): Promise<
       const { name, files, notes } = await exportReactFiles(doc, ids[design], { styling }, env);
       const node = doc.nodes[ids[design]];
       const drawn = drawing(doc, { pageId: node.parentId, bounds: { x: node.x, y: node.y, width: node.width, height: node.height }, roots: [node.id] }, 1, { r: 1, g: 1, b: 1 }, env);
-      return { name, notes, width: node.width, height: node.height, picture: drawn.toDataURL(), files: files.map((file: { path: string; bytes: Uint8Array }) => ({ path: file.path, base64: core.bytesToBase64(file.bytes) })) };
+      return { name, notes, width: node.width, height: node.height, size: { width: drawn.width, height: drawn.height }, picture: drawn.toDataURL(), files: files.map((file: { path: string; bytes: Uint8Array }) => ({ path: file.path, base64: core.bytesToBase64(file.bytes) })) };
     },
     { design, styling },
   );
@@ -93,7 +95,7 @@ for (const design of ['screen', 'poster', 'list'] as const) {
       // The font the design is set in: the one the application itself has.
       const fonts = await page.evaluate(() => [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule instanceof CSSFontFaceRule).map((rule) => rule.cssText.replace(/url\("(?!data:)([^"]+)"\)/g, (_all, url: string) => `url("${new URL(url, location.href).href}")`)).join('\n'));
       const view = await context.newPage();
-      await view.setViewportSize({ width: Math.ceil(made.width), height: Math.ceil(made.height) });
+      await view.setViewportSize(made.size);
       const errors: string[] = [];
       view.on('pageerror', (error) => errors.push(error.message));
       await view.route(`${baseURL}/react-page/**`, (route) => {
@@ -110,7 +112,9 @@ for (const design of ['screen', 'poster', 'list'] as const) {
         await Promise.all([...document.images].map((image) => image.decode()));
       });
       const box = await view.locator('#root > *').boundingBox();
-      expect([box?.width, box?.height]).toEqual([made.width, made.height]);
+      // A browser keeps sizes in 64ths of a pixel.
+      expect(box?.width).toBeCloseTo(made.width, 1);
+      expect(box?.height).toBeCloseTo(made.height, 1);
       const shot = await view.screenshot();
       writeFileSync(path.resolve('test-results', `react-export-${design}-${styling}.png`), shot);
       writeFileSync(path.resolve('test-results', `react-export-${design}-canvas.png`), Buffer.from(made.picture.split(',')[1] as string, 'base64'));

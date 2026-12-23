@@ -71,6 +71,8 @@ function unique(name: string, used: Set<string>, between = ''): string {
   return out;
 }
 
+const importLine = (what: string, source: string): string => ['import', what, 'from', `'${source}';`].join(' ');
+
 /** Text as the content of an element: as it is when JSX keeps it so, in braces otherwise. */
 const jsxText = (text: string): string => (/[{}<>&\n]|^\s|\s$|\s{2}|^$/.test(text) ? `{${quoted(text)}}` : text);
 const attribute = (name: string, value: string): string => (/["\\&\n<>{}]/.test(value) ? `${name}={${quoted(value)}}` : `${name}="${value}"`);
@@ -389,6 +391,21 @@ class Exporter {
     } else if (!flow) out.push(['position', 'absolute'], ['left', `${num(node.x)}px`], ['top', `${num(node.y)}px`]);
     else {
       out.push(['position', 'relative']);
+      let [across, down] = [0, 0];
+      if (node.rotation !== 0) {
+        // A turned layer takes the room of the box round it.
+        const r = (node.rotation * Math.PI) / 180;
+        const [sin, cos] = [Math.abs(Math.sin(r)), Math.abs(Math.cos(r))];
+        across = (node.width * cos + node.height * sin - node.width) / 2;
+        down = (node.width * sin + node.height * cos - node.height) / 2;
+      }
+      const siblings = shown(doc, parent.id).filter((child) => child.visible && child.layoutPositioning !== 'ABSOLUTE');
+      const index = siblings.findIndex((child) => child.id === node.id);
+      // CSS has no gaps smaller than nothing: layers that overlap are pulled back.
+      const pull = index > 0 && parent.layoutMode !== 'GRID' && parent.itemSpacing < 0 && parent.primaryAxisAlignItems !== 'SPACE_BETWEEN' ? parent.itemSpacing : 0;
+      const [pullX, pullY] = parent.layoutMode === 'HORIZONTAL' ? [pull, 0] : [0, pull];
+      if (across !== 0 || down !== 0 || pull !== 0) out.push(['margin', [down + pullY, across, down, across + pullX].map((value) => `${num(value)}px`).join(' ')]);
+      if (parent.itemReverseZIndex && index >= 0) out.push(['z-index', String(siblings.length - index)]);
       if (isFrame(parent) && parent.layoutMode !== 'GRID') {
         // Layers keep the size they have, and those that fill share what is left however little it is.
         const along = parent.layoutMode === 'HORIZONTAL' ? 'layoutSizingHorizontal' : 'layoutSizingVertical';
@@ -397,7 +414,6 @@ class Exporter {
         else if (!own.some(([property]) => property === limit)) out.push([limit, '0']);
       }
     }
-    if (node.rotation !== 0) out.push(['transform-origin', '0 0']);
     if (this.isDrawn(node)) {
       const size = own.filter(([property]) => /^(?:width|height|flex|align-self|justify-self|grid-column|grid-row|min-width|max-width|min-height|max-height|transform|opacity|mix-blend-mode)$/.test(property));
       return [...out, ...size.map(([property, value]): Declaration => (value === 'fit-content' ? [property, `${num(property === 'width' ? node.width : node.height)}px`] : [property, value]))];
@@ -432,6 +448,8 @@ class Exporter {
       own.push(['display', 'block'], ['max-width', 'none'], ['object-fit', (image ?? videoFillOf(node))?.scaleMode === 'FIT' ? 'contain' : 'cover']);
     } else if (this.background(node).length > 0) drop('background', 'background-blend-mode');
     drop('box-sizing');
+    if (isFrame(node) && node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID' && node.itemSpacing < 0) drop('gap', 'column-gap', 'row-gap');
+    if (isFrame(node) && node.itemReverseZIndex) own.push(['isolation', 'isolate']);
     if (own.some(([, value]) => value.includes('url('))) own = own.filter(([, value]) => !value.includes('url('));
     if (isFrame(node) && node.effects.some((effect) => effect.visible && ['NOISE', 'TEXTURE', 'GLASS'].includes(effect.type))) this.notes.add(`“${node.name}” has an effect that CSS does not have (noise, texture or glass).`);
     if (isFrame(node) && node.fills.some((paint) => paint.visible && ['PATTERN', 'SHADER', 'GRADIENT_DIAMOND'].includes(paint.type))) this.notes.add(`“${node.name}” has a fill that CSS only comes close to.`);
@@ -535,8 +553,8 @@ class FileWriter {
     const typed = [...props.map((prop) => `  ${prop.name}?: ${prop.type};`), '  className?: string;', '  style?: CSSProperties;'];
     const taken = [...props.map((prop) => (prop.fallback === null ? prop.name : `${prop.name} = ${prop.fallback}`)), 'className', 'style'];
     const text = [
-      `import type { ${[...this.types].sort().join(', ')} } from 'react';`,
-      ...[...this.imports].sort(([a], [b]) => (a.startsWith('./assets') === b.startsWith('./assets') ? (a < b ? -1 : 1) : a.startsWith('./assets') ? 1 : -1)).map(([from, what]) => `import ${what} from '${from}';`),
+      importLine(`type { ${[...this.types].sort().join(', ')} }`, 'react'),
+      ...[...this.imports].sort(([a], [b]) => (a.startsWith('./assets') === b.startsWith('./assets') ? (a < b ? -1 : 1) : a.startsWith('./assets') ? 1 : -1)).map(([from, what]) => importLine(what, from)),
       ...(css ? [`import './${this.name}.css';`] : []),
       '',
       `export interface ${this.name}Props {`,
@@ -678,7 +696,11 @@ class FileWriter {
   }
 
   private span(node: TextNode, declarations: readonly string[]): string {
-    return this.styled({ ...node, id: `${node.id}-span-${this.classes.size}` }, parse(declarations), `${node.name} part`, false);
+    const own = parse(declarations);
+    // A bigger or smaller part has lines as high as it needs, where the text does not say how high they are.
+    const size = own.find(([property]) => property === 'font-size')?.[1];
+    if (size && node.lineHeight === null && !own.some(([property]) => property === 'line-height')) own.push(['line-height', /px$/.test(size) ? `${Math.round(parseFloat(size) * 1.2)}px` : '1.2']);
+    return this.styled({ ...node, id: `${node.id}-span-${this.classes.size}` }, own, `${node.name} part`, false);
   }
 
   private instance(node: FrameNode): string[] {

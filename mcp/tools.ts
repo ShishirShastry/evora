@@ -30,6 +30,7 @@ import {
   normalizeGroups,
   parseFileText,
   repairDocument,
+  restoreLayout,
   serializeFile,
   swiftFor,
   toFile,
@@ -339,10 +340,12 @@ export function createTools(workspace: Workspace, link: AppLink = new AppLink())
     const noCanvas = (): never => {
       throw new ExportError('Only the Evora app can draw this.');
     };
+    // As when the app opens the file: instances have the layers of their components, and everything has its size.
+    const doc = restoreLayout({ ...loaded.doc, nodes: {} }, loaded.doc, interMeasurer);
     const { name, files, notes } = await exportReactFiles(
-      loaded.doc,
+      doc,
       id,
-      { styling: args.styling === 'tailwind' ? 'TAILWIND' : 'CSS', picture: async (doc, layer) => (await renderPng(doc, layer, { measurer: interMeasurer, assets: loaded.assetData, scale: 2, transparent: true })).png },
+      { styling: args.styling === 'tailwind' ? 'TAILWIND' : 'CSS', picture: async (alone, layer) => (await renderPng(alone, layer, { measurer: interMeasurer, assets: loaded.assetData, scale: 2, transparent: true })).png },
       { measurer: interMeasurer, createCanvas: noCanvas, encode: noCanvas, loadAsset: assetReader(loaded) },
     );
     const code = files.filter((file) => /\.tsx?$|\.css$/.test(file.path)).map((file) => `// ${file.path}\n${Buffer.from(file.bytes).toString('utf8')}`).join('\n');

@@ -152,7 +152,7 @@ export function reactDesigns(measurer: TextMeasurer, photo: { hash: string; info
     ['STAR', { name: 'Star', x: 170, y: 120, width: 80, height: 80, fills: ['#e11d48'], strokes: ['#000000'], strokeWeight: 2, strokeAlign: 'CENTER' }],
     ['ELLIPSE', { name: 'Pie', x: 280, y: 120, width: 80, height: 80, fills: ['#16a34a'], arcSweep: 250, arcRatio: 0.5 }],
     ['ELLIPSE', { name: 'Glow', x: 400, y: 125, width: 70, height: 70, fills: ['#0ea5e9'], effects: [{ type: 'LAYER_BLUR', visible: true, radius: 6 }] }],
-    ['GROUP', { name: 'Round photo', x: 20, y: 230, width: 100, height: 100 }, [['ELLIPSE', { x: 20, y: 230, width: 100, height: 100, fills: ['#000000'], isMask: true }], ['RECTANGLE', { x: 20, y: 240, width: 120, height: 80, fills: ['photo'] }]]],
+    ['GROUP', { name: 'Round photo', x: 20, y: 230, width: 100, height: 100 }, [['ELLIPSE', { x: 0, y: 0, width: 100, height: 100, fills: ['#000000'], isMask: true }], ['RECTANGLE', { x: 0, y: 10, width: 120, height: 80, fills: ['photo'] }]]],
     ['FRAME', { name: 'Panel', x: 150, y: 230, width: 160, height: 100, cornerRadius: 20, fills: ['photo'], clipsContent: true }, [text('On a photo', { x: 20, y: 38, fontWeight: 700, fills: ['#ffffff'] })]],
     text('Small, BIG and red', { name: 'Styled', x: 330, y: 250, styleRanges: [{ start: 7, end: 10, fontSize: 28, fontWeight: 700 }, { start: 15, end: 18, color: { r: 0.8, g: 0, b: 0 }, textDecoration: 'UNDERLINE' }] }),
     text('In the middle', { x: 330, y: 310, width: 160, height: 60, textAutoResize: 'NONE', textAlign: 'CENTER', verticalAlign: 'MIDDLE' }),
@@ -166,6 +166,8 @@ export function reactDesigns(measurer: TextMeasurer, photo: { hash: string; info
   ]]));
   step(makeSlot(doc, find(row, 'Trailing'), { name: 'Trailing' })?.doc);
   const list = put(['FRAME', { name: 'Settings list', x: 0, y: 700, width: 392, height: 100, layoutMode: 'VERTICAL', itemSpacing: 8, ...pad(16), layoutSizingVertical: 'HUG', fills: ['#e2e8f0'] }]);
+  put(['RECTANGLE', { name: 'Turned mark', width: 60, height: 20, rotation: 30, fills: ['#7c3aed'] }], list);
+  put(['FRAME', { name: 'Faces', layoutMode: 'HORIZONTAL', itemSpacing: -12, itemReverseZIndex: true, ...hug, fills: [] }, ['#e11d48', '#2563eb', '#16a34a'].map((fill): Layers => ['ELLIPSE', { name: 'Face', width: 40, height: 40, fills: [fill], strokes: ['#ffffff'], strokeWeight: 3 }])], list);
   instance(row, list);
   const second = instance(row, list, { layoutSizingHorizontal: 'FILL' });
   step(setTextCharacters(doc, mirrorId(second, find(row, 'Name')), 'Sounds & haptics'));

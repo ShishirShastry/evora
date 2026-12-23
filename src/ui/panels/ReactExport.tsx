@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { isLayer, writeZip, type NodeId, type ReactStyling } from '../../core';
+import { isLayer, type NodeId, type ReactStyling } from '../../core';
 import { useEditorContext } from '../editor/EditorContext';
-import { downloadBytes, exportEnvironment } from '../editor/exporting';
+import { exportEnvironment, saveReact } from '../editor/exporting';
 import { useDevSettings } from './devSettings';
 import { Row } from './panelParts';
 
@@ -18,13 +18,8 @@ export function ReactExport({ id }: { id: NodeId }) {
     if (state.busy || !isLayer(doc.nodes[id])) return;
     setState({ busy: true, done: '', notes: [] });
     try {
-      // Only fetched when somebody saves one.
-      const { exportReactFiles } = await import('../../engine/export/react');
-      const { name, files, notes } = await exportReactFiles(doc, id, { styling, code: options }, exportEnvironment(storage, images));
-      const [first] = files;
-      if (files.length === 1 && first) downloadBytes(first.path, first.mimeType, first.bytes);
-      else downloadBytes(`${name}.zip`, 'application/zip', writeZip(files.map((file) => ({ name: file.path, bytes: file.bytes }))));
-      setState({ busy: false, done: files.length === 1 ? `Saved ${name}.tsx.` : `Saved ${files.length} files in ${name}.zip.`, notes });
+      const { message, notes } = await saveReact(doc, id, styling, options, exportEnvironment(storage, images));
+      setState({ busy: false, done: message, notes });
     } catch (error) {
       setState({ busy: false, done: error instanceof Error ? error.message : 'The React code could not be made.', notes: [] });
     }
