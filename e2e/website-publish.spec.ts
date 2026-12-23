@@ -193,3 +193,42 @@ test('a published page cannot reach the app, whatever its files hold', async ({ 
   expect(['none', 'refused']).toContain(out.opener);
   await expect(button(page, 'Share')).toBeVisible();
 });
+
+test('a published website is given a domain once it is proved', async ({ page }) => {
+  const { docId } = await sharedFile(page, 'Dora');
+  await twoFrames(page);
+  // The test server has no address of its own set, so domains are answered here as it would with one (server/sites.test.ts).
+  let domain: { domain: string; verified: boolean; record: { name: string; value: string } } | null = null;
+  await page.route(`**/api/documents/${docId}/site`, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const answer = await route.fetch();
+    return route.fulfill({ response: answer, json: { ...(await answer.json()), domains: true, domain } });
+  });
+  let known = false;
+  await page.route(`**/api/documents/${docId}/site/domain**`, async (route) => {
+    const method = route.request().method();
+    if (method === 'DELETE') domain = null;
+    else if (method === 'PUT') domain = { domain: (route.request().postDataJSON() as { domain: string }).domain, verified: false, record: { name: '_evora.www.dora.com', value: 'evora-site=abc123' } };
+    else if (!known) return route.fulfill({ status: 409, json: { error: 'There is no TXT record yet' } });
+    else if (domain) domain = { ...domain, verified: true };
+    return route.fulfill({ json: domain ?? {} });
+  });
+  await openDialog(page);
+  const site = dialog(page);
+  await site.getByLabel('Website address').fill(`dora-${RUN}`);
+  await expect(site.getByLabel('Website domain')).toHaveCount(0);
+  await site.getByRole('button', { name: 'Publish', exact: true }).click();
+  await site.getByLabel('Website domain').fill('www.dora.com');
+  await site.getByRole('button', { name: 'Use domain' }).click();
+  await expect(site.getByText('_evora.www.dora.com')).toBeVisible();
+  await expect(site.getByText('evora-site=abc123')).toBeVisible();
+  if (process.env.EVORA_KEEP_PICTURES) await page.screenshot({ path: 'test-results/websites/domain.png' });
+  await site.getByRole('button', { name: 'Check domain' }).click();
+  await expect(site.getByRole('status')).toContainText('no TXT record');
+  known = true;
+  await site.getByRole('button', { name: 'Check domain' }).click();
+  await expect(site.getByRole('status')).toContainText('now has the domain www.dora.com');
+  await expect(site.getByRole('link', { name: 'www.dora.com' })).toHaveAttribute('href', 'https://www.dora.com/');
+  await site.getByRole('button', { name: 'Remove domain' }).click();
+  await expect(site.getByRole('link', { name: 'www.dora.com' })).toHaveCount(0);
+});

@@ -202,3 +202,126 @@ it('can be turned off', async () => {
     await off.stop();
   }
 });
+
+describe('a domain of its own', () => {
+  const records = new Map<string, string[][]>();
+  let served: TestServer;
+  let offline = false;
+  beforeAll(async () => {
+    served = await testServer({
+      publicUrl: 'https://evora.studio.com',
+      sites: {
+        lookupTxt: async (name) => {
+          if (offline) throw Object.assign(new Error('timeout'), { code: 'ETIMEOUT' });
+          const found = records.get(name);
+          if (!found) throw Object.assign(new Error('none'), { code: 'ENOTFOUND' });
+          return found;
+        },
+      },
+    });
+  });
+  afterAll(async () => {
+    await served.stop();
+  });
+
+  /** A request that names a host, which fetch does not let one do. */
+  const at = (host: string, path: string, headers: Record<string, string> = {}, method = 'GET'): Promise<{ status: number; body: string; headers: Record<string, unknown> }> => {
+    const { hostname, port } = new URL(served.url);
+    return new Promise((resolve, reject) => {
+      const req = request({ hostname, port, path, method, headers: { Host: host, ...headers } }, (res) => {
+        let body = '';
+        res.setEncoding('utf8').on('data', (part: string) => (body += part));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body, headers: res.headers }));
+      });
+      req.on('upgrade', (res, socket) => {
+        socket.destroy();
+        resolve({ status: res.statusCode ?? 0, body: '', headers: res.headers });
+      });
+      req.on('error', reject).end();
+    });
+  };
+  const site = async (name: string) => {
+    const { token } = await signUp(served, name);
+    const doc = await newDoc(served, token, name);
+    expect((await publish(token, doc.id, name, zip({ 'index.html': HOME, 'api/me.html': '<p>x</p>' }), served)).status).toBe(200);
+    const path = `/api/documents/${doc.id}/site/domain`;
+    return { token, doc, ask: (domain: unknown) => call(served, 'PUT', path, { token, body: { domain } }), check: () => call(served, 'POST', `${path}/check`, { token }), drop: () => call(served, 'DELETE', path, { token }) };
+  };
+
+  it('is used once its DNS says so, and shows the website and nothing else', async () => {
+    const one = await site('first-site');
+    expect((await call(served, 'GET', `/api/documents/${one.doc.id}/site`, { token: one.token })).body).toMatchObject({ enabled: true, domains: true, domain: null });
+    const asked = await one.ask('https://WWW.First-Site.com/');
+    expect(asked.body).toMatchObject({ domain: 'www.first-site.com', verified: false, record: { name: '_evora.www.first-site.com' } });
+    // Asking alone changes nothing.
+    expect((await at('www.first-site.com', '/api/health')).status).toBe(200);
+    expect((await one.check()).status).toBe(409);
+    offline = true;
+    expect((await one.check()).status).toBe(502);
+    offline = false;
+    records.set('_evora.www.first-site.com', [['v=spf1'], ['evora-site=wrong']]);
+    expect((await one.check()).status).toBe(409);
+    expect((await call(served, 'GET', '/api/site-domains/check?domain=www.first-site.com')).status).toBe(404);
+    const value = asked.body.record.value as string;
+    records.set('_evora.www.first-site.com', [[value.slice(0, 20), value.slice(20)]]);
+    expect((await one.check()).body).toMatchObject({ verified: true });
+    expect((await call(served, 'GET', '/api/site-domains/check?domain=www.first-site.com')).status).toBe(200);
+
+    for (const host of ['www.first-site.com', 'WWW.first-site.COM:8443', 'www.first-site.com.']) {
+      const home = await at(host, '/', { 'X-Forwarded-Proto': 'https' });
+      expect([home.status, home.body]).toEqual([200, HOME]);
+      expect(home.headers['content-security-policy']).toContain('sandbox');
+      expect(home.headers['set-cookie']).toBeUndefined();
+      expect(home.headers['strict-transport-security']).toBeUndefined();
+      for (const path of ['/api/health', '/api/version', '/api/me', '/api/auth/providers', '/api', '/site/first-site/', '/index.htm', '/embed/x', '/../evora.db', '/%2e%2e/evora.db', '/ws']) expect((await at(host, path)).status, path).toBe(404);
+      expect((await at(host, '/api/auth/login', {}, 'POST')).status).toBe(405);
+      expect((await at(host, '/ws', { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' })).status).toBe(404);
+    }
+    // Another name, and the app's own, are answered as before.
+    expect((await at('evora.studio.com', '/api/health')).status).toBe(200);
+    expect((await at('first-site.com', '/api/health')).status).toBe(200);
+
+    // Published again it stays; taken down there is nothing there, and still not the app.
+    expect((await publish(one.token, one.doc.id, 'first-site', undefined, served)).status).toBe(200);
+    expect((await at('www.first-site.com', '/')).status).toBe(200);
+    await call(served, 'DELETE', `/api/documents/${one.doc.id}/site`, { token: one.token });
+    expect((await at('www.first-site.com', '/')).status).toBe(404);
+    expect((await at('www.first-site.com', '/api/health')).status).toBe(404);
+    expect((await one.drop()).status).toBe(200);
+    expect((await at('www.first-site.com', '/api/health')).status).toBe(200);
+  });
+
+  it('belongs to one website, and goes to another only with its owner', async () => {
+    const [one, two] = [await site('second-site'), await site('third-site')];
+    const domain = 'shop.studio-two.com';
+    const [first, second] = [await one.ask(domain), await two.ask(domain)];
+    expect(first.body.record.value).not.toBe(second.body.record.value);
+    records.set(`_evora.${domain}`, [[first.body.record.value], [second.body.record.value]]);
+    expect((await one.check()).status).toBe(200);
+    expect((await two.check()).status).toBe(409);
+    expect((await at(domain, '/')).status).toBe(200);
+    records.set(`_evora.${domain}`, [[second.body.record.value]]);
+    expect((await two.check()).status).toBe(200);
+    expect((await call(served, 'GET', `/api/documents/${one.doc.id}/site`, { token: one.token })).body.domain).toMatchObject({ domain, verified: false });
+    // Changing the domain asks for proof again.
+    expect((await two.ask('other.studio-two.com')).body).toMatchObject({ verified: false });
+    expect((await at(domain, '/api/health')).status).toBe(200);
+  });
+
+  it('refuses names that are no domain, the address of the app, and people who may not', async () => {
+    const one = await site('fourth-site');
+    for (const wrong of ['', 'localhost', '127.0.0.1', '[::1]', 'a b.com', 'x.com/path', 'user@x.com', 'x.com:80', '*.x.com', 'printer.local', 7, null, `${'a'.repeat(64)}.com`]) expect((await one.ask(wrong)).status, String(wrong)).toBe(400);
+    expect((await one.ask('evora.studio.com')).status).toBe(400);
+    expect((await one.ask('münchen-studio.de')).body.domain).toBe('xn--mnchen-studio-wob.de');
+    const other = await signUp(served, 'Stranger');
+    const path = `/api/documents/${one.doc.id}/site/domain`;
+    for (const [method, to] of [['PUT', path], ['POST', `${path}/check`], ['DELETE', path]] as const) {
+      expect((await call(served, method, to, { token: other.token, body: method === 'PUT' ? { domain: 'x.studio.com' } : undefined })).status).toBeGreaterThanOrEqual(403);
+      expect((await call(served, method, to, { body: method === 'PUT' ? { domain: 'x.studio.com' } : undefined })).status).toBeGreaterThanOrEqual(401);
+    }
+    // Without the address of the server set, there are none.
+    const { token } = await signUp(server, 'No domains');
+    const doc = await newDoc(server, token, 'No domains');
+    expect((await call(server, 'PUT', `/api/documents/${doc.id}/site/domain`, { token, body: { domain: 'x.studio.com' } })).status).toBe(403);
+  });
+});

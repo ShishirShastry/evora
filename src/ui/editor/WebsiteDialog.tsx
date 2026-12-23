@@ -1,8 +1,8 @@
 import { dateLocale } from '../../i18n/translate';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { changeSitePage, framesOfSitePage, isLanguageTag, makeHomePage, patchNodes, placeFrame, siteFrames, siteOf, sitePageFile, writeZip, type SiteSettings } from '../../core';
+import { changeSitePage, framesOfSitePage, isLanguageTag, makeHomePage, patchNodes, placeFrame, siteFrames, siteOf, setTemplate, writeZip, type SitePage, type SiteSettings } from '../../core';
 import { errorMessage } from '../../collab/api';
-import { siteName, sitesApi, siteUrl, type PublishedSite } from '../../collab/sites';
+import { siteName, sitesApi, siteUrl, type SiteStatus } from '../../collab/sites';
 import { exportWebsite, sitePreview, type Website } from '../../engine/export/website';
 import { WEBSITE_EVENT } from '../../state/website';
 import { useCollab, useCollabState } from '../collab/CollabContext';
@@ -11,6 +11,9 @@ import { useCopyRestricted } from '../collab/useSharing';
 import { Dialog } from '../components/Dialog';
 import { formatBytes } from '../panels/exportPreview';
 import { useEditor, useEditorContext } from './EditorContext';
+import { WebsiteContent } from './WebsiteContent';
+import { WebsiteDomain } from './WebsiteDomain';
+import { LineField, Row } from './WebsiteFields';
 import { downloadBytes, exportEnvironment } from './exporting';
 
 /**
@@ -28,42 +31,6 @@ export function WebsiteMount() {
     return () => window.removeEventListener(WEBSITE_EVENT, onOpen);
   }, []);
   return open ? <WebsiteDialog onClose={() => setOpen(false)} /> : null;
-}
-
-/** A line of text that takes effect when it is left or Enter is pressed. */
-function LineField({ label, value, placeholder, disabled, maxLength, onCommit }: { label: string; value: string; placeholder?: string; disabled?: boolean; maxLength: number; onCommit: (value: string) => void }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  const commit = (): void => {
-    const next = text.trim();
-    if (next !== value) onCommit(next);
-    // What was kept may not be what was typed (an address that is taken).
-    setText(value);
-  };
-  return (
-    <input
-      aria-label={label}
-      className="ev-field min-w-0 flex-1"
-      value={text}
-      placeholder={placeholder}
-      disabled={disabled}
-      maxLength={maxLength}
-      onChange={(event) => setText(event.currentTarget.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') commit();
-      }}
-    />
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="w-20 flex-none text-dim">{label}</span>
-      {children}
-    </div>
-  );
 }
 
 const PREVIEW_WIDTH = 440;
@@ -227,6 +194,27 @@ export function WebsiteDialog({ onClose }: { onClose: () => void }) {
                     </>
                   )}
                 </Row>
+                {index > 0 && settings.collections && (
+                  <Row label="Items">
+                    <select
+                      aria-label={`Collection for ${page.title || page.path}`}
+                      className="ev-field min-w-0 flex-1"
+                      disabled={readOnly}
+                      value={page.collection ?? ''}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value || null;
+                        change('Change website pages', (s) => setTemplate(s, doc, page.path, value));
+                      }}
+                    >
+                      <option value="">One page, as designed</option>
+                      {settings.collections.map((collection) => (
+                        <option key={collection.id} value={collection.id}>
+                          A page for each item of {collection.name || 'the collection'}
+                        </option>
+                      ))}
+                    </select>
+                  </Row>
+                )}
               </div>
             ))}
           </section>
@@ -265,11 +253,13 @@ export function WebsiteDialog({ onClose }: { onClose: () => void }) {
             ))}
           </section>
 
+          <WebsiteContent settings={settings} readOnly={readOnly} change={change} />
+
           <ServerSection ready={ready} readOnly={readOnly} busy={busy !== null} act={act} archive={archive} onShare={onClose} />
         </div>
 
-        <div className="flex flex-none flex-col gap-3" style={{ width: PREVIEW_WIDTH }}>
-          <Preview built={built} ready={ready} widthsOf={(path) => framesOfSitePage(doc, pageId, settings.pages.find((page) => sitePageFile(settings, page) === path) ?? { path: '', title: '', frames: [] }).map((frame) => Math.round(frame.width))} />
+        <div className="sticky top-0 flex flex-none flex-col gap-3 self-start" style={{ width: PREVIEW_WIDTH }}>
+          <Preview built={built} ready={ready} widthsOf={(page) => (page ? framesOfSitePage(doc, pageId, page) : []).map((frame) => Math.round(frame.width))} />
           {built && 'site' in built && built.site.notes.length > 0 && (
             <section aria-label="Differences from the design" className="flex flex-col gap-1">
               <h3 className="m-0 text-[12px] font-semibold">Differences from the design</h3>
@@ -290,14 +280,14 @@ export function WebsiteDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** A page of the website at one of its widths, in a frame that may run nothing and load nothing. */
-function Preview({ built, ready, widthsOf }: { built: Built | null; ready: boolean; widthsOf: (path: string) => number[] }) {
+function Preview({ built, ready, widthsOf }: { built: Built | null; ready: boolean; widthsOf: (page: SitePage | undefined) => number[] }) {
   const [chosen, setChosen] = useState('index.html');
   const [wanted, setWanted] = useState<number | null>(null);
   const site = built && 'site' in built ? built : null;
-  const pages = site?.settings.pages.filter((page) => site.site.files.some((file) => file.path === sitePageFile(site.settings, page))) ?? [];
-  const path = pages.some((page) => site && sitePageFile(site.settings, page) === chosen) ? chosen : site && pages[0] ? sitePageFile(site.settings, pages[0]) : 'index.html';
+  const pages = site?.site.pages ?? [];
+  const path = pages.some((page) => page.path === chosen) ? chosen : (pages[0]?.path ?? 'index.html');
   const html = useMemo(() => (site ? sitePreview(site.site.files, path) : ''), [site, path]);
-  const widths = widthsOf(path);
+  const widths = widthsOf(pages.find((page) => page.path === path)?.page);
   const width = wanted !== null && widths.includes(wanted) ? wanted : (widths[widths.length - 1] ?? 1280);
   const scale = Math.min(1, PREVIEW_WIDTH / width);
   return (
@@ -307,8 +297,8 @@ function Preview({ built, ready, widthsOf }: { built: Built | null; ready: boole
           <select aria-label="Page to preview" className="ev-field" value={path} disabled={pages.length < 2} onChange={(event) => setChosen(event.currentTarget.value)}>
             {site &&
               pages.map((page) => (
-                <option key={page.path} value={sitePageFile(site.settings, page)}>
-                  {page.title || page.path}
+                <option key={page.path} value={page.path}>
+                  {page.title}
                 </option>
               ))}
           </select>
@@ -358,7 +348,7 @@ function ServerSection({ ready, readOnly, busy, act, archive, onShare }: ServerS
   const account = useAccount();
   const docName = useEditor((s) => s.doc.name);
   const sites = useMemo(() => sitesApi(session.api), [session]);
-  const [status, setStatus] = useState<{ enabled: boolean; site: PublishedSite | null } | { error: string } | null>(null);
+  const [status, setStatus] = useState<SiteStatus | { error: string } | null>(null);
   const [name, setName] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -409,6 +399,11 @@ function ServerSection({ ready, readOnly, busy, act, archive, onShare }: ServerS
               <a className="block truncate text-accent" href={siteUrl(site.name)} target="_blank" rel="noopener noreferrer">
                 {siteUrl(site.name)}
               </a>
+              {status.domain?.verified && (
+                <a className="block truncate text-accent" href={`https://${status.domain.domain}/`} target="_blank" rel="noopener noreferrer">
+                  {status.domain.domain}
+                </a>
+              )}
               <span className="text-[11px] text-faint">
                 Published {new Date(site.publishedAt).toLocaleString(dateLocale())}
                 {site.publishedBy ? ` by ${site.publishedBy.name}` : ''}
@@ -444,7 +439,7 @@ function ServerSection({ ready, readOnly, busy, act, archive, onShare }: ServerS
                   onClick={() =>
                     act('Taking the website down…', async () => {
                       await sites.takeDown(docId);
-                      setStatus({ enabled: true, site: null });
+                      setStatus({ ...status, enabled: true, site: null });
                       return 'The website is no longer published.';
                     })
                   }
@@ -460,7 +455,7 @@ function ServerSection({ ready, readOnly, busy, act, archive, onShare }: ServerS
                   act('Publishing…', async () => {
                     const { bytes, settings } = await archive();
                     const published = await sites.publish(docId, address, settings.title || docName, bytes);
-                    setStatus({ enabled: true, site: published });
+                    setStatus({ ...status, enabled: true, site: published });
                     setName(published.name);
                     setCopied(false);
                     return 'The website is published.';
@@ -470,6 +465,7 @@ function ServerSection({ ready, readOnly, busy, act, archive, onShare }: ServerS
                 {site ? 'Publish changes' : 'Publish'}
               </button>
             </div>
+            {status.domains && (site || status.domain) && <WebsiteDomain docId={docId} domain={status.domain ?? null} busy={busy} act={act} onChange={(domain) => setStatus({ ...status, domain })} />}
           </>
         ) : (
           <p className="m-0 text-dim">{role === 'viewer' ? 'Only people who can edit the file can publish its website.' : 'Sign in to publish the website.'}</p>

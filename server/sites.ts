@@ -8,6 +8,9 @@
  * - PUT    /api/documents/:id/site?name=&title= -> SiteInfo   an editor with an account; the body is the ZIP
  * - DELETE /api/documents/:id/site            -> {}   an editor with an account
  *
+ * With EVORA_PUBLIC_URL set, the first also says `domains: true` and, to an
+ * editor, the `domain` of the site (server/site-domains.ts).
+ *
  * A file has one site. Publishing it again replaces it; under another name
  * the old address stops working. A site of a file in the trash is not served.
  *
@@ -30,6 +33,7 @@ import { canEdit, type UserRef } from '../src/collab/protocol.ts';
 import { readZip } from '../src/core/files/zip.ts';
 import type { ApiExtension } from './api.ts';
 import { readBody, securityHeaders } from './http.ts';
+import { domainInfo, domainRoutes, setupDomains, type DomainInfo, type TxtLookup } from './site-domains.ts';
 import { TRASH_WORKSPACE, newId, now, userRef, type Store } from './store.ts';
 
 export const SITE_PATH = '/site/';
@@ -121,6 +125,7 @@ export function setup(store: Store): void {
       PRIMARY KEY (doc_id, path)
     );
   `);
+  setupDomains(store);
 }
 
 const inflate = promisify(inflateRaw) as (bytes: Uint8Array, options: { maxOutputLength: number }) => Promise<Buffer>;
@@ -128,10 +133,13 @@ const inflate = promisify(inflateRaw) as (bytes: Uint8Array, options: { maxOutpu
 export interface SiteOptions {
   /** Whether sites may be published and are served (on by default). */
   enabled?: boolean;
+  /** Looks up the TXT records that prove a domain; the system's DNS unless given. */
+  lookupTxt?: TxtLookup;
 }
 
-export function extensionFor(options: SiteOptions = {}): ApiExtension {
+export function extensionFor(options: SiteOptions = {}, publicUrl: string | null = null): ApiExtension {
   const enabled = options.enabled !== false;
+  const domains = domainRoutes({ enabled, publicUrl, lookup: options.lookupTxt });
   return (kit) => {
     const { store, route, HttpError } = kit;
 
@@ -144,8 +152,9 @@ export function extensionFor(options: SiteOptions = {}): ApiExtension {
 
     return [
       route('GET', '/api/documents/:id/site', (ctx, params) => {
-        const { doc } = kit.docOf(ctx, params.id as string);
-        return { enabled, site: enabled ? infoOf(doc.id) : null };
+        const { doc, role } = kit.docOf(ctx, params.id as string);
+        const domain: { domains?: boolean; domain?: DomainInfo | null } = enabled && publicUrl ? { domains: true, domain: canEdit(role) && ctx.who.kind === 'user' ? domainInfo(store, doc.id) : null } : {};
+        return { enabled, site: enabled ? infoOf(doc.id) : null, ...domain };
       }),
 
       route('PUT', '/api/documents/:id/site', async (ctx, params) => {
@@ -199,6 +208,8 @@ export function extensionFor(options: SiteOptions = {}): ApiExtension {
         store.run('DELETE FROM sites WHERE doc_id = ?', doc.id);
         return {};
       }),
+
+      ...domains(kit),
     ];
   };
 }
@@ -218,12 +229,18 @@ function rangeOf(header: string | undefined, size: number): { start: number; end
   return start > end || start > last ? 'none' : { start, end };
 }
 
-/** Answers a request under /site/ with a file of a published website. */
-export function serveSite(store: Store, options: SiteOptions, req: IncomingMessage, res: ServerResponse): void {
+/**
+ * Answers a request under /site/ with a file of a published website, or, for
+ * a domain of its own, with a file of the website of `docId`: nothing else is
+ * ever answered there.
+ */
+export function serveSite(store: Store, options: SiteOptions, req: IncomingMessage, res: ServerResponse, docId?: string): void {
   securityHeaders(req, res);
   // An opener policy on a sandboxed page makes the browser refuse to show it; the page's origin is its own anyway.
   res.removeHeader('Cross-Origin-Opener-Policy');
   res.setHeader('Content-Security-Policy', SITE_CSP);
+  // What else is at someone's domain is not for this server to decide.
+  if (docId !== undefined) res.removeHeader('Strict-Transport-Security');
   if (req.method !== 'GET' && req.method !== 'HEAD') return plain(res, 405, 'Method not allowed', { Allow: 'GET, HEAD' });
   const missing = (): void => plain(res, 404, 'There is no website here.');
   let path: string;
@@ -232,12 +249,21 @@ export function serveSite(store: Store, options: SiteOptions, req: IncomingMessa
   } catch {
     return missing();
   }
-  const [, name = '', file] = /^\/site\/([^/]*)(?:\/(.*))?$/.exec(path) ?? [];
-  if (options.enabled === false || !SITE_NAME.test(name)) return missing();
-  const site = store.one<SiteRow & { workspace_id: string }>('SELECT sites.*, documents.workspace_id FROM sites JOIN documents ON documents.id = sites.doc_id WHERE sites.name = ?', name);
+  if (options.enabled === false) return missing();
+  let file: string | undefined;
+  let site: (SiteRow & { workspace_id: string }) | undefined;
+  if (docId !== undefined) {
+    file = path.replace(/^\//, '');
+    site = store.one('SELECT sites.*, documents.workspace_id FROM sites JOIN documents ON documents.id = sites.doc_id WHERE sites.doc_id = ?', docId);
+  } else {
+    const match = /^\/site\/([^/]*)(?:\/(.*))?$/.exec(path);
+    const name = match?.[1] ?? '';
+    file = match?.[2];
+    if (SITE_NAME.test(name)) site = store.one('SELECT sites.*, documents.workspace_id FROM sites JOIN documents ON documents.id = sites.doc_id WHERE sites.name = ?', name);
+  }
   if (!site || site.workspace_id === TRASH_WORKSPACE) return missing();
   // The pages' links are relative, so the address of the site ends in a slash.
-  if (file === undefined) return plain(res, 308, '', { Location: `${SITE_PATH}${name}/` });
+  if (file === undefined) return plain(res, 308, '', { Location: `${SITE_PATH}${site.name}/` });
   const wanted = file === '' ? 'index.html' : file;
   const type = typeOf(wanted);
   const row = type ? store.one<{ bytes: Uint8Array }>('SELECT bytes FROM site_files WHERE doc_id = ? AND path = ?', site.doc_id, wanted) : undefined;

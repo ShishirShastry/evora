@@ -830,6 +830,10 @@ as website…**) and served at `/site/<name>/`.
 | `GET /api/documents/:id/site` | Can open | — | `{enabled, site}`, `site` a `SiteInfo` or `null` |
 | `PUT /api/documents/:id/site?name=&title=` | Editor, with an account | A ZIP archive of the website | `SiteInfo` |
 | `DELETE /api/documents/:id/site` | Editor, with an account | — | `{}` |
+| `PUT /api/documents/:id/site/domain` | Editor, with an account | `{domain}` | `{domain, verified, record: {name, value}}` |
+| `POST /api/documents/:id/site/domain/check` | Editor, with an account | — | The same, with `verified: true` |
+| `DELETE /api/documents/:id/site/domain` | Editor, with an account | — | `{}` |
+| `GET /api/site-domains/check?domain=` | Anyone | — | `{}` when a website has that domain, else `404` |
 | `GET /site/<name>/<path>` | Anyone | — | The file; `index.html` for the address itself |
 
 - **`SiteInfo`**: `{name, title, publishedAt, publishedBy, size, files}`.
@@ -845,6 +849,10 @@ as website…**) and served at `/site/<name>/`.
   an origin of its own and cannot read the app's storage, call this API or send
   forms. `ETag` with `Cache-Control: no-cache`; one `Range` is answered.
 - `404` while the file is in the trash; deleting the file deletes its website.
+- **Domains** ([setting them up](self-hosting.md#domains-for-websites)): with
+  `EVORA_PUBLIC_URL` set, `GET …/site` also answers `domains: true` and, to an
+  editor, `domain`. Checking looks for the TXT record: `409` when it is not
+  there or another website has the domain, `502` when DNS does not answer.
 - `403` on publishing, and `enabled: false`, when the server has `EVORA_SITES=off`.
 
 ### Images
