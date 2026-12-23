@@ -1,7 +1,8 @@
 import { DEFAULT_MOTION, type Motion, type MotionProperty } from '../document/motionTypes';
 import { isLayer, type DesignNode, type Document, type LayerNode, type NodeId, type Paint, type RGB } from '../document/schema';
 import { normalizeAngle } from '../math/geometry';
-import { applyValues, currentValue, sampleTrack, setKeyframe } from './motion';
+import { applyValues, currentValue, evenBlurOf, posedByPart, sampleTrack, setKeyframe, splitPoses } from './motion';
+import { isSplitProperty, splitOf, withoutTextPose } from './textSplit';
 
 /**
  * Auto-keyframing: a frame shown at a moment of its animation (`poseDocument`),
@@ -34,7 +35,10 @@ const isInside = (doc: Document, frameId: NodeId, id: NodeId): boolean => {
 /** The animated values of each layer of a frame at a moment. */
 function valuesAt(doc: Document, frameId: NodeId, time: number): Map<NodeId, Values> {
   const out = new Map<NodeId, Values>();
-  for (const track of motionOfFrame(doc, frameId)?.tracks ?? []) {
+  const motion = motionOfFrame(doc, frameId);
+  for (const track of motion?.tracks ?? []) {
+    // What a text's parts do leaves the layer itself where it is.
+    if (motion?.splits && isSplitProperty(track.property) && splitOf(motion, doc.nodes[track.nodeId])) continue;
     if (ownPlace(frameId, track.nodeId, track.property) || !isInside(doc, frameId, track.nodeId)) continue;
     const value = sampleTrack(track, time);
     if (value === undefined) continue;
@@ -48,12 +52,15 @@ function valuesAt(doc: Document, frameId: NodeId, time: number): Map<NodeId, Val
 /** The document with a frame's layers as they are at a moment of its animation. The document itself when nothing in it is animated. */
 export function poseDocument(doc: Document, frameId: NodeId, time: number): Document {
   const values = valuesAt(doc, frameId, time);
-  if (values.size === 0) return doc;
+  const motion = motionOfFrame(doc, frameId);
+  const poses = motion?.splits ? [...splitPoses(doc, motion, time)].filter(([id]) => isInside(doc, frameId, id)) : [];
+  if (values.size === 0 && poses.length === 0) return doc;
   const nodes: Record<NodeId, DesignNode> = { ...doc.nodes };
   for (const [id, own] of values) {
     const node = doc.nodes[id];
     if (isLayer(node)) nodes[id] = applyValues(node, own);
   }
+  for (const [id, pose] of poses) nodes[id] = posedByPart(nodes[id] as LayerNode, pose);
   return { ...doc, nodes };
 }
 
@@ -115,7 +122,11 @@ export function recordEdit(base: Document, posed: Document, edited: Document, op
       if (b) nodes[id] = b;
       continue;
     }
-    if (!isLayer(e) || !isLayer(p) || !isLayer(b)) continue;
+    if (!isLayer(e) || !isLayer(p) || !isLayer(b)) {
+      // One made from a posed text is as that is, but does not go on moving.
+      if (isLayer(e)) nodes[id] = withoutTextPose(e);
+      continue;
+    }
     const inFrame = canRecord && isInside(edited, frameId, id);
     if (!inFrame && p === b) continue;
 
@@ -124,7 +135,7 @@ export function recordEdit(base: Document, posed: Document, edited: Document, op
     // The layer at this moment, before it is scaled.
     const before = p === b ? b : applyValues(b, rest);
     const box = unscaled(e, p, before, typeof scale === 'number' ? Math.max(0, scale) : undefined);
-    const out = { ...e } as LayerNode & Record<string, unknown>;
+    const out = { ...withoutTextPose(e) } as LayerNode & Record<string, unknown>;
     // A change of what the layer takes its values from is a change to the design, and so is one of a vector's points.
     const rebound = !same(e.styleRefs, p.styleRefs) || !same(e.boundVariables, p.boundVariables);
     const reshaped = e.type === 'VECTOR' && p.type === 'VECTOR' && e.network !== p.network;
@@ -155,6 +166,14 @@ export function recordEdit(base: Document, posed: Document, edited: Document, op
     else if (records) {
       record('opacity', e.opacity);
       out.opacity = b.opacity;
+    }
+
+    // An animated blur is an effect of the pose; other changes of the effects are the design's.
+    if (same(e.effects, p.effects)) out.effects = b.effects;
+    else if (typeof values.blur === 'number') {
+      const [eBlur, bBlur] = [evenBlurOf(e), evenBlurOf(b)];
+      if (records && differs(eBlur?.radius ?? 0, evenBlurOf(p)?.radius ?? 0)) record('blur', eBlur?.radius ?? 0);
+      out.effects = eBlur ? e.effects.flatMap((effect) => (effect !== eBlur ? [effect] : bBlur ? [bBlur] : [])) : bBlur ? [...e.effects, bBlur] : e.effects;
     }
 
     const round = (node: LayerNode): number | undefined => ('cornerRadius' in node ? node.cornerRadius : undefined);

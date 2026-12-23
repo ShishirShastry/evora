@@ -113,6 +113,7 @@ export * from './prototype/navigation';
 export * from './prototype/player';
 export * from './prototype/motion';
 export * from './prototype/autoKeyframe';
+export * from './prototype/textSplit';
 export * from './prototype/motionPresets';
 export * from './prototype/motionTokens';
 export * from './prototype/motionCode';

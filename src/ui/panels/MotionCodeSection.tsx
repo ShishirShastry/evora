@@ -1,10 +1,11 @@
 import { useMemo, useState, type ComponentType } from 'react';
-import { motionCss, motionJavaScript, motionJson, motionReact, type Document, type LayerNode, type Motion, type NodeId } from '../../core';
+import { motionCss, motionJavaScript, motionJson, motionReact, type Document, type LayerNode, type Motion, type NodeId, type TextMeasurer } from '../../core';
+import { getBrowserMeasurer } from '../../engine/text/measure';
 import { timelineFrameOf } from '../../state/motionPose';
 import { Section } from './panelParts';
 
 type MotionCode = 'CSS' | 'REACT' | 'JS' | 'JSON';
-const CODES: Record<MotionCode, { label: string; write: (doc: Document, frameId: NodeId, motion: Motion) => string }> = {
+const CODES: Record<MotionCode, { label: string; write: (doc: Document, frameId: NodeId, motion: Motion, measurer?: TextMeasurer) => string }> = {
   CSS: { label: 'CSS', write: motionCss },
   REACT: { label: 'React (Motion)', write: motionReact },
   JS: { label: 'JavaScript (Motion)', write: motionJavaScript },
@@ -22,7 +23,7 @@ let lastCode: MotionCode = 'CSS';
 export function MotionCodeSection({ doc, layer, Block }: { doc: Document; layer: LayerNode; Block: ComponentType<{ label: string; code: string }> }) {
   const frame = timelineFrameOf(doc, [layer.id]);
   const [kind, setKind] = useState<MotionCode>(lastCode);
-  const code = useMemo(() => (frame?.motion && frame.motion.tracks.length > 0 ? CODES[kind].write(doc, frame.id, frame.motion) : ''), [doc, frame, kind]);
+  const code = useMemo(() => (frame?.motion && frame.motion.tracks.length > 0 ? CODES[kind].write(doc, frame.id, frame.motion, getBrowserMeasurer() ?? undefined) : ''), [doc, frame, kind]);
   if (!frame || !code) return null;
   return (
     <Section title="Motion">

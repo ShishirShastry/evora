@@ -37,6 +37,7 @@ import { useEditor, useEditorContext } from '../editor/EditorContext';
 import { activeTimelineFrame } from '../../state/motionPose';
 import { EasingEditor, VariableSelect } from './EasingEditor';
 import { PresetBar } from './PresetBar';
+import { SplitRow, withRoomForSplits } from './SplitRow';
 import { StyleUses } from './StyleUses';
 import { getTimeline, setTimeline, subscribeTimeline, type TimelineState } from '../../state/timeline';
 
@@ -207,7 +208,7 @@ export function TimelinePanel() {
           <Icon name="close" />
         </button>
       </header>
-      {presets && <PresetBar doc={doc} frame={frame} selection={selection} time={time} disabled={readOnly} onApply={(next, title) => write(title, next)} onEdit={(title, fn) => store.getState().apply(title, fn)} />}
+      {presets && <PresetBar doc={doc} frame={frame} selection={selection} time={time} disabled={readOnly} onApply={(next, title) => write(title, withRoomForSplits(doc, next))} onEdit={(title, fn) => store.getState().apply(title, fn)} />}
       <div className="flex min-h-0 flex-1">
         <MotionPreview doc={doc} frame={frame} time={time} />
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
@@ -274,6 +275,7 @@ export function TimelinePanel() {
               </li>
             ))}
           </ul>
+          <SplitRow doc={doc} frame={frame} motion={motion} selection={selection} disabled={readOnly} onChange={write} />
           <StyleUses doc={doc} motion={motion} nodeIds={selection.length > 0 ? selection : [frame.id]} disabled={readOnly} onChange={write} />
           {selected && chosen && (
             <div className="flex flex-none flex-wrap items-center gap-2 border-t border-line px-3 py-1.5" aria-label="Selected keyframe">

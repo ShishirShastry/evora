@@ -21,10 +21,12 @@ import { getChildIds, getDescendantIds } from '../scene/tree';
 import { layoutText, type TextMeasurer } from '../text/layout';
 import { blendCss, color, escapeHtml, linearGradient, num, percent, px, StyleSheet, type Declarations, type SheetState } from './css';
 import { canRepeat, documentFor, type SiteCollection, type SiteItem } from './collections';
+import { evenBlurOf } from '../prototype/motion';
+import { delayedTrack, isSplitProperty, lastRank, localOffset, splitDelay, splitOf } from '../prototype/textSplit';
 import { motionKeyframes, transitionCss } from './motion';
 import { SITE_SCRIPT, scriptPolicy } from './script';
 import { framesOfSitePage, itemFile, sitePageFile, templateOf, type SitePage, type SiteSettings } from './settings';
-import { externalAttributes, textFonts, textHtml, writableText } from './text';
+import { externalAttributes, textFonts, textHtml, writableText, type TextSplitHtml } from './text';
 
 /**
  * A page of the design written as a website: an HTML file for each site
@@ -91,6 +93,8 @@ const NOTES = {
   nested: 'A link inside another link was left out: on a web page only the outer one can work.',
   lost: 'A link to a frame that is not in the website was left out.',
   motion: 'An animation that only starts on an interaction, or of a layer that is part of a picture, was left out; the layer is still.',
+  split: 'A text that is animated by letter, word or line is animated as a whole on the website where it is a picture or is cut short.',
+  lines: 'A text that is animated line by line has the design’s lines on every screen.',
   moving: 'The colour or corners of a layer drawn as a picture are not animated on the website.',
   list: 'A layer is repeated for the items of a collection only in a frame with Auto Layout (a row or a column).',
   empty: 'A link to the pages of a collection was left out, as it has no items.',
@@ -230,6 +234,8 @@ class SiteWriter {
   private overlay: NodeId | null = null;
   private overlays = new Map<NodeId, Transition>();
   /** The timelines the layers in the site move by. */
+  /** Texts written in the parts they are animated by. */
+  private readonly byPart = new Set<NodeId>();
   private readonly moving = new Map<NodeId, { frame: NodeId; motion: Motion; tracks: MotionTrack[] }>();
   private readonly moved = new Map<string, string>();
   private readonly movedLayers = new Set<NodeId>();
@@ -499,12 +505,14 @@ class SiteWriter {
       this.given = { layer: node.id, link, bare: false };
       const rest = this.layer(node, parent, index, z, linked);
 
-      const before = { sheet: this.sheet.state(), assets: new Map(this.assets), notes: new Map([...this.notes].map(([message, layers]) => [message, new Set(layers)] as const)), fonts: new Map(this.fonts) };
+      const before = { sheet: this.sheet.state(), moved: new Map(this.moved), assets: new Map(this.assets), notes: new Map([...this.notes].map(([message, layers]) => [message, new Set(layers)] as const)), fonts: new Map(this.fonts) };
       const written = states.map(({ doc, name }) => this.inDocument(doc, `-${name}`, () => this.layer(doc.nodes[node.id] as LayerNode, parent, index, z, linked)));
       const same = this.sameBuild(rest, states.map(({ state, name }, at) => ({ state, name, html: written[at] as string[] })), before.sheet);
       if (same) return same;
       // Take back what was written to compare.
       this.sheet.restore(before.sheet);
+      this.moved.clear();
+      for (const [key, value] of before.moved) this.moved.set(key, value);
       for (const [now, was] of [[this.assets, before.assets], [this.notes, before.notes], [this.fonts, before.fonts]] as [Map<string, unknown>, Map<string, unknown>][]) {
         now.clear();
         for (const [key, value] of was) now.set(key, value);
@@ -614,15 +622,67 @@ class SiteWriter {
 
   // ---------------------------------------------------------------- animations
 
+  /** The filters a layer has besides the blur that is animated on it. */
+  private filterBeside(node: LayerNode, drawing: Drawing, tracks: readonly MotionTrack[]): string | undefined {
+    if (drawing === 'PNG' || !tracks.some((track) => track.property === 'blur')) return undefined;
+    const blur = evenBlurOf(node);
+    return this.effects({ ...node, effects: node.effects.filter((effect) => effect !== blur) } as LayerNode, drawing, false).find(([property]) => property === 'filter')?.[1];
+  }
+
+  /** The classes that animate the parts of a text one after another; null for a text that has no such animation. */
+  private partsOf(node: Extract<LayerNode, { type: 'TEXT' }>): TextSplitHtml | null {
+    const moving = this.moving.get(node.id);
+    const found = moving ? splitOf(moving.motion, node) : null;
+    if (!moving || !found) return null;
+    const { motion } = moving;
+    const { split, tracks } = found;
+    const { measurer } = this.options;
+    const step = splitDelay(motion, split, tracks, lastRank(layoutText(node, measurer), split, measurer, node.language));
+    const start = motion.trigger === 'AFTER_DELAY' ? Math.max(0, motion.delay) : 0;
+    const write = (own: readonly MotionTrack[]) => motionKeyframes({ node, fill: null, corners: false, turn: (x, y) => localOffset(node, x, y) }, motion, own).animations;
+    /** The keyframes of a part and the rule that plays them. */
+    const rule = (name: string, animations: ReturnType<typeof write>): string => {
+      const list = (time: string, end: string): string => animations.map(({ property }) => `${name}-${property} ${time} ${end}`).join(', ');
+      const frames = animations.map(({ property, body }) => `@keyframes ${name}-${property} {\n${body}\n}`).join('\n');
+      const still = motion.loop ? '' : `\n\n@media (prefers-reduced-motion: reduce) {\n  .${name} {\n    animation: ${list('1ms linear', 'both')};\n  }\n}`;
+      return `${frames}\n\n@media (prefers-reduced-motion: no-preference) {\n  .${name} {\n    animation: ${list(`${num(motion.duration)}ms linear ${num(start)}ms`, motion.loop ? 'infinite both' : 'both')};\n  }\n}${still}`;
+    };
+    const key = `${node.id}|${JSON.stringify([split, tracks, step, start, motion.loop, motion.duration, node.rotation, node.flipX, node.flipY])}`;
+    const named = (more: string, hint: string, make: (name: string) => string): string => {
+      let name = this.moved.get(`${key}|${more}`);
+      if (name === undefined) {
+        name = this.sheet.name(hint);
+        this.moved.set(`${key}|${more}`, name);
+        this.sheet.add(make(name));
+      }
+      return name;
+    };
+    return {
+      split,
+      classOf: (rank) => {
+        // One that goes round starts again with the timeline, not when its own delay is over, so each part has keyframes of its own.
+        if (motion.loop) return `${named(`at ${rank}`, `move-${node.name}-${rank + 1}`, (name) => rule(name, write(tracks.map((track) => delayedTrack(track, rank * step, motion.duration)))))} moves`;
+        const all = named('all', `move-${node.name}`, (name) => rule(name, write(tracks)));
+        if (rank === 0 || step === 0) return `${all} moves`;
+        const wait = named(`wait ${rank}`, `wait-${node.name}-${rank + 1}`, (name) => `@media (prefers-reduced-motion: no-preference) {\n  .${name} {\n    animation-delay: ${num(start + rank * step)}ms;\n  }\n}`);
+        return `${all} moves ${wait}`;
+      },
+    };
+  }
+
   /** An element with the animation its layer has on a timeline. */
   private animated(node: LayerNode, lines: string[], drawing: Drawing): string[] {
     let out = lines;
     const moving = this.moving.get(node.id);
     if (moving) {
-      const { motion, tracks } = moving;
+      const { motion } = moving;
+      // What the parts of a text do is on the parts.
+      const byPart = this.byPart.has(node.id);
+      const tracks = byPart ? moving.tracks.filter((track) => !isSplitProperty(track.property)) : moving.tracks;
+      if (!byPart && splitOf(motion, node)) this.note(NOTES.split, node);
       this.movedLayers.add(node.id);
       const solid = node.fills.filter(shows);
-      const { animations, missing } = motionKeyframes({ node, fill: drawing === 'TEXT' ? 'color' : drawing === 'BOX' && solid.length === 1 && solid[0]?.type === 'SOLID' ? 'background-color' : null, corners: drawing === 'BOX' && node.type !== 'ELLIPSE' }, motion, tracks);
+      const { animations, missing } = motionKeyframes({ node, fill: drawing === 'TEXT' ? 'color' : drawing === 'BOX' && solid.length === 1 && solid[0]?.type === 'SOLID' ? 'background-color' : null, corners: drawing === 'BOX' && node.type !== 'ELLIPSE', filter: this.filterBeside(node, drawing, tracks) }, motion, tracks);
       if (missing.length > 0) this.note(NOTES.moving, node);
       if (animations.length > 0) {
         const key = `${node.id}|${JSON.stringify(animations)}`;
@@ -1095,7 +1155,16 @@ class SiteWriter {
 
   private text(node: Extract<LayerNode, { type: 'TEXT' }>, place: Declarations, inLink: boolean, element: (declarations: Declarations, inner: string[], after?: Declarations, extra?: string, tag?: string) => string[]): string[] {
     for (const style of textFonts(node)) this.fonts.set(`${style.family}|${style.weight}|${style.italic}`, style);
-    const text = textHtml(node, this.sheet, this.options.measurer, inLink ? null : (link) => this.textLink(node, link), node.name);
+    const moves = this.partsOf(node);
+    const text = textHtml(node, this.sheet, this.options.measurer, inLink ? null : (link) => this.textLink(node, link), node.name, moves);
+    if (moves && text.split) {
+      this.byPart.add(node.id);
+      if (moves.split.by === 'LINE') this.note(NOTES.lines, node);
+      // The opacity and blur its parts have are not the layer's too.
+      const has = (property: string): boolean => (this.moving.get(node.id)?.tracks ?? []).some((track) => track.property === property);
+      const blur = has('blur') ? evenBlurOf(node) : undefined;
+      node = { ...node, ...(has('opacity') ? { opacity: 1 } : {}), effects: node.effects.filter((effect) => effect !== blur) };
+    }
     const limits: Declarations = [];
     let html = text.html;
     let blocks = text.blocks;

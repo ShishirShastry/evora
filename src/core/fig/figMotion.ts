@@ -147,7 +147,10 @@ interface TimelineData {
   delay?: unknown;
   /** The GUID key of the TIMING variable the delay follows. */
   delayVariable?: unknown;
-  /** Keyframes and styles of layers inside instances: the instance and the way to the layer in it. */
+  /**
+   * What Figma has no place for: keyframes and styles of layers inside instances (the instance and the way to the layer in
+   * it), and of layers themselves (a way of one step) their blur and how a text's animation is split.
+   */
   inside?: unknown;
 }
 
@@ -200,7 +203,7 @@ export interface FigMotionOutContext {
 }
 
 /** Figma's field, value at rest and unit for each property but the fill. */
-const FIELD_OF: Record<Exclude<MotionProperty, 'fill'>, string> = { x: 'MOTION_TRANSLATION_X', y: 'MOTION_TRANSLATION_Y', rotation: 'MOTION_ROTATION', scale: 'MOTION_SCALE_XY', opacity: 'OPACITY', cornerRadius: 'CORNER_RADIUS', width: 'WIDTH', height: 'HEIGHT' };
+const FIELD_OF: Record<Exclude<MotionProperty, 'fill' | 'blur'>, string> = { x: 'MOTION_TRANSLATION_X', y: 'MOTION_TRANSLATION_Y', rotation: 'MOTION_ROTATION', scale: 'MOTION_SCALE_XY', opacity: 'OPACITY', cornerRadius: 'CORNER_RADIUS', width: 'WIDTH', height: 'HEIGHT' };
 
 function fileValue(node: LayerNode, property: MotionProperty, value: number | RGB): { value: KiwiObject; type: string } {
   if (typeof value === 'object') return { value: { colorValue: { r: value.r, g: value.g, b: value.b, a: 1 } }, type: 'COLOR' };
@@ -326,8 +329,8 @@ export function figMotionOut(doc: Document, changes: KiwiObject[], ctx: FigMotio
     if (length) bind(change, 'TIMELINE_DURATION', alias(length, 'TIMING'));
     if (motion.trigger === 'AFTER_DELAY') ctx.miss('Delays before animations (kept for Evora)');
 
-    const inside = new Map<NodeId, { path: string[]; tracks: unknown[]; styles: UseData[] }>();
-    const insideOf = (id: NodeId): { path: string[]; tracks: unknown[]; styles: UseData[] } | null => {
+    const inside = new Map<NodeId, { path: string[]; tracks: unknown[]; styles: UseData[]; split?: unknown }>();
+    const insideOf = (id: NodeId): { path: string[]; tracks: unknown[]; styles: UseData[]; split?: unknown } | null => {
       const known = inside.get(id);
       if (known) return known;
       const path = pathTo(id);
@@ -341,8 +344,8 @@ export function figMotionOut(doc: Document, changes: KiwiObject[], ctx: FigMotio
       const up = upTo(doc, nodeId, frame.id);
       if (!isLayer(node) || up < 0 || keyframes.length === 0) continue;
       const layer = changeOf(nodeId);
-      if (!layer) {
-        ctx.miss('Animation of layers inside instances (kept for Evora)');
+      if (!layer || property === 'blur') {
+        ctx.miss(layer ? 'Blur animation (kept for Evora)' : 'Animation of layers inside instances (kept for Evora)');
         insideOf(nodeId)?.tracks.push({
           property,
           keyframes: keyframes.map(({ style: _style, easingVariable, ...rest }) => ({ ...rest, ...(variable(easingVariable) ? { easingVariable: keyOf(easingVariable as string) } : {}) })),
@@ -378,6 +381,13 @@ export function figMotionOut(doc: Document, changes: KiwiObject[], ctx: FigMotio
       const data: UseData = { style: use.styleId, offset: use.offset };
       if (changeOf(use.nodeId)) layerData(use.nodeId).styles.push({ ...data, ...(top?.id !== frame.id ? { up } : {}) });
       else insideOf(use.nodeId)?.styles.push(data);
+    }
+
+    for (const { nodeId, ...split } of motion.splits ?? []) {
+      if (doc.nodes[nodeId]?.type !== 'TEXT' || upTo(doc, nodeId, frame.id) < 0) continue;
+      ctx.miss('Text animated by letter, word or line (animated as a whole; kept for Evora)');
+      const own = insideOf(nodeId);
+      if (own) own.split = split;
     }
 
     const delay = variable(motion.delayVariable);
@@ -616,9 +626,9 @@ export interface FigMotionInContext {
 export function figMotionIn(doc: Document, notes: FigMotionNotes, ctx: FigMotionInContext): Document {
   if (notes.layers.size === 0 && ![...notes.frames.values()].some((frame) => frame.data)) return doc;
   type Track = { nodeId: NodeId; property: MotionProperty; keyframes: unknown[] };
-  const timelines = new Map<NodeId, { tracks: Track[]; uses: { styleId: string; nodeId: NodeId; offset: number }[] }>();
-  const timelineOf = (id: NodeId): { tracks: Track[]; uses: { styleId: string; nodeId: NodeId; offset: number }[] } => {
-    const known = timelines.get(id) ?? { tracks: [], uses: [] };
+  const timelines = new Map<NodeId, { tracks: Track[]; uses: { styleId: string; nodeId: NodeId; offset: number }[]; splits: unknown[] }>();
+  const timelineOf = (id: NodeId): { tracks: Track[]; uses: { styleId: string; nodeId: NodeId; offset: number }[]; splits: unknown[] } => {
+    const known = timelines.get(id) ?? { tracks: [], uses: [], splits: [] };
     timelines.set(id, known);
     return known;
   };
@@ -721,9 +731,9 @@ export function figMotionIn(doc: Document, notes: FigMotionNotes, ctx: FigMotion
     if (!data || !isFrame(frame)) continue;
     const timeline = timelineOf(frame.id);
     for (const raw of Array.isArray(data.inside) ? data.inside : []) {
-      const entry = raw as { path?: unknown; tracks?: unknown; styles?: unknown } | null;
+      const entry = raw as { path?: unknown; tracks?: unknown; styles?: unknown; split?: unknown } | null;
       const path = Array.isArray(entry?.path) ? entry.path.filter((step): step is string => typeof step === 'string') : [];
-      if (!entry || path.length < 2) continue;
+      if (!entry || path.length < 1) continue;
       let id = ctx.idOf(path[0] as string);
       for (const step of path.slice(1)) id = mirrorId(id, ctx.idOf(step));
       if (!isLayer(doc.nodes[id])) continue;
@@ -733,13 +743,14 @@ export function figMotionIn(doc: Document, notes: FigMotionNotes, ctx: FigMotion
         const keyframes = (track.keyframes as Record<string, unknown>[]).map(({ easingVariable, ...rest }) => ({ ...rest, ...(variableOf(easingVariable, 'EASING') ? { easingVariable: variableOf(easingVariable, 'EASING') } : {}) }));
         timeline.tracks.push({ nodeId: id, property: track.property as MotionProperty, keyframes });
       }
+      if (entry.split && typeof entry.split === 'object') timeline.splits.push({ ...entry.split, nodeId: id });
       use(entry.styles, id, () => frame);
     }
   }
 
   const patches: Record<NodeId, LayerPatch> = {};
   const settings = new Map([...notes.frames].map(([key, frame]) => [ctx.idOf(key), frame]));
-  for (const [id, { tracks, uses }] of timelines) {
+  for (const [id, { tracks, uses, splits }] of timelines) {
     const frame = settings.get(id);
     const data = frame?.data;
     const trigger = frame && !frame.autoplay ? 'NONE' : data?.trigger === 'AFTER_DELAY' ? 'AFTER_DELAY' : 'ON_LOAD';
@@ -751,6 +762,7 @@ export function figMotionIn(doc: Document, notes: FigMotionNotes, ctx: FigMotion
       trigger,
       delay: data?.delay ?? 0,
       tracks,
+      splits,
       ...(duration ? { durationVariable: duration } : {}),
       ...(delay ? { delayVariable: delay } : {}),
     });

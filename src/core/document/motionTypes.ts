@@ -30,9 +30,9 @@ export interface PrototypeSettings {
 
 // --------------------------------------------------------------- motion
 
-/** What a track animates. `scale` scales a layer's box about its centre; `fill` is the first solid fill's colour. */
-export type MotionProperty = 'x' | 'y' | 'rotation' | 'scale' | 'opacity' | 'fill' | 'cornerRadius' | 'width' | 'height';
-export const MOTION_PROPERTIES: readonly MotionProperty[] = ['x', 'y', 'rotation', 'scale', 'opacity', 'fill', 'cornerRadius', 'width', 'height'];
+/** What a track animates. `scale` scales a layer's box about its centre; `fill` is the first solid fill's colour; `blur` the radius of its layer blur. */
+export type MotionProperty = 'x' | 'y' | 'rotation' | 'scale' | 'opacity' | 'blur' | 'fill' | 'cornerRadius' | 'width' | 'height';
+export const MOTION_PROPERTIES: readonly MotionProperty[] = ['x', 'y', 'rotation', 'scale', 'opacity', 'blur', 'fill', 'cornerRadius', 'width', 'height'];
 
 /** A value at a moment. The easing is that of the segment from this keyframe to the next. */
 export interface Keyframe {
@@ -78,6 +78,24 @@ export interface Motion {
   delayVariable?: string;
   /** The animation styles used on the timeline. What they animate is written into `tracks` (see `prototype/motionTokens.ts`). */
   styles?: AppliedMotionStyle[];
+  /** The texts whose animation goes letter by letter, word by word or line by line (see `prototype/textSplit.ts`): at most one for a layer. */
+  splits?: TextSplit[];
+}
+
+/** What of a text moves by itself. LETTER is what a person sees as one (letters that are joined in writing stay together). */
+export type TextSplitBy = 'LETTER' | 'WORD' | 'LINE';
+export const TEXT_SPLIT_BY: readonly TextSplitBy[] = ['LETTER', 'WORD', 'LINE'];
+/** Which part starts first. RANDOM is the same every time. */
+export type TextSplitOrder = 'FORWARD' | 'BACKWARD' | 'CENTER' | 'RANDOM';
+export const TEXT_SPLIT_ORDERS: readonly TextSplitOrder[] = ['FORWARD', 'BACKWARD', 'CENTER', 'RANDOM'];
+
+/** A text layer whose animation its parts do one after another. */
+export interface TextSplit {
+  nodeId: string;
+  by: TextSplitBy;
+  order: TextSplitOrder;
+  /** Milliseconds between one part's start and the next one's. */
+  delay: number;
 }
 
 /** An animation style on a layer, from a moment of the timeline. */
@@ -111,6 +129,8 @@ export interface MotionStyleKeyframe extends Omit<Keyframe, 'time' | 'style'> {
 
 export const DEFAULT_MOTION: Motion = { duration: 1000, loop: false, trigger: 'ON_LOAD', delay: 0, tracks: [] };
 export const MOTION_MAX_DURATION = 600000;
+export const DEFAULT_SPLIT_DELAY = 50;
+export const MAX_SPLIT_DELAY = 60000;
 
 // ------------------------------------------------------------- validating
 
@@ -185,6 +205,16 @@ export function motionOf(raw: unknown): Motion | undefined {
     if (!isObject(item) || !idOf(item.id) || !idOf(item.styleId) || !idOf(item.nodeId) || styles.some((entry) => entry.id === item.id)) continue;
     styles.push({ id: item.id as string, styleId: item.styleId as string, nodeId: item.nodeId as string, offset: num(item.offset, 0, 0, MOTION_MAX_DURATION) });
   }
+  const splits: TextSplit[] = [];
+  for (const item of Array.isArray(raw.splits) ? raw.splits.slice(0, 1000) : []) {
+    if (!isObject(item) || !idOf(item.nodeId) || !(TEXT_SPLIT_BY as readonly unknown[]).includes(item.by) || splits.some((entry) => entry.nodeId === item.nodeId)) continue;
+    splits.push({
+      nodeId: item.nodeId as string,
+      by: item.by as TextSplitBy,
+      order: (TEXT_SPLIT_ORDERS as readonly unknown[]).includes(item.order) ? (item.order as TextSplitOrder) : 'FORWARD',
+      delay: num(item.delay, DEFAULT_SPLIT_DELAY, 0, MAX_SPLIT_DELAY),
+    });
+  }
   return {
     duration: num(raw.duration, DEFAULT_MOTION.duration, 1, MOTION_MAX_DURATION),
     loop: raw.loop === true,
@@ -194,6 +224,7 @@ export function motionOf(raw: unknown): Motion | undefined {
     ...(idOf(raw.durationVariable) ? { durationVariable: raw.durationVariable as string } : {}),
     ...(idOf(raw.delayVariable) ? { delayVariable: raw.delayVariable as string } : {}),
     ...(styles.length > 0 ? { styles } : {}),
+    ...(splits.length > 0 ? { splits } : {}),
   };
 }
 

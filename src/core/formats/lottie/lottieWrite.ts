@@ -2,8 +2,10 @@ import { splitRegionFills } from '../../ops/regionLayers';
 import type { Keyframe, Motion, MotionProperty, MotionTrack } from '../../document/motionTypes';
 import { isLayer, type Document, type FrameNode, type LayerNode, type NodeId, type Paint, type RGB, type TextNode } from '../../document/schema';
 import { applyToPoint, invert, multiply, type Matrix } from '../../math/matrix';
-import { sampleTrack } from '../../prototype/motion';
-import { getChildIds, getWorldMatrix } from '../../scene/tree';
+import { evenBlurOf, sampleTrack } from '../../prototype/motion';
+import { delayedTrack, lastRank, splitDelay, splitOf, splitRanks, textParts } from '../../prototype/textSplit';
+import { approximateMeasurer, layoutText, type TextMeasurer } from '../../text/layout';
+import { getChildIds, getLocalMatrix, getWorldMatrix } from '../../scene/tree';
 import { shapeNetwork } from '../../vector/shapes';
 import { base64Encode, bezierOf, imageSize, networkSubpaths, warnOnce } from '../common';
 
@@ -22,6 +24,8 @@ type Json = Record<string, unknown>;
 
 export interface LottieWriteEnvironment {
   loadAsset(hash: string): Promise<{ mimeType: string; bytes: ArrayBuffer } | null>;
+  /** Where the parts of a text that is animated by letter, word or line are; without it, about where. */
+  measurer?: TextMeasurer;
 }
 
 export interface LottieWriteOptions {
@@ -44,6 +48,8 @@ interface Ctx {
   fr: number;
   op: number;
   tracks: Map<string, MotionTrack[]>;
+  motion: Motion | undefined;
+  measurer: TextMeasurer;
   assets: Json[];
   fonts: Map<string, Json>;
   images: Map<string, string>;
@@ -206,6 +212,9 @@ function geometryItems(ctx: Ctx, node: LayerNode): Json[] | null {
 
 function effectsOf(ctx: Ctx, node: LayerNode): Json[] {
   const out: Json[] = [];
+  // An animated blur is written in place of the layer's own.
+  const blur = trackOf(ctx, node.id, 'blur') ? evenBlurOf(node) : null;
+  if (blur !== null) out.push({ ty: 29, nm: 'Gaussian Blur', en: 1, ef: [{ ty: 0, nm: 'Blurriness', v: animated(ctx, node.id, ['blur'], (sample) => [r3(Math.max(0, Number(sample('blur') ?? 0)))]) }, { ty: 7, nm: 'Blur Dimensions', v: stat(1) }, { ty: 7, nm: 'Repeat Edge Pixels', v: stat(0) }] });
   for (const effect of node.effects) {
     if (!effect.visible) continue;
     if (effect.type === 'DROP_SHADOW') {
@@ -220,6 +229,8 @@ function effectsOf(ctx: Ctx, node: LayerNode): Json[] {
         { ty: 7, nm: 'Shadow Only', v: stat(0) },
       ] });
       if (effect.spread) warnOnce(ctx.warnings, 'Shadow spread was left out.');
+    } else if (effect === blur) {
+      continue;
     } else if (effect.type === 'LAYER_BLUR') {
       out.push({ ty: 29, nm: 'Gaussian Blur', en: 1, ef: [{ ty: 0, nm: 'Blurriness', v: stat(r3(effect.radius)) }, { ty: 7, nm: 'Blur Dimensions', v: stat(1) }, { ty: 7, nm: 'Repeat Edge Pixels', v: stat(0) }] });
     } else warnOnce(ctx.warnings, `${effect.type.toLowerCase().replace(/_/g, ' ')} effects were left out.`);
@@ -254,10 +265,16 @@ async function imageAsset(ctx: Ctx, hash: string): Promise<{ id: string; w: numb
   return { id, w, h };
 }
 
-function textLayer(ctx: Ctx, node: TextNode, toContainer: Matrix, opacity: number): Json {
+/** The name of a face in the file's list of fonts, which it is put in. */
+function fontOf(ctx: Ctx, node: Pick<TextNode, 'fontFamily' | 'fontWeight' | 'italic'>): string {
   const style = node.italic ? (node.fontWeight >= 600 ? 'Bold Italic' : 'Italic') : node.fontWeight >= 800 ? 'ExtraBold' : node.fontWeight >= 700 ? 'Bold' : node.fontWeight >= 600 ? 'SemiBold' : node.fontWeight >= 500 ? 'Medium' : node.fontWeight <= 300 ? 'Light' : 'Regular';
   const fName = `${node.fontFamily.replace(/\s+/g, '')}-${style.replace(/\s+/g, '')}`;
   if (!ctx.fonts.has(fName)) ctx.fonts.set(fName, { fName, fFamily: node.fontFamily, fStyle: style, ascent: 75, origin: 0, fPath: '', fWeight: '' });
+  return fName;
+}
+
+function textLayer(ctx: Ctx, node: TextNode, toContainer: Matrix, opacity: number): Json {
+  const fName = fontOf(ctx, node);
   const fill = node.fills.find((p) => p.type === 'SOLID' && p.visible);
   const colour = fill && fill.type === 'SOLID' ? fill.color : { r: 0, g: 0, b: 0 };
   if (node.styleRanges.length > 0) warnOnce(ctx.warnings, 'Text with parts in other styles was written in the layer’s own style.');
@@ -272,6 +289,66 @@ function textLayer(ctx: Ctx, node: TextNode, toContainer: Matrix, opacity: numbe
   return layer;
 }
 
+/**
+ * A text that is animated by letter, word or line: a text layer for each part, where the design has it, with the
+ * layer's animation as that part does it. Null for a text that is animated as a whole.
+ */
+function splitTextLayers(ctx: Ctx, node: TextNode, toContainer: Matrix, opacity: number): Json[] | null {
+  const found = ctx.motion ? splitOf(ctx.motion, node) : null;
+  if (!ctx.motion || !found) return null;
+  if (node.textPath) {
+    warnOnce(ctx.warnings, 'Text on a path that is animated by letter, word or line was written as straight text, animated as a whole.');
+    return null;
+  }
+  const { split, tracks } = found;
+  const { measurer } = ctx;
+  const { duration } = ctx.motion;
+  const layout = layoutText(node, measurer);
+  const { parts } = textParts(layout, split.by, measurer, node.language);
+  const ranks = splitRanks(parts.length, split.order);
+  const step = splitDelay(ctx.motion, split, tracks, lastRank(layout, split, measurer, node.language));
+  const whole = ctx.tracks.get(node.id) ?? [];
+  const colour = whole.find((track) => track.property === 'fill' && track.keyframes.length > 0);
+  if (colour) warnOnce(ctx.warnings, 'Animated colours of text were left out.');
+  const out: Json[] = [];
+  parts.forEach((part, index) => {
+    const wait = (ranks[index] as number) * step;
+    // Pieces of one part in other styles are layers of their own, all about the part's middle.
+    for (const { run, baseline } of part.pieces) {
+      if (run.text.trim() === '') continue;
+      const { style } = run;
+      const font = fontOf(ctx, style);
+      const id = `${node.id}#${ctx.seq++}`;
+      const delayed = tracks.map((track) => ({ ...delayedTrack(track, wait, duration), nodeId: id }));
+      ctx.tracks.set(id, delayed);
+      // The part's middle in the layer, and the layer's in its container, by the layer's own turn.
+      const own = getLocalMatrix(node);
+      const middle = applyToPoint(own, { x: node.flipX ? node.width - part.center.x : part.center.x, y: node.flipY ? node.height - part.center.y : part.center.y });
+      const box = { ...node, id, x: middle.x, y: middle.y, width: 0, height: 0, name: part.text.slice(0, 40) || node.name, visible: node.visible } as TextNode;
+      // Tracks give the layer's own place; the part's is as far from it.
+      for (const track of delayed) {
+        const from = track.property === 'x' ? middle.x - node.x : track.property === 'y' ? middle.y - node.y : 0;
+        if (from !== 0) track.keyframes = track.keyframes.map((frame) => ({ ...frame, value: typeof frame.value === 'number' ? frame.value + from : frame.value }));
+      }
+      const layer = baseLayer(ctx, box, 5, toContainer, opacity, [0, 0]);
+      const paint = node.fills.find((p) => p.type === 'SOLID' && p.visible);
+      const tone = style.color ?? (paint?.type === 'SOLID' ? paint.color : { r: 0, g: 0, b: 0 });
+      const shown = run.text.trimEnd();
+      const left = run.direction === 'rtl' ? run.x + run.width - measurer.width(shown, style) : run.x;
+      layer.t = {
+        d: { k: [{ s: { s: style.fontSize, f: font, t: shown, j: 0, tr: r3((style.letterSpacing / Math.max(1, style.fontSize)) * 1000), lh: r3(style.lineHeight ?? style.fontSize * 1.2), ls: 0, fc: [r3(tone.r), r3(tone.g), r3(tone.b)] }, t: 0 }] },
+        p: {},
+        m: { g: 1, a: stat([0, 0]) },
+        a: [],
+      };
+      // Text without a box starts at its baseline: the anchor is the part's middle, seen from there.
+      (layer.ks as Json).a = stat([r3(part.center.x - left), r3(part.center.y - baseline), 0]);
+      out.unshift(layer);
+    }
+  });
+  return out;
+}
+
 /** The Lottie layers of one Evora layer (top first). */
 async function layersOf(ctx: Ctx, node: LayerNode, container: NodeId, opacity: number): Promise<Json[]> {
   const toContainer = multiply(invert(getWorldMatrix(ctx.doc, container)), getWorldMatrix(ctx.doc, node.parentId));
@@ -281,7 +358,7 @@ async function layersOf(ctx: Ctx, node: LayerNode, container: NodeId, opacity: n
     return compLayers(ctx, node.id, container, opacity * node.opacity);
   }
   if (node.type === 'FRAME') return [await precompLayer(ctx, node as FrameNode, toContainer, opacity)];
-  if (node.type === 'TEXT') return [textLayer(ctx, node, toContainer, opacity)];
+  if (node.type === 'TEXT') return splitTextLayers(ctx, node, toContainer, opacity) ?? [textLayer(ctx, node, toContainer, opacity)];
   // Fills bottom to top: images become image layers, the rest shape layers, in their order.
   const out: Json[] = [];
   const runs: { image: string | null; fills: Paint[] }[] = [];
@@ -414,7 +491,7 @@ export async function writeLottieJson(source: Document, frameId: NodeId, env: Lo
     list.push(track);
     tracks.set(track.nodeId, list);
   }
-  const ctx: Ctx = { doc, env, fr, op: Math.max(1, Math.round((duration / 1000) * fr)), tracks, assets: [], fonts: new Map(), images: new Map(), warnings: [], ind: 0, seq: 0 };
+  const ctx: Ctx = { doc, env, fr, op: Math.max(1, Math.round((duration / 1000) * fr)), tracks, motion, measurer: env.measurer ?? approximateMeasurer, assets: [], fonts: new Map(), images: new Map(), warnings: [], ind: 0, seq: 0 };
   if (tracks.has(frameId)) warnOnce(ctx.warnings, 'Animations of the exported frame itself were left out (it is the whole animation).');
   if (motion && motion.trigger === 'AFTER_DELAY' && motion.delay > 0) warnOnce(ctx.warnings, 'The delay before the animation starts was left out.');
   let layers: Json[];

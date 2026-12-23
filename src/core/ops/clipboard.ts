@@ -24,6 +24,7 @@ import {
   topLevelIds,
 } from '../scene/tree';
 import { relinkConnectors, withLabels } from '../board/connectors';
+import { relinkMotion } from '../prototype/motion';
 import { insertionKeys, topIndex } from './ordering';
 import { placementInParent, worldCenterOf } from './transform';
 
@@ -263,5 +264,5 @@ export function pasteNodes(
     next = setNodes(next, changes);
     created.push(idMap.get(source.id) as NodeId);
   }
-  return { doc: relinkConnectors(next, copies), ids: created };
+  return { doc: relinkMotion(relinkConnectors(next, copies), copies), ids: created };
 }

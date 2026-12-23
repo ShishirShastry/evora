@@ -5,6 +5,8 @@ import {
   hasVisiblePaint,
   isLayer,
   layoutText,
+  outsideFlip,
+  posedText,
   miterLimitOf,
   regionPainting,
   multiply,
@@ -97,6 +99,8 @@ export interface VectorGroup {
   items: VectorItem[];
   /** For a layer: how many of the first items are its own fills, which an inner shadow is painted over. */
   fills?: number;
+  /** A part of an animated text: how much it is blurred at this moment (animated SVG). */
+  blur?: number;
   /** For SVG: the CSS class of the group's element (animated SVG). */
   className?: string;
 }
@@ -249,8 +253,21 @@ function layerGroup(doc: Document, id: NodeId, measurer: TextMeasurer, hidden: R
     items: [],
   };
   if (node.type === 'TEXT') {
-    const lines = layoutText(node, measurer).lines;
-    group.items.push({ kind: 'text', node, lines, onPath: textPathLayout(doc, node, lines) });
+    const layout = layoutText(node, measurer);
+    const { lines } = layout;
+    const onPath = textPathLayout(doc, node, lines);
+    const posed = posedText(node, layout, measurer, onPath);
+    if (!posed) {
+      group.items.push({ kind: 'text', node, lines, onPath });
+      return group;
+    }
+    // Each part is a group of its own, at every moment, so that the moments can be laid over each other.
+    for (const { part, matrix, opacity, blur } of posed.parts) {
+      const own = part.pieces.map((piece): TextLine => ({ ...(lines[piece.line] as TextLine), text: piece.run.text, marker: null, runs: [piece.run] }));
+      // Lines on a path are placed against the first one.
+      if (onPath) own.unshift({ ...(lines[0] as TextLine), marker: null, runs: [] });
+      group.items.push({ kind: 'group', layerId: null, name: '', matrix: outsideFlip(node, matrix), opacity, blend: 'NORMAL', effects: [], clip: null, mask: null, blur, items: [{ kind: 'text', node, lines: own, onPath }] });
+    }
     return group;
   }
   const rule = fillRuleOf(node);

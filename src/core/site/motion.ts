@@ -39,10 +39,14 @@ export interface Moving {
   fill: 'color' | 'background-color' | null;
   /** Whether its box has corners CSS draws. */
   corners: boolean;
+  /** Its other CSS filters (shadows), which go on while its blur is animated. */
+  filter?: string;
+  /** Turns an offset into the space it is written in, for a part of a text in a layer that is turned. */
+  turn?: (x: number, y: number) => { x: number; y: number };
 }
 
 /** The `@keyframes` bodies of a layer's tracks, by the CSS property each animates, and the properties that could not be written. */
-export function motionKeyframes({ node, fill, corners }: Moving, motion: Motion, tracks: readonly MotionTrack[]): { animations: { property: string; body: string }[]; missing: MotionProperty[] } {
+export function motionKeyframes({ node, fill, corners, filter, turn }: Moving, motion: Motion, tracks: readonly MotionTrack[]): { animations: { property: string; body: string }[]; missing: MotionProperty[] } {
   const missing: MotionProperty[] = [];
   const out: { property: string; body: string }[] = [];
   const duration = Math.max(1, motion.duration);
@@ -70,7 +74,9 @@ export function motionKeyframes({ node, fill, corners }: Moving, motion: Motion,
         const value = track ? sampleTrack(track, time) : own;
         return isNumber(value) ? value - own : 0;
       };
-      return `${px(at(x, node.x))} ${px(at(y, node.y))}`;
+      const to = { x: at(x, node.x), y: at(y, node.y) };
+      const turned = turn ? turn(to.x, to.y) : to;
+      return `${px(turned.x)} ${px(turned.y)}`;
     };
     const shape = (track: MotionTrack): string => JSON.stringify(track.keyframes.map((frame) => [frame.time, frame.easing, frame.bezier, frame.spring]));
     const one = !x || !y || shape(x) === shape(y) ? (x ?? y) : null;
@@ -91,6 +97,7 @@ export function motionKeyframes({ node, fill, corners }: Moving, motion: Motion,
   single('rotation', 'rotate', (value) => `${num(value - node.rotation, 3)}deg`);
   single('scale', 'scale', (value) => num(Math.max(0, value), 4));
   single('opacity', 'opacity', (value) => num(Math.min(1, Math.max(0, value)), 3));
+  single('blur', 'filter', (value) => `${filter ? `${filter} ` : ''}blur(${px(Math.max(0, value))})`);
   single('width', 'width', (value) => px(Math.max(0, value)));
   single('height', 'height', (value) => px(Math.max(0, value)));
   if (corners) single('cornerRadius', 'border-radius', (value) => px(Math.max(0, value)));

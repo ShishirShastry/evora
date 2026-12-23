@@ -3,6 +3,8 @@ import { isLayer, type Document, type LayerNode, type NodeId, type RGB } from '.
 import { getChildIds } from '../scene/tree';
 import { EASING_CURVES, isSpring, springDuration, springOf } from './easing';
 import { cssName, motionColor } from './motion';
+import { approximateMeasurer, type TextMeasurer } from '../text/layout';
+import { isSplitProperty, splitCode } from './textSplit';
 
 /**
  * A frame's animation as code for the Motion library (motion.dev), in React
@@ -20,6 +22,7 @@ const round = (n: number, digits = 1000): number => {
 function targetName(node: LayerNode, property: MotionProperty): string {
   if (property === 'rotation') return 'rotate';
   if (property === 'cornerRadius') return 'borderRadius';
+  if (property === 'blur') return 'filter';
   if (property === 'fill') return node.type === 'TEXT' ? 'color' : 'backgroundColor';
   return property;
 }
@@ -27,6 +30,7 @@ function targetName(node: LayerNode, property: MotionProperty): string {
 function targetValue(node: LayerNode, property: MotionProperty, value: number | RGB): number | string {
   if (typeof value === 'object') return motionColor(value);
   if (property === 'x' || property === 'y') return round(value - node[property]);
+  if (property === 'blur') return `blur(${round(Math.max(0, value))}px)`;
   return round(value);
 }
 
@@ -72,17 +76,24 @@ function wholeTrack(track: MotionTrack, duration: number): Keyframe[] {
 interface AnimatedLayer {
   node: LayerNode;
   className: string;
+  /** What moves the whole layer. */
   tracks: MotionTrack[];
+  /** What moves the parts of a text one after another, and those parts. */
+  parts: { tracks: MotionTrack[]; name: string; code: NonNullable<ReturnType<typeof splitCode>> } | null;
 }
 
-function animatedLayers(doc: Document, frameId: NodeId, motion: Motion): AnimatedLayer[] {
+function animatedLayers(doc: Document, frameId: NodeId, motion: Motion, measurer: TextMeasurer): AnimatedLayer[] {
   const used = new Set<string>();
   const out: AnimatedLayer[] = [];
   for (const id of new Set(motion.tracks.map((track) => track.nodeId))) {
     const node = doc.nodes[id];
     // The frame's own place is not animated, as in a prototype.
     const tracks = motion.tracks.filter((track) => track.nodeId === id && track.keyframes.length > 0 && !(id === frameId && (track.property === 'x' || track.property === 'y')));
-    if (isLayer(node) && tracks.length > 0) out.push({ node, className: uniqueName(cssName(node.name), used), tracks });
+    if (!isLayer(node) || tracks.length === 0) continue;
+    const className = uniqueName(cssName(node.name), used);
+    const code = splitCode(doc, motion, node, measurer);
+    const name = className.replace(/-+(.)/g, (_, letter: string) => letter.toUpperCase());
+    out.push({ node, className, tracks: code ? tracks.filter((track) => !isSplitProperty(track.property)) : tracks, parts: code ? { tracks: tracks.filter((track) => isSplitProperty(track.property)), name: /^[a-z]/.test(name) ? name : `text${name}`, code } : null });
   }
   return out;
 }
@@ -97,13 +108,18 @@ function uniqueName(base: string, used: Set<string>): string {
 const indent = (text: string, by: string): string => text.replace(/\n/g, `\n${by}`);
 
 /** What Motion takes for a layer: its values before it starts, where they go, and how. */
-function targetAndTransition({ node, tracks }: AnimatedLayer, motion: Motion): { start: string; target: string; transition: string } {
+function targetAndTransition(layer: AnimatedLayer, motion: Motion, part = false): { start: string; target: string; transition: string } {
   const duration = Math.max(1, motion.duration);
   const starts: string[] = [];
   const values: string[] = [];
   const eases: string[] = [];
-  for (const track of tracks) {
-    const frames = wholeTrack(track, duration);
+  // A part of a text is turned against the text, which has the layer's own turn.
+  const { node } = layer;
+  const turn = part ? node.rotation : 0;
+  for (const track of (part && layer.parts ? layer.parts.tracks : layer.tracks).map((entry) => (entry.property === 'rotation' && turn !== 0 ? { ...entry, keyframes: entry.keyframes.map((frame) => ({ ...frame, value: (frame.value as number) - turn })) } : entry))) {
+    // A part waits at its first value, however soon it starts to move: there is always a stop before the first keyframe.
+    const whole = wholeTrack(track, duration);
+    const frames = part && (track.keyframes[0] as Keyframe).time <= 0 ? [{ ...(whole[0] as Keyframe), time: 0, easing: 'LINEAR' as const }, ...whole] : whole;
     const name = targetName(node, track.property);
     starts.push(`${name}: ${JSON.stringify(targetValue(node, track.property, (frames[0] as Keyframe).value))}`);
     values.push(`  ${name}: [${frames.map((frame) => JSON.stringify(targetValue(node, track.property, frame.value))).join(', ')}],`);
@@ -118,7 +134,7 @@ const importLine = (name: string, library: string): string => ['import {', name,
 const timingCode = (motion: Motion): string =>
   `const timing = { duration: ${round(Math.max(1, motion.duration) / 1000, 10000)}${motion.trigger === 'AFTER_DELAY' && motion.delay > 0 ? `, delay: ${round(motion.delay / 1000, 10000)}` : ''}${motion.loop ? ', repeat: Infinity' : ''} };`;
 
-const usesSpring = (layers: readonly AnimatedLayer[]): boolean => layers.some((layer) => layer.tracks.some((track) => track.keyframes.slice(0, -1).some((frame) => isSpring(frame.easing))));
+const usesSpring = (layers: readonly AnimatedLayer[]): boolean => layers.some((layer) => [...layer.tracks, ...(layer.parts?.tracks ?? [])].some((track) => track.keyframes.slice(0, -1).some((frame) => isSpring(frame.easing))));
 
 const componentName = (name: string): string => {
   const words = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
@@ -126,9 +142,25 @@ const componentName = (name: string): string => {
   return /^[A-Z]/.test(joined) ? joined : `Frame${joined}`;
 };
 
+const LATER_HELPER = `/** A transition that starts later on the same timeline: \`wait\` is a part of its length. */
+const later = (transition, wait) =>
+  Object.fromEntries(Object.entries(transition).map(([name, value]) => [name, { ...value, times: value.times.map((time, i) => (i === 0 ? 0 : Math.min(1, time + wait))) }]));`;
+
+const usesParts = (layers: readonly AnimatedLayer[]): boolean => layers.some((layer) => layer.parts !== null);
+
+/** The parts of a text by line, each with when it starts, as a part of the timeline. */
+function partsCode({ parts, node }: AnimatedLayer, motion: Motion): string {
+  if (!parts) return '';
+  const { step, lines } = parts.code;
+  const turned = node.rotation !== 0 && parts.tracks.some((track) => track.property === 'x' || track.property === 'y') ? '\n// The text is turned, and its parts move in its own turned space: x and y are along and across its lines.' : '';
+  return `/** ${node.name.replace(/\*\//g, '')}, line by line: each part and when it starts. */${turned}\nconst ${parts.name}Parts = [\n${lines.map((line) => `  [${line.map((part) => `[${JSON.stringify(part.text)}, ${round((part.rank * step) / Math.max(1, motion.duration), 100000)}]`).join(', ')}],`).join('\n')}\n];`;
+}
+
+const partDisplay = (layer: AnimatedLayer): string => (layer.parts?.code.split.by === 'LINE' ? 'block' : 'inline-block');
+
 /** A React component with the frame's animated layers (and what they are in) as `motion` elements. Empty when nothing is animated. */
-export function motionReact(doc: Document, frameId: NodeId, motion: Motion): string {
-  const layers = animatedLayers(doc, frameId, motion);
+export function motionReact(doc: Document, frameId: NodeId, motion: Motion, measurer: TextMeasurer = approximateMeasurer): string {
+  const layers = animatedLayers(doc, frameId, motion, measurer);
   const frame = doc.nodes[frameId];
   if (layers.length === 0 || !isLayer(frame)) return '';
   const byId = new Map(layers.map((layer) => [layer.node.id, layer]));
@@ -143,42 +175,62 @@ export function motionReact(doc: Document, frameId: NodeId, motion: Motion): str
       .join('\n');
     const layer = byId.get(id);
     if (!layer && inner === '') return '';
-    const tag = layer ? 'motion.div' : 'div';
+    const moves = layer !== undefined && layer.tracks.length > 0;
+    const tag = moves ? 'motion.div' : 'div';
     const className = layer?.className ?? uniqueName(cssName(node.name), used);
     let attributes = ` className="${className}"`;
-    if (layer) {
+    if (layer && moves) {
       const { start, target, transition } = targetAndTransition(layer, motion);
       attributes = `\n${by}  className="${className}"\n${by}  initial={${start}}\n${by}  animate={${indent(target, `${by}  `)}}\n${by}  transition={${indent(transition, `${by}  `)}}\n${by}`;
     }
-    return inner === '' ? `${by}<${tag}${attributes}${layer ? '' : ' '}/>` : `${by}<${tag}${attributes}>\n${inner}\n${by}</${tag}>`;
+    if (layer?.parts) {
+      const { start, target, transition } = targetAndTransition(layer, motion, true);
+      const deep = `${by}        `;
+      return `${by}<${tag}${attributes}>\n${by}  {${layer.parts.name}Parts.map((line, row) => (\n${by}    <div key={row}>\n${by}      {line.map(([text, wait], index) => (\n${deep}<motion.span\n${deep}  key={index}\n${deep}  style={{ display: "${partDisplay(layer)}", whiteSpace: "pre" }}\n${deep}  initial={${start}}\n${deep}  animate={${indent(target, `${deep}  `)}}\n${deep}  transition={later(${indent(transition, `${deep}  `)}, wait)}\n${deep}>\n${deep}  {text}\n${deep}</motion.span>\n${by}      ))}\n${by}    </div>\n${by}  ))}\n${by}</${tag}>`;
+    }
+    return inner === '' ? `${by}<${tag}${attributes}${moves ? '' : ' '}/>` : `${by}<${tag}${attributes}>\n${inner}\n${by}</${tag}>`;
   };
 
   return [
     importLine('motion', 'motion/react'),
     ...(usesSpring(layers) ? [SPRING_HELPER] : []),
+    ...(usesParts(layers) ? [LATER_HELPER] : []),
     timingCode(motion),
+    ...layers.filter((layer) => layer.parts).map((layer) => partsCode(layer, motion)),
     `// Only the animated layers and what holds them. Their look and place come from your CSS.${motion.trigger === 'NONE' ? '\n// In the prototype this starts with an interaction, not when the frame appears.' : ''}\nexport function ${componentName(frame.name)}() {\n  return (\n${write(frameId, '    ')}\n  );\n}`,
   ].join('\n\n');
 }
 
 /** The same animation with Motion's `animate`, for pages without React. Empty when nothing is animated. */
-export function motionJavaScript(doc: Document, frameId: NodeId, motion: Motion): string {
-  const layers = animatedLayers(doc, frameId, motion);
+export function motionJavaScript(doc: Document, frameId: NodeId, motion: Motion, measurer: TextMeasurer = approximateMeasurer): string {
+  const layers = animatedLayers(doc, frameId, motion, measurer);
   if (layers.length === 0) return '';
   return [
     importLine('animate', 'motion'),
     ...(usesSpring(layers) ? [SPRING_HELPER] : []),
+    ...(usesParts(layers) ? [LATER_HELPER] : []),
     timingCode(motion),
-    ...layers.map((layer) => {
-      const { target, transition } = targetAndTransition(layer, motion);
-      return `animate(".${layer.className}", ${target}, ${transition});`;
+    ...layers.filter((layer) => layer.parts).map((layer) => partsCode(layer, motion)),
+    ...layers.flatMap((layer) => {
+      const out: string[] = [];
+      if (layer.tracks.length > 0) {
+        const { target, transition } = targetAndTransition(layer, motion);
+        out.push(`animate(".${layer.className}", ${target}, ${transition});`);
+      }
+      if (layer.parts) {
+        const { target, transition } = targetAndTransition(layer, motion, true);
+        out.push(
+          `document.querySelector(".${layer.className}").replaceChildren(\n  ...${layer.parts.name}Parts.map((line) => {\n    const row = document.createElement("div");\n    for (const [text, wait] of line) {\n      const part = document.createElement("span");\n      part.textContent = text;\n      part.style.cssText = "display: ${partDisplay(layer)}; white-space: pre";\n      row.append(part);\n      animate(part, ${indent(target, '      ')}, later(${indent(transition, '      ')}, wait));\n    }\n    return row;\n  }),\n);`,
+        );
+      }
+      return out;
     }),
   ].join('\n\n');
 }
 
 /** The timeline as data: times in milliseconds, values as designed (colours in hex), each easing with its numbers. Empty when nothing is animated. */
-export function motionJson(doc: Document, frameId: NodeId, motion: Motion): string {
-  const layers = animatedLayers(doc, frameId, motion);
+export function motionJson(doc: Document, frameId: NodeId, motion: Motion, measurer: TextMeasurer = approximateMeasurer): string {
+  const layers = animatedLayers(doc, frameId, motion, measurer);
   if (layers.length === 0) return '';
   const hex = (color: RGB): string => `#${[color.r, color.g, color.b].map((part) => Math.round(Math.min(1, Math.max(0, part)) * 255).toString(16).padStart(2, '0')).join('')}`;
   const easing = (frame: Keyframe): object => {
@@ -193,10 +245,14 @@ export function motionJson(doc: Document, frameId: NodeId, motion: Motion): stri
       loop: motion.loop,
       trigger: motion.trigger,
       ...(motion.trigger === 'AFTER_DELAY' ? { delay: motion.delay } : {}),
-      layers: layers.map(({ node, tracks }) => ({
+      layers: layers.map(({ node, tracks, parts }) => ({
         id: node.id,
         name: node.name,
-        tracks: tracks.map((track) => ({
+        // The parts do the tracks that move, turn, scale, fade and blur, each from its own start on.
+        ...(parts
+          ? { split: { by: parts.code.split.by, order: parts.code.split.order, delay: round(parts.code.step), parts: parts.code.lines.flatMap((line, index) => line.map((part) => ({ text: part.text, line: index, start: round(part.rank * parts.code.step) }))) } }
+          : {}),
+        tracks: [...tracks, ...(parts?.tracks ?? [])].map((track) => ({
           property: track.property,
           keyframes: track.keyframes.map((frame, index) => ({
             time: frame.time,

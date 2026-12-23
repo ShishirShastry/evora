@@ -5,6 +5,7 @@ import { isPage, type DesignNode, type Document, type NodeId } from '../document
 import { getChildIds, getDescendantIds, getPages } from '../scene/tree';
 import { cloneSubtree } from './nodes';
 import { relinkConnectors } from '../board/connectors';
+import { relinkMotion } from '../prototype/motion';
 import { deckSettings } from '../slides/fields';
 import { insertionKeys } from './ordering';
 
@@ -41,7 +42,7 @@ export function duplicatePage(doc: Document, pageId: NodeId): { doc: Document; i
   const next = patchNodes(setNodes(added.doc, changes), {
     [added.id]: { backgroundColor: { ...source.backgroundColor }, guides: source.guides.map((guide) => ({ ...guide })), ...deckSettings(source) },
   });
-  return { doc: relinkConnectors(next, copies), id: added.id };
+  return { doc: relinkMotion(relinkConnectors(next, copies), copies), id: added.id };
 }
 
 /** Moves a page to `index` in the page list. */
