@@ -397,6 +397,12 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
   const [pickerMode, setPickerMode] = useState<'insert' | 'swap' | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [saveAsOpen, setSaveAsOpen] = useState(false);
+  /** Said in the editor, not in the dialog: that may be closed long before a large copy is written. */
+  const copyFailed = (error: unknown): null => {
+    setSaveAsOpen(false);
+    setNotice({ title: 'The copy could not be saved.', lines: [error instanceof Error ? error.message : String(error)] });
+    return null;
+  };
   const [notice, setNotice] = useState<{ title: string; lines: string[] } | null>(
     () => (repairs.length > 0 ? { title: 'This file had problems that were repaired when it was opened.', lines: repairs } : takeImportReport(store.getState().doc.id)),
   );
@@ -733,7 +739,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
         void writeCopy('sketch', storage, store.getState().doc).then((out) => {
           downloadBytes(`${safeFileName(store.getState().doc.name)}.sketch`, 'application/octet-stream', out.bytes);
           if (out.notWritten.length > 0) setNotice({ title: 'Saved as a Sketch file. A .sketch file cannot hold everything in this file:', lines: out.notWritten });
-        });
+        }, copyFailed);
       },
       placeImage: () => {
         void pickImageFiles().then((files) => (files.length > 0 ? placeFiles(files) : undefined));
@@ -1082,17 +1088,19 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
           saveEvora={() => {
             const state = store.getState();
             const fileMeta = saver.current?.meta() ?? meta;
-            void savingCopy(saveTextToDisk(exportFileName(state.doc.name), () => exportFileBytes(storage, state.doc, fileMeta)));
+            void savingCopy(saveTextToDisk(exportFileName(state.doc.name), () => exportFileBytes(storage, state.doc, fileMeta))).catch(copyFailed);
           }}
           saveFig={async () => {
             const state = store.getState();
-            const out = await writeCopy('fig', storage, state.doc);
+            const out = await writeCopy('fig', storage, state.doc).catch(copyFailed);
+            if (!out) return null;
             downloadBytes(`${safeFileName(state.doc.name)}.fig`, 'application/octet-stream', out.bytes);
             return out.notWritten;
           }}
           saveSketch={async () => {
             const state = store.getState();
-            const out = await writeCopy('sketch', storage, state.doc);
+            const out = await writeCopy('sketch', storage, state.doc).catch(copyFailed);
+            if (!out) return null;
             downloadBytes(`${safeFileName(state.doc.name)}.sketch`, 'application/octet-stream', out.bytes);
             return out.notWritten;
           }}
@@ -1108,7 +1116,7 @@ function Editor({ tabKey: key, storage, store, meta, repairs, onExit, shared, op
 }
 
 /** "Save a copy to disk": as an Evora file, or as a Figma file, with what a Figma file cannot hold said. */
-function SaveCopyDialog({ onClose, saveEvora, saveFig, saveSketch }: { onClose: () => void; saveEvora: () => void; saveFig: () => Promise<string[]>; saveSketch: () => Promise<string[]> }) {
+function SaveCopyDialog({ onClose, saveEvora, saveFig, saveSketch }: { onClose: () => void; saveEvora: () => void; saveFig: () => Promise<string[] | null>; saveSketch: () => Promise<string[] | null> }) {
   const [figResult, setFigResult] = useState<string[] | null>(null);
   const [sketchResult, setSketchResult] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
